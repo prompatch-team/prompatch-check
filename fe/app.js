@@ -27,6 +27,10 @@ const UNIT = { keyword_count: '회', length: '자', photo_count: '장', video_co
 const fresh = () => ({ title: '', photo: null, video: null, map: null, tags: '' });
 // 크롬 확장(extension/panel.js)에서만 있어요: "점검하기"를 누른 그때, 편집 중인 글을 읽어 오는 함수. 웹에서는 null이라 붙여 넣기로 받아요
 const SOURCE = typeof PromPatchSource === 'function' ? PromPatchSource : null;
+// 크롬 확장(extension/vault.js)에서만 있어요: 캠페인 보관함. 가이드와 읽은 항목을 이 컴퓨터의 확장 안에 둬요. 내 글은 넣지 않아요
+const VAULT = typeof PromPatchVault === 'object' ? PromPatchVault : null;
+// 크롬 확장(extension/voice.js)에서만 있어요: 내 말투 카드. 본인 글에서 말투만 세어 이 컴퓨터의 확장 안에 둬요
+const VOICE = typeof PromPatchVoice === 'object' ? PromPatchVoice : null;
 
 const S = {
   view: 'input',                    // input(처음 화면) → busy(점검 중) → result(교정지)
@@ -43,6 +47,7 @@ const S = {
   extra: fresh(),                   // 결과 화면의 "점검에 필요한 것"에서 받은 값
   judging: false, judgeMsg: '', judged: null, last: null, changed: null,
   selected: null,
+  campaign: null,                   // 보관함에서 고른(또는 방금 넣은) 캠페인. 확장에서만 써요
 };
 
 // ── 공통 ─────────────────────────────────────────────────────────────────
@@ -59,6 +64,40 @@ function statuses(result) {
 function markChanged(skip = new Set()) {
   const now = statuses(S.res.result);
   S.changed = S.last ? new Set(Object.keys(now).filter(k => !skip.has(k) && k in S.last && S.last[k] !== now[k])) : null;
+}
+
+// ── 캠페인 보관함 (확장에서만) ─────────────────────────────────────────────
+
+const currentGuide = () => S.guide.replace(/\r\n?/g, '\n');
+// 보관함에 둘 것: 가이드, 읽은 항목, 고친 숫자, 뺀 항목, 지난 결과의 항목별 상태. 내 글은 넣지 않아요
+const savedNow = () => ({ guide: S.readGuide, doc: clone(S.original), form: S.form, full: S.aiState === 'done',
+  edits: clone(S.edits), gone: [...S.gone], last: S.last });
+// 결과가 나올 때마다 "지난 결과"로 기억해요. 확장에서는 보관함에도 적어서, 패널을 닫았다 열어도 "지난번과 달라졌어요"가 나와요
+function keepLast(result) {
+  S.last = statuses(result);
+  const guide = S.readGuide;
+  if (VAULT) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
+}
+// 리뷰 마감일과 캘린더에 적을 이름. 확장에서는 보관함의 것(블로거가 고친 날짜·이름), 웹에서는 가이드의 등록기간 줄과 첫 줄
+function dueNow() {
+  if (typeof Calendar !== 'object') return null;       // 서버가 calendar.js를 아직 내주지 않으면(be/server.py의 STATIC) 버튼 없이 그대로 돌아요
+  const saved = VAULT && S.campaign && VAULT.get(S.campaign);
+  const day = saved ? saved.deadline : Calendar.deadline(S.readGuide);
+  return day ? { name: saved ? saved.name : Calendar.nameOf(S.readGuide), day } : null;
+}
+// 보관함의 캠페인을 지금 가이드로 올려요. 가이드를 다시 읽지 않아요 (AI를 다시 부르지 않아요)
+function openSaved(c) {
+  Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), gone: new Set(c.gone || []), formPick: null, error: null });
+  Object.assign(S, { original: clone(c.doc), doc: withEdits(c.doc), dropped: [], form: shownForm(c.form), readGuide: c.guide,
+    aiState: c.full ? 'done' : 'failed', aiMsg: '', removed: c.doc.conditions.filter(x => S.gone.has(sig(x))).map(clone),
+    last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false, picking: false });
+  show('input', 'check');
+}
+// 지운 캠페인이 지금 올려 둔 것이면 처음 화면을 비워요
+function forgetSaved(id) {
+  if (S.campaign === id) Object.assign(S, { guide: '', campaign: null, doc: null, original: null, readGuide: null, res: null, last: null,
+    changed: null, judged: null, edits: {}, gone: new Set(), aiState: 'idle', aiMsg: '' });
+  show('input', 'page-title');
 }
 
 function render() {
@@ -126,7 +165,11 @@ function viewInput() {
     'aria-invalid': fieldError('guide') ? 'true' : null,
     placeholder: '캠페인 페이지의 가이드를 처음부터 끝까지 복사해서 붙여 넣으세요.' });
   guide.value = S.guide;
-  guide.addEventListener('input', () => { S.guide = guide.value; S.formPick = null; });     // 새 가이드는 형식을 다시 알아봐요
+  guide.addEventListener('input', () => {              // 새 가이드는 형식을 다시 알아봐요. 보관함에서 고른 가이드를 고치면 새 캠페인이에요
+    S.guide = guide.value;
+    S.formPick = null;
+    if (S.campaign) { S.campaign = null; $('vault').replaceWith(VAULT.view(null)); $('vault-picked').replaceWith(VAULT.saveRow(null)); }
+  });
 
   const draft = h('textarea', { id: 'draft', class: 'paper-input', spellcheck: 'false', 'aria-describedby': 'draft-help draft-read draft-err',
     'aria-invalid': fieldError('draft') ? 'true' : null,
@@ -176,9 +219,12 @@ function viewInput() {
       h('p', { class: 'lead', text: SOURCE ? '가이드를 붙여 넣고 "점검하기"를 누르면, 빠진 것과 그 자리를 짚어 드릴게요. 글은 대신 쓰지 않아요.'
         : '두 칸에 붙여 넣으면, 빠진 것과 그 자리를 글 위에 짚어 드릴게요. 글은 대신 쓰지 않아요.' })),
     S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
+    VAULT && VAULT.view(S.campaign),
+    VOICE && VOICE.view(),
     h('div', { class: 'desk' },
       sheet('guide', '가이드', '캠페인 페이지에 있는 가이드 글이에요', guide,
-        h('p', { class: 'field-err', id: 'guide-err', role: 'alert', text: fieldError('guide') })),
+        h('p', { class: 'field-err', id: 'guide-err', role: 'alert', text: fieldError('guide') }),
+        VAULT && VAULT.saveRow(S.campaign)),
       SOURCE ? h('section', { class: 'sheet input-sheet', 'aria-labelledby': 'draft-label' },
         h('p', { class: 'sheet-label', id: 'draft-label', text: '내 글' }),
         h('p', { class: 'sheet-help', id: 'draft-help', text: '"점검하기"를 누르면 지금 쓰는 글을 읽어요. 누를 때만 읽고, 저장하지 않아요.' }), draftErr)
@@ -357,12 +403,12 @@ async function runJudge() {
   const mine = S.res;
   const asked = qualitative(mine.doc);
   S.judgeMsg = '';
-  if (!S.ai || Api.mock || !asked.length) { markChanged(); S.last = statuses(mine.result); render(); return; }
+  if (!S.ai || Api.mock || !asked.length) { markChanged(); keepLast(mine.result); render(); return; }
   const key = JSON.stringify([mine.doc, mine.request]);
   if (S.judged && S.judged.key === key) {
     mine.result = clone(S.judged.result);
     markChanged();
-    S.last = statuses(mine.result);
+    keepLast(mine.result);
     render();
     return;
   }
@@ -375,11 +421,11 @@ async function runJudge() {
     mine.result = result;
     S.judged = { key, result: clone(result) };
     markChanged();
-    S.last = statuses(result);
+    keepLast(result);
   } catch (why) {
     if (S.res !== mine) return;
     S.judgeMsg = why.message;                           // 코드로 센 결과는 그대로 둬요
-    S.last = statuses(mine.result);
+    keepLast(mine.result);
   } finally {
     if (S.res === mine) { S.judging = false; render(); }
   }
@@ -700,6 +746,7 @@ function viewResult() {
     FORM_CHOICES.map(([value, text]) => h('option', { value, text: `${text} 가이드` })));
   pickForm.value = S.form || 'general';
   const copyBtn = button('문구 복사', 'quiet', () => copyText(DISCLOSURE_EXAMPLE, copyBtn, '복사했어요'), { id: 'copy-disclosure' });
+  const due = dueNow();
 
   return [
     h('div', { class: 'result-head' },
@@ -708,6 +755,8 @@ function viewResult() {
       h('p', { class: 'form-line', id: 'form-line' }, `${formName} 가이드로 읽었어요 · `,
         button('바꾸기', 'link', () => { S.picking = !S.picking; render(); }, { id: 'change-form', 'aria-expanded': String(S.picking) })),
       pasted && h('p', { class: 'form-line', id: 'paste-line', text: pasted }),
+      // 마감일을 읽었을 때만 보여요. 일정 제목에는 캠페인 이름과 "리뷰 마감"만 들어가요
+      due && h('p', { class: 'form-line', id: 'due-line' }, `리뷰 마감 ${Calendar.say(due.day)} · `, Calendar.buttons(due.name, due.day)),
       S.picking ? h('div', { class: 'form-pick' }, pickForm,
         button('이 형식으로 다시 읽기', 'quiet', () => {
           S.formPick = pickForm.value;
@@ -761,7 +810,7 @@ function viewResult() {
       button(SOURCE ? '다시 확인' : '글 고치고 다시 확인', 'primary', () => { S.error = null; if (SOURCE) start(); else show('input', 'draft'); }, { id: 'edit' }),
       button('새로 확인하기', 'quiet', () => {
         Object.assign(S, { guide: '', draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, doc: null, res: null,
-          error: null, readGuide: null,
+          error: null, readGuide: null, campaign: null,
           aiState: 'idle', aiMsg: '', edits: {}, gone: new Set(), formPick: null,
           extra: fresh(), last: null, changed: null, judged: null, selected: null, tipsOpen: false });
         show('input', 'page-title');
@@ -770,6 +819,8 @@ function viewResult() {
 }
 
 render();
+if (VAULT) VAULT.load().then(render);                  // 보관함은 저장소에서 읽어 온 뒤에 한 번 더 그려요
+if (VOICE) VOICE.load().then(render);
 
 // 자체 시험과 화면 확인용 (평소에는 불러오지 않아요)
 if (/^#(selftest|selftest-server|shot-\d)$/.test(location.hash)) document.body.append(h('script', { src: 'selftest.js' }));
