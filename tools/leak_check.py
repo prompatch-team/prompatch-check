@@ -33,6 +33,7 @@ PHRASE = 8                    # 공백을 빼고 이 글자 수 이상 이어진
 HANGUL = 6                    # 조각 안에 한글이 이만큼은 있어야 해요 (날짜·숫자·주소 조각은 고유 낱말 쪽에서 막아요)
 HANGUL_RE = re.compile("[가-힣]")
 COMMON_CASES = 2              # 서로 다른 사례 이만큼에 똑같이 나오는 구절은 화면 글자·가이드 틀로 보고 빼요 (같은 글의 파일은 한 사례)
+SAME_POST = 0.8               # 두 파일의 구절 조각이 이만큼 겹치면(자카드) 이름·확장자가 달라도 같은 글의 사본으로 봐요 (우리 기준)
 MIN_WORD = 2
 ALLOW_CUT = 6                 # 허용 목록 글자 가운데 이 길이 이상만 구절 조각을 끊어요
 DOMAIN = re.compile(r"\b(?:[a-z0-9-]+\.)+(?:com|net|kr|cloud|io|me|co)\b", re.I)
@@ -140,15 +141,23 @@ def collect(private: Path, allow: set[str] = frozenset()) -> tuple[set[str], set
     - 고유 낱말(짧아도 막아요): 작성자 이름(프로필 다음 줄, "・" 앞, [출처]의 작성자), 원문 속 도메인과 @아이디."""
     seen: dict[str, set[str]] = {}
     words: set[str] = set()
-    same: set[str] = set()
-    for f in source_files(private):
-        text = f.read_text(encoding="utf-8", errors="replace")
-        if flat(text) in same:          # 같은 글을 다른 폴더에 복사해 둔 파일은 한 번만 세요 (2026-11-28).
-            continue                    # 두 번 세면 "여러 글에 나오는 흔한 구절"로 보고 막지 않게 돼요
-        same.add(flat(text))
-        case = case_of(private, f)
-        for piece in shingles(text, allow):
-            seen.setdefault(piece, set()).add(case)
+    files = [(case_of(private, f), f.read_text(encoding="utf-8", errors="replace")) for f in source_files(private)]
+    files = [(case, text, shingles(text, allow)) for case, text in files]
+    # 흔한 구절은 파일 수가 아니라 서로 다른 글 수로 세요. 같은 글을 다른 이름·폴더에 다시 저장한 사본을 두 글로 세면
+    # 그 글의 구절이 "여러 글에 나오는 흔한 구절"이 되어 막지 않게 돼요 (2026-11-28 같은 내용, 2026-11-29 거의 같은 내용)
+    group = {case: case for case, _, _ in files}
+    def root(case: str) -> str:
+        while group[case] != case:
+            case = group[case]
+        return case
+    # ponytail: 파일 쌍을 모두 비교해요(n²). 원문 파일이 수천 개가 되면 조각 색인으로 바꿔요
+    for i, (a, _, sa) in enumerate(files):
+        for b, _, sb in files[i + 1:]:
+            if root(a) != root(b) and sa and sb and len(sa & sb) / len(sa | sb) >= SAME_POST:
+                group[root(b)] = root(a)
+    for case, text, pieces_of_file in files:
+        for piece in pieces_of_file:
+            seen.setdefault(piece, set()).add(root(case))
         rows = [norm(r.strip()) for r in text.replace("\r\n", "\n").split("\n")]
         rows = [r[:-2].strip() if r.endswith("CR") else r for r in rows]          # 붙여넣기 확인의 줄 끝 표시
         filled = [r for r in rows if r]

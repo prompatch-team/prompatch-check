@@ -424,10 +424,29 @@
   const lost = all('#conds-list .cond').filter(li => li.querySelector('.kind').textContent === '확인 못 한 조건');
   ok('예시 4: 확인하지 못한 조건이 조건 목록에 안내로 보임', lost.length === 1
     && lost[0].querySelector('strong').textContent === '조건 하나를 확인하지 못했어요. 가이드의 이 부분을 직접 봐 주세요');
-  const lostItem = all('#look .row').find(li => li.textContent.includes('조건 하나를 확인하지 못했어요'));
-  ok('확인하지 못한 조건은 직접 확인할 것으로 세어짐', !!lostItem && lostItem.querySelector('.note').textContent.includes('가이드의 이 부분을 직접 보고'));
+  // 확인하지 못한 조건은 한 카드로 묶어요 (2026-11-29 실제 글 1건에서 8장 넘게 반복됐어요)
+  const lostItem = all('#look .row').find(li => li.textContent.includes('가이드에서 읽지 못한 조건 1개'));
+  ok('확인하지 못한 조건은 "가이드에서 읽지 못한 조건 N개" 한 카드로, "판정이 틀렸어요" 없이 가이드 문장과 함께',
+    !!lostItem && !lostItem.querySelector('[data-wrong]') && !!lostItem.querySelector('#unread-quotes q')
+    && lostItem.querySelector('.note').textContent.includes('가이드를 직접 보고'));
   ok('예시 4: 해시태그가 빠졌으면 태그 칸 태그를 물어봄', !!$('need-tags'));
-  lost[0].querySelector('[data-remove]').click();
+  {
+    const base = S.res.doc.conditions.find(c => c.params.unverified);
+    const baseRow = S.res.result.results.find(r => r.condition_id === base.id);
+    const more = ['u2', 'u3'].map(id => ({ ...clone(base), id, guide_quote: { text: '', start: 0, end: 0 } }));   // 가이드에서 줄을 못 찾은 것 둘
+    for (const d of new Set([S.doc, S.res.doc])) d.conditions.push(...clone(more));      // 화면은 지금 조건(S.doc)에 있는 것만 보여 줘요
+    S.res.result.results.push(...more.map(c => ({ ...clone(baseRow), condition_id: c.id })));
+    render();
+    const group = all('#look .row').filter(li => li.textContent.includes('가이드에서 읽지 못한 조건'));
+    const quotes = all('#unread-quotes li').map(li => li.textContent);
+    ok('못 읽은 조건 3개도 한 카드, 자세히에 가이드 문장 1개와 "가이드 원문 위치를 찾지 못했어요" 1번', group.length === 1
+      && group[0].querySelector('.label').textContent === '가이드에서 읽지 못한 조건 3개'
+      && quotes.length === 2 && quotes.filter(t => t === '가이드 원문 위치를 찾지 못했어요').length === 1
+      && $('summary-more').textContent.startsWith(`직접 확인할 것 ${all('#look > li').length}개`));
+    for (const d of new Set([S.doc, S.res.doc])) d.conditions = d.conditions.filter(c => !['u2', 'u3'].includes(c.id));
+    render();
+  }
+  all('#conds-list .cond').find(li => li.querySelector('.kind').textContent === '확인 못 한 조건').querySelector('[data-remove]').click();
   await settle();
   ok('조건이 아니면 빼고 다시 점검할 수 있음', S.view === 'result' && !all('#conds-list .kind').some(k => k.textContent === '확인 못 한 조건') && !!$('undo'));
 
@@ -486,6 +505,29 @@
   $('retry-ai').click();
   await ready();
   ok('다시 시도하면 나머지 조건을 이어 붙임', S.aiState === 'done' && !$('ai-failed') && S.doc.conditions.some(c => c.source !== 'rule'));
+
+  // ── 발행된 글(보기 화면) 복사 (2026-11-29): 링크 카드는 "링크 카드 N개 (도메인)", 아래 태그가 접혀 있으면 태그를 직접 받아요 ──
+  $('reset').click();
+  await settle();
+  const two = Api.scenarios.find(x => x.id === 'sample-2');
+  type($('guide'), two.guide);
+  const VIEWER = `<div class="se-viewer"><div class="se-main-container">`
+    + `<div class="se-component se-text"><div class="se-module se-module-text"><p>발행된 글을 복사한 지어낸 글이에요. 녹차가 향긋했어요.</p></div></div>`
+    + `<div class="se-component se-oglink"><div class="se-module se-module-oglink"><a class="se-oglink-info" href="${A}shop/1">`
+    + `<strong class="se-oglink-title">예시 상품</strong><p class="se-oglink-url">example.invalid</p></a></div></div>`
+    + `<div class="ad_slot"><iframe title="광고"></iframe></div></div></div>`
+    + `<div class="tag_wrap"><ul><li><a href="${A}t1"><span>#</span>녹차</a></li><li><button class="tag_more">+10</button></li></ul></div>`;
+  paste($('draft'), VIEWER, '발행된 글을 복사한 지어낸 글이에요.');
+  await settle();
+  ok('발행된 글 복사: 광고 칸은 동영상이 아니고, 링크 카드는 "링크 카드 N개 (도메인)"으로 보임',
+    S.base.video_count === 0 && $('draft-read').textContent.includes('링크 카드 1개 (example.invalid)')
+    && JSON.stringify(S.base.tag_area) === '["#녹차"]');
+  $('check').click();
+  await settle();
+  await ready();
+  ok('결과에도 "링크 카드 N개 (도메인)"이 보이고, 아래 태그가 접혀 있으면 "하단 태그는 직접 붙여 넣어 주세요"와 태그 칸을 보여 줌',
+    S.view === 'result' && $('cards-line').textContent === '링크 카드 1개 (example.invalid)' && !!$('need-tags')
+    && $('needs').textContent.includes('하단 태그는 직접 붙여 넣어 주세요'));
 
   const local = location.protocol === 'file:' ? 'file:' : location.origin;
   ok('밖으로 나간 요청이 없음', performance.getEntriesByType('resource').every(e => e.name.startsWith(local)));

@@ -6,7 +6,8 @@
 'use strict';
 
 const Reader = {
-  // 클립보드의 서식과 글 → { request } 또는 { error: 블로거에게 보여 줄 이유 }
+  // 클립보드의 서식과 글 → { request, info } 또는 { error: 블로거에게 보여 줄 이유 }
+  // info: 점검 요청에는 없는 화면용 정보 (서식일 때만). 아래 태그가 접혀 일부만 왔는지, 링크 카드 수와 도메인
   fromPaste(html, plainRaw) {
     const plain = zw(plainRaw || '').replace(/\r\n?/g, '\n').trim();
     let r = html && html.trim() ? analyze(html) : null;
@@ -18,7 +19,7 @@ const Reader = {
     const scan = r && r.seText && plain ? plain : request.draft_text;
     if (Reader.countPosts(scan) > 1) return { error: Reader.MANY_POSTS };
     if (!request.title) request.title = Reader.guessTitle(scan);
-    return { request };
+    return { request, info: r ? { tagsCut: r.tagsCut, cardCount: r.cardCount, cardHosts: r.cardHosts } : null };
   },
 
   // 10단계: 보기 화면에서 복사한 글 (be/engine.py의 guess_title, count_posts와 같은 규칙)

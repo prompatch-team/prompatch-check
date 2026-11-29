@@ -71,6 +71,19 @@ class LeakCheck(unittest.TestCase):
             pieces, words = L.collect(base)
         self.assertEqual({h.split(":")[0] for h in L.scan("방문 후 사진을 열다섯 장", pieces, words, set())}, {"구절"})
 
+    def test_a_near_copy_under_another_name_is_the_same_post(self):
+        """같은 글을 이름을 바꿔 다시 저장한 사본(줄 몇 개만 다름)이 있어도 그 글의 구절은 계속 막아요 (2026-11-29).
+        흔한 구절은 파일 수가 아니라 서로 다른 글 수로 세요."""
+        base = Path(self.tmp.name)
+        long_post = NL.join(f"{n}번째 문단에서 솔바람 녹차를 우려 마시며 느낀 점을 적었어요" for n in range(1, 13))
+        (base / "posts" / "P7-text.txt").write_text(long_post + NL, encoding="utf-8")
+        (base / "posts" / "P8-clipboard.txt").write_text(NL + long_post + NL + "댓글5" + NL + "+10" + NL, encoding="utf-8")
+        with mock.patch.object(L, "made_up_shingles", return_value=set()):
+            pieces, words = L.collect(base)
+        blocked = [bool(L.scan(line, pieces, words, set())) for line in long_post.split(NL)]
+        self.assertEqual(blocked, [True] * 12)
+        self.assertEqual(self.kinds("이웃추가 화면 아래쪽 공감 버튼 글자"), set())   # 서로 다른 두 글의 화면 글자는 그대로 흔한 말
+
     def test_names_addresses_and_ids_are_blocked_even_when_short(self):
         self.assertIn("가나다", self.words)                                        # 프로필 다음 줄의 작성자 이름
         self.assertEqual(self.kinds("작성자 가나다"), {"낱말"})
