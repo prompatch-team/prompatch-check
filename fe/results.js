@@ -22,21 +22,20 @@ const h = (tag, attrs = {}, ...kids) => {
 const button = (label, cls, onclick, attrs = {}) => h('button', { type: 'button', class: cls, text: label, onclick, ...attrs });
 
 // 화면 글자: 개발 용어(missing, hold) 대신 쉬운 말
-const STATUS = { missing: '고칠 곳', hold: '직접 확인', kept: '지킴' };
+const STATUS = { missing: '고칠 것', hold: '직접 볼 것', kept: '잘 지킨 것' };
 const ORDER = { missing: 0, hold: 1, kept: 2 };
 const MARK_LINES = new Set(Object.values(MARK));
 const keyOf = (kind, r) => `${kind}:${kind === 'condition' ? r.condition_id : r.rule_id}`;
-const AI_NOTE = 'AI 판단(참고용)';
+const AI_NOTE = 'AI 참고';
 
-// 여백 메모에 쓰는 짧은 한 줄. 자세한 설명(note)은 "자세히"에서 보여 줘요.
-function shortLine(r) {
-  const unit = r.unit || '';
-  if (r.status === 'missing' && Number.isInteger(r.expected) && Number.isInteger(r.actual) && unit) {
-    if (r.actual < r.expected) return `${r.expected - r.actual}${unit} 더 필요해요`;
-    if (r.expected === 0 && r.actual > 0) return `${r.actual}${unit} 있어요`;
-  }
-  const first = String(r.note || '').split(/(?<=[요다])\.\s/)[0];
-  return first.length > 70 ? first.slice(0, 68) + '…' : first;
+// 카드에 보이는 말: 서버 문구(note)의 앞 1~3문장 = "무엇이 문제인지 + 어떻게 고치면 되는지".
+// 고치는 법(…주세요, …보세요)이 나오는 문장까지 카드에 두고, 나머지는 "자세히"에 넣어요 (docs/plain-words.md)
+const ACTION = /(주세요|보세요)$/;
+function splitNote(note) {
+  const parts = String(note || '').split(/(?<=[요다)])\.\s+/).map(s => s.replace(/\.$/, '').trim()).filter(Boolean);
+  const j = parts.slice(0, 3).findIndex(s => ACTION.test(s));
+  const n = j < 0 ? 1 : j + 1;
+  return { head: parts.slice(0, n), rest: parts.slice(n) };
 }
 
 // 글을 코드 포인트로 잘라, 표시(mark)와 메모 번호(sup)와 사진 자리 줄을 글자 노드로 만들어요.
@@ -78,70 +77,96 @@ function proofSheet(request, notes, picked, tips = []) {
   const layers = notes.map(({ r, n }) => ({ spans: r.draft_spans, cls: 'm-miss', n }));
   tips.forEach((t, i) => layers.push({ spans: t.draft_spans, cls: `m-tip tip-${i}` }));
   if (picked) layers.push({ spans: picked.draft_spans, cls: `on m-${picked.status}` });
-  return h('article', { class: 'sheet', id: 'manuscript', 'aria-label': '원고' },
+  return h('article', { class: 'sheet', id: 'manuscript', 'aria-label': '내 글' },
     h('h2', { class: 'ms-title', id: 'ms-title' },
       request.title ? paint(request.title, 'title', layers) : h('span', { class: 'unknown', text: '제목을 몰라요' })),
     h('div', { class: 'manuscript', id: 'ms-body' }, paint(request.draft_text, 'body', layers)));
 }
 
-const numbersOf = r => r.expected != null
-  ? `원고 ${r.actual == null ? '모름' : r.actual + (r.unit || '')} / 기준 ${r.expected}${r.unit || ''}` : null;
+// 자세히 안의 숫자 줄. 카드 문장에 이미 "가이드 N"이 있으면 다시 쓰지 않아요
+const SAY_UNIT = { 회: '번' };
+const numbersOf = (r, head) => r.expected != null && !head.some(s => s.includes('가이드'))
+  ? `지금 ${r.actual == null ? '모름' : r.actual.toLocaleString() + (SAY_UNIT[r.unit] || r.unit || '')} · 가이드 ${r.expected.toLocaleString()}${SAY_UNIT[r.unit] || r.unit || ''}`
+  : null;
 
-// 메모 한 장 (여백) 또는 목록 한 줄. n: 메모 번호, onPick: 눌렀을 때, foot: "판정이 틀렸어요" 같은 것, changed: 지난 점검과 달라짐
-// edit: 조건 고치기 단추와 칸(app.js가 만들어 줘요), edited: 블로거가 고친 조건, hint: 메모 아래 작은 안내
-function noteCard(kind, r, { n = null, onPick, foot = null, changed = false, cls = 'note-card', edit = null, edited = false, hint = null } = {}) {
+// 카드 한 장: 무엇이 문제인지 한 문장 + 어떻게 고치면 되는지 한 문장 + 버튼("글에서 보기", "가이드에서 보기").
+// 근거·숫자·"가이드 숫자 고치기"·"결과가 이상해요"는 "자세히" 안에 넣어요.
+// n: 내 글의 번호, whole: 글 전체에 대한 것(번호 대신 "글 전체"), quote: 가이드 문장, tips: 이 항목에 붙는 팁 목록
+function noteCard(kind, r, { n = null, whole = false, onPick = null, foot = null, changed = false, cls = 'note-card', edit = null,
+  edited = false, hint = null, quote = '', tips = null } = {}) {
   const ai = String(r.note || '').startsWith(AI_NOTE);
+  const { head, rest } = splitNote(r.note);
+  const numbers = numbersOf(r, head);
+  const guide = quote ? h('p', { class: 'guide-quote', hidden: true }, h('q', { text: quote })) : null;
   return h('li', { class: `${cls} ${r.status}`, 'data-key': keyOf(kind, r), 'data-n': n ? String(n) : null },
-    h('button', { type: 'button', class: 'pick', 'aria-pressed': 'false', onclick: onPick },
-      n ? h('span', { class: 'num', text: String(n) })
-        : cls === 'note-card' ? h('span', { class: 'num whole', text: '전체', title: '원고 전체에 대한 메모예요' }) : null,
-      h('span', { class: 'card-text' },
-        h('strong', { class: 'label', text: r.label }),
-        h('span', { class: 'line', text: shortLine(r) }),
-        r.unit === '자' ? h('span', { class: 'count-note', text: '줄바꿈은 세지 않아요' }) : null,     // 글자 수 기준 (2026-11-28)
+    h('div', { class: 'card-main' },
+      n ? h('span', { class: 'num', text: String(n), title: `내 글의 ${n}번 자리` })
+        : whole ? h('span', { class: 'num whole', text: '글 전체', title: '글 전체에 대한 것이에요' }) : null,
+      h('div', { class: 'card-text' },
+        h('span', { class: 'label', text: r.label }),
+        h('strong', { class: 'say', text: head[0] || r.label }),
+        head.length > 1 ? h('span', { class: 'line', text: head.slice(1).join('. ') }) : null,
         hint ? h('span', { class: 'count-note ai-hint', text: hint }) : null,
         tidy(ai && h('span', { class: 'tag', text: 'AI 참고' }),
           kind === 'principle' && r.rule_id !== 'p7' && h('span', { class: 'tag', text: '네이버·공정위' }),
           r.rule_id === 'p7' && h('span', { class: 'tag', text: '참고' }),
           edited && h('span', { class: 'tag edited', text: '고쳤어요' }),
-          changed && h('span', { class: 'tag changed', text: '지난 점검과 달라졌어요' })))),
-    edit ? h('div', { class: 'card-tools' }, edit) : null,
+          changed && h('span', { class: 'tag changed', text: '지난번과 달라졌어요' })))),
+    (onPick && r.draft_spans.length) || guide ? h('div', { class: 'card-actions' },
+      onPick && r.draft_spans.length ? button('글에서 보기', 'link pick', onPick, { 'aria-pressed': 'false' }) : null,
+      guide ? button('가이드에서 보기', 'link', e => {
+        guide.hidden = !guide.hidden;
+        e.currentTarget.setAttribute('aria-expanded', String(!guide.hidden));
+      }, { 'aria-expanded': 'false', 'data-guide': keyOf(kind, r) }) : null) : null,
+    guide,
+    tips,
     h('details', { class: 'more' },
       h('summary', { text: '자세히' }),
-      numbersOf(r) && h('p', { class: 'numbers', text: numbersOf(r) }),
-      h('p', { class: 'note', text: r.note }),
-      r.draft_spans.length ? h('p', { class: 'where', text: `원고에서 ${r.draft_spans.length}곳` }) : null,
+      numbers && h('p', { class: 'numbers', text: numbers }),
+      rest.length ? h('p', { class: 'note', text: rest.join('. ') }) : null,
+      r.draft_spans.length ? h('p', { class: 'where', text: `글에서 ${r.draft_spans.length}곳` }) : null,
       r.basis ? h('p', { class: 'basis', text: `근거: ${r.basis}` }) : null,
+      edit ? h('div', { class: 'card-tools' }, edit) : null,
       foot));
 }
 
-// 도움이 될 팁 (점검 결과의 tips). 판정이 아니라서 고칠 곳 메모·개수와 따로, 결과 아래에 접어 둬요.
-// 펼쳤을 때만 원고에 표시해요 (onToggle이 원고를 다시 그려요). 글은 서버가 준 그대로 보여 줘요.
-// 틀은 글자로만 보여 주고 복사 단추를 두지 않아요. 문장은 블로거가 직접 써요.
-function tipsBlock(tips, open, onToggle) {
-  if (!tips.length) return null;
-  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const show = i => {
-    const first = document.querySelector(`#manuscript mark.tip-${i}`);
-    if (first) first.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
-  };
-  return h('details', { class: 'fold tips', id: 'tips', open, ontoggle: e => onToggle(e.target.open) },
-    h('summary', { text: `도움이 될 팁 ${tips.length}개` }),
-    h('p', { class: 'hint', text: '꼭 고쳐야 하는 것은 아니에요. 위의 점검 결과와 고칠 곳 개수에는 넣지 않았어요. 펼쳐 둔 동안 원고에 연한 색으로 자리를 표시해요.' }),
-    h('ul', { class: 'tip-list' }, tips.map((t, i) => h('li', { class: 'tip', 'data-tip': t.tip_id },
-      h('span', { class: 'tag tip-tag', text: '팁' }),
-      h('strong', { class: 'label', text: t.label }),
-      h('p', { class: 'note', text: t.note }),
-      (t.templates || []).length ? h('ul', { class: 'tip-frames', 'aria-label': '짧은 틀' }, t.templates.map(f => h('li', { text: f }))) : null,
-      t.draft_spans.length ? button(`원고에서 ${t.draft_spans.length}곳 보기`, 'link', () => show(i), { 'data-tip-show': t.tip_id }) : null))));
+// 팁 한 줄 (점검 결과의 tips). 판정이 아니라서 고칠 것 개수에 넣지 않아요. 관련 항목 카드 바로 밑에 작게 붙여요.
+// 틀은 글자로만 보여 주고 복사 단추를 두지 않아요. 문장은 블로거가 직접 써요. onShow(i): 내 글에 자리를 연한 색으로 표시
+function tipItem(t, i, onShow) {
+  const parts = splitNote(t.note);
+  const all = [...parts.head, ...parts.rest];
+  const say = all.slice(0, all[1] && all[1].length <= 25 ? 2 : 1);
+  const rest = all.slice(say.length);
+  return h('li', { class: 'tip', 'data-tip': t.tip_id },
+    h('span', { class: 'tag tip-tag', text: '팁' }),
+    h('span', { class: 'tip-say', text: say.join('. ') }),
+    (t.templates || []).length ? h('ul', { class: 'tip-frames', 'aria-label': '짧은 틀' }, t.templates.map(f => h('li', { text: f }))) : null,
+    t.draft_spans.length ? button('자리 보기', 'link', () => onShow(i), { 'data-tip-show': t.tip_id }) : null,
+    rest.length ? h('details', { class: 'more tip-more' }, h('summary', { text: '자세히' }), h('p', { class: 'note', text: rest.join('. ') })) : null);
 }
 
-// 고른 항목을 표시하고 원고에서 그 자리로 움직여요.
+// 관련 항목이 없는 팁만 결과 아래에 "더 잘 쓰는 팁"으로 모아요. items: [[팁, 번호]]
+function looseTips(items, onShow) {
+  if (!items.length) return null;
+  return h('section', { class: 'list tips', id: 'tips', 'aria-labelledby': 'tips-title' },
+    h('h2', { id: 'tips-title', text: `더 잘 쓰는 팁 ${items.length}개` }),
+    h('p', { class: 'hint', text: '꼭 고칠 필요는 없어요. 고칠 것 개수에는 넣지 않았어요.' }),
+    h('ul', { class: 'tip-list' }, items.map(([t, i]) => tipItem(t, i, onShow))));
+}
+
+// 팁의 자리로 움직여요 (자리 표시를 켠 뒤)
+function showTip(i) {
+  const first = document.querySelector(`#manuscript mark.tip-${i}`);
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (first) first.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+}
+
+// 고른 항목을 표시하고 내 글에서 그 자리로 움직여요.
 function markPicked(key) {
   for (const li of document.querySelectorAll('[data-key]')) {
     const on = li.dataset.key === key;
     li.classList.toggle('on', on);
-    const pick = li.querySelector('.pick');
+    const pick = li.querySelector(':scope > .card-actions > .pick');
     if (pick) pick.setAttribute('aria-pressed', String(on));
   }
   const first = document.querySelector('#manuscript mark.on');
@@ -149,29 +174,6 @@ function markPicked(key) {
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const box = first.getBoundingClientRect();
   if (box.top < 80 || box.bottom > window.innerHeight - 40) first.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
-}
-
-// 넓은 화면: 여백 메모를 원고의 번호 높이에 맞춰 세워요. 겹치면 아래로 밀어요. 좁은 화면에서는 원고 아래에 차례로 놓여요.
-function alignNotes() {
-  const margin = document.getElementById('notes');
-  if (!margin) return;
-  const cards = [...margin.querySelectorAll('.note-card')];
-  const wide = getComputedStyle(margin).position === 'relative';
-  if (!wide) {
-    for (const c of cards) c.style.top = '';
-    margin.style.minHeight = '';
-    return;
-  }
-  const base = margin.getBoundingClientRect().top;
-  let floor = 0;
-  for (const c of cards) {
-    const sup = document.querySelector(`#manuscript sup.n[data-n="${c.dataset.n}"]`);
-    const want = sup && c.dataset.n ? sup.getBoundingClientRect().top - base - 6 : floor;
-    const top = Math.max(want, floor);
-    c.style.top = `${Math.round(top)}px`;
-    floor = top + c.offsetHeight + 14;
-  }
-  margin.style.minHeight = `${Math.round(floor)}px`;
 }
 
 // 7-2: 키워드를 누르면 네이버 화면을 새 탭으로 열어요. 링크만 만들어요.

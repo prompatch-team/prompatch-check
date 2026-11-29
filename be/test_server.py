@@ -186,7 +186,7 @@ class Api(ServerCase):
             raise ai_extract.ExtractError("API 키가 맞지 않아요") from ValueError(SECRET_GUIDE)
         with mock.patch.object(ai_extract, "call_llm", broken), captured() as logs:
             r = self.post("/api/extract", {"guide": SECRET_GUIDE + " " + ANY_GUIDE})
-        self.assertEqual((r.status_code, r.json()), (502, {"error": "조건을 뽑지 못했어요. 잠시 뒤에 다시 해 주세요."}))
+        self.assertEqual((r.status_code, r.json()), (502, {"error": "가이드를 읽지 못했어요. 잠시 뒤에 다시 해 주세요."}))
         self.assertNotIn(SECRET_GUIDE, "\n".join(logs.output))
 
     def test_feedback_needs_consent_and_stores_only_condition_and_status(self):
@@ -255,7 +255,7 @@ class Privacy(ServerCase):
         for draft in ("ㅋㅋㅋㅋㅋㅋ", "가" * 500, quotes, "녹차 " * (server.AI_MAX_DRAFT // 3 + 1)):
             r = self.post("/api/judge", {"conditions": doc, "request": dict(request, draft_text=draft)})
             self.assertIn(r.status_code, (413, 422), draft[:10])
-            self.assertIn("정성 판단을 하지 않았어요", r.json()["error"])
+            self.assertIn("AI 확인을 하지 않았어요", r.json()["error"])
         self.assertEqual(fake_judge.calls, 0)
         only_static = {"version": "0.4", "conditions": [c for c in doc["conditions"] if c["countable"]]}
         self.assertEqual(self.post("/api/judge", {"conditions": only_static, "request": request}).status_code, 200)

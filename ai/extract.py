@@ -883,7 +883,7 @@ def apply_fixed(guide: str, kept: list[dict], dropped: list[dict], form: str | N
 # 안내에는 코드가 가이드에서 찾은 줄만 실어요. AI가 쓴 인용이나 라벨은 싣지 않아요.
 
 NOTICE_CODES = (QUOTE_NOT_FOUND, VALUE_NOT_IN_GUIDE, SCHEMA_INVALID, LIMIT_EXCEEDED)
-NOTICE_LABEL = "조건 하나를 확인하지 못했어요"
+NOTICE_LABEL = "자동으로 확인하기 어려운 부분"
 NOTICE_QUESTION = "가이드의 이 부분을 직접 봐 주세요"
 NOTICE_QUESTION_NO_LINE = "가이드를 직접 다시 봐 주세요"
 MAX_NOTICES = 10

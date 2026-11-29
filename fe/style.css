@@ -239,7 +239,6 @@ input.title-input:focus { background: var(--c-surface); }
    원고(왼쪽)와 메모(오른쪽)가 주인공. 그 위의 요약과 알림, 아래 목록은 모두 원고 열 폭에 맞춰요. */
 .result-head h1 { font-size: var(--t-2xl); letter-spacing: -0.03em; }
 .result-head h1:focus { outline: none; }
-.summary-more { margin-top: var(--s-2); color: var(--c-text-2); }
 .form-line { margin-top: var(--s-1); font-size: var(--t-sm); color: var(--c-text-2); }
 .form-line button.link { font-size: var(--t-sm); }
 .form-pick { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-3); align-items: center; margin-top: var(--s-2); }
@@ -273,32 +272,41 @@ mark.on.m-hold { background: var(--c-hold-wash); text-decoration: underline dott
 mark.m-tip { background: var(--c-tip-wash); }      /* 도움이 될 팁: 펼쳤을 때만. 밑줄·번호 없이 연한 면으로 */
 sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-height: 0; margin: 0 2px 0 1px; }
 
-/* 여백 메모 */
-.margin { position: relative; }
-.notes { list-style: none; margin: 0; padding: 0; position: relative; }
+/* 오른쪽 결과 칸: ① 고칠 것 ② 직접 볼 것 ③ 잘 지킨 것. PC에서는 긴 글을 내려도 따라와요 */
+.side { position: sticky; top: var(--s-4); max-height: calc(100vh - var(--s-6)); overflow-y: auto; padding: 0 var(--s-1) var(--s-2) 0; }
+.side-group { margin-bottom: var(--s-5); }
+.side-group > h2 { font-size: var(--t-md); margin-bottom: var(--s-2); }
+.side-group > .hint { margin: 0 0 var(--s-2); }
+.notes { list-style: none; margin: 0; padding: 0; }
 .note-card {
-  position: absolute; left: 0; right: 0;
-  display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s-4);
-  padding: var(--s-3) var(--s-4) var(--s-2) calc(var(--s-4) + 36px + var(--s-3));
+  position: relative; margin-bottom: var(--s-3); padding: var(--s-3) var(--s-4) var(--s-2);
   background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); box-shadow: var(--shadow-1);
   transition: box-shadow var(--motion), border-color var(--motion);
 }
 .note-card::before { content: ""; position: absolute; left: -1px; top: -1px; bottom: -1px; width: 3px; background: var(--c-fix); border-radius: var(--r-md) 0 0 var(--r-md); }
+.note-card.hold::before { background: var(--c-hold); }
 .note-card:hover { border-color: var(--c-line-strong); }
 .note-card.on { border-color: var(--c-fix); box-shadow: var(--shadow-2); }
-.note-card .pick { flex-basis: 100%; margin-left: calc(-36px - var(--s-3)); }
-.note-card .num { width: 36px; }
-.note-card .num:not(.whole) { width: 24px; margin-left: var(--s-1); margin-right: var(--s-2); }
-.pick {
-  display: flex; gap: var(--s-3); width: 100%; text-align: left; background: none; border: 0; padding: 0;
-  color: inherit; font: inherit; cursor: pointer;
-}
+.card-main { display: flex; gap: var(--s-3); align-items: flex-start; }
+.card-text .label { font-size: var(--t-xs); font-weight: 400; color: var(--c-text-2); line-height: 1.5; }
+.say { display: block; font-size: var(--t-md); line-height: 1.5; }
+.card-text .tag { align-self: flex-start; }
+.card-actions { display: flex; flex-wrap: wrap; gap: 0 var(--s-4); }
+.card-actions button.link { font-size: var(--t-sm); min-height: 36px; }
+.guide-quote { font-size: var(--t-sm); color: var(--c-text-2); background: var(--c-sunken); border-radius: var(--r-sm); padding: var(--s-2) var(--s-3); margin: 0 0 var(--s-2); }
+.card-tips { list-style: none; margin: var(--s-1) 0 0; padding: var(--s-2) 0 0; border-top: 1px dashed var(--c-line); font-size: var(--t-sm); }
+.card-tips .tip + .tip { margin-top: var(--s-2); }
+.tip-say { color: var(--c-text-2); }
+.sub-cards { list-style: none; margin: var(--s-2) 0 0; padding: 0; }
+.sub-card { border-top: 1px solid var(--c-line); padding: var(--s-2) 0 var(--s-1); }
+.sub-card.on { background: var(--c-fix-wash); }
+.side-fold { border-top: 1px solid var(--c-line); }
 .num {
   flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; margin-top: 1px;
   border-radius: 12px; background: var(--c-fix); color: var(--c-on-brand); font-size: var(--t-xs); font-weight: 700;
 }
 .num.whole { background: transparent; color: var(--c-fix); box-shadow: inset 0 0 0 1px var(--c-fix); padding: 0 var(--s-1); letter-spacing: -0.04em; }
-.card-text { display: block; min-width: 0; }
+.card-text { display: flex; flex-direction: column; min-width: 0; }
 .label { display: block; font-weight: 700; font-size: var(--t-md); line-height: 1.45; }
 .line { display: block; font-size: var(--t-sm); line-height: 1.6; color: var(--c-text-2); }
 /* 글자 수 메모 옆의 작은 안내 "줄바꿈은 세지 않아요" */
@@ -336,7 +344,6 @@ sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-heig
 .hint { color: var(--c-text-2); font-size: var(--t-sm); }
 .rows { list-style: none; margin: var(--s-3) 0 0; padding: 0; }
 .row { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s-4); border-top: 1px solid var(--c-line); padding: var(--s-3) 0 var(--s-2); }
-.row .pick { flex-basis: 100%; }
 .row.on { background: var(--c-surface); box-shadow: -8px 0 0 var(--c-surface), 8px 0 0 var(--c-surface); }
 .row.kept .label { color: var(--c-kept); }
 .row.plain { display: block; }
@@ -385,9 +392,7 @@ sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-heig
 /* ── 반반 화면과 태블릿: 메모는 원고 아래에 차례로 ── */
 @media (max-width: 1080px) {
   .proof { grid-template-columns: 1fr; }
-  .margin, .notes { position: static; }
-  .margin { margin-top: var(--s-4); }
-  .note-card { position: relative; top: auto !important; margin-bottom: var(--s-3); }
+  .side { position: static; max-height: none; overflow: visible; order: -1; margin-bottom: var(--s-5); }   /* 좁은 화면: 결과 칸을 내 글 위에 */
   .result-head, #main > .banner, .needs, .lists { margin-right: 0; }
 }
 

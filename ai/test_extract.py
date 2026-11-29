@@ -523,7 +523,7 @@ class Notices(unittest.TestCase):
         doc, dropped = ex.extract(GUIDE, llm=fake([changed]))
         self.assertEqual((checked(doc), dropped[0]["code"]), ([], ex.QUOTE_NOT_FOUND))
         (n,) = notices(doc)
-        self.assertEqual((n["type"], n["label"], n["countable"]), ("judgment", "조건 하나를 확인하지 못했어요", False))
+        self.assertEqual((n["type"], n["label"], n["countable"]), ("judgment", "자동으로 확인하기 어려운 부분", False))
         self.assertEqual(n["params"], {"question": "가이드의 이 부분을 직접 봐 주세요", "unverified": True})
         self.assertEqual(n["guide_quote"]["text"], "2. 사진은 12장 이상 올려 주세요.")       # 코드가 찾은 가이드의 줄
         self.assertEqual(GUIDE[n["guide_quote"]["start"]:n["guide_quote"]["end"]], n["guide_quote"]["text"])
@@ -563,7 +563,7 @@ class Notices(unittest.TestCase):
         result = engine.check(doc, request)
         self.assertEqual(result["summary"], {"kept": 1, "missing": 0, "hold": 1})
         hold = next(r for r in result["results"] if r["status"] == "hold")
-        self.assertEqual(hold["label"], "조건 하나를 확인하지 못했어요")
+        self.assertEqual(hold["label"], "자동으로 확인하기 어려운 부분")
         self.assertIn("직접", hold["note"])
         self.assertNotIn("셀 수 없는", hold["note"])
 

@@ -97,7 +97,7 @@ PROXY_HOPS = env_number("PROMPATCH_PROXY_HOPS", 0, allow_zero=True)
 # AI에 보내는 글의 한도 (AI를 부르기 전에 확인). 정적 분석 한도(MAX_GUIDE, MAX_DRAFT)보다 클 수는 없어요.
 AI_MAX_GUIDE = min(env_number("PROMPATCH_AI_MAX_GUIDE", MAX_GUIDE), MAX_GUIDE)
 AI_MAX_DRAFT = min(env_number("PROMPATCH_AI_MAX_DRAFT", 20_000), MAX_DRAFT)
-JUDGE_RETRY = "정성 판단은 잠시 뒤 다시 시도해 주세요"
+JUDGE_RETRY = "AI 확인은 잠시 뒤 다시 해 주세요"
 
 
 def _schema(name: str) -> Draft202012Validator:
@@ -129,19 +129,19 @@ def require_small(conditions: dict) -> None:
     """조건 목록이 지나치게 크면 거절해요. 큰 입력으로 서버를 오래 붙잡는 것을 막아요."""
     total = 0
     if len(conditions["conditions"]) > MAX_CONDITIONS:
-        raise Problem(413, "조건이 너무 많아요.")
+        raise Problem(413, "가이드 항목이 너무 많아요.")
     for cond in conditions["conditions"]:
         for value in cond["params"].values():
             items = value if isinstance(value, list) else [value]
             if len(items) > MAX_ITEMS:
-                raise Problem(413, "조건 하나에 키워드가 너무 많아요.")
+                raise Problem(413, "가이드 항목 하나에 키워드가 너무 많아요.")
             total += len(items) if isinstance(value, list) else 0
             if any(isinstance(v, str) and len(v) > MAX_ITEM_CHARS for v in items):
                 raise Problem(413, "키워드나 문구가 너무 길어요.")
             if any(isinstance(v, (dict, list)) for v in items):
                 raise Problem(422, "조건 목록 형식이 달라요: params")
     if total > MAX_ITEMS_TOTAL:
-        raise Problem(413, "조건에 든 키워드가 너무 많아요.")
+        raise Problem(413, "가이드 항목에 든 키워드가 너무 많아요.")
 
 
 class Limiter:
@@ -324,7 +324,7 @@ async def api_extract(request: Request):
     no = ai_client.refuse(guide, AI_MAX_GUIDE)
     if no:
         log_event("ai_skipped", what="guide", code=no[0])
-        raise Problem(413 if no[0] == ai_client.TOO_LONG else 422, f"가이드를 살펴볼 수 없어요. {no[1]}.")
+        raise Problem(413 if no[0] == ai_client.TOO_LONG else 422, f"가이드를 확인할 수 없어요. {no[1]}.")
     # form: 화면의 "바꾸기"로 고른 가이드 형식. 없으면 코드가 가이드 문장으로 알아봐요
     form = data.get("form") if data.get("form") in (*ai_extract.FORM_READERS, ai_extract.GENERAL) else None
     if data.get("ai") is False:
@@ -339,14 +339,14 @@ async def api_extract(request: Request):
         return {"conditions": doc, "dropped": dropped, "form": shown_form(form, guide)}
     if not limiters["extract"].allow(client_ip(request)):
         log_event("limited", route="extract")
-        raise Problem(429, "조건표를 너무 자주 만들었어요. 10분쯤 뒤에 다시 해 주세요.")
+        raise Problem(429, "가이드를 너무 자주 읽었어요. 10분쯤 뒤에 다시 해 주세요.")
     started = time.perf_counter()
     try:
         # 캐시 폴더 없이 불러요. 그래서 가이드 글이 파일에 남지 않아요.
         doc, dropped = await _in_thread(lambda: ai_extract.extract(guide, form=form))
     except ai_extract.ExtractError as why:
         log_event("ai_error", route="extract", code=why.code or "ExtractError", ai_ms=ms(started))
-        raise Problem(502, "조건을 뽑지 못했어요. 잠시 뒤에 다시 해 주세요.") from None
+        raise Problem(502, "가이드를 읽지 못했어요. 잠시 뒤에 다시 해 주세요.") from None
     # 숫자와 정해진 코드만 남겨요 (비용과, 조건을 왜 버렸는지 보려고). 가이드 글과 AI가 쓴 글은 남기지 않아요.
     log_event("extract", ai_ms=ms(started), **tokens(ai_extract.last_usage), **condition_counts(doc["conditions"]),
               dropped=ai_extract.drop_counts(dropped))
@@ -387,7 +387,7 @@ async def api_check(request: Request):
     require_shape("conditions", conditions, "조건 목록")
     require_shape("check-request", req, "점검 요청")
     if len(req["draft_text"]) > MAX_DRAFT:
-        raise Problem(413, f"원고가 너무 길어요. {MAX_DRAFT:,}자까지 돼요.")
+        raise Problem(413, f"글이 너무 길어요. {MAX_DRAFT:,}자까지 돼요.")
     require_small(conditions)
     require_one_post(req)
     result = checked("check", conditions, req)
@@ -400,7 +400,7 @@ async def api_check(request: Request):
 async def api_judge(request: Request):
     """정성 조건(셀 수 없는 조건)만 AI로 판단해 점검 결과를 채워요. 정적 결과는 /api/check로 먼저 보여 줘요.
 
-    AI가 실패하면 502와 "정성 판단은 잠시 뒤 다시 시도해 주세요"를 돌려줘요. 화면은 정적 결과를 그대로 둬요.
+    AI가 실패하면 502와 "AI 확인은 잠시 뒤 다시 해 주세요"를 돌려줘요. 화면은 정적 결과를 그대로 둬요.
     """
     data = await body(request)
     if not limiters["check"].allow(client_ip(request)):      # 정적 분석도 서버 일이라 /api/check와 같은 한도를 먼저 세요
@@ -410,7 +410,7 @@ async def api_judge(request: Request):
     require_shape("conditions", conditions, "조건 목록")
     require_shape("check-request", req, "점검 요청")
     if len(req["draft_text"]) > MAX_DRAFT:
-        raise Problem(413, f"원고가 너무 길어요. {MAX_DRAFT:,}자까지 돼요.")
+        raise Problem(413, f"글이 너무 길어요. {MAX_DRAFT:,}자까지 돼요.")
     require_small(conditions)
     require_one_post(req)
     result = checked("judge", conditions, req)
@@ -420,10 +420,10 @@ async def api_judge(request: Request):
         return result                                   # AI에게 물을 조건이 없으면 부르지 않아요
     no = ai_client.refuse(req["draft_text"], AI_MAX_DRAFT)
     if not no and ai_client.looks_like_guide(req["draft_text"], [c["guide_quote"]["text"] for c in conditions["conditions"]]):
-        no = (ai_client.SAME_AS_GUIDE, "원고 칸에 가이드를 넣은 것 같아요")
+        no = (ai_client.SAME_AS_GUIDE, "내 글 칸에 가이드를 넣은 것 같아요")
     if no:
         log_event("ai_skipped", what="draft", code=no[0])
-        raise Problem(422, f"정성 판단을 하지 않았어요. {no[1]}.")
+        raise Problem(422, f"AI 확인을 하지 않았어요. {no[1]}.")
     if not limiters["judge"].allow(client_ip(request)):
         log_event("limited", route="judge_ai")
         raise Problem(429, f"너무 자주 불렀어요. {JUDGE_RETRY}.")

@@ -3,7 +3,7 @@
 - 보내는 것: 정성 조건의 물음과, 원고 전체 또는 관련 문단만(PROMPATCH_JUDGE_SCOPE=full|related, 기본 full).
 - 받은 판단은 그대로 믿지 않아요. 보낸 조건 id만 받고, 근거 문장(quote)은 원고에 실제로 있는지 코드로 확인해요.
   근거가 원고에 없으면 판단 보류로 바꿔요.
-- 결과는 점검 결과(check-result 0.4)의 results 항목 모양이에요. note는 "AI 판단(참고용)"으로 시작해요.
+- 결과는 점검 결과(check-result 0.4)의 results 항목 모양이에요. note는 "AI 참고"으로 시작해요.
 - 이 파일은 원고 글을 화면, 로그, 파일에 남기지 않아요.
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ SCOPE_ENV = "PROMPATCH_JUDGE_SCOPE"
 NOT_FROM_DRAFT = ("outside_draft",)             # 원고 밖 조건은 원고로 판단할 수 없어요
 MAX_REASON = 120
 RELATED_TOP = 3                                  # related: 조건마다 고르는 문단 수
-AI_NOTE = "AI 판단(참고용)"
+AI_NOTE = "AI 참고"
 
 SYSTEM_PROMPT = """너는 체험단 블로그 원고가 광고주 가이드의 "셀 수 없는 조건"을 지켰는지 살피는 검토자야.
 
@@ -158,7 +158,7 @@ def judge(conditions: dict, draft_text: str, *, llm=None, mode: str | None = Non
         if quote:
             at = find_quote(draft_text, quote)
             if at is None:
-                status, reason = "hold", "AI가 낸 근거 문장을 원고에서 찾지 못했어요. 이 조건은 직접 확인해 주세요"
+                status, reason = "hold", "근거 문장을 내 글에서 못 찾았어요. 글을 보고 직접 확인해 주세요"
                 info["unsupported"] += 1
             else:
                 spans = [{"start": at[0], "end": at[1]}]
