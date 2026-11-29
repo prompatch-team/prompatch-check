@@ -129,7 +129,8 @@ function viewInput() {
     const got = Reader.fromPaste(e.clipboardData.getData('text/html'), e.clipboardData.getData('text/plain'));
     if (got.error) { draftErr.textContent = got.error; return; }
     Object.assign(S, { base: got.request, scenario: null, draft: got.request.draft_text, pasted: got.request.draft_text });
-    if (got.request.title) { S.extra.title = got.request.title; title.value = got.request.title; }   // 보기 화면 복사는 제목을 찾아 채워요
+    // 보기 화면 복사는 제목을 찾아 채워요. 블로거가 먼저 적은 제목이 있으면 그대로 둬요
+    if (got.request.title && !S.extra.title.trim()) { S.extra.title = got.request.title; title.value = got.request.title; }
     draft.value = S.draft;                               // 읽은 본문 글자만 칸에 보여 줘요
     draftErr.textContent = '';
     read.textContent = readLine();
@@ -170,13 +171,14 @@ function viewInput() {
       sheet('draft', '원고', '블로그 에디터에서 쓴 글이에요. 서식째 붙여 넣으면 사진 수도 세어 드려요', [titleField, draft], read, draftErr)),
     h('div', { class: 'go' },
       button('점검하기', 'primary', () => start(), { id: 'check' }),
+      // 원고가 AI 서비스로 가는지는 블로거가 보고 골라야 해서 설정에 접지 않고 버튼 옆에 둬요
+      h('label', { class: 'opt use-ai', for: 'use-ai' }, useAi, h('span', {},
+        '셀 수 없는 조건도 AI로 살펴보기. 켜면 원고 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.',
+        Api.mock ? h('em', { text: ' 예시 모드에서는 쓸 수 없어요.' }) : null)),
       h('details', { class: 'settings', id: 'settings' },
         h('summary', { text: '점검 설정' }),
         h('label', { class: 'opt', for: 'opt-captions' }, captions, h('span', { text: '사진 설명(캡션)도 글자 수에 넣기' })),
-        h('label', { class: 'opt', for: 'opt-tips' }, tips, h('span', { text: '도움이 될 팁 보기 (키워드를 넣을 자리, 띄어쓰기 안내). 점검 결과와 고칠 곳 개수에는 넣지 않아요.' })),
-        h('label', { class: 'opt', for: 'use-ai' }, useAi, h('span', {},
-          '셀 수 없는 조건도 AI로 살펴보기. 켜면 원고 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.',
-          Api.mock ? h('em', { text: ' 예시 모드에서는 쓸 수 없어요.' }) : null)))),
+        h('label', { class: 'opt', for: 'opt-tips' }, tips, h('span', { text: '도움이 될 팁 보기 (키워드를 넣을 자리, 띄어쓰기 안내). 점검 결과와 고칠 곳 개수에는 넣지 않아요.' })))),
     Api.mock && h('details', { class: 'samples', id: 'samples' },
       h('summary', { text: '예시로 해 보기' }),
       h('div', { class: 'sample-list' }, Api.scenarios.map(s => button(s.name, 'quiet', () => {
@@ -236,7 +238,7 @@ async function start() {
   }
   if (!got) return fail('예시 모드에서는 예시 가이드만 점검할 수 있어요. 아래 "예시로 해 보기"를 눌러 주세요.');
   Object.assign(S, { doc: got.doc, original: clone(got.doc), dropped: got.dropped, form: shownForm(got.form), picking: false,
-    scenario: got.scenario || S.scenario, removed: [], extra: fresh(), last: null, changed: null, judged: null,
+    scenario: got.scenario || S.scenario, removed: [], extra: { ...fresh(), title: S.extra.title }, last: null, changed: null, judged: null,
     request: base.request || base, readGuide: guide, aiState: 'reading', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false });
   await check();
   readRest({ t0, first: Math.round(performance.now() - t0) });   // 2단계: 가이드의 나머지는 AI가 읽고, 오면 이어 붙여요
@@ -386,7 +388,9 @@ function card(kind, r, opts = {}) {
   const key = keyOf(kind, r);
   const cond = kind === 'condition' ? S.doc.conditions.find(c => c.id === r.condition_id) : null;
   return noteCard(kind, r, { ...opts, changed: !!(S.changed && S.changed.has(key)), onPick: () => pick(key),
-    foot: feedback(kind, id, r.label, r.status), edit: cond ? editor(cond) : null, edited: !!(cond && S.edits[sig(cond)]) });
+    foot: feedback(kind, id, r.label, r.status), edit: cond ? editor(cond) : null, edited: !!(cond && S.edits[sig(cond)]),
+    // 셀 수 없는 조건이 판단 보류인데 AI가 꺼져 있으면 켤 수 있다고 작게 알려요 (예시 모드는 켤 수 없어서 빼요)
+    hint: cond && r.status === 'hold' && !S.ai && !Api.mock && qualitative({ conditions: [cond] }).length ? 'AI로 살펴보기를 켜면 같이 볼게요' : null });
 }
 
 // 조건 고치기 (가볍게): 그 조건의 값(횟수·장수·글자 수, 키워드·태그)만 고치거나 조건을 지워요.

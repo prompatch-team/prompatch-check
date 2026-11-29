@@ -219,6 +219,7 @@ input.title-input:focus { background: var(--c-surface); }
 .opt { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-2) 0; cursor: pointer; }
 .opt input { width: 20px; height: 20px; margin: 3px 0 0; flex: none; accent-color: var(--c-brand); }
 .opt em { color: var(--c-text-2); font-style: normal; }
+.go .use-ai { font-size: var(--t-sm); max-width: 32em; }
 .samples { margin-top: var(--s-4); }
 .sample-list { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }
 .sample-list .quiet { background: var(--c-sunken); border-color: var(--c-line); font-weight: 400; }
