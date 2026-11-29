@@ -78,7 +78,7 @@ class Sample1(unittest.TestCase):
         self.assertEqual(self.out["summary"], {"kept": 1, "missing": 4, "hold": 3})
 
     def test_answer_key_shortfall_and_space_count(self):
-        self.assertIn("2회 더", self.by_id["c1"]["note"])
+        self.assertIn("2번 더", self.by_id["c1"]["note"])
         self.assertIn("36자 더", self.by_id["c2"]["note"])
         self.assertIn("2장 더", self.by_id["c3"]["note"])
         self.assertEqual(engine.Draft(self.request).chars_with_spaces, 550)   # 정답지 메모: 공백 포함이면 550자 (줄바꿈 안 셈, 11/28)
@@ -160,19 +160,19 @@ class Sample2(unittest.TestCase):
         r = self.by_id["c3"]
         self.assertEqual(r["actual"], 5)   # 본문 글 4번 + 본문 해시태그 1번 (2026-11-27부터 해시태그도 세요)
         self.assertEqual([cut(BODY2, s) for s in r["draft_spans"]], ["바다숲녹차"] * 5)
-        self.assertIn("본문 글 4번 + 해시태그 1번", r["note"])
+        self.assertIn("본문 4번 + 글 속 #태그 1번", r["note"])
 
     def test_length_shows_both_counts_when_guide_is_silent(self):
         note = self.by_id["c11"]["note"]
         d = engine.Draft(GOOD2)
         self.assertEqual(self.by_id["c11"]["actual"], d.chars_with_spaces)     # 가이드가 안 정하면 공백 포함으로 판정
-        self.assertIn(f"공백 포함 {d.chars_with_spaces}자(줄바꿈은 세지 않아요), 공백 제외 {d.chars}자", note)
-        self.assertIn("공백 포함 기준으로 판정했어요 (가이드가 공백 기준을 정하지 않음)", note)
+        self.assertIn(f"띄어쓰기 포함 {d.chars_with_spaces:,}자, 띄어쓰기 빼고 {d.chars:,}자예요(줄바꿈은 세지 않아요)", note)
+        self.assertIn("띄어쓰기까지 포함해서 셌어요. 가이드에 따로 기준이 없어요", note)
 
     def test_counts_say_where_the_number_came_from(self):
         self.assertIn("자동으로 센 사진 수", self.by_id["c12"]["note"])
         typed = engine.check(load("conditions.example-2.json"), dict(GOOD2, counts_source="user"))
-        self.assertIn("입력한 사진 수", typed["results"][11]["note"])
+        self.assertIn("적어 주신 사진 수", typed["results"][11]["note"])
 
 
 class Rules(unittest.TestCase):
@@ -294,8 +294,8 @@ class Rules(unittest.TestCase):
     def test_needs_review_is_judged_and_flagged(self):
         r = one("photo_count", {"min": 5, "needs_review": True}, req("글", photo_count=3))
         self.assertEqual((r["status"], r["expected"], r["actual"]), ("missing", 5, 3))
-        self.assertIn("조건표에서 확인", r["note"])
-        self.assertNotIn("조건표에서 확인", one("photo_count", {"min": 5}, req("글", photo_count=3))["note"])
+        self.assertIn("가이드를 확인해 주세요", r["note"])
+        self.assertNotIn("가이드를 확인해 주세요", one("photo_count", {"min": 5}, req("글", photo_count=3))["note"])
 
     def test_positions_are_capped_but_the_count_is_not(self):
         text = "가 " * 1000
@@ -433,7 +433,7 @@ class BannerDisclosure(unittest.TestCase):
     def test_banner_only_without_words_is_kept(self):
         p = self.p1(banner_top=True, banner_count=1)
         self.assertEqual(p["status"], "kept")
-        self.assertIn("대가성 표시 있음(맨 위 배너)", p["note"])
+        self.assertIn("협찬 표시가 있어요(맨 위 배너)", p["note"])
 
     def test_no_banner_and_no_words_is_missing(self):
         self.assertEqual(self.p1(banner_top=False, banner_count=0)["status"], "missing")
@@ -442,7 +442,7 @@ class BannerDisclosure(unittest.TestCase):
     def test_text_only_paste_cannot_see_the_banner(self):
         p = self.p1(input_mode="text", counts_source="user", banner_top=None)
         self.assertEqual(p["status"], "hold")
-        self.assertIn("대가성 문구를 찾지 못했어요. 배너 그림을 넣었다면 괜찮아요", p["note"])
+        self.assertIn("협찬 문구를 못 찾았어요. 배너 그림을 넣었다면 괜찮아요", p["note"])
         later = run([], req("교재를 써 봤어요.\n\n" * 5 + "제품을 제공받아 작성했어요.", title="교재 후기",
                             input_mode="text", counts_source="user"))
         p = next(p for p in later["principles"] if p["rule_id"] == "p1")
@@ -468,21 +468,21 @@ class Decisions(unittest.TestCase):
         text = "솔바람 차를 마셨어요. 솔바람 좋아요.\n\n#솔바람 #아침솔바람차"
         r = one("keyword_count", {"keywords": ["솔바람"], "min": 3, "pick": "any", "scope": "body"}, req(text))
         self.assertEqual((r["status"], r["actual"], starts(r)), ("kept", 4, [0, 13, 24, 31]))
-        self.assertIn("본문 글 2번 + 해시태그 2번", r["note"])
-        self.assertIn("해시태그로 기준을 채웠어요. 본문 글에도 넣으면 더 자연스러워요", r["note"])
+        self.assertIn("본문 2번 + 글 속 #태그 2번", r["note"])
+        self.assertIn("#태그까지 세서 숫자를 채웠어요(\"솔바람\"). 본문에도 넣으면 더 자연스러워요", r["note"])
         only = one("keyword_count", {"keywords": ["솔바람"], "min": 1, "scope": "body"}, req("차를 마셨어요.\n#솔바람"))
         self.assertEqual(only["status"], "kept")
-        self.assertIn("해시태그로만 채웠어요", only["note"])
+        self.assertIn("#태그로만 채웠어요", only["note"])
         plain = one("keyword_count", {"keywords": ["솔바람"], "min": 2, "scope": "body"}, req(text))
         self.assertNotIn("해시태그로", plain["note"])         # 본문 글만으로 기준을 넘으면 안내하지 않아요
         many = one("keyword_count", {"keywords": ["솔바람", "녹차"], "min": 3, "scope": "body"}, req(text))
-        self.assertIn('"솔바람" 4회(본문 글 2번 + 해시태그 2번)', many["note"])
+        self.assertIn('"솔바람" 4번(본문 2번 + 글 속 #태그 2번)', many["note"])
 
     def test_2_tied_keywords_all_show_their_positions(self):
         text = "가가 나나 가가 나나 다다"
         r = one("keyword_count", {"keywords": ["가가", "나나", "다다"], "min": 3, "pick": "any", "scope": "body"}, req(text))
         self.assertEqual((r["status"], r["actual"], starts(r)), ("missing", 2, [0, 3, 6, 9]))
-        self.assertIn('"가가", "나나" 각 2회', r["note"])
+        self.assertIn('"가가", "나나" 2번', r["note"])
         none = one("keyword_count", {"keywords": ["라라", "마마"], "min": 1, "pick": "any", "scope": "body"}, req(text))
         self.assertEqual((none["actual"], none["draft_spans"]), (0, []))
 
@@ -548,7 +548,7 @@ class Principles(unittest.TestCase):
         # 해시태그 안의 키워드는 반복으로 치지 않아요
         tagged = rule(run(kw5, req("녹차가 맛있어요.\n\n#녹차 #차", hashtags=["#녹차", "#차"])), "p3")
         self.assertEqual((tagged["status"], tagged["draft_spans"]), ("kept", []))
-        self.assertIn('"녹차" 1회', tagged["note"])
+        self.assertIn('"녹차" 1번', tagged["note"])
 
     def test_p4_counts_addresses_once_and_skips_required_links(self):
         def links(n):
@@ -677,7 +677,7 @@ class EditorPaste(unittest.TestCase):
 
         typed = one("photo_count", {"min": 3}, req(text, input_mode="text", counts_source="user", photo_count=3))
         self.assertEqual((typed["status"], typed["actual"]), ("kept", 3))                  # 입력한 수가 먼저예요
-        self.assertIn("입력한 사진 수 기준", typed["note"])
+        self.assertIn("적어 주신 사진 수", typed["note"])
         self.assertIn("서로 달라요", typed["note"])
         same = one("photo_count", {"min": 1}, req(text, input_mode="text", counts_source="user", photo_count=1))
         self.assertNotIn("달라요", same["note"])
@@ -920,8 +920,8 @@ class ViewerPaste(unittest.TestCase):
         r = one("keyword_count", {"keywords": ["녹차"], "min": 1}, req(VIEWER))
         # 제목·[출처]·링크 카드·영상 제목·맨 아래 태그 목록은 빼요. 본문 글 2회 + 본문에 쓴 해시태그 2회 (2026-11-27부터)
         self.assertEqual(r["actual"], 4)
-        self.assertIn("본문 글 2번 + 해시태그 2번", r["note"])
-        self.assertIn("보기 화면에서 딸려 온 줄", one("length", {"min": 1, "count_spaces": False}, req(VIEWER))["note"])
+        self.assertIn("본문 2번 + 글 속 #태그 2번", r["note"])
+        self.assertIn("블로그 화면에서 딸려 온 줄", one("length", {"min": 1, "count_spaces": False}, req(VIEWER))["note"])
 
     def test_spans_still_point_into_the_pasted_text(self):
         r = one("keyword_count", {"keywords": ["녹차"], "min": 1}, req(VIEWER))
@@ -978,17 +978,17 @@ class RealCaseRules(unittest.TestCase):
         text = "가나 가나 다라 다라 다라"
         r = one("keyword_count", {"keywords": ["가나", "다라", "마바"], "min": 5, "pick": "sum"}, req(text))
         self.assertEqual((r["status"], r["actual"]), ("kept", 5))
-        self.assertIn("합계 5회", r["note"])
+        self.assertIn("합계 5번", r["note"])
         short = one("keyword_count", {"keywords": ["가나", "다라"], "min": 6, "pick": "sum"}, req(text))
         self.assertEqual((short["status"], short["actual"]), ("missing", 5))
-        self.assertIn("1회 더", short["note"])
+        self.assertIn("1번 더", short["note"])
         anyone = one("keyword_count", {"keywords": ["가나", "다라"], "min": 5, "pick": "any"}, req(text))
         self.assertEqual(anyone["status"], "missing")          # 하나만 세면 3회라서 빠짐 (합계와 다름)
 
     def test_photo_count_can_include_videos(self):
         r = one("photo_count", {"min": 15, "include_video": True}, req("본문", photo_count=13, video_count=2))
         self.assertEqual((r["status"], r["actual"]), ("kept", 15))
-        self.assertIn("동영상 2개 포함", r["note"])
+        self.assertIn("동영상 2개를 함께 셌어요", r["note"])
         r = one("photo_count", {"min": 15, "include_video": True}, req("본문", photo_count=13, video_count=None))
         self.assertEqual(r["status"], "hold")
 
@@ -1002,10 +1002,10 @@ class RealCaseRules(unittest.TestCase):
     def test_photo_count_maximum(self):
         over = one("photo_count", {"min": 15, "max": 20}, req("본문", photo_count=22))
         self.assertEqual((over["status"], over["actual"]), ("missing", 22))
-        self.assertIn("최대 20장", over["note"])
+        self.assertIn("가이드 20장 이하", over["note"])
         ok = one("photo_count", {"min": 15, "max": 20}, req("본문", photo_count=18))
         self.assertEqual(ok["status"], "kept")
-        self.assertIn("최대 20장", ok["note"])
+        self.assertIn("20장 이하", ok["note"])
 
 
 class NewCountingRules(unittest.TestCase):
@@ -1016,10 +1016,10 @@ class NewCountingRules(unittest.TestCase):
     def test_gangnam_keyword_two_times_is_missing_and_three_times_is_kept(self):
         two = one("keyword_count", self.GANGNAM, req("솔바람찻집 솔바람찻집 성수카페"))
         self.assertEqual((two["status"], two["actual"]), ("missing", 2))
-        self.assertIn('키워드별: "솔바람찻집" 2회, "성수카페" 1회', two["note"])
+        self.assertIn('키워드별: "솔바람찻집" 2번, "성수카페" 1번', two["note"])
         three = one("keyword_count", self.GANGNAM, req("솔바람찻집 솔바람찻집 솔바람찻집 성수카페"))
         self.assertEqual((three["status"], three["actual"]), ("kept", 3))
-        self.assertIn('"솔바람찻집" 3회(3회 이상), "성수카페" 1회', three["note"])     # 3회 이상인 것을 표시해요
+        self.assertIn('"솔바람찻집" 3번(충분), "성수카페" 1번', three["note"])     # 3회 이상인 것을 표시해요
 
     def test_free_keyword_empty_is_hold_and_filled_is_counted(self):
         free = {"keywords": [], "min": 3, "pick": "each", "scope": "body", "free": True}
@@ -1039,8 +1039,8 @@ class NewCountingRules(unittest.TestCase):
         four = {"keywords": ["가나", "다라", "마바", "사아"], "pick": "both"}
         some = one("title_keyword", four, req("본문", title="가나 이야기"))
         self.assertEqual(some["status"], "hold")
-        self.assertIn("전부 넣는 기준이면 빠짐, 하나 이상 기준이면 지킴", some["note"])
-        self.assertIn("가이드 기준 확인 필요", some["note"])
+        self.assertIn("전부 넣는 뜻이면 고칠 것, 하나 이상이면 잘 지킴", some["note"])
+        self.assertIn("가이드를 확인해 주세요", some["note"])
         self.assertEqual(one("title_keyword", four, req("본문", title="가나 다라 마바 사아"))["status"], "kept")
         self.assertEqual(one("title_keyword", four, req("본문", title="다른 제목"))["status"], "missing")
 
@@ -1048,8 +1048,8 @@ class NewCountingRules(unittest.TestCase):
         both = {"keywords": ["가나", "다라"], "min": 2, "pick": "both", "scope": "body"}
         r = one("keyword_count", both, req("가나 가나 다라"))
         self.assertEqual(r["status"], "hold")
-        self.assertIn("키워드마다 2회 기준이면 빠짐, 하나만 2회 기준이면 지킴", r["note"])
-        self.assertIn("가이드 기준 확인 필요", r["note"])
+        self.assertIn("키워드마다 2번이면 고칠 것, 하나만 2번이면 잘 지킴", r["note"])
+        self.assertIn("가이드를 확인해 주세요", r["note"])
         self.assertEqual(one("keyword_count", both, req("가나 가나 다라 다라"))["status"], "kept")
         self.assertEqual(one("keyword_count", both, req("가나 다라"))["status"], "missing")
 
@@ -1078,14 +1078,14 @@ class NewCountingRules(unittest.TestCase):
         text = "가나 다라\n마바"
         silent = one("length", {"min": 1, "count_spaces": None}, req(text))
         self.assertEqual(silent["actual"], len("가나 다라마바"))                    # 줄바꿈은 안 세요 (2026-11-28)
-        self.assertIn("공백 포함 7자(줄바꿈은 세지 않아요), 공백 제외 6자", silent["note"])
+        self.assertIn("띄어쓰기 포함 7자, 띄어쓰기 빼고 6자예요(줄바꿈은 세지 않아요)", silent["note"])
         self.assertEqual(one("length", {"min": 1, "count_spaces": False}, req(text))["actual"], 6)
         self.assertEqual(one("length", {"min": 1, "count_spaces": True}, req(text))["actual"], 7)
 
     def test_text_only_count_says_so(self):
         text_req = req("글만 붙여 넣었어요", input_mode="text", counts_source="user")
-        self.assertIn("글자만으로 센 값", one("length", {"min": 1, "count_spaces": None}, text_req)["note"])
-        self.assertNotIn("글자만으로 센 값", one("length", {"min": 1, "count_spaces": None}, req("서식에서 읽었어요"))["note"])
+        self.assertIn("글자만 붙여 넣어서", one("length", {"min": 1, "count_spaces": None}, text_req)["note"])
+        self.assertNotIn("글자만 붙여 넣어서", one("length", {"min": 1, "count_spaces": None}, req("서식에서 읽었어요"))["note"])
 
 
 # fe/selftest.js의 SE_HTML(스마트에디터 서식)과 같은 글을 보기 화면에서 글자로 복사한 모양 (지어낸 글)
@@ -1161,7 +1161,7 @@ class Tips(unittest.TestCase):
         (place,) = self.kind("keyword_place")
         self.assertEqual([cut(TIP_BODY, s) for s in place["draft_spans"]],
                          ["주말에 부산 여행을 갔다가 돌솥집에 다녀왔어요.", "다음에 부모님과 또 가려고요. 추천해요."])
-        self.assertIn("3회가 더 필요할 때", place["note"])
+        self.assertIn("3번 더 넣을 때", place["note"])
         self.assertIn("우리 기준", place["note"])
         enough = [dict(TIP_CONDS[1], params=dict(TIP_CONDS[1]["params"], min=1))]
         self.assertEqual(run(enough, TIP_REQ)["tips"], [])                              # 기준을 채웠으면 팁이 없어요

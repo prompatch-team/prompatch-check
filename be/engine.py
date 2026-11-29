@@ -81,7 +81,19 @@ FTC_NOTE = "공정위가 부적절하다고 밝힌 표현이에요"             
 NAVER_NOTE = "네이버가 불리하다고 밝힌 패턴이에요"               # p4, p5
 # p3: 공식 숫자 기준이 없어서 공식 안내 문장만 옮기고 "확인해 보세요"까지만 말해요
 KEYWORD_NOTE = "네이버는 관련 없는 키워드를 억지로 넣지 말라고 안내해요. 확인해 보세요"
-TITLE_UNKNOWN = "제목을 몰라서 판단 보류예요. 제목을 적어 주시면 함께 볼게요"
+TITLE_UNKNOWN = "제목을 몰라서 아직 못 봤어요. 제목을 적어 주시면 함께 볼게요"
+
+
+# 화면 문구 (docs/plain-words.md): "(지금 N · 가이드 M 이상)" 모양으로 목표 숫자를 같이 보여 줘요.
+# 가이드의 이상·이하를 그대로 써요. "넘게", "보다 많이"로 바꾸지 않아요.
+def now(actual: int, need: int, unit: str, op: str = "이상") -> str:
+    return f"(지금 {actual:,}{unit} · 가이드 {need:,}{unit} {op})"
+
+
+def ieyo(unit: str) -> str:
+    """단위 뒤의 "이에요/예요" (장이에요, 개예요)."""
+    last = unit[-1] if unit else "요"
+    return "이에요" if "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 else "예요"
 
 
 # ── 원고 읽기 ────────────────────────────────────────────────────────────
@@ -575,18 +587,18 @@ def rule_title_keyword(c, p, d):
     if pick == "both":
         # 가이드가 "전부"인지 "하나 이상"인지 말하지 않은 4개 이상 목록: 두 해석을 같이 보여 줘요 (우리 기준)
         every, one = len(found) == len(keywords), bool(found)
-        word = lambda ok: "지킴" if ok else "빠짐"
-        note = (f"제목에 있는 키워드 {len(found)}개" + (f": {quoted(found)}" if found else "")
-                + f". 전부 넣는 기준이면 {word(every)}, 하나 이상 기준이면 {word(one)}이에요. 가이드 기준 확인 필요")
+        word = lambda ok: "잘 지킴" if ok else "고칠 것"
+        note = (f"전부 넣는 뜻이면 {word(every)}, 하나 이상이면 {word(one)}이에요. 가이드를 확인해 주세요. "
+                + f"제목에 있는 키워드 {len(found)}개" + (f": {quoted(found)}" if found else ""))
         status = "kept" if every else "missing" if not one else "hold"
         return result(c, status, note, spans, need, len(found), "개")
     if len(found) >= need:
         return result(c, "kept", f"제목에 {quoted(found)} 있어요. {title_front_note(d, spans)}",
                       spans, need, len(found), "개")
     if need == 1:
-        note = f"제목에 키워드가 없어요 ({quoted(keywords)} 중 1개 필요)"
+        note = f"제목에 키워드 하나를 넣어 주세요. 고를 키워드: {quoted(keywords)}"
     else:
-        note = f"제목에 없는 키워드: {quoted(k for k in keywords if k not in found)}"
+        note = f"제목에 {quoted(k for k in keywords if k not in found)}도 넣어 주세요"
     return result(c, "missing", note, spans, need, len(found), "개")
 
 
@@ -631,15 +643,15 @@ def rule_keyword_count(c, p, d):
     def told(k: str) -> str:
         """"키워드" N회, 해시태그가 섞이면 (본문 글 N번 + 해시태그 M번)."""
         n, m = len(per[k]), tags[k]
-        return f'"{k}" {n}회' + (f"(본문 글 {n - m}번 + 해시태그 {m}번)" if m else "")
+        return f'"{k}" {n}번' + (f"(본문 {n - m}번 + 글 속 #태그 {m}번)" if m else "")
 
     def tag_filled(ks: list[str]) -> str:
         """해시태그를 빼면 기준에 못 미치는 키워드 안내 (판정은 지킴 그대로)."""
         short = [k for k in ks if len(per[k]) - tags[k] < need <= len(per[k])]
         if not short:
             return ""
-        how = "해시태그로만 채웠어요" if all(len(per[k]) == tags[k] for k in short) else "해시태그로 기준을 채웠어요"
-        return f". {quoted(short)}는 {how}. 본문 글에도 넣으면 더 자연스러워요"
+        how = "#태그로만 채웠어요" if all(len(per[k]) == tags[k] for k in short) else "#태그까지 세서 숫자를 채웠어요"
+        return f". {how}({quoted(short)}). 본문에도 넣으면 더 자연스러워요"
 
     if p.get("pick") == "both":
         # 가이드가 키워드마다인지 하나만인지 말하지 않았을 때: 두 해석을 같이 보여 줘요 (우리 기준)
@@ -647,9 +659,9 @@ def rule_keyword_count(c, p, d):
         every, one = all(n >= need for n in counts.values()), any(n >= need for n in counts.values())
         actual = max(counts.values())
         spans = [s for v in per.values() for s in v]
-        word = lambda good: "지킴" if good else "빠짐"
-        note = ("키워드별: " + ", ".join(told(k) for k in keywords)
-                + f". 키워드마다 {need}회 기준이면 {word(every)}, 하나만 {need}회 기준이면 {word(one)}이에요. 가이드 기준 확인 필요")
+        word = lambda good: "잘 지킴" if good else "고칠 것"
+        note = (f"키워드마다 {need}번이면 {word(every)}, 하나만 {need}번이면 {word(one)}이에요. 가이드를 확인해 주세요. "
+                + "키워드별: " + ", ".join(told(k) for k in keywords))
         status = "kept" if every else "missing" if not one else "hold"
         note += tag_filled([k for k in keywords if counts[k] >= need])
         if status != "kept" and unknown:
@@ -662,18 +674,21 @@ def rule_keyword_count(c, p, d):
         ok = actual >= need
         used = ", ".join(told(k) for k in keywords if per[k])
         if not used:
-            note = f"키워드가 하나도 없어요 ({quoted(keywords)} 중 골라 합계 {need}회 이상)"
+            note = f"키워드를 합계 {need}번 넣어 주세요 {now(0, need, '번')}. 고를 키워드: {quoted(keywords)}"
+        elif ok:
+            note = f"키워드를 합계 {actual}번 넣었어요 (가이드 합계 {need}번 이상). {used}"
+            if actual - sum(tags.values()) < need:
+                note += ". #태그를 빼면 숫자가 모자라요. 본문에도 넣으면 더 자연스러워요"
         else:
-            note = f"키워드 합계 {actual}회 ({used})" + ("" if ok else f". {need - actual}회 더 필요해요")
-            if ok and actual - sum(tags.values()) < need:
-                note += ". 해시태그를 빼면 기준에 못 미쳐요. 본문 글에도 넣으면 더 자연스러워요"
+            note = f"키워드를 합쳐 {need - actual}번 더 넣어 주세요 {now(actual, need, '번')}. {used}"
     elif p.get("pick", "any") == "each":
         short = [k for k in keywords if len(per[k]) < need]
         actual = min(len(v) for v in per.values())
         spans = [s for v in per.values() for s in v]
         ok = not short
-        note = "모든 키워드가 기준을 넘어요" + tag_filled(keywords) if ok else "기준보다 적은 키워드: " + ", ".join(
-            told(k) for k in short)
+        note = (f"키워드를 모두 충분히 넣었어요 (가이드 각 {need}번 이상)" + tag_filled(keywords) if ok else
+                f"키워드 {len(short)}개를 더 넣어 주세요 (가이드 각 {need}번 이상). "
+                + ", ".join(f'"{k}" {need - len(per[k])}번 더' for k in short) + ". 지금: " + ", ".join(told(k) for k in short))
     else:
         actual = max(len(v) for v in per.values())
         top = [k for k in keywords if len(per[k]) == actual]      # 동률이면 전부
@@ -681,18 +696,19 @@ def rule_keyword_count(c, p, d):
         each_word = " 각" if len(top) > 1 else ""
         ok = actual >= need
         if ok:
-            note = f"{quoted(top)}{each_word} {actual}회 있어요"
+            note = f"{quoted(top)}{each_word} {actual}번 있어요 (가이드 {need}번 이상)"
             if len(keywords) == 1 and tags[top[0]]:
-                note += f" (본문 글 {actual - tags[top[0]]}번 + 해시태그 {tags[top[0]]}번)"
+                note += f". 본문 {actual - tags[top[0]]}번 + 글 속 #태그 {tags[top[0]]}번이에요"
         elif len(keywords) == 1:
-            note = f"{need - actual}회 더 필요해요"
+            k = keywords[0]
+            note = f'"{k}"{josa(k, "eul")} {need - actual}번 더 넣어 주세요 {now(actual, need, "번")}'
         elif actual == 0:
-            note = f"키워드가 하나도 없어요 ({quoted(keywords)} 중 1개를 {need}회 이상)"
+            note = f"키워드 하나를 {need}번 넣어 주세요 {now(0, need, '번')}. 고를 키워드: {quoted(keywords)}"
         else:
-            note = f"가장 많이 쓴 키워드는 {quoted(top)}{each_word} {actual}회예요. {need - actual}회 더 필요해요"
-        if len(keywords) > 1:       # 키워드별 횟수를 모두 보여 주고 기준을 넘은 것을 표시해요
+            note = f"키워드 하나를 {need - actual}번 더 넣어 주세요 {now(actual, need, '번')}. 가장 많이 쓴 키워드: {quoted(top)} {actual}번"
+        if len(keywords) > 1:       # 키워드별 횟수를 모두 보여 주고 숫자를 채운 것을 표시해요
             note += ". 키워드별: " + ", ".join(
-                told(k) + (f"({need}회 이상)" if len(per[k]) >= need else "") for k in keywords)
+                told(k) + ("(충분)" if len(per[k]) >= need else "") for k in keywords)
         if ok:
             note += tag_filled(top)
     if not ok and unknown:
@@ -704,7 +720,7 @@ def rule_keyword_count(c, p, d):
 # 합쳐, 정확히 같은 낱말만 세요. 다른 업체는 rule_keyword_count의 원래 방식(포함 세기, 태그 칸 뺌) 그대로예요.
 PARTICLES = ("에서", "으로", "은", "는", "이", "가", "을", "를", "도", "의", "에", "로", "와", "과")
 TAG_AREA_ASK = "블로그 아래 태그 칸에 넣은 태그를 적어 주시면 함께 셀게요"
-TAG_SCOPE_RULE = "제목 + 본문(해시태그 포함) + 태그 칸을 합쳐 같은 낱말만 셌어요 (강남맛집 기준, 뒤에 붙은 조사 하나는 같은 낱말로 봐요)"
+TAG_SCOPE_RULE = "제목 + 본문(#태그 포함) + 아래 태그 칸을 합쳐 같은 낱말만 셌어요 (강남맛집 방식, 뒤에 붙은 조사 하나는 같은 낱말로 봐요)"
 
 
 def word_hits(text: str, k: str) -> list[int]:
@@ -738,12 +754,12 @@ def tag_scope_count(c, p, d, need: int, keywords: list[str]):
     else:                                                 # any: 고른 키워드 중 하나가 기준을 넘으면 지킴
         actual = max(n.values())
         ok, shown = actual >= need, keywords
-        head = f"{need}회 이상인 키워드가 있어요" if ok else f"{need}회 이상인 키워드가 없어요"
+        head = f"{need}번 이상 쓴 키워드가 있어요" if ok else f"{need}번 이상 쓴 키워드가 없어요"
     spans = [s for k in keywords for part in where[k][:2] for s in part]
     note = f"{head}: " + ", ".join(told(k) for k in shown) + f". {TAG_SCOPE_RULE}"
     status = "kept" if ok else "missing"
     if not ok and d.hidden_tags:
-        status, note = "hold", note + f". 접힌 태그 {d.hidden_tags}개는 세지 못했어요. 태그 칸을 펼쳐 확인해 주세요"
+        status, note = "hold", note + f". 접힌 태그 {d.hidden_tags}개는 세지 못했어요. 아래 태그 칸을 펼쳐 확인해 주세요"
     if not ok and not d.tag_area:         # 글쓰기 화면 복사에는 태그 칸이 따라오지 않아요 (화면이 태그 입력칸을 보여 줘요)
         status, note = "hold", note + f". {TAG_AREA_ASK}"
     if not ok and d.title is None:
@@ -751,7 +767,7 @@ def tag_scope_count(c, p, d, need: int, keywords: list[str]):
     return result(c, status, note, spans, need, actual, "회")
 
 
-TEXT_ONLY = "글자만으로 센 값이에요. 서식(HTML)이 없어서 보기 화면 줄은 규칙으로 뺐어요"
+TEXT_ONLY = "글자만 붙여 넣어서, 블로그 화면의 제목·작성자 줄은 규칙으로 뺐어요"
 
 
 def rule_length(c, p, d):
@@ -760,24 +776,27 @@ def rule_length(c, p, d):
     count_spaces = p.get("count_spaces")
     with_spaces = count_spaces is not False
     actual = d.chars_with_spaces if with_spaces else d.chars
-    kind = "공백 포함" if with_spaces else "공백 제외"
-    note = f"공백 포함 {d.chars_with_spaces}자(줄바꿈은 세지 않아요), 공백 제외 {d.chars}자"
-    note += f". {kind} 기준으로 판정했어요" + (" (가이드가 공백 기준을 정하지 않음)" if count_spaces is None else "")
-    if actual < need:
-        note += f". {need - actual}자 더 필요해요"
-    note += ". 본문 글 블록의 글자만 셌어요 ([사진] 줄, 링크 카드·동영상 제목 제외)"
+    if actual >= need:
+        note = f"글자 수가 충분해요 {now(actual, need, '자')}"
+    else:
+        note = f"{need - actual:,}자 더 써 주세요 {now(actual, need, '자')}"
+    note += ". 띄어쓰기까지 포함해서 셌어요" if with_spaces else ". 띄어쓰기는 빼고 셌어요"
+    if count_spaces is None:
+        note += ". 가이드에 따로 기준이 없어요"
+    note += f". 띄어쓰기 포함 {d.chars_with_spaces:,}자, 띄어쓰기 빼고 {d.chars:,}자예요(줄바꿈은 세지 않아요)"
+    note += ". 본문 글자만 셌어요 ([사진] 줄, 링크 카드·동영상 제목은 빼요)"
     if d.text_mode:
         note += f". {TEXT_ONLY}"
     if d.editor_lines:
         note += f". \"대표사진 삭제\" 같은 편집 화면 줄 {d.editor_lines}개는 세지 않았어요"
     if d.viewer_lines:
-        note += f". 보기 화면에서 딸려 온 줄(제목·작성자·태그 목록·링크 카드 글 등) {d.viewer_lines}개는 세지 않았어요"
+        note += f". 블로그 화면에서 딸려 온 줄(제목·작성자·태그 목록·링크 카드 글 등) {d.viewer_lines}개는 세지 않았어요"
     if d.caption_lines:
         note += f". 사진 설명 {d.caption_lines}줄은 " + ("셌어요" if d.count_captions else "세지 않았어요")
     return result(c, "kept" if actual >= need else "missing", note, (), need, actual, "자")
 
 
-GIF_HOLD = "움짤(GIF) 개수는 아직 따로 세지 않아서 판단 보류예요. 원고의 움짤 수를 직접 확인해 주세요"
+GIF_HOLD = "움짤(GIF) 수는 자동으로 세지 않아요. 내 글의 움짤 수를 직접 확인해 주세요"
 
 
 def count_rule(key: str, name: str, unit: str):
@@ -788,28 +807,32 @@ def count_rule(key: str, name: str, unit: str):
         actual = d.req.get(key)
         seen = d.editor_photos if key == "photo_count" else 0       # 편집 화면 줄로 센 사진 수 (확실하지 않은 값)
         if actual is None and not seen:
-            return result(c, "hold", f"{name} 수를 몰라서 판단 보류예요. {name} 수를 넣으면 판정해요", (), need, None, unit)
-        source = f"입력한 {name} 수 기준" if d.by_user else f"자동으로 센 {name} 수 기준"
+            return result(c, "hold", f"{name} 수를 몰라서 아직 못 봤어요. {name} 수를 알려 주시면 볼게요", (), need, None, unit)
+        source = f"적어 주신 {name} 수예요" if d.by_user else f"자동으로 센 {name} 수예요"
         if actual is None:          # 받은 숫자가 없을 때만 편집 화면 줄 수를 써요
-            actual, source = seen, f"\"대표사진\" 줄로 센 {name} 수 기준. 다르면 {name} 수를 직접 넣어 주세요"
+            actual, source = seen, f"\"대표사진\" 줄로 센 {name} 수예요. 다르면 {name} 수를 직접 넣어 주세요"
         elif seen and seen != actual:
-            source += f". 원고의 \"대표사진\" 줄은 {seen}개라서 서로 달라요"
+            source += f". 내 글의 \"대표사진\" 줄은 {seen}개라서 서로 달라요"
         if key == "photo_count" and p.get("include_video") is True:
             # 강남맛집 "동영상을 포함하여 사진은 최소 15장": 동영상도 장수에 넣어요
             video = d.req.get("video_count")
             if video is None:
-                return result(c, "hold", "동영상을 포함해 세는 조건인데 동영상 수를 몰라서 판단 보류예요. 동영상 수를 넣으면 판정해요",
+                return result(c, "hold", "동영상도 함께 세는데 동영상 수를 몰라요. 동영상 수를 알려 주시면 볼게요",
                               (), need, None, unit)
             actual += video
-            source += f", 동영상 {video}개 포함"
+            source += f". 동영상 {video}개를 함께 셌어요"
         top = p.get("max")
         top = top if isinstance(top, int) and not isinstance(top, bool) and top >= need else None
         if top is not None and actual > top:
-            return result(c, "missing", f"{actual - top}{unit} 많아요. 최대 {top}{unit}까지예요 ({source})", (), need, actual, unit)
-        limit = f", 최대 {top}{unit}" if top is not None else ""
+            return result(c, "missing", f"{name}이 {actual - top}{unit} 많아요 {now(actual, top, unit, '이하')}. {source}",
+                          (), need, actual, unit)
+        limit = f", {top}{unit} 이하" if top is not None else ""
         if actual >= need:
-            return result(c, "kept", f"{name} {actual}{unit}{limit} ({source})", (), need, actual, unit)
-        return result(c, "missing", f"{need - actual}{unit} 더 필요해요{limit} ({source})", (), need, actual, unit)
+            head = f"{name} {actual}{unit}{ieyo(unit)}" if p.get("needs_review") else \
+                f"{name} {actual}{unit}{ieyo(unit)} (가이드 {need}{unit} 이상{limit})"
+            return result(c, "kept", f"{head}. {source}", (), need, actual, unit)
+        return result(c, "missing", f"{name}을 {need - actual}{unit} 더 넣어 주세요 (지금 {actual}{unit} · 가이드 {need}{unit} 이상{limit}). "
+                      f"{source}", (), need, actual, unit)
     return rule
 
 
@@ -817,24 +840,24 @@ def rule_map(c, p, d):
     has_map = d.req.get("has_map")
     position = p.get("position")
     if has_map is None:
-        return result(c, "hold", "지도가 있는지 몰라서 판단 보류예요. 지도 여부를 넣으면 판정해요")
+        return result(c, "hold", "지도를 넣었는지 몰라요. 지도가 있는지 알려 주시면 볼게요")
     if not has_map:
-        note = "지도를 첨부하지 않았다고 입력했어요" if d.by_user else "서식에서 지도를 찾지 못했어요 (자동으로 찾은 결과)"
-        return result(c, "missing", note)
+        note = "지도를 넣지 않았다고 알려 주셨어요" if d.by_user else "붙여 넣은 글에서 지도를 못 찾았어요(자동으로 찾은 결과)"
+        return result(c, "missing", f"지도를 넣어 주세요. {note}")
     if position is None:
         return result(c, "kept", "지도가 있어요")
     if position != "bottom":
-        return result(c, "hold", "이 위치 조건은 아직 판정 규칙이 없어서 판단 보류예요")
+        return result(c, "hold", "이 위치는 아직 자동으로 못 봐요. 글을 보고 직접 확인해 주세요")
     starts = d.map_starts
     if not starts:
-        return result(c, "hold", "지도는 있지만 글 안 위치를 몰라서 \"하단\"인지는 판단 보류예요")
+        return result(c, "hold", "지도는 있어요. \"하단\"에 있는지는 글을 보고 직접 확인해 주세요")
     last = max(starts)
     spans = [body_span(last, last + len("[지도]"))]
     rule = "지도 뒤에 글 문단이 없으면 하단으로 봐요 (해시태그 줄, 주소 줄, 사진 줄은 글로 안 봐요)"
     if d.text_after(last):
         if p.get("strict") is False:      # 강남맛집: 위치가 달라도 검수를 통과한 글이 있어서 확인해 주세요로 (2026-11-28)
-            return result(c, "hold", f"지도 뒤에 글이 더 있어요. \"하단\" 위치가 가이드와 맞는지 확인해 주세요. {rule}", spans)
-        return result(c, "missing", f"지도 뒤에 글이 더 있어요. {rule}", spans)
+            return result(c, "hold", f"지도 뒤에 글이 더 있어요. \"하단\"이 맞는지 가이드를 확인해 주세요. {rule}", spans)
+        return result(c, "missing", f"지도를 글 맨 아래로 옮겨 주세요. 지금은 지도 뒤에 글이 더 있어요. {rule}", spans)
     return result(c, "kept", f"지도가 글 맨 아래에 있어요. {rule}", spans)
 
 
@@ -846,15 +869,16 @@ def rule_link(c, p, d):
         spans = [l["span"] for l in hits if l["span"]]
         if hits:
             return result(c, "kept", "가이드가 정한 주소의 링크가 있어요", spans, 1, 1, "개")
-        actual, note = 0, "가이드가 정한 주소의 링크를 찾지 못했어요"
+        actual, note = 0, "가이드가 정한 주소의 링크를 넣어 주세요. 지금은 그 주소가 없어요"
     else:
         actual = len(d.links)
         spans = [l["span"] for l in d.links if l["span"]]
         if actual >= need:
-            return result(c, "kept", f"링크 {actual}개 (같은 주소는 1개로 셈)", spans, need, actual, "개")
-        note = f"링크 {need - actual}개 더 필요해요 (같은 주소는 1개로 셈)"
+            return result(c, "kept", f"링크 {actual}개가 있어요 (가이드 {need}개 이상). 같은 주소는 1개로 셌어요",
+                          spans, need, actual, "개")
+        note = f"링크를 {need - actual}개 더 넣어 주세요 {now(actual, need, '개')}. 같은 주소는 1개로 셌어요"
     if d.text_mode:
-        return result(c, "hold", "글만 붙여 넣어서 링크 카드는 확인할 수 없어요. 본문에 적힌 주소만 셌어요",
+        return result(c, "hold", "글만 붙여 넣어서 링크 카드는 못 셌어요. 본문에 적힌 주소만 셌어요",
                       (), need if not url else 1, actual, "개")
     return result(c, "missing", note, (), need if not url else 1, actual, "개")
 
@@ -873,9 +897,9 @@ def rule_hashtag(c, p, d):
     if len(found) >= need:
         return result(c, "kept", f"{', '.join(found)} 태그가 있어요", spans, need, len(found), "개")
     if need == 1:
-        note = f"태그가 없어요 ({', '.join(tags)} 중 1개 필요). 본문과 입력한 태그에서 찾았어요"
+        note = f"태그 하나를 넣어 주세요. 고를 태그: {', '.join(tags)}. 본문과 적어 주신 태그에서 찾았어요"
     else:
-        note = f"없는 태그: {', '.join(t for t in tags if t not in found)}. 본문과 입력한 태그에서 찾았어요"
+        note = f"{', '.join(t for t in tags if t not in found)} 태그를 넣어 주세요. 본문과 적어 주신 태그에서 찾았어요"
     return result(c, "missing", note, spans, need, len(found), "개")
 
 
@@ -886,7 +910,8 @@ def rule_exact_phrase(c, p, d):
     bad_found = [x for x in forbidden if any(find_all(t, x) for _, t in texts)]
     bad = [span(f, s, s + len(x)) for x in forbidden for f, t in texts for s in find_all(t, x)]
     if bad:
-        return result(c, "missing", f"쓰면 안 되는 표기가 {len(bad)}곳 있어요: {quoted(bad_found)}", bad)
+        return result(c, "missing", f"표기를 바꿔 주세요. {quoted(bad_found)}{josa(bad_found[0], 'ro') if len(bad_found) == 1 else ''} "
+                      f"쓴 곳이 {len(bad)}곳 있어요" + (f'. 가이드 표기는 "{allowed}"예요' if allowed else ""), bad)
     if unknown:
         return result(c, "hold", TITLE_UNKNOWN)
     good = [span(f, s, s + len(allowed)) for f, t in texts for s in find_all(t, allowed)] if allowed else []
@@ -922,14 +947,14 @@ def rule_banned_terms(c, p, d):
                 if word:
                     inside.append(word)
     if spans:
-        note = "금지어가 있어요: " + ", ".join(f'"{t}" {n}곳' for t, n in counts.items())
+        note = f"쓰면 안 되는 말을 빼 주세요: " + ", ".join(f'"{t}" {n}곳' for t, n in counts.items())
         if inside:
             words = quoted(dict.fromkeys(inside))
             note += f". 그중 {len(inside)}곳은 다른 단어 안에 들어 있어요: {words}"
         return result(c, "missing", note, spans, 0, len(spans), "곳")
     if unknown:
-        return result(c, "hold", f"본문에는 금지어가 없어요. {TITLE_UNKNOWN}", (), 0, 0, "곳")
-    return result(c, "kept", "금지어가 없어요", (), 0, 0, "곳")
+        return result(c, "hold", f"본문에는 쓰면 안 되는 말이 없어요. {TITLE_UNKNOWN}", (), 0, 0, "곳")
+    return result(c, "kept", "쓰면 안 되는 말이 없어요", (), 0, 0, "곳")
 
 
 def rule_required_phrase(c, p, d):
@@ -940,11 +965,11 @@ def rule_required_phrase(c, p, d):
     spans = [span(f, s, s + len(phrase)) for f, t in texts for s in find_all(t, phrase)]
     if not spans:
         if unknown:
-            return result(c, "hold", f"본문에는 필수 문구가 없어요. {TITLE_UNKNOWN}")
-        return result(c, "missing", f'필수 문구가 없어요: "{phrase}"')
+            return result(c, "hold", f"본문에는 꼭 넣을 문구가 없어요. {TITLE_UNKNOWN}")
+        return result(c, "missing", f'"{phrase}" 문구를 넣어 주세요')
     if p.get("after"):
-        return result(c, "hold", f'문구는 있어요. "{p["after"]}" 아래에 있는지는 판단 보류예요. {CHECK_YOURSELF}', spans)
-    return result(c, "kept", "필수 문구가 있어요", spans)
+        return result(c, "hold", f'문구는 있어요. "{p["after"]}" 아래에 있는지 직접 확인해 주세요', spans)
+    return result(c, "kept", "꼭 넣을 문구가 있어요", spans)
 
 
 def disclosure_hits(d: Draft, guide_phrases: list[str], use_terms: bool) -> list[dict]:
@@ -970,9 +995,9 @@ def where_top(s: dict) -> str:
     return "제목에 있어요" if s.get("field") == "title" else "본문 첫 문단에 있어요"
 
 
-BANNER_TOP_NOTE = "대가성 표시 있음(맨 위 배너). 글 맨 위에 체험단 배너가 있어요"
+BANNER_TOP_NOTE = "협찬 표시가 있어요(맨 위 배너). 글 맨 위에 체험단 배너가 있어요"
 BANNER_RULE = "\"맨 위\" = 첫 사진 블록이나 첫 3블록 안(우리 기준)"
-BANNER_UNSEEN = "대가성 문구를 찾지 못했어요. 배너 그림을 넣었다면 괜찮아요"
+BANNER_UNSEEN = "협찬 문구를 못 찾았어요. 배너 그림을 넣었다면 괜찮아요"
 
 
 def banner_unseen(d: Draft, phrase) -> str:
@@ -984,25 +1009,25 @@ def rule_disclosure(c, p, d):
     phrase = p.get("phrase")
     position = p.get("position")
     if position not in (None, "top"):
-        return result(c, "hold", "이 위치 조건은 아직 판정 규칙이 없어서 판단 보류예요")
+        return result(c, "hold", "이 위치는 아직 자동으로 못 봐요. 글을 보고 직접 확인해 주세요")
     hits = disclosure_hits(d, [phrase] if phrase else [], use_terms=not phrase)
-    by_list = "" if phrase else " (대가성 표현 목록은 우리 기준)"
+    by_list = "" if phrase else " (협찬 표현 목록은 우리 기준)"
     top = [s for s in hits if is_top(d, s)]
     if position is None and hits:
-        return result(c, "kept", f"대가성 문구가 있어요{by_list}", hits[:1])
+        return result(c, "kept", f"협찬 문구가 있어요{by_list}", hits[:1])
     if top:
         return result(c, "kept", f"{where_top(top[0])}{by_list}", top[:1])
     if d.banner_top and not phrase:        # 가이드가 문구를 정하지 않았으면 맨 위 체험단 배너도 대가성 표시예요
         return result(c, "kept", BANNER_TOP_NOTE)
     if hits:
-        return result(c, "missing", f"대가성 문구가 첫 부분이 아니라 뒤쪽에 있어요{by_list}" + banner_unseen(d, phrase), hits)
+        return result(c, "missing", f"협찬 문구를 글 맨 앞으로 옮겨 주세요. 지금은 뒤쪽에 있어요{by_list}" + banner_unseen(d, phrase), hits)
     if not phrase and d.banner_top is None:
         return result(c, "hold", BANNER_UNSEEN + (f". {TITLE_UNKNOWN}" if d.title is None else ""))
     if d.title is None:
-        return result(c, "hold", f"본문에서 대가성 문구를 찾지 못했어요{by_list}. {TITLE_UNKNOWN}")
-    note = "가이드가 정한 대가성 문구를 찾지 못했어요" if phrase else f"대가성 문구를 찾지 못했어요{by_list}"
+        return result(c, "hold", f"본문에서 협찬 문구를 못 찾았어요{by_list}. {TITLE_UNKNOWN}")
+    note = "가이드가 정한 협찬 문구를 넣어 주세요" if phrase else f"협찬 문구를 넣어 주세요{by_list}"
     if phrase and any(is_top(d, s) for s in disclosure_hits(d, [], use_terms=True)):
-        note += ". 첫 부분에 대가성 표현은 있지만 가이드 문구와 같지 않아요"
+        note += ". 첫 부분에 협찬 표현은 있지만 가이드 문구와 같지 않아요"
     return result(c, "missing", note)
 
 
@@ -1022,14 +1047,14 @@ RULES = {
 }
 
 # 셀 수 없는 조건은 12/1 범위에서 AI로 판단하지 않아요. 판단 보류로 두고 직접 확인하라고 알려요.
-CHECK_YOURSELF = "이 조건은 직접 확인해 주세요"
+CHECK_YOURSELF = "직접 확인해 주세요"
 HOLD_NOTES = {
-    "photo_count": f"사진에 무엇이 찍혔는지는 확인할 수 없어요. {CHECK_YOURSELF}",
-    "outside_draft": f"원고 밖 조건이라 여기서는 확인할 수 없어요. {CHECK_YOURSELF}",
+    "photo_count": f"사진에 무엇이 찍혔는지는 알 수 없어요. 글을 보고 {CHECK_YOURSELF}",
+    "outside_draft": f"글 밖에서 확인할 것이에요. {CHECK_YOURSELF}",
 }
-HOLD_DEFAULT = f"셀 수 없는 조건이라 판단 보류예요. {CHECK_YOURSELF}"
+HOLD_DEFAULT = f"자동으로 세기 어려워요. 글을 보고 {CHECK_YOURSELF}"
 # AI가 낸 조건을 코드가 확인하지 못해 "직접 봐 주세요" 안내로 남긴 조건 (params.unverified)
-HOLD_UNVERIFIED = "가이드에서 조건을 제대로 읽지 못했어요. 가이드의 이 부분을 직접 보고 원고를 확인해 주세요"
+HOLD_UNVERIFIED = "이건 자동으로 확인하기 어려워요. 가이드를 보고 직접 확인해 주세요"
 
 
 def rule_hold(c, p, d):
@@ -1042,7 +1067,8 @@ RULES["outside_draft"] = RULES["judgment"] = rule_hold
 # 기준 숫자(min)가 꼭 있어야 판정할 수 있는 조건. 없으면 1 같은 값을 지어내지 않고 판단 보류예요
 # (감자님 be/counter.py의 "기준 횟수가 없어서 판단하지 않아요" 규칙)
 NEEDS_MIN = {"keyword_count": "회", "length": "자", "photo_count": "장", "video_count": "개"}
-NO_MIN = "기준 숫자가 없어서 판단 보류예요. 조건표에서 숫자를 넣어 주세요"
+NO_MIN = "가이드에서 숫자를 못 찾았어요. 가이드 숫자를 넣어 주세요"
+UNIT_WORD = {"장": "몇 장", "개": "몇 개", "회": "몇 번", "자": "몇 자"}
 
 
 def judge(cond: dict, d: Draft) -> dict:
@@ -1054,16 +1080,18 @@ def judge(cond: dict, d: Draft) -> dict:
         return rule_hold(cond, params, d)
     rule = RULES.get(kind)
     if rule is None:
-        return result(cond, "hold", "아직 판정 규칙이 없는 조건이라 판단 보류예요")
+        return result(cond, "hold", "아직 자동으로 못 보는 항목이에요. 글을 보고 직접 확인해 주세요")
     if kind in NEEDS_MIN and params.get("min") is None:
         return result(cond, "hold", NO_MIN, unit=NEEDS_MIN[kind])
     try:
         out = rule(cond, params, d)
-        if params.get("needs_review") is True:
-            out["note"] += ". 기준 숫자는 가이드에서 확인하지 못한 값이에요. 조건표에서 확인해 주세요"
+        if params.get("needs_review") is True:      # 첫 문장 바로 뒤에 넣어요 (화면 카드에 같이 보이게)
+            first, _, rest = out["note"].partition(". ")
+            review = f"가이드에서 {UNIT_WORD.get(out.get('unit'), '숫자가 몇')}인지 못 찾았어요. 가이드를 확인해 주세요"
+            out["note"] = f"{first}. {review}" + (f". {rest}" if rest else "")
         return out
     except (KeyError, TypeError, ValueError):
-        return result(cond, "hold", "조건 값이 형식과 달라서 판단 보류예요. 조건표에서 값을 확인해 주세요")
+        return result(cond, "hold", "가이드 항목 값이 이상해요. 가이드 항목 목록에서 값을 확인해 주세요")
 
 
 # ── 원칙 점검 (네이버·공정위) ────────────────────────────────────────────
@@ -1085,7 +1113,7 @@ def countable(conds: list[dict], kind: str) -> list[dict]:
 
 
 def p1(conds, d):
-    label = "대가성 표시가 제목 또는 첫 부분에 있음"
+    label = "협찬 표시가 제목이나 글 앞에 있음"
     rule = "\"첫 부분\" = 본문 첫 문단(우리 기준)"
     guide_phrases = [c["params"]["phrase"] for c in countable(conds, "disclosure")
                      if isinstance(c["params"].get("phrase"), str) and c["params"]["phrase"].strip()]
@@ -1097,17 +1125,17 @@ def p1(conds, d):
         return principle("p1", label, "kept", f"{BANNER_TOP_NOTE}. {BANNER_RULE}")
     if hits:
         return principle("p1", label, "missing",
-                         f"대가성 표시가 첫 부분에 없고 뒤쪽에 있어요. {PATTERN_NOTE}. {rule}" + banner_unseen(d, None), hits)
+                         f"협찬 표시를 글 앞으로 옮겨 주세요. 지금은 뒤쪽에 있어요. {PATTERN_NOTE}. {rule}" + banner_unseen(d, None), hits)
     if d.banner_top is None:            # 글만 붙여 넣어서 배너 그림을 볼 수 없어요. 없다고 하지 않아요
         return principle("p1", label, "hold", BANNER_UNSEEN + (f". {TITLE_UNKNOWN}" if d.title is None else ""))
     if d.title is None:
-        return principle("p1", label, "hold", f"본문에서 대가성 표시를 찾지 못했어요. {TITLE_UNKNOWN}")
+        return principle("p1", label, "hold", f"본문에서 협찬 표시를 못 찾았어요. {TITLE_UNKNOWN}")
     return principle("p1", label, "missing",
-                     f"대가성 표시를 찾지 못했어요. {PATTERN_NOTE}. 대가성 표현 목록은 우리 기준이에요")
+                     f"협찬 표시를 넣어 주세요. {PATTERN_NOTE}. 협찬 표현 목록은 우리 기준이에요")
 
 
 def p2(d):
-    label = "모호한 대가성 표현 없음"
+    label = "애매한 협찬 표현 없음"
     spans = []
     for term in phrases.VAGUE_TERMS:
         pattern = re.compile(r"\s*".join(re.escape(ch) for ch in term if not ch.isspace()))
@@ -1116,12 +1144,12 @@ def p2(d):
         spans += [body_span(m.start(), m.end()) for m in pattern.finditer(d.text)]
     if spans:
         return principle("p2", label, "missing",
-                         f"\"받을 수 있음\" 같은 조건부 표현이 있어요. {FTC_NOTE}. 표현 목록은 우리 기준이에요", spans)
-    return principle("p2", label, "kept", "\"수수료를 지급받을 수 있음\" 같은 조건부 표현이 없어요")
+                         f"\"받을 수 있음\" 같은 애매한 표현을 고쳐 주세요. {FTC_NOTE}. 표현 목록은 우리 기준이에요", spans)
+    return principle("p2", label, "kept", "\"수수료를 지급받을 수 있음\" 같은 애매한 표현이 없어요")
 
 
 def p3(conds, d):
-    label = "키워드 과다 반복 없음"
+    label = "같은 키워드 반복 없음"
     limits: dict[str, int] = {}
     for c in countable(conds, "keyword_count"):
         try:
@@ -1131,7 +1159,7 @@ def p3(conds, d):
         except (KeyError, TypeError, ValueError):
             continue
     if not limits:
-        return principle("p3", label, "hold", "가이드에 키워드 횟수 조건이 없어서 판단 보류예요")
+        return principle("p3", label, "hold", "가이드에 키워드 횟수가 없어서 아직 못 봤어요")
 
     spans, notes, most = [], [], None
     for k, need in limits.items():
@@ -1141,7 +1169,7 @@ def p3(conds, d):
             most = (k, len(hits), need)
         if len(hits) > need * KEYWORD_REPEAT_FACTOR:
             spans += [body_span(s, s + len(k)) for s in hits]
-            notes.append(f'"{k}" {len(hits)}회로 가이드 요구({need}회)의 {KEYWORD_REPEAT_FACTOR}배를 넘어요')
+            notes.append(f'"{k}"를 {len(hits)}번 썼어요. 가이드 숫자({need}번)의 {KEYWORD_REPEAT_FACTOR}배를 넘어요')
         # 키워드가 든 문장 번호를 찾고, 번호가 이어진 문장들의 키워드 위치를 모아요.
         # (문장마다 전부 훑지 않아요. 큰 원고와 많은 키워드로 서버를 붙잡는 것을 막아요.)
         where: dict[int, list[int]] = {}
@@ -1157,11 +1185,11 @@ def p3(conds, d):
         return principle("p3", label, "missing", f"{'. '.join(notes)}(우리 기준). {KEYWORD_NOTE}", spans)
     k, n, need = most
     return principle("p3", label, "kept",
-                     f'"{k}" {n}회. 가이드 요구({need}회)의 {KEYWORD_REPEAT_FACTOR}배를 넘으면 알려요(우리 기준)')
+                     f'"{k}" {n}번이에요. 가이드 숫자({need}번)의 {KEYWORD_REPEAT_FACTOR}배를 넘으면 알려요(우리 기준)')
 
 
 def p4(conds, d):
-    label = "외부 링크 과다 없음"
+    label = "바깥 링크가 많지 않음"
     required = 0
     for c in countable(conds, "link"):
         try:
@@ -1169,11 +1197,11 @@ def p4(conds, d):
         except ValueError:
             continue
     extra = max(0, len(d.links) - required)
-    rule = f"가이드 필수 링크 밖의 링크가 {EXTRA_LINK_LIMIT}개를 넘으면 알려요(우리 기준)"
+    rule = f"가이드에 없는 링크가 {EXTRA_LINK_LIMIT}개를 넘으면 알려요(우리 기준)"
     if extra > EXTRA_LINK_LIMIT:
-        return principle("p4", label, "missing", f"외부 링크 {extra}개. {rule}. {NAVER_NOTE}",
+        return principle("p4", label, "missing", f"바깥 링크가 {extra}개예요. {rule}. {NAVER_NOTE}",
                          [l["span"] for l in d.links if l["span"]])
-    return principle("p4", label, "kept", f"외부 링크 {extra}개. {rule}")
+    return principle("p4", label, "kept", f"바깥 링크가 {extra}개예요. {rule}")
 
 
 def p5(d):
@@ -1181,19 +1209,19 @@ def p5(d):
     photos = d.req.get("photo_count")
     rule = f"{CHARS_PER_PHOTO}자보다 적으면 알려요(우리 기준)"
     if photos is None:
-        return principle("p5", label, "hold", "사진 수를 몰라서 판단 보류예요. 사진 수를 넣으면 판정해요")
+        return principle("p5", label, "hold", "사진 수를 몰라서 아직 못 봤어요. 사진 수를 알려 주시면 볼게요")
     if photos == 0:
         return principle("p5", label, "kept", f"사진이 없어요. 사진 1장당 글자 수가 {rule}")
     per = d.chars / photos
     if per < CHARS_PER_PHOTO:
-        return principle("p5", label, "missing", f"사진 1장당 약 {round(per)}자. {rule}. {NAVER_NOTE}")
-    return principle("p5", label, "kept", f"사진 1장당 약 {round(per)}자. {rule}")
+        return principle("p5", label, "missing", f"사진 1장당 글이 약 {round(per)}자예요. {rule}. {NAVER_NOTE}")
+    return principle("p5", label, "kept", f"사진 1장당 글이 약 {round(per)}자예요. {rule}")
 
 
 def p6():
     """기자단 가이드일 때만 나와요. 셀 수 없는 판단이라 AI 후보 문장이 붙기 전까지 판단 보류예요."""
     return principle("p6", "기자단의 체험 표현", "hold",
-                     f"기자단 가이드예요. 직접 체험한 것처럼 읽히는 표현이 있는지는 판단 보류예요. {CHECK_YOURSELF}")
+                     f"기자단 가이드예요. 직접 체험한 것처럼 읽히는 표현이 있는지 글을 보고 {CHECK_YOURSELF}")
 
 
 # "AI 활용" 표시 줄 (p7). 가이드에 생성형 AI 금지 조건이 있으면 그 조건 결과에 붙이고, 없으면 "참고"로만 보여요.
@@ -1216,7 +1244,7 @@ def p7(d):
     """가이드에 생성형 AI 금지 조건이 없을 때의 "참고" 항목. 상태는 판단 보류예요."""
     spans = [body_span(s, e) for s, e in d.ai_marks]
     return principle("p7", "참고: \"AI 활용\" 표시", "hold",
-                     f"참고: {AI_MARK_NOTE}. 가이드에는 생성형 AI 금지 조건이 없어요. 체험단 가이드는 생성형 AI 사용을 막는 경우가 많아요",
+                     f"참고: {AI_MARK_NOTE}. 가이드에는 생성형 AI 금지 항목이 없어요. 체험단 가이드는 생성형 AI 사용을 막는 경우가 많아요",
                      spans)
 
 
@@ -1379,11 +1407,11 @@ def tips(conds: list[dict], results: list[dict], d: Draft) -> list[dict]:
             frames = [f.format(k=k, ro=josa(k, "ro"), eul=josa(k, "eul")) for f in frames]
             spans = tip_places(d, k, [s for s, _ in hits["body"]])
             if spans:
-                note = (f'"{k}" {lack}회가 더 필요할 때 표시한 문단에 넣으면 더 자연스러워요. 지역 이름이나 "다녀왔", "추천", "메뉴" 같은 말이 '
+                note = (f'"{k}"{josa(k, "eul")} {lack}번 더 넣을 때 표시한 문단에 넣으면 자연스러워요. 지역 이름이나 "다녀왔", "추천", "메뉴" 같은 말이 '
                         f"있는 문단과 첫·끝 문단에서 골랐어요(우리 기준). 같은 키워드가 든 문장 바로 옆은 뺐어요. {TIP_SELF}")
             else:
-                note = (f'"{k}" {lack}회가 더 필요할 때 지역·가게 소개, 방문 이유, 마무리 문단에 넣으면 더 자연스러워요'
-                        f"(우리 기준). 이 원고에서는 어울리는 문단을 따로 짚지 못했어요. {TIP_SELF}")
+                note = (f'"{k}"{josa(k, "eul")} {lack}번 더 넣을 때 지역·가게 소개, 방문 이유, 마무리 문단에 넣으면 자연스러워요'
+                        f"(우리 기준). 이 글에서는 어울리는 문단을 따로 짚지 못했어요. {TIP_SELF}")
             add("keyword_place", c, k, "넣을 자리 추천", note, spans, frames)
     return out[:TIP_MAX]
 
