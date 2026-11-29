@@ -114,13 +114,13 @@ TOP_CHAR_SHARE = 0.5               # 한 글자가 공백 뺀 글의 절반을 �
 def refuse(text: str, max_chars: int) -> tuple[str, str] | None:
     """AI를 부르지 않을 이유(코드, 화면 문구). 부를 만하면 None. 글은 돌려주지 않아요."""
     if len(text) > max_chars:
-        return TOO_LONG, f"글이 너무 길어요. {max_chars:,}자까지 AI로 살펴봐요"
+        return TOO_LONG, f"글이 너무 길어요. {max_chars:,}자까지 AI로 확인해요"
     letters = [ch for ch in text if not ch.isspace()]
     if len(letters) < MIN_CHARS or len(set(letters)) < MIN_DISTINCT:
-        return MEANINGLESS, "글자가 거의 없어서 살펴볼 수 없어요"
+        return MEANINGLESS, "글자가 거의 없어서 확인할 수 없어요"
     top = max(collections.Counter(letters).values())          # 한 번만 훑어요 (긴 글로 서버를 붙잡지 않게)
     if top / len(letters) > TOP_CHAR_SHARE:
-        return MEANINGLESS, "같은 글자만 반복돼서 살펴볼 수 없어요"
+        return MEANINGLESS, "같은 글자만 반복돼서 확인할 수 없어요"
     return None
 
 
