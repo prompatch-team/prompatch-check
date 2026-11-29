@@ -50,7 +50,7 @@ class Build(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        cls.zip = make.build("https://check.example.com/prod/", Path(cls.tmp.name))
+        cls.zip = make.build("https://check.example.com/prod/", Path(cls.tmp.name), plan=make.plan_config(Path(cls.tmp.name) / "none.json"))
         cls.out = cls.zip.with_suffix("")
         cls.manifest = json.loads((cls.out / "manifest.json").read_text(encoding="utf-8"))
 
@@ -70,6 +70,7 @@ class Build(unittest.TestCase):
         self.assertIn('const PROMPATCH_SERVER = "https://check.example.com/prod";', (self.out / "config.js").read_text(encoding="utf-8"))
         self.assertIn("connect-src https://check.example.com;", self.manifest["content_security_policy"]["extension_pages"])
         self.assertIn("default-src 'none'; script-src 'self';", self.manifest["content_security_policy"]["extension_pages"])
+        self.assertIn('const PROMPATCH_PLAN = {"free_ai_drafts": null};', (self.out / "config.js").read_text(encoding="utf-8"))   # 설정 파일이 없으면 제한 없음
         local = make.manifest(make.DEFAULT_SERVER)
         self.assertEqual(local["host_permissions"], ["https://blog.naver.com/*", "http://127.0.0.1:8000/*"])
         everything = json.dumps(self.manifest) + (self.out / "config.js").read_text(encoding="utf-8")
@@ -149,11 +150,39 @@ class Build(unittest.TestCase):
         self.assertLess(read_here.index("if (!here.can)"), read_here.index("executeScript"))
         self.assertIn("texts = [];", code[code.index("async function make"):code.index("async function drop")])   # 카드를 만들면 원문을 버려요
 
+    def test_plan_keeps_paid_features_in_one_place_and_locks_nothing_yet(self):
+        """무료·유료 틀: 유료 기능 목록은 한 파일에 있어요. 체험 횟수는 저장소 밖 설정 파일에서 읽고, 없으면 제한 없음이에요.
+        지금은 잠그지 않고, 쓴 횟수만 확장 안에 숫자로 둬요."""
+        plan = re.sub(r"//.*", "", read("plan.js"))
+        self.assertIn("CONFIG.free_ai_drafts", plan)
+        self.assertNotRegex(plan, r"FREE_AI_DRAFTS = \d")                       # 숫자 값은 저장소에 두지 않아요
+        self.assertEqual(json.loads(read("plan.example.json")), {"free_ai_drafts": None})
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            conf = Path(tmp) / "plan.private.json"
+            self.assertEqual(make.plan_config(conf), {"free_ai_drafts": None})  # 파일이 없으면 제한 없음
+            for text, want in (('{"free_ai_drafts": ""}', None), ('{"free_ai_drafts": 3}', 3), ("{}", None)):
+                conf.write_text(text, encoding="utf-8")
+                self.assertEqual(make.plan_config(conf), {"free_ai_drafts": want}, text)
+            for bad in ('{"free_ai_drafts": -1}', '{"free_ai_drafts": "2"}', '{"free_ai_drafts": true}'):
+                conf.write_text(bad, encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    make.plan_config(conf)
+        self.assertEqual(subprocess.run(["git", "check-ignore", "-q", str(HERE / "plan.private.json")], cwd=ROOT).returncode, 0)
+        self.assertIn("const PAID = ['ai_draft', 'ai_polish', 'ai_check'];", plan)
+        self.assertIn("const ENFORCE = false;", plan)
+        self.assertEqual(sorted(set(re.findall(r"chrome\.[\w.]+", plan))), ["chrome.storage.local.get", "chrome.storage.local.set"])
+        self.assertEqual(re.findall(r"storage\.local\.set\(\{ \[KEY\]: ([^}]+\}) \}\)", plan), ["{ ai_draft: used }"])
+        for word in ("fetch(", "Api.", "email", "localStorage"):
+            self.assertNotIn(word, plan, word)
+        app = (ROOT / "fe" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("PLAN && !PLAN.can('ai_check')", app)             # AI로 확인하기도 같은 곳에서 정해요
+        self.assertIn("plan: PLAN", app)
+
     def test_words_follow_plain_words(self):
         page = read("panel.html")
         self.assertIn(NOTICE, page)
         shown = re.sub(r"<!--.*?-->|<[^>]+>", " ", page, flags=re.S) + " ".join(
-            re.findall(r"['`]([^'`]*[가-힣][^'`]*)['`]", read("panel.js") + re.sub(r"//.*", "", read("vault.js") + read("voice.js"))))
+            re.findall(r"['`]([^'`]*[가-힣][^'`]*)['`]", read("panel.js") + re.sub(r"//.*", "", read("vault.js") + read("voice.js") + (ROOT / "fe" / "draft.js").read_text(encoding="utf-8"))))
         self.assertEqual([w for w in BANNED if w in shown], [])
         self.assertIn("저장하지 않아요", shown)
 
@@ -212,7 +241,8 @@ HARNESS = r"""
   $('check').click();
   await settle(() => S.view === 'result' && ['done', 'failed'].includes(S.aiState) && S.campaign);
   const paste = Reader.fromPaste(DATA.body, '').request;
-  const first = { view: S.view, ai: S.aiState, error: S.error, request: S.res && S.res.request,
+  const leftAtFirst = $('left-banner') && $('left-banner').textContent;
+  const first = { view: S.view, ai: S.aiState, error: S.error, request: S.res && S.res.request, leftAtFirst,
     summary: $('summary') && $('summary').textContent, edit: $('edit') && $('edit').textContent };
   // 보관함 3: 저장된 것에는 내 글이 없어요. 패널을 닫았다 연 것처럼 저장소에서 다시 읽어 와요
   const all = await stored();
@@ -288,8 +318,52 @@ HARNESS = r"""
   $('voice-save').click();
   await pause();
   voice.edited = (await during(chrome.storage.local.get('pp.style')))['pp.style'];
+  // 초안 틀 잡기: 캠페인을 고르면 나와요. 메모를 적고 누르면 뼈대와 "복사 (빈칸 N개)"가 보여요. AI를 부르지 않아요
+  const draft = { hidden: !$('draft-box') };
+  document.querySelector('#vault-list .vault-name').click();
+  $('draft-box').open = true;
+  draft.aiOn = !!$('draft-ai') && !$('draft-ban') && !$('draft-ai').disabled;
+  draft.aiHelp = $('draft-ai-help').textContent;
+  const fill = (id, v) => { $(id).value = v; $(id).dispatchEvent(new Event('input')); };
+  fill('memo-what', '시험 음료를 마심');
+  fill('memo-good', '향이 진했음');
+  fill('memo-photo', '컵\n자리');
+  $('draft-make').click();
+  draft.text = $('draft-text').textContent;
+  draft.copy = $('draft-copy').textContent;
+  draft.note = $('draft-out').textContent;
+  draft.open = $('draft-box').open;
+  // AI 말투 초안: 누를 때만 서버로 보내요. 메모에 없는 내용으로 본 문장은 노란색이고, "통과" 대신 진행 한 줄이 나와요
+  $('draft-ai').click();
+  await settle(() => ($('draft-progress') || $('draft-fail')) && !$('draft-busy'));
+  draft.ai = { kind: $('draft-out') && $('draft-out').dataset.kind, progress: $('draft-progress') && $('draft-progress').textContent,
+    marks: [...document.querySelectorAll('#draft-text mark.unsure')].map(m => [m.dataset.unsure, m.textContent, m.title]),
+    legend: $('draft-unsure') && $('draft-unsure').textContent, copy: $('draft-copy') && $('draft-copy').textContent,
+    err: $('draft-fail') && $('draft-fail').textContent, top: $('draft-text') && $('draft-text').firstChild.textContent };
+  // "더 다듬기": 초안을 만들 때는 AI를 한 번만 불러요. 이 버튼을 누를 때만 한 번 더 고쳐요
+  draft.polish = { button: !!$('draft-polish') };
+  $('draft-polish').click();
+  await settle(() => !$('draft-busy') && !$('draft-polish'));
+  draft.polish.after = { kind: $('draft-out') && $('draft-out').dataset.kind, again: !!$('draft-polish'), err: $('draft-fail') && $('draft-fail').textContent };
+  // 체험 횟수를 다 쓰면 "점검 패스" 안내와 "유료 출시 알림 받기"가 나와요. 지금은 잠그지 않아요
+  draft.passBefore = !!$('pass-notice');
+  $('draft-ai').click();
+  await settle(() => PromPatchPlan.used() >= 2 && !$('draft-busy'));
+  draft.pass = { text: $('pass-notice') && $('pass-notice').textContent, aiStillOn: !!$('draft-ai') && !$('draft-ai').disabled };
+  $('pass-notify').click();
+  await pause();
+  draft.asked = $('pass-asked') && $('pass-asked').textContent;
+  draft.usage = (await during(chrome.storage.local.get('pp.usage')))['pp.usage'];
+  // 빈칸과 사진 자리 표시를 지우지 않고 점검하면 알려요
+  const readEditor = Panel.read;
+  Panel.read = async () => Panel.clean(grabEditor(page(DATA.title + DATA.body.replace(/<\/div>$/,
+    '<div class="se-component se-text"><div class="se-module se-module-text"><p>향은 ○○(직접 적어 주세요)</p><p>[사진 3: 컵]</p></div></div></div>'))));
+  $('check').click();
+  await settle(() => S.view === 'result' && !S.checking && $('left-banner'));
+  draft.left = $('left-banner') && $('left-banner').textContent;
+  Panel.read = readEditor;
   await report({
-    before, ...first, paste, vault, voice,
+    before, ...first, paste, vault, voice, draft,
     emptyTitle: Panel.clean({ title: DATA.emptyTitle, body: '' }).title,
     privacy: document.getElementById('privacy-link').href, useAi: S.ai, real, grabbed,
   });
@@ -311,9 +385,10 @@ class InBrowser(unittest.TestCase):
             from starlette.applications import Starlette
             from starlette.responses import JSONResponse
             from starlette.routing import Mount, Route
-            from ai import extract as ai_extract, judge as ai_judge
+            from ai import draft as ai_draft, extract as ai_extract, judge as ai_judge
             from be import server
-            from be.test_server import fake_judge, fake_llm, text
+            from be.test_draft_api import answer
+            from be.test_server import captured, fake_judge, fake_llm, text
         except ImportError:
             self.skipTest("서버 패키지가 없어요 (pip install -r be/requirements.txt)")
         ext_id = "".join(chr(ord("a") + int(c, 16)) for c in hashlib.sha256(base64.b64decode(TEST_KEY)).hexdigest()[:32])
@@ -325,11 +400,12 @@ class InBrowser(unittest.TestCase):
         ai_calls = fake_llm.calls
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
                 mock.patch.object(ai_extract, "call_llm", fake_llm), mock.patch.object(ai_judge, "call_llm", fake_judge), \
+                mock.patch.object(ai_draft, "call_llm", lambda request: (answer(), None)), captured() as logs, \
                 mock.patch.object(server, "limiters", server.new_limiters()):
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
                 port = s.getsockname()[1]
-            out = make.build(f"http://127.0.0.1:{port}", Path(tmp) / "dist").with_suffix("")
+            out = make.build(f"http://127.0.0.1:{port}", Path(tmp) / "dist", plan={"free_ai_drafts": 2}).with_suffix("")   # 체험 흐름을 보려고 시험에서만 2번
             manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
             (out / "manifest.json").write_text(json.dumps({**manifest, "key": TEST_KEY}), encoding="utf-8")
             (out / "harness-data.js").write_text("const DATA = " + json.dumps(data, ensure_ascii=False) + ";", encoding="utf-8")
@@ -439,6 +515,43 @@ class InBrowser(unittest.TestCase):
         # 카드는 블로거가 고칠 수 있고, 한도를 넘는 값은 잘라요
         self.assertEqual(voice["edited"]["opening"], "안녕하세요 시험이에요")
         self.assertEqual(voice["edited"]["phrases"], ["진짜", "완전", "가" * 12])
+        # 초안 틀 잡기: 캠페인을 골라야 나오고, 뼈대에는 적은 메모 줄과 자리, 빈칸이 들어가요
+        draft = got["draft"]
+        self.assertTrue(draft["hidden"])
+        self.assertTrue(draft["aiOn"])
+        self.assertIn("메모와 말투 카드가 AI 서비스(Anthropic)로 전송돼요", draft["aiHelp"])
+        self.assertIn("무료로 2번 더", draft["aiHelp"])
+        for piece in ("시험 음료를 마심", "향이 진했음", "[사진 1: 컵]", "[사진 2: 자리]", "○○(직접 적어 주세요)", "안녕하세요 시험이에요"):
+            self.assertIn(piece, draft["text"], piece)
+        self.assertRegex(draft["copy"], r"^복사 \(빈칸 \d+개\)$")
+        self.assertIn("초안이에요. 내 경험으로 다듬어 올려 주세요.", draft["note"])
+        self.assertTrue(draft["open"])
+        # AI 말투 초안: 메모에 없는 평가와 출처 없는 문장은 노란색으로, 맨 위에는 코드가 넣은 협찬 문구
+        ai = draft["ai"]
+        self.assertEqual((ai["kind"], ai["err"]), ("ai", None))
+        self.assertRegex(ai["progress"], r"^가이드 항목 \d+개 중 \d+개 반영 · 남은 일: .*빈칸 \d+개")
+        note = "메모에 없는 내용이에요. 맞는지 확인해 주세요"
+        self.assertEqual(ai["marks"], [["claim", "직원분이 친절했어요.", note], ["no_memo", "한참 쉬다 왔어요.", note]])
+        self.assertEqual(ai["legend"], f"노란색 2곳은 {note}.")
+        self.assertRegex(ai["copy"], r"^복사 \(빈칸 \d+개\)$")
+        self.assertIn("제공받아", ai["top"])
+        # 체험과 점검 패스 안내: 체험 횟수를 다 쓰면 안내가 나오고, 지금은 계속 쓸 수 있어요. 알림 받기는 누른 수만 세요
+        self.assertFalse(draft["passBefore"])
+        self.assertIn("AI 말투 초안 2번을 다 썼어요", draft["pass"]["text"])
+        self.assertIn("지금은 시험 기간이라 계속 쓸 수 있어요.", draft["pass"]["text"])
+        self.assertTrue(draft["pass"]["aiStillOn"])
+        self.assertIn("이메일은 받지 않아서", draft["asked"])
+        self.assertEqual(draft["usage"], {"ai_draft": 2})
+        seen = [e["what"] for e in logs.events if e["event"] == "ui"]
+        self.assertEqual((seen.count("skeleton_make"), seen.count("draft_make"), seen.count("pass_notice_show"), seen.count("pass_notify_click")), (1, 2, 1, 1))
+        made = [e for e in logs.events if e["event"] == "draft"]
+        self.assertTrue(made and all(e["model"] == "claude-sonnet-5-5" for e in made))
+        # 초안 두 번 = AI 두 번, "더 다듬기" 한 번 = AI 한 번 더 (저절로 고치지 않아요)
+        self.assertEqual([e["fixing"] for e in made], [False, True, False])
+        self.assertEqual(draft["polish"], {"button": True, "after": {"kind": "ai", "again": False, "err": None}})
+        self.assertNotIn("시험 음료", "\n".join(logs.output))                         # 메모는 서버 기록에 남지 않아요
+        self.assertEqual(draft["left"], "글에 빈칸(○○) 1개와 사진 자리 표시 1개가 남아 있어요. 채우거나 지우고 올려 주세요.")
+        self.assertIsNone(got.get("leftAtFirst"))                  # 빈칸이 없는 글에는 안내가 없어요
 
 
 if __name__ == "__main__":

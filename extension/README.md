@@ -38,11 +38,13 @@
 | `panel.html`, `panel.css` | 옆 패널 화면의 틀. 내용은 `fe/app.js`가 그려요 |
 | `panel.js` | "점검하기"를 누른 그때 편집 중인 글을 읽어 `fe/app.js`에 넘겨요 |
 | `vault.js` | 캠페인 보관함: 가이드를 캠페인별로 저장하고 목록으로 보여 줘요. 내 글은 받지 않아요 |
+| `plan.js` | 무료·유료 틀: 유료 기능 목록(AI 말투 초안, 더 다듬기, AI로 확인하기)을 한 곳에서 정해요. 지금은 아무것도 잠그지 않아요 |
+| `plan.example.json` | 무료 체험 횟수 같은 숫자 값의 예시(값은 비어 있어요). `plan.private.json`으로 복사해 값을 넣으면 `make.py`가 읽어요. 그 파일은 저장소에 안 올라가요. 없으면 제한 없음 |
 | `voice.js` | 내 말투 카드: 본인 글 화면에서 누를 때만 글을 읽고(또는 붙여 넣기), `fe/style.js`로 말투만 세어 카드로 저장해요. 원문은 버려요 |
 | `background.js` | 확장 아이콘을 누르면 옆 패널을 열어요 |
 | `test_extension.py` | 권한, 지키는 선, 붙여 넣기와 같은 요청이 나오는지, 보관함 |
 
-화면 파일(`analyze.js`, `api.js`, `reader.js`, `results.js`, `calendar.js`, `style.js`, `app.js`, `style.css`)의 사본은 저장소에 없어요. `make.py`가 만들 때 `fe/`에서 가져와요 (`dist/`는 `.gitignore`). `fe/`를 고치면 `make.py`를 다시 돌려요.
+화면 파일(`analyze.js`, `api.js`, `reader.js`, `results.js`, `calendar.js`, `style.js`, `draft.js`, `app.js`, `style.css`)의 사본은 저장소에 없어요. `make.py`가 만들 때 `fe/`에서 가져와요 (`dist/`는 `.gitignore`). `fe/`를 고치면 `make.py`를 다시 돌려요.
 
 ## 만들기와 서버 주소
 
@@ -57,6 +59,21 @@ python extension/make.py --server https://점검-서버-주소   # 배포한 서
 - 내 PC에서 시험할 때는 서버를 같은 주소로 켜요: `python -m uvicorn be.server:app --port 8000`
 
 설치는 `docs/extension-install.md`(블로거용)와 같아요: `chrome://extensions` → 개발자 모드 → "압축해제된 확장 프로그램을 로드합니다" → `extension/dist/prompatch-extension` 폴더.
+
+## 내 컴퓨터에서 초안까지 해 보기 (5단계)
+
+`kartee-pass` 브랜치를 내 컴퓨터에서만 돌려 볼 때예요. 파워셸에서 저장소 맨 위 폴더(`prompatch-check`)로 가서 해요. 아래의 `<파이썬>`은 서버 패키지가 깔린 파이썬이에요 (혼자 버전 폴더의 `.venv\Scripts\python.exe`).
+
+1. 브랜치 확인: `git checkout kartee-pass`
+2. API 키 두기: 이 폴더에 `.env`가 없으면 키가 든 `.env`를 복사해 둬요 (저장소에는 올라가지 않아요). AI 말투 초안은 키가 있어야 돼요.
+3. 서버 켜기: `<파이썬> -m uvicorn be.server:app --port 8000` (이 창은 켜 둬요)
+4. 확장 만들고 넣기: 다른 창에서 `<파이썬> extension/make.py` → 크롬 `chrome://extensions` → 개발자 모드 → "압축해제된 확장 프로그램을 로드합니다" → `extension/dist/prompatch-extension` 폴더. 이미 넣었으면 새로고침 버튼을 눌러요.
+5. 네이버 블로그 글쓰기 화면에서 확장 아이콘을 눌러 패널을 열어요. 가이드를 붙여 넣고 "보관함에 넣기" → 보관함에서 캠페인 고르기 → "초안 틀 잡기"에 메모를 적고 "가이드 뼈대 만들기"나 "AI 말투 초안 만들기".
+
+- 말투 카드는 없어도 돼요 (없으면 짧은 해요체로 써요). 만들려면 패널의 "내 말투 카드 만들기"에서 글을 붙여 넣어요.
+- AI 말투 초안과 "더 다듬기"는 누를 때마다 진짜 AI를 불러요. 가이드 뼈대와 점검은 AI 없이 돼요.
+- 가이드에 생성형 AI 금지 문장이 있으면 AI 말투 초안 버튼이 나오지 않아요.
+- 지어낸 가이드로 해 보려면 `samples/guide-sample-2.md`를 붙여 넣어요.
 
 ## 권한 (다섯뿐이에요)
 
