@@ -66,7 +66,7 @@
 // class 이름을 낱말로 쪼갠 뒤(se-placesMap → se, places, map) 아래 낱말이 있으면 그 종류로 봐요.
 // 실제 에디터 구조를 확인하기 전의 추측이에요. "구조만 복사" 결과를 보고 여기만 고쳐요.
 const HINT = {
-  video:   ['video', 'movie', 'vod'],
+  video:   ['video', 'movie', 'vod', 'oembed'],      // 동영상은 네이버 동영상 블록(se-video)과 유튜브 등 삽입 블록(se-oembed)만 (2026-11-29)
   map:     ['map', 'places', 'place', 'location'],
   oglink:  ['oglink', 'linkpreview'],
   sticker: ['sticker', 'emoticon'],
@@ -147,6 +147,20 @@ function analyze(html) {
   let inText = 0, inCaption = 0;
   const outside = [];               // 글 블록 밖 글자 (해시태그만 찾아요. 맨 아래 태그 칸의 태그도 해시태그 조건에는 써요)
   const banners = [];               // 걸러 낸 배너 그림 (맨 위인지 보려고 요소를 기억해요)
+  let tagsCut = false;              // 아래 태그 칸이 "+10"처럼 접혀서 태그가 일부만 왔는지
+  const hasBlock = el => [...el.querySelectorAll('[class]')].some(e => isComponent(classWords(e)));
+  const textOf = el => [...el.childNodes].map(n => n.nodeType === 3 ? n.nodeValue
+    : n.nodeType === 1 && (!SKIP.has(n.localName) || n.localName === 'button') ? textOf(n) : '').join('');
+  // 글 블록이 있는 서식에서 블로거가 쓴 블록(se-component) 밖: 네이버가 붙이는 광고 칸, 공감·공유, 댓글, 아래 태그 칸이에요.
+  // 본문·사진·링크·동영상에 넣지 않고 해시태그만 태그 칸 태그로 읽어요. 아래 태그는 "#"와 이름이 다른 칸에 있어서
+  // 태그(a·li·button)마다 이어 읽어요. "+10" 같은 단추는 접힌 태그가 있다는 뜻이에요 (2026-11-29 보기 화면 복사에서 확인)
+  const readOutside = el => {
+    for (const item of [el, ...el.querySelectorAll('a, li, button')]) {
+      const t = clean(textOf(item)).trim();
+      if (item.localName === 'button' && /^\+\s?\d+$/.test(t)) tagsCut = true;
+      if (t) outside.push(t);
+    }
+  };
   const imgKind = el => {
     const src = el.getAttribute('src') || '';
     if (isBanner(src)) return 'banner';
@@ -179,7 +193,7 @@ function analyze(html) {
     return sel(top);
   };
 
-  function walk(node, special, buf) {
+  function walk(node, special, buf, inBlock = false) {
     for (const child of node.childNodes) {
       if (child.nodeType === 3) { special ? buf.push(child.nodeValue) : addText(child.nodeValue); continue; }
       if (child.nodeType !== 1) continue;
@@ -187,11 +201,20 @@ function analyze(html) {
       if (SKIP.has(name)) continue;
       const own = (child.getAttribute('class') || '').split(/\s+/);
       if (own.includes(SE_PLACEHOLDER)) continue;
+      const block = inBlock || isComponent(classWords(child));
+      if (seText && !special && !block && !hasBlock(child)) { readOutside(child); continue; }
       if (name === 'br') { if (!special) push(cur.trimEnd()); continue; }
       if (name === 'img') {
         const kind = special || imgKind(child);
         imgs.push({ kind, comp: compLabel(child) });
         if (kind === 'banner') banners.push(child);
+        if (kind === 'photo') { flush(); push(MARK.photo, 'photo'); }
+        continue;
+      }
+      // 움직이는 그림(GIF): 네이버는 사진 칸의 GIF를 video 태그(_gifmp4, data-gif-url)로 보내요. 동영상이 아니라 사진이에요
+      if (name === 'video' && (child.hasAttribute('data-gif-url') || classWords(child).includes('gifmp4'))) {
+        const kind = special || 'photo';
+        imgs.push({ kind, comp: compLabel(child) });
         if (kind === 'photo') { flush(); push(MARK.photo, 'photo'); }
         continue;
       }
@@ -204,15 +227,17 @@ function analyze(html) {
           links.push(link);
         }
       }
-      if (special) { walk(child, special, buf); continue; }
+      if (special) { walk(child, special, buf, block); continue; }
 
-      // 바깥쪽에서 처음 만난 동영상·지도·링크 카드·스티커 묶음을 하나로 세요
-      const kind = specialKind(child) || (EMBED.has(name) ? embedKind(child) : null);
+      // 바깥쪽에서 처음 만난 동영상·지도·링크 카드·스티커 묶음을 하나로 세요.
+      // 글 블록이 있는 서식에서는 블록 class로만 알아봐요. 동영상 블록 밖의 iframe·video는 동영상이 아니에요
+      const kind = specialKind(child) || (EMBED.has(name) && !seText ? embedKind(child) : null);
+      if (!kind && seText && EMBED.has(name)) continue;
       if (kind) {
         units.push({ kind, label: sel(child) });
         if (MARK[kind]) { flush(); push(MARK[kind], kind); }
         const inner = [], before = links.length;
-        walk(child, kind, inner);
+        walk(child, kind, inner, block);
         // 글쓰기 화면의 링크 카드: a 태그가 없으면 카드 안 주소 글자로 링크 하나를 세요 (보기 화면 카드에는 a 태그가 있어요)
         const urlEl = kind === 'oglink' && links.length === before ? child.querySelector('.' + SE_OGLINK_URL) : null;
         const shown = urlEl ? clean(urlEl.textContent).trim() : '';
@@ -231,15 +256,15 @@ function analyze(html) {
         if (text) titles.push({ text, how: name + ' 태그', strong: false });
       }
 
-      const block = BLOCK.has(name);
+      const para = BLOCK.has(name);
       let mark = 0;
-      if (block) { flush(); mark = lines.length; }
+      if (para) { flush(); mark = lines.length; }
       const textBlock = own.includes(SE_TEXT), caption = own.includes(SE_CAPTION);
       inText += textBlock; inCaption += caption;
       if (link) open.push(link);
-      walk(child, null, null);
+      walk(child, null, null, block);
       if (link) open.pop();
-      if (block) {
+      if (para) {
         if (cur.trim()) push(cur.trimEnd());
         else {
           cur = '';
@@ -308,7 +333,10 @@ function analyze(html) {
     hashtags: hashtagsIn(bodyOnly + '\n' + outside.join('\n')),
     // 아래 태그 칸: 글 블록 밖의 해시태그 (강남맛집 키워드 횟수에 써요, 2026-11-28)
     // ponytail: 글 블록 밖 해시태그를 모두 태그 칸으로 봐요. 태그 칸이 아닌 블록 밖 해시태그가 보이면 태그 칸 class로 좁히기
-    tagArea: hashtagsIn(outside.join('\n')),
+    tagArea: hashtagsIn(outside.join('\n')), tagsCut,
+    // 링크 카드 수와 카드의 도메인 (화면에 "링크 카드 N개 (도메인)"으로 보여요)
+    cardCount: units.filter(u => u.kind === 'oglink').length,
+    cardHosts: [...new Set(links.filter(l => l.where === 'oglink').map(l => hostOf(l.url).replace(/^www\./, '')).filter(Boolean))],
     top: [...top], path,
     dump: structure(doc),
   };
