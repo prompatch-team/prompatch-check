@@ -1,0 +1,4 @@
+/* 옆 패널은 폭이 좁아서(약 360px) 여백만 줄여요. 나머지 모양은 fe/style.css 그대로예요. */
+:root { --gutter: 12px; }
+.panel-brand { font-weight: 700; font-size: var(--t-md); }
+.top-in { display: flex; align-items: baseline; gap: var(--s-2); }

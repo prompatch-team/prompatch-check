@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<!-- 이 화면이 요청을 보낼 수 있는 곳은 점검 서버 한 곳뿐이에요. manifest의 content_security_policy가 막아요 (make.py가 서버 주소를 넣어요). -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PromPatch: 체험단 글, 내기 전에 가이드와 맞춰 보기</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header class="top">
+<div class="top-in">
+  <span class="panel-brand">PromPatch</span>
+  <span class="tagline">체험단 글 교정지</span>
+  <p class="mode" id="mode" hidden></p>
+</div>
+</header>
+
+<main id="main" tabindex="-1"></main>
+
+<footer class="foot">
+  <p class="notice">점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요.</p>
+  <p>글은 "점검하기"를 누를 때만 읽고, 저장하지 않아요. 가이드는 항목을 찾으려고 AI 서비스로 보내요. <a class="link" id="privacy-link" target="_blank" rel="noopener noreferrer">개인정보 안내</a></p>
+</footer>
+
+<script src="config.js"></script>
+<script src="analyze.js"></script>
+<script src="api.js"></script>
+<script src="reader.js"></script>
+<script src="results.js"></script>
+<script src="panel.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

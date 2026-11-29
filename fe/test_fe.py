@@ -79,7 +79,9 @@ class Rules(unittest.TestCase):
                 self.assertFalse("fetch(" in text, f"{name}에 fetch(")
         api = read("api.js")
         self.assertEqual(api.count("fetch("), 1)       # 그 한 곳도 우리 서버의 /api/ 아래로만
-        self.assertIn("fetch('/api/' + path, {", api)
+        self.assertIn("fetch(SERVER + '/api/' + path, {", api)
+        # SERVER는 크롬 확장에서만 값이 있어요 (만들 때 정한 서버 주소 하나). 웹에서는 빈 글자라 같은 주소의 /api/로 가요
+        self.assertIn("const SERVER = typeof PROMPATCH_SERVER === 'string' ? PROMPATCH_SERVER : '';", api)
         self.assertIn("credentials: 'omit'", api)
         for name in OURS:
             text = read(name).replace("https://example.invalid/", "")      # 자체 시험의 지어낸 주소
