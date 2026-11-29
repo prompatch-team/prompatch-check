@@ -992,6 +992,13 @@ class RealCaseRules(unittest.TestCase):
         r = one("photo_count", {"min": 15, "include_video": True}, req("본문", photo_count=13, video_count=None))
         self.assertEqual(r["status"], "hold")
 
+    def test_gif_count_condition_is_held_and_photos_include_gifs(self):
+        """움짤 개수 조건("gif": true)은 0.4 형식에 움짤 수 칸이 없어서 판단 보류. 사진 수 조건은 GIF를 1장으로 센 값 그대로 (2026-11-29)."""
+        gif = one("photo_count", {"min": 2, "gif": True}, req("본문", photo_count=17))
+        self.assertEqual((gif["status"], gif["actual"], gif["unit"]), ("hold", None, "개"))
+        self.assertIn("움짤 수를 직접 확인", gif["note"])
+        self.assertEqual(one("photo_count", {"min": 15}, req("본문", photo_count=17))["status"], "kept")
+
     def test_photo_count_maximum(self):
         over = one("photo_count", {"min": 15, "max": 20}, req("본문", photo_count=22))
         self.assertEqual((over["status"], over["actual"]), ("missing", 22))

@@ -515,18 +515,20 @@
     + `<div class="se-component se-text"><div class="se-module se-module-text"><p>발행된 글을 복사한 지어낸 글이에요. 녹차가 향긋했어요.</p></div></div>`
     + `<div class="se-component se-oglink"><div class="se-module se-module-oglink"><a class="se-oglink-info" href="${A}shop/1">`
     + `<strong class="se-oglink-title">예시 상품</strong><p class="se-oglink-url">example.invalid</p></a></div></div>`
+    + `<div class="se-component se-image"><div class="se-module se-module-image"><video class="_gifmp4" data-gif-url="${A}m.gif"></video></div></div>`
     + `<div class="ad_slot"><iframe title="광고"></iframe></div></div></div>`
     + `<div class="tag_wrap"><ul><li><a href="${A}t1"><span>#</span>녹차</a></li><li><button class="tag_more">+10</button></li></ul></div>`;
   paste($('draft'), VIEWER, '발행된 글을 복사한 지어낸 글이에요.');
   await settle();
   ok('발행된 글 복사: 광고 칸은 동영상이 아니고, 링크 카드는 "링크 카드 N개 (도메인)"으로 보임',
-    S.base.video_count === 0 && $('draft-read').textContent.includes('링크 카드 1개 (example.invalid)')
+    S.base.video_count === 0 && S.base.photo_count === 1 && $('draft-read').textContent.includes('사진 1장(GIF 1개 포함)')
+    && $('draft-read').textContent.includes('링크 카드 1개 (example.invalid)')
     && JSON.stringify(S.base.tag_area) === '["#녹차"]');
   $('check').click();
   await settle();
   await ready();
   ok('결과에도 "링크 카드 N개 (도메인)"이 보이고, 아래 태그가 접혀 있으면 "하단 태그는 직접 붙여 넣어 주세요"와 태그 칸을 보여 줌',
-    S.view === 'result' && $('cards-line').textContent === '링크 카드 1개 (example.invalid)' && !!$('need-tags')
+    S.view === 'result' && $('paste-line').textContent === 'GIF 1개 (사진 수에 포함) · 링크 카드 1개 (example.invalid)' && !!$('need-tags')
     && $('needs').textContent.includes('하단 태그는 직접 붙여 넣어 주세요'));
 
   const local = location.protocol === 'file:' ? 'file:' : location.origin;

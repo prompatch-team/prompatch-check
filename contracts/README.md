@@ -59,7 +59,7 @@
 | `title_keyword` | 제목 키워드 | `{"keywords": ["녹차스틱", "바다숲녹차"], "pick": "any"}` | 코드 |
 | `keyword_count` | 본문 키워드 N회 | `{"keywords": [...], "min": 4, "pick": "any", "scope": "body"}` | 코드 |
 | `length` | 본문 글자 수 | `{"min": 1000, "count_spaces": false}` (`null` = 가이드가 안 정함 → 공백 포함으로 판정, 둘 다 표시) | 코드 |
-| `photo_count` | 사진 수 | `{"min": 15}`. 상한이 있으면 `"max": 30`, 동영상도 장수에 넣는 가이드면 `"include_video": true`. 특정 내용의 사진("책상 위 제품 사진 1장")은 `{"min": 1, "subject": "..."}`이고 `countable: false` | 코드 |
+| `photo_count` | 사진 수 | `{"min": 15}`. 상한이 있으면 `"max": 30`, 동영상도 장수에 넣는 가이드면 `"include_video": true`. 움짤(GIF) 개수 조건("움짤 2개 이상")은 `{"min": 2, "gif": true}`이고, 점검 요청에 움짤 수 칸이 없어서 지금은 `hold`예요(사진 수에는 GIF를 1장으로 넣어요). 특정 내용의 사진("책상 위 제품 사진 1장")은 `{"min": 1, "subject": "..."}`이고 `countable: false` | 코드 |
 | `video_count` | 동영상 수 | `{"min": 1}` | 코드 |
 | `link` | 링크 | `{"min": 1, "url": null}` | 코드 |
 | `map` | 지도 | `{"position": "bottom"}` (`null` = 위치 무관. `"strict": false`면 위치가 다를 때 빠짐 대신 판단 보류 "확인해 주세요", 강남맛집) | 코드 |

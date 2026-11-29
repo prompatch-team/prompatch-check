@@ -19,7 +19,7 @@ const Reader = {
     const scan = r && r.seText && plain ? plain : request.draft_text;
     if (Reader.countPosts(scan) > 1) return { error: Reader.MANY_POSTS };
     if (!request.title) request.title = Reader.guessTitle(scan);
-    return { request, info: r ? { tagsCut: r.tagsCut, cardCount: r.cardCount, cardHosts: r.cardHosts } : null };
+    return { request, info: r ? { tagsCut: r.tagsCut, cardCount: r.cardCount, cardHosts: r.cardHosts, gifCount: r.gifCount } : null };
   },
 
   // 10단계: 보기 화면에서 복사한 글 (be/engine.py의 guess_title, count_posts와 같은 규칙)

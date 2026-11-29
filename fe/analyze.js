@@ -156,7 +156,7 @@ function analyze(html) {
       // 움직이는 그림(GIF): 네이버는 사진 칸의 GIF를 video 태그(_gifmp4, data-gif-url)로 보내요. 동영상이 아니라 사진이에요
       if (name === 'video' && (child.hasAttribute('data-gif-url') || classWords(child).includes('gifmp4'))) {
         const kind = special || 'photo';
-        imgs.push({ kind, comp: compLabel(child) });
+        imgs.push({ kind, comp: compLabel(child), gif: true });
         if (kind === 'photo') { flush(); push(MARK.photo, 'photo'); }
         continue;
       }
@@ -278,6 +278,7 @@ function analyze(html) {
     tagArea: hashtagsIn(outside.join('\n')), tagsCut,
     // 링크 카드 수와 카드의 도메인 (화면에 "링크 카드 N개 (도메인)"으로 보여요)
     cardCount: units.filter(u => u.kind === 'oglink').length,
+    gifCount: imgs.filter(i => i.gif && i.kind === 'photo').length,       // 사진 수에 들어간 GIF (움짤 조건은 직접 확인)
     cardHosts: [...new Set(links.filter(l => l.where === 'oglink').map(l => hostOf(l.url).replace(/^www\./, '')).filter(Boolean))],
     top: [...top], path,
     dump: structure(doc),

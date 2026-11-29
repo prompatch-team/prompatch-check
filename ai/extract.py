@@ -319,6 +319,11 @@ def _literals(params: dict) -> list[str]:
     return out
 
 
+# 움짤(GIF) 개수 조건: "움짤 2개 이상", "GIF 1장" 처럼 숫자가 움짤에 붙은 문장. "움짤 포함 15장"은 사진 수 조건이에요 (2026-11-29)
+# ponytail: 낱말과 숫자 거리로만 봐요. 다른 말투가 나오면 여기에 더해요
+GIF_COUNT = re.compile(r"(움짤|gif|움직이는\s*(사진|이미지))[^\d\n]{0,6}\d+\s*(개|장)|\d+\s*(개|장)\s*(의\s*)?(움짤|gif)", re.I)
+
+
 def make_condition(guide: str, rc: dict) -> dict:
     kind = rc.get("type")
     if kind not in PARAMS:
@@ -334,6 +339,9 @@ def make_condition(guide: str, rc: dict) -> dict:
         # "#태그"만 든 필수 문구("#가 #나")는 해시태그 조건이에요
         kind, rc = "hashtag", {**rc, "tags": _text(rc, "phrase").split(), "pick": "each"}
     params = PARAMS[kind](rc)
+    if kind in ("photo_count", "video_count") and GIF_COUNT.search(quote) and "포함" not in quote:
+        # GIF는 사진 1장으로 세지만, 움짤 개수 조건은 따로예요. 0.4 형식에는 움짤 수 칸이 없어서 점검은 판단 보류예요
+        kind, params = "photo_count", {"min": params.get("min", 1), "gif": True}
     for key, default in (("keywords", "any"), ("tags", "each")):
         if len(params.get(key) or []) == 1 and "pick" in params:
             params["pick"] = default          # 하나뿐이면 any와 each가 같은 뜻이라 기본값으로 맞춰요
