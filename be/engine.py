@@ -777,9 +777,14 @@ def rule_length(c, p, d):
     return result(c, "kept" if actual >= need else "missing", note, (), need, actual, "자")
 
 
+GIF_HOLD = "움짤(GIF) 개수는 아직 따로 세지 않아서 판단 보류예요. 원고의 움짤 수를 직접 확인해 주세요"
+
+
 def count_rule(key: str, name: str, unit: str):
     def rule(c, p, d):
         need = number(p["min"])
+        if key == "photo_count" and p.get("gif") is True:     # 움짤 개수 조건 (사진 수에는 GIF를 1장으로 넣어요, 2026-11-29)
+            return result(c, "hold", GIF_HOLD, (), need, None, "개")
         actual = d.req.get(key)
         seen = d.editor_photos if key == "photo_count" else 0       # 편집 화면 줄로 센 사진 수 (확실하지 않은 값)
         if actual is None and not seen:
