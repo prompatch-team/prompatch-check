@@ -105,13 +105,16 @@ function readLine() {
   const b = S.base;
   if (b.input_mode === 'text') return '글자만 읽었어요. 사진 수가 필요하면 결과 화면에서 물어볼게요.';
   const banner = b.banner_count ? ` (체험단 배너 ${b.banner_count}개는 사진에서 뺐어요${b.banner_top ? ', 맨 위 배너는 대가성 표시로 봐요' : ''})` : '';
-  const cards = cardsLine(S.pasteInfo);
-  return `서식째 읽었어요. 사진 ${b.photo_count}장${banner}, 동영상 ${b.video_count}개, 지도 ${b.has_map ? '있음' : '없음'}.${cards ? ` ${cards}.` : ''}`;
+  const cards = cardsLine(S.pasteInfo), gif = S.pasteInfo && S.pasteInfo.gifCount;
+  return `서식째 읽었어요. 사진 ${b.photo_count}장${gif ? `(GIF ${gif}개 포함)` : ''}${banner}, 동영상 ${b.video_count}개, `
+    + `지도 ${b.has_map ? '있음' : '없음'}.${cards ? ` ${cards}.` : ''}`;
 }
 
 // "링크 카드 N개 (도메인)": 링크 카드는 사진 수에 넣지 않고 따로 보여요
 const cardsLine = info => info && info.cardCount
   ? `링크 카드 ${info.cardCount}개${info.cardHosts.length ? ` (${info.cardHosts.join(', ')})` : ''}` : '';
+// 결과 화면 한 줄: GIF 수(사진 수에 넣었어요)와 링크 카드
+const pasteLine = info => [info && info.gifCount ? `GIF ${info.gifCount}개 (사진 수에 포함)` : '', cardsLine(info)].filter(Boolean).join(' · ');
 
 function fieldError(id) {
   return S.error && S.error.where === id ? S.error.text : '';
@@ -635,7 +638,7 @@ function viewResult() {
   const unread = holds.filter(([kind, r]) => kind === 'condition' && unverified.has(r.condition_id));
   const look = holds.filter(x => !unread.includes(x));
   const lookCount = look.length + (unread.length ? 1 : 0);
-  const cards = cardsLine(S.info);
+  const pasted = pasteLine(S.info);
   const kept = inside.filter(([, r]) => r.status === 'kept');
   const picked = S.selected && inside.find(([kind, r]) => keyOf(kind, r) === S.selected);
   const asked = qualitative(doc).length;
@@ -652,7 +655,7 @@ function viewResult() {
       // 가이드 형식은 가이드의 칸 이름으로 알아봐요. 묻지 않고, 못 알아보면 일반 가이드로 점검해요
       h('p', { class: 'form-line', id: 'form-line' }, `${formName} 가이드로 읽었어요 · `,
         button('바꾸기', 'link', () => { S.picking = !S.picking; render(); }, { id: 'change-form', 'aria-expanded': String(S.picking) })),
-      cards && h('p', { class: 'form-line', id: 'cards-line', text: cards }),
+      pasted && h('p', { class: 'form-line', id: 'paste-line', text: pasted }),
       S.picking ? h('div', { class: 'form-pick' }, pickForm,
         button('이 형식으로 다시 읽기', 'quiet', () => {
           S.formPick = pickForm.value;

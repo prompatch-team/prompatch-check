@@ -268,7 +268,7 @@ def analyze_in_chrome(chrome: str, pasted: str) -> dict:
         page.write_text(
             f'<!doctype html><meta charset="utf-8"><script src="{(FE / "analyze.js").as_uri()}"></script><pre id="out"></pre>'
             f"<script>const r = analyze({json.dumps(pasted)}); document.getElementById('out').textContent = "
-            "JSON.stringify({ request: toRequest(r), imgs: r.imgs, units: r.units, excluded: r.excluded, tagsCut: r.tagsCut, cardCount: r.cardCount, cardHosts: r.cardHosts });</script>",
+            "JSON.stringify({ request: toRequest(r), imgs: r.imgs, units: r.units, excluded: r.excluded, tagsCut: r.tagsCut, cardCount: r.cardCount, cardHosts: r.cardHosts, gifCount: r.gifCount });</script>",
             encoding="utf-8")
         done = subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={tmp}/profile",
                                "--virtual-time-budget=3000", "--dump-dom", page.as_uri()], capture_output=True, timeout=120)
@@ -442,6 +442,18 @@ class ViewerCopy(unittest.TestCase):
         self.assertEqual(urls, {"https://www.youtube.com/@example_channel", "https://shop.example.com/item/30",
                                 "https://books.example.com/book/77"})
         self.assertEqual((self.got["cardCount"], self.got["cardHosts"]), (2, ["shop.example.com", "books.example.com"]))
+
+    def test_gif_is_one_photo_and_counted_apart(self):
+        """GIF는 사진 1장으로 세고, GIF 수는 따로 알려요. 움짤 개수 조건은 판단 보류, 사진 수 조건은 GIF를 넣은 값으로 판정 (2026-11-29)."""
+        self.assertEqual(self.got["gifCount"], 1)
+        quote = {"text": "움짤 1개 이상", "start": 0, "end": 8}
+        conds = {"version": "0.4", "guide_id": "viewer-gif", "platform": None, "campaign_type": None, "conditions": [
+            {"id": "c1", "type": "photo_count", "label": "사진 5장 이상", "countable": True, "params": {"min": 5}, "guide_quote": quote},
+            {"id": "c2", "type": "photo_count", "label": "움짤 1개 이상", "countable": True, "params": {"min": 1, "gif": True},
+             "guide_quote": quote}]}
+        res = {r["condition_id"]: r for r in engine.check(conds, self.req)["results"]}
+        self.assertEqual((res["c1"]["status"], res["c1"]["actual"]), ("kept", 5))
+        self.assertEqual(res["c2"]["status"], "hold")
 
     def test_bottom_tags_are_read_and_folding_is_noticed(self):
         self.assertEqual(self.req["tag_area"], ["#솔바람녹차", "#녹차스틱", "#아침차"])
