@@ -3,16 +3,19 @@
 //
 // 지키는 선 (extension/README.md):
 // - 누를 때만 읽어요. 네이버 화면에 늘 넣어 두는 코드(content_scripts)가 없어요.
-// - 글쓰기 화면의 편집 영역(제목, 본문)만 읽어요. 읽기만 하고, 화면을 고치거나 누르거나 입력하지 않아요.
+// - 글쓰기 화면의 편집 영역(제목, 본문)만 읽어요. 발행된 글(보기 화면)은 읽지 않아요. 읽기만 하고, 화면을 고치거나 누르거나 입력하지 않아요.
 // - 읽은 글은 점검 요청으로만 보내요. 확장 안에 저장하지 않아요.
 'use strict';
 
 // 네이버 화면 안에서 도는 함수예요 (chrome.scripting이 그대로 옮겨 넣어요. 그래서 바깥의 값을 쓰지 않아요).
 // 편집 영역의 서식 글자만 돌려줘요. 편집 영역이 없는 틀(다른 페이지, 광고 틀)에서는 null이에요.
-function grabEditor() {
-  const body = document.querySelector('.se-main-container') || document.querySelector('.se-content');
-  if (!body) return null;
-  const title = document.querySelector('.se-documentTitle');
+// 발행된 글(보기 화면)도 같은 class를 쓰지만 읽지 않아요: 보기 화면 틀(se-viewer) 안이 아니고,
+// 글쓰기 화면에만 있는 편집 도구 자리(__se-unit, se-drop-indicator)가 있을 때만 읽어요. 남의 글과 발행된 글은 여기서 걸러져요.
+// doc은 시험에서만 넘겨요 (지어낸 화면으로 이 함수를 그대로 시험하려고).
+function grabEditor(doc = document) {
+  const body = doc.querySelector('.se-main-container') || doc.querySelector('.se-content');
+  if (!body || body.closest('.se-viewer') || !doc.querySelector('.__se-unit, .se-drop-indicator')) return null;
+  const title = doc.querySelector('.se-documentTitle');
   return { title: title ? title.outerHTML : '', body: body.outerHTML };
 }
 

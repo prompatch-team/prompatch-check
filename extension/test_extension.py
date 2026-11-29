@@ -109,9 +109,11 @@ class Build(unittest.TestCase):
                      "chrome.tabs.create", "chrome.downloads", "fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket"):
             self.assertNotIn(word, panel + background, word)
         self.assertEqual(background.count("chrome."), 1)           # 옆 패널을 여는 한 줄뿐
-        grab = panel[panel.index("function grabEditor()"):panel.index("const Panel")]
-        self.assertEqual(sorted(set(re.findall(r"\.(\w+)\(", grab))), ["querySelector"])       # 찾기만 해요
-        self.assertIsNone(re.search(r"[^=!<>]=[^=>]", re.sub(r"const \w+ = ", "", grab)))      # 화면의 값을 바꾸는 대입이 없어요
+        grab = panel[panel.index("function grabEditor("):panel.index("const Panel")]
+        self.assertEqual(sorted(set(re.findall(r"\.(\w+)\(", grab))), ["closest", "querySelector"])       # 찾기만 해요
+        inside = re.sub(r"const \w+ = ", "", grab.replace("function grabEditor(doc = document)", ""))
+        self.assertIsNone(re.search(r"[^=!<>]=[^=>]", inside))                                # 화면의 값을 바꾸는 대입이 없어요
+        self.assertIn("body.closest('.se-viewer')", grab)                                    # 발행된 글(보기 화면)은 읽지 않아요
         self.assertEqual(panel.count("executeScript"), 1)
         self.assertIn("func: grabEditor", panel)
 
@@ -139,8 +141,12 @@ def find_browser() -> str | None:
 
 HARNESS = r"""
 // 시험에서만 넣는 파일이에요. 네이버 화면을 읽는 부분만 지어낸 글로 바꿔 끼우고, 나머지(확장 화면, 서버 요청)는 진짜로 돌려요.
-Panel.read = async () => Panel.clean({ title: DATA.title, body: DATA.body });
 (async () => {
+  // 진짜 읽기를 먼저 한 번: 지금 탭은 네이버 글쓰기 화면이 아니라서(확장 화면) "찾지 못했어요"가 나와야 해요
+  const real = await Panel.read();
+  const page = html => new DOMParser().parseFromString(html, 'text/html');
+  const grabbed = { editor: !!grabEditor(page(DATA.title + DATA.body)), viewer: grabEditor(page(DATA.viewer)), other: grabEditor(page('<p>글</p>')) };
+  Panel.read = async () => Panel.clean(grabEditor(page(DATA.title + DATA.body)));
   const before = { draftBox: !!$('draft'), titleBox: !!$('post-title'), lead: document.querySelector('.lead').textContent };
   const guide = $('guide');
   guide.value = DATA.guide;
@@ -153,7 +159,7 @@ Panel.read = async () => Panel.clean({ title: DATA.title, body: DATA.body });
     before, view: S.view, ai: S.aiState, error: S.error, request: S.res && S.res.request, paste,
     summary: $('summary') && $('summary').textContent, edit: $('edit') && $('edit').textContent,
     emptyTitle: Panel.clean({ title: DATA.emptyTitle, body: '' }).title,
-    privacy: document.getElementById('privacy-link').href, useAi: S.ai,
+    privacy: document.getElementById('privacy-link').href, useAi: S.ai, real, grabbed,
   });
 })();
 """
@@ -175,7 +181,8 @@ class InBrowser(unittest.TestCase):
         ext_id = "".join(chr(ord("a") + int(c, 16)) for c in hashlib.sha256(base64.b64decode(TEST_KEY)).hexdigest()[:32])
         data = {"guide": text("samples", "guide-sample.md"), "title": TITLE_BLOCK.format(f'<span class="se-fs32 __se-node">{TITLE}</span>'),
                 "emptyTitle": TITLE_BLOCK.format('<span class="se-placeholder __se_placeholder se-fs32">제목</span>'),
-                "body": '<div class="se-main-container">' + text("samples", "editor", "editor-test.html") + "</div>"}
+                "body": '<div class="se-main-container">' + text("samples", "editor", "editor-test.html") + "</div>",
+                "viewer": text("samples", "viewer", "viewer-test.html")}
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
                 mock.patch.object(ai_extract, "call_llm", fake_llm), mock.patch.object(ai_judge, "call_llm", fake_judge), \
                 mock.patch.object(server, "limiters", server.new_limiters()):
@@ -221,6 +228,10 @@ class InBrowser(unittest.TestCase):
         self.assertEqual((got["request"]["photo_count"], got["request"]["video_count"], got["request"]["has_map"]), (7, 1, True))
         self.assertEqual(got["request"]["title"], TITLE)
         self.assertEqual(got["emptyTitle"], "")                    # 빈 제목 칸의 안내 글자는 제목이 아니에요
+        # 글쓰기 화면만 읽어요: 발행된 글(보기 화면)과 다른 페이지는 읽지 않고, 네이버가 아닌 탭에서는 찾지 못했다고 알려요
+        self.assertEqual(got["grabbed"], {"editor": True, "viewer": None, "other": None})
+        self.assertIn("se-main-container", text("samples", "viewer", "viewer-test.html"))      # 보기 화면도 같은 class를 써요
+        self.assertEqual(got["real"], {"error": "글쓰기 화면을 찾지 못했어요. 네이버 블로그 글쓰기 화면을 연 탭에서 눌러 주세요."})
         self.assertEqual(got["privacy"], f"http://127.0.0.1:{port}/privacy.html")
         self.assertFalse(got["useAi"])                             # AI로 확인하기는 기본 꺼짐
 
