@@ -91,6 +91,27 @@ const Style = (() => {
   return {
     VERSION, PHRASE, PHRASES, LINE, measure, clean,
 
+    // 글이 카드와 얼마나 다른지 (0이면 같고 1이면 아주 달라요). 초안의 말투를 숫자로 볼 때 써요. 빈칸(○○) 문장은 빼고 봐요.
+    // 네 가지의 평균이에요: 어미(문장 끝 글자의 비율 차이), 문장 길이, 이모지, ㅋㅋ (뒤의 셋은 카드 숫자와의 차이)
+    gap(card, text) {
+      const m = measure(String(text || '').split('\n').filter(l => !l.includes('○○')).join('\n'));
+      if (!m.sentences) return null;
+      // 어미: 문장 끝 글자의 비율이 카드와 얼마나 다른지 (두 비율표의 차이를 반으로)
+      const want = Object.fromEntries((card.tails || []).map(t => [t.form, t.share]));
+      const forms = new Set([...Object.keys(want), ...Object.keys(m.tails)]);
+      const apart = [...forms].reduce((n, t) => n + Math.abs((m.tails[t] || 0) / m.sentences - (want[t] || 0)), 0) / 2;
+      const off = (now, target, scale) => Math.min(1, Math.abs(now - target) / scale);
+      const parts = {
+        ending: Object.keys(want).length ? Math.min(1, apart) : 0,
+        length: off(median(m.lengths), card.sentence_length.median, Math.max(1, card.sentence_length.median)),
+        emoji: off(per100(m.marks.emoji, m.sentences), card.marks.emoji_per_100, 100),
+        laugh: off(per100(m.marks.laugh, m.sentences), card.marks.laugh_per_100, 100),
+      };
+      const round = v => Math.round(v * 100) / 100;
+      return { total: round((parts.ending + parts.length + parts.emoji + parts.laugh) / 4), ending: round(parts.ending), length: round(parts.length),
+        emoji: round(parts.emoji), laugh: round(parts.laugh) };
+    },
+
     // 본인 글들(글자) → 말투 카드. 글이 없거나 문장이 없으면 null
     card(texts) {
       const ms = texts.map(measure).filter(m => m.sentences);

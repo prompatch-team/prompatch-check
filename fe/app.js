@@ -4,7 +4,7 @@
 // - 원고를 읽어 오는 부분은 reader.js, 결과를 그리는 부분은 results.js예요. 이 파일은 상태와 흐름만 맡아요.
 // - 붙여 넣은 글은 글자(textContent, value)로만 화면에 써요. 서식(HTML)으로 넣지 않고, 사진을 불러오지 않아요.
 // - 서버와 만나는 곳은 api.js뿐이에요. 이 파일에는 요청을 보내는 코드가 없어요.
-// - 글을 대신 쓰거나 고쳐 주지 않아요. 무엇이 빠졌고 어디인지까지만 보여 줘요.
+// - 경험은 대신 쓰지 않아요. 점검 결과는 무엇이 빠졌고 어디인지까지만 보여 줘요. 초안 틀 잡기(fe/draft.js)는 메모에 있는 것만 정리해요.
 'use strict';
 
 const $ = id => document.getElementById(id);
@@ -31,6 +31,8 @@ const SOURCE = typeof PromPatchSource === 'function' ? PromPatchSource : null;
 const VAULT = typeof PromPatchVault === 'object' ? PromPatchVault : null;
 // 크롬 확장(extension/voice.js)에서만 있어요: 내 말투 카드. 본인 글에서 말투만 세어 이 컴퓨터의 확장 안에 둬요
 const VOICE = typeof PromPatchVoice === 'object' ? PromPatchVoice : null;
+// 크롬 확장(extension/plan.js)에서만 있어요: 무료·유료 틀. 유료 기능 목록과 무료 체험 횟수를 한 곳에서 정해요. 지금은 아무것도 잠그지 않아요
+const PLAN = typeof PromPatchPlan === 'object' ? PromPatchPlan : null;
 
 const S = {
   view: 'input',                    // input(처음 화면) → busy(점검 중) → result(교정지)
@@ -88,6 +90,7 @@ function dueNow() {
 // 보관함의 캠페인을 지금 가이드로 올려요. 가이드를 다시 읽지 않아요 (AI를 다시 부르지 않아요)
 function openSaved(c) {
   Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), gone: new Set(c.gone || []), formPick: null, error: null });
+  if (typeof Draft === 'object') Draft.forget();         // 다른 캠페인의 뼈대를 보여 주지 않아요
   Object.assign(S, { original: clone(c.doc), doc: withEdits(c.doc), dropped: [], form: shownForm(c.form), readGuide: c.guide,
     aiState: c.full ? 'done' : 'failed', aiMsg: '', removed: c.doc.conditions.filter(x => S.gone.has(sig(x))).map(clone),
     last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false, picking: false });
@@ -204,7 +207,7 @@ function viewInput() {
   const tips = h('input', { type: 'checkbox', id: 'opt-tips' });
   tips.checked = S.tips;
   tips.addEventListener('change', () => { S.tips = tips.checked; });
-  const useAi = h('input', { type: 'checkbox', id: 'use-ai', disabled: Api.mock });
+  const useAi = h('input', { type: 'checkbox', id: 'use-ai', disabled: Api.mock || !!(PLAN && !PLAN.can('ai_check')) });     // AI로 확인하기는 유료 기능이에요 (지금은 열려 있어요)
   useAi.checked = S.ai;
   useAi.addEventListener('change', () => { S.ai = useAi.checked; });
 
@@ -216,11 +219,14 @@ function viewInput() {
   return [
     h('div', { class: 'intro' },
       h('h1', { id: 'page-title', tabindex: '-1', text: '내기 전에, 가이드와 내 글을 맞춰 봐요' }),
-      h('p', { class: 'lead', text: SOURCE ? '가이드를 붙여 넣고 "점검하기"를 누르면, 빠진 것과 그 자리를 짚어 드릴게요. 글은 대신 쓰지 않아요.'
-        : '두 칸에 붙여 넣으면, 빠진 것과 그 자리를 글 위에 짚어 드릴게요. 글은 대신 쓰지 않아요.' })),
+      h('p', { class: 'lead', text: SOURCE ? '가이드를 붙여 넣고 "점검하기"를 누르면, 빠진 것과 그 자리를 짚어 드릴게요. 경험은 대신 쓰지 않아요.'
+        : '두 칸에 붙여 넣으면, 빠진 것과 그 자리를 글 위에 짚어 드릴게요. 경험은 대신 쓰지 않아요.' })),
     S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
     VAULT && VAULT.view(S.campaign),
     VOICE && VOICE.view(),
+    // 초안 틀 잡기: 보관함에서 고른 캠페인의 가이드 항목으로 뼈대를 만들어요 (확장에서만. 코드로만 만들고 AI를 부르지 않아요)
+    typeof Draft === 'object' && VAULT && S.campaign && S.doc ? Draft.view(S.doc, VOICE && VOICE.get(),
+      { copy: copyText, draft: request => Api.draft(S.doc, request), event: name => Api.event(name), plan: PLAN, guide: S.guide }) : null,
     h('div', { class: 'desk' },
       sheet('guide', '가이드', '캠페인 페이지에 있는 가이드 글이에요', guide,
         h('p', { class: 'field-err', id: 'guide-err', role: 'alert', text: fieldError('guide') }),
@@ -747,6 +753,8 @@ function viewResult() {
   pickForm.value = S.form || 'general';
   const copyBtn = button('문구 복사', 'quiet', () => copyText(DISCLOSURE_EXAMPLE, copyBtn, '복사했어요'), { id: 'copy-disclosure' });
   const due = dueNow();
+  // 초안 틀의 빈칸(○○)과 "[사진 1: 설명]" 자리 표시가 글에 남아 있으면 알려요. 화면에서 세는 안내라서 고칠 것 개수에는 넣지 않아요
+  const blanks = (request.draft_text.match(/○○/g) || []).length, places = (request.draft_text.match(/\[사진 \d+(: [^\]\n]*)?\]/g) || []).length;
 
   return [
     h('div', { class: 'result-head' },
@@ -774,6 +782,8 @@ function viewResult() {
     S.judging && h('p', { class: 'banner', id: 'judge-status', role: 'status',
       text: `세기 어려운 항목 ${asked}개를 AI로 확인하는 중이에요. 지금은 자동으로 센 결과예요.` }),
     S.judgeMsg && h('p', { class: 'banner', id: 'judge-msg', role: 'status', text: `${S.judgeMsg} 자동으로 센 결과는 그대로예요.` }),
+    (blanks || places) ? h('p', { class: 'banner', id: 'left-banner', role: 'status',
+      text: `글에 빈칸(○○) ${blanks}개와 사진 자리 표시 ${places}개가 남아 있어요. 채우거나 지우고 올려 주세요.` }) : null,
     needs(),
     h('div', { class: 'proof' },
       proofSheet(request, notes, picked && picked[1], openTips()),
@@ -821,6 +831,7 @@ function viewResult() {
 render();
 if (VAULT) VAULT.load().then(render);                  // 보관함은 저장소에서 읽어 온 뒤에 한 번 더 그려요
 if (VOICE) VOICE.load().then(render);
+if (PLAN) PLAN.load().then(render);
 
 // 자체 시험과 화면 확인용 (평소에는 불러오지 않아요)
 if (/^#(selftest|selftest-server|shot-\d)$/.test(location.hash)) document.body.append(h('script', { src: 'selftest.js' }));

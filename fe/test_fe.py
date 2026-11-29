@@ -20,7 +20,7 @@ from fe import make_analyze, make_mock
 
 FE = Path(__file__).resolve().parent
 ROOT = FE.parent
-OURS = ("index.html", "privacy.html", "404.html", "style.css", "api.js", "reader.js", "results.js", "calendar.js", "style.js", "app.js", "selftest.js")      # 손으로 쓴 파일
+OURS = ("index.html", "privacy.html", "404.html", "style.css", "api.js", "reader.js", "results.js", "calendar.js", "style.js", "draft.js", "app.js", "selftest.js")      # 손으로 쓴 파일
 ALL = OURS + ("analyze.js", "mock-data.js")
 NOTICE = "점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요."
 # 처리방침 페이지가 근거로 거는 공식 문서 주소. 이것 말고는 화면 파일에 바깥 주소가 없어야 해요.
@@ -120,6 +120,8 @@ class Voice(unittest.TestCase):
         cls.texts = {k: [(ROOT / "samples" / "voice" / f"{k}-{i}.txt").read_text(encoding="utf-8") for i in (1, 2, 3)] for k in "abc"}
         expr = ("(() => { const T = " + json.dumps(cls.texts, ensure_ascii=False) + "; return {"
                 " a: Style.card(T.a), b: Style.card(T.b), c: Style.card(T.c), one: Style.card([T.a[0]]), none: Style.card(['', '[사진]']),"
+                " gap: { same: Style.gap(Style.card(T.a), T.a[0]), other: Style.gap(Style.card(T.c), T.a[0]),"
+                " blankOnly: Style.gap(Style.card(T.a), '○○(직접 적어 주세요)'), skipsBlank: Style.gap(Style.card(T.a), T.a[0] + '\\n○○(직접 적어 주세요) 합니다') },"
                 " clean: Style.clean({ phrases: ['가'.repeat(20), ...Array.from({ length: 14 }, (_, i) => '표현' + i)], opening: '나'.repeat(50),"
                 " marks: { emoji_per_100: -3, favorite_emoji: ['😊', '👍', '💛', '✨'] }, endings: [{ form: '했어요요요', share: 7 }] }) }; })()")
         cls.got = run_js(("style.js",), expr)
@@ -176,10 +178,110 @@ class Voice(unittest.TestCase):
         self.assertEqual(len(clean["marks"]["favorite_emoji"]), 3)
         self.assertEqual(clean["endings"], [{"form": "했어요요", "share": 1}])
 
+    def test_gap_says_how_far_a_text_is_from_the_card(self):
+        """말투 수치 차이: 같은 말투의 글은 0에 가깝고, 다른 말투의 카드와는 멀어요. 빈칸(○○) 줄은 빼고 봐요."""
+        gap = self.got["gap"]
+        self.assertLess(gap["same"]["total"], 0.15)
+        self.assertLess(gap["same"]["ending"], 0.1)
+        self.assertGreater(gap["other"]["total"], gap["same"]["total"] + 0.3)
+        self.assertGreater(gap["other"]["ending"], 0.7)              # 해요체 글과 합쇼체 카드
+        self.assertGreater(gap["other"]["emoji"], 0.3)
+        self.assertIsNone(gap["blankOnly"])
+        self.assertEqual(gap["skipsBlank"], gap["same"])
+
     def test_style_code_never_leaves_the_device(self):
         """말투를 세는 코드에는 서버·저장·화면 코드가 없어요. 받은 글자만 봐요."""
         code = read("style.js")
         for word in ("fetch(", "Api.", "XMLHttpRequest", "sendBeacon", "WebSocket", "chrome.", "localStorage", "document", "window"):
+            self.assertNotIn(word, code, word)
+        self.assertIsNone(re.search(r"\bS\.", code))
+
+
+class Skeleton(unittest.TestCase):
+    """가이드 뼈대: 가이드 항목 + 말투 카드 + 메모로 코드가 만드는 틀 (fe/draft.js). AI를 부르지 않아요."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = json.loads((ROOT / "contracts" / "conditions.example-3.json").read_text(encoding="utf-8"))
+        case = json.loads((ROOT / "samples" / "voice" / "memo-cream.json").read_text(encoding="utf-8"))
+        notes = {k: "\n".join(m["text"] for m in case["memo"] if m["kind"] == k) for k in ("what", "good", "bad", "photo")}
+        texts = [(ROOT / "samples" / "voice" / f"a-{i}.txt").read_text(encoding="utf-8") for i in (1, 2, 3)]
+        banned = {"conditions": [{"id": "x", "type": "outside_draft", "label": "추가 안내사항 (생성형 AI 금지)", "countable": False, "params": {},
+                                  "guide_quote": {"text": "", "start": 0, "end": 0}}]}
+        expr = ("(() => { const doc = " + json.dumps(cls.doc, ensure_ascii=False) + ", memo = Draft.memoOf(" + json.dumps(notes, ensure_ascii=False) + ");"
+                " const made = Draft.skeleton(doc, Style.card(" + json.dumps(texts, ensure_ascii=False) + "), memo);"
+                " return { memo, made, text: Draft.textOf(made), ban: [Draft.banned(doc), Draft.banned(" + json.dumps(banned, ensure_ascii=False) + "),"
+                " Draft.banned({ conditions: [] }, '리뷰 안내\\n- 생성형 AI 이용 불가\\n- 사진 10장'), Draft.banned({ conditions: [] }, 'AI 스피커 체험단 가이드')],"
+                " empty: Draft.skeleton({ conditions: [] }, null, []), request: Draft.requestOf(null, memo.slice(0, 3)),"
+                " lines: [Draft.progressLine({ items: 9, kept: 7, blanks: 3, chars_short: 1240, photos: 12, unsure: 1 }),"
+                " Draft.progressLine({ items: 4, kept: 4, blanks: 0, chars_short: 0, photos: 0, unsure: 0 })] }; })()")
+        cls.got = run_js(("style.js", "draft.js"), expr)
+
+    def setUp(self):
+        if self.got is None:
+            self.skipTest("node가 없어요")
+
+    def test_skeleton_holds_only_memo_lines_guide_phrases_places_and_blanks(self):
+        made, memo = self.got["made"], self.got["memo"]
+        self.assertEqual([m["id"] for m in memo][:3], ["m1", "m2", "m3"])
+        memo_text = {m["text"] for m in memo}
+        guide = json.dumps(self.doc, ensure_ascii=False)
+        for b in made["blocks"]:
+            source = b["parts"][0]["from"] if b["parts"] else None
+            if b["kind"] == "photo":
+                self.assertRegex(b["text"], r"^\[사진 \d+(: .+)?\]$")
+            elif b["kind"] != "text":
+                self.assertTrue(b["text"] in guide or b["text"] in ("[동영상]", "[지도]"), b["text"])
+            elif source == ["blank"]:
+                self.assertIn("○○(직접 적어 주세요)", b["text"])
+            elif source == ["style"]:
+                self.assertIn(b["text"], ("안녕하세요 모카예요 😊", "오늘도 읽어 주셔서 감사해요 💛"))
+            elif source == ["guide"]:
+                self.assertTrue(b["text"] in guide or b["text"].startswith(("본 포스팅은", "#")), b["text"])
+            else:
+                self.assertIn(b["text"], memo_text)                                  # 블로거가 적은 줄 그대로. 문장을 지어 붙이지 않아요
+            self.assertFalse([p for p in b["parts"] if p["unsure"]])                 # 뼈대에는 표시할 문장이 없어요
+        self.assertEqual(made["blanks"], self.got["text"].count("○○") + made["title"].count("○○"))
+        self.assertGreater(made["blanks"], 0)
+        # 생성형 AI 금지를 알아봐요 (엔진과 같은 규칙). 항목이 덜 뽑혔어도 가이드 글의 금지 문장으로 알아봐요
+        self.assertEqual(self.got["ban"], [False, True, True, False])
+        self.assertIn("(생성형\\s*)?AI.{0,25}(금지|불가|사용하지|쓰지|이용하지)", read("draft.js"))
+        self.assertIn('AI_BAN = re.compile(r"(생성형\\s*)?AI.{0,25}(금지|불가|사용하지|쓰지|이용하지)", re.I)', (ROOT / "be" / "engine.py").read_text(encoding="utf-8"))
+        self.assertEqual(self.got["empty"]["blocks"], [{"kind": "text", "text": "○○(직접 적어 주세요)",
+                                                         "parts": [{"text": "○○(직접 적어 주세요)", "from": ["blank"], "unsure": None}]}])
+
+    def test_skeleton_already_has_the_places_the_guide_asks_for(self):
+        """뼈대를 그대로 점검하면, 자리로 채울 수 있는 항목(협찬 문구, 키워드 횟수, 꼭 넣을 문구, 태그, 링크, 사진 수)은 이미 맞아요."""
+        try:
+            from ai import draft as ai_draft
+        except ImportError:
+            self.skipTest("ai/ 코드가 없어요")
+        result = engine.check(self.doc, ai_draft.to_request(self.got["made"]))
+        status = {r["label"]: r["status"] for r in result["results"]}
+        kept = [label for label, s in status.items() if s == "kept"]
+        for word in ("제목", "#태그", "본문 키워드", "링크", "사진 12장"):
+            self.assertTrue(any(word in label for label in kept), (word, status))
+        self.assertEqual([p["status"] for p in result["principles"] if p["rule_id"] == "p1"], ["kept"])      # 협찬 표시가 맨 위에
+        self.assertEqual(next(s for label, s in status.items() if "800자" in label), "missing")              # 글자 수는 블로거가 채워요
+
+    def test_progress_line_and_draft_request(self):
+        """"가이드 점검 통과" 표시 대신 한 줄: 가이드 항목 N개 중 M개 반영 · 남은 일 (2026-11-29 카티 결정)."""
+        self.assertEqual(self.got["lines"], ["가이드 항목 9개 중 7개 반영 · 남은 일: 빈칸 3개, 글 1,240자 더, 사진 올린 뒤 다시 점검",
+                                             "가이드 항목 4개 중 4개 반영 · 남은 일: 없음"])
+        self.assertNotIn("통과", read("draft.js"))
+        request = self.got["request"]
+        self.assertEqual((request["version"], request["style_card"], len(request["memo"])), ("0.5", None, 3))
+        self.assertEqual(sorted(request["memo"][0]), ["kind", "text"])               # 번호(m1…)는 서버가 붙여요
+        try:
+            from jsonschema import Draft202012Validator
+        except ImportError:
+            self.skipTest("jsonschema가 없어요")
+        schema = json.loads((ROOT / "contracts" / "draft-request.schema.json").read_text(encoding="utf-8"))
+        self.assertEqual(list(Draft202012Validator(schema).iter_errors(request)), [])
+
+    def test_draft_code_never_sends_or_stores(self):
+        code = read("draft.js")
+        for word in ("fetch(", "Api.", "XMLHttpRequest", "chrome.", "localStorage", "sessionStorage", "innerHTML"):
             self.assertNotIn(word, code, word)
         self.assertIsNone(re.search(r"\bS\.", code))
 
