@@ -42,6 +42,20 @@ def fake(results):
 
 
 class Judge(unittest.TestCase):
+    def test_draft_is_not_kept_in_memory_after_judging(self):
+        """인용 찾기가 기억해 둔 원고는 점검이 끝나면(AI 호출이 실패해도) 지워요. 붙여 넣은 원고는 점검에만 써요."""
+        flat = judge._flat
+        results, _ = judge.judge(DOC, DRAFT, llm=fake([{"id": "q1", "status": "kept", "reason": "있어요", "quote": "창가 자리가  넓고"}]))
+        self.assertTrue(results[0]["draft_spans"])        # 띄어쓰기가 달라서 띄어쓰기 없이 찾기(_flat)로 찾았어요
+        self.assertEqual(flat.cache_info().currsize, 0)
+
+        def broken(request):
+            flat(DRAFT)
+            raise client.AIError("AI_DOWN", "부르지 못했어요")
+        with self.assertRaises(client.AIError):
+            judge.judge(DOC, DRAFT, llm=broken)
+        self.assertEqual(flat.cache_info().currsize, 0)
+
     def test_only_draft_judgeable_conditions_are_asked(self):
         self.assertEqual([c["id"] for c in judge.qualitative(DOC)], ["q1", "q2"])
 

@@ -13,7 +13,7 @@ import os
 import re
 
 from . import client
-from .extract import find_quote, model_name
+from .extract import _flat, find_quote, model_name
 
 SCOPE_ENV = "PROMPATCH_JUDGE_SCOPE"
 NOT_FROM_DRAFT = ("outside_draft",)             # 원고 밖 조건은 원고로 판단할 수 없어요
@@ -138,6 +138,13 @@ def judge(conditions: dict, draft_text: str, *, llm=None, mode: str | None = Non
 
     AI 호출이 실패하면 client.AIError를 그대로 내요 (부른 쪽이 정적 결과만 보여 줘요).
     """
+    try:
+        return _judge(conditions, draft_text, llm=llm, mode=mode)
+    finally:
+        _flat.cache_clear()      # 붙여 넣은 원고는 이 점검에만 써요. 끝나면(실패해도) 인용 찾기가 기억해 둔 글을 지워요
+
+
+def _judge(conditions: dict, draft_text: str, *, llm=None, mode: str | None = None) -> tuple[list[dict], dict]:
     conds = qualitative(conditions)
     info = {"asked": len(conds), "scope": mode or scope(), "usage": None, "unsupported": 0}
     if not conds:

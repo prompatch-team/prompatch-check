@@ -945,6 +945,13 @@ def add_notices(guide: str, kept: list[dict], dropped: list[dict], blocks: list[
 
 def build(guide: str, raw: dict, guide_id: str | None = None, form: str | None = None) -> tuple[dict, list[dict]]:
     """LLM이 뽑은 것(raw)을 확인해서 (조건 목록, 버린 목록)으로 만들어요. form: 화면에서 바꾼 가이드 형식(없으면 알아봐요)."""
+    try:
+        return _build(guide, raw, guide_id, form)
+    finally:
+        _flat.cache_clear()      # 붙여 넣은 가이드는 이 일에만 써요. 끝나면(실패해도) 기억해 둔 글을 지워요
+
+
+def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tuple[dict, list[dict]]:
     kept, dropped = [], []
     items = raw.get("conditions") if isinstance(raw, dict) else None
     for rc in items if isinstance(items, list) else []:
