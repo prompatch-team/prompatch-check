@@ -341,7 +341,7 @@ class EditorCopy(unittest.TestCase):
         self.assertEqual((d.chars_with_spaces, d.chars), (376 + 8, 308 + 6))
 
     def test_body_keywords_count_body_hashtags(self):
-        want = {"시험맛집": (3, "본문 글 2번 + 해시태그 1번"), "테스트카페": (3, None), "라떼추천": (2, "본문 글 1번 + 해시태그 1번")}
+        want = {"시험맛집": (3, "본문 2번 + 글 속 #태그 1번"), "테스트카페": (3, None), "라떼추천": (2, "본문 1번 + 글 속 #태그 1번")}
         for word, (n, split) in want.items():
             c = {"id": "k", "type": "keyword_count", "label": word, "countable": True,
                  "params": {"keywords": [word], "min": 1, "scope": "body"}, "guide_quote": {"text": word}}
@@ -350,7 +350,7 @@ class EditorCopy(unittest.TestCase):
             if split:
                 self.assertIn(split, r["note"], word)
             else:
-                self.assertNotIn("해시태그", r["note"], word)
+                self.assertNotIn("#태그", r["note"], word)
 
 
 def se_block(kind: str, inner: str) -> str:
@@ -398,7 +398,7 @@ class BannerFilter(unittest.TestCase):
         p1 = lambda req: next(p for p in engine.check({"version": "0.4", "conditions": []}, req)["principles"] if p["rule_id"] == "p1")
         with_banner = dict(self.read(photo(self.REVIEWNOTE) + text("교재를 한 달 써 봤어요.")), title="교재 후기")
         self.assertEqual(p1(with_banner)["status"], "kept")
-        self.assertIn("대가성 표시 있음(맨 위 배너)", p1(with_banner)["note"])
+        self.assertIn("협찬 표시가 있어요(맨 위 배너)", p1(with_banner)["note"])
         nothing = dict(self.read(photo("https://example.com/a.png") + text("교재를 한 달 써 봤어요.")), title="교재 후기")
         self.assertEqual(p1(nothing)["status"], "missing")
 

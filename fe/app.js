@@ -19,9 +19,9 @@ const FORM_CHOICES = [['revu', '레뷰'], ['gangnam', '강남맛집'], ['reviewp
 const shownForm = form => (form && FORMS[form] ? form : null);
 const TYPE = {
   title_keyword: '제목 키워드', keyword_count: '본문 키워드', length: '글자 수', photo_count: '사진 수',
-  video_count: '동영상', link: '링크', map: '지도', hashtag: '해시태그', exact_phrase: '정확한 표기',
-  banned_terms: '금지어', required_phrase: '필수 문구', disclosure: '대가성 문구',
-  outside_draft: '원고 밖에서 확인', judgment: '직접 확인',
+  video_count: '동영상', link: '링크', map: '지도', hashtag: '해시태그', exact_phrase: '이름 표기',
+  banned_terms: '쓰면 안 되는 말', required_phrase: '꼭 넣을 문구', disclosure: '협찬 문구',
+  outside_draft: '글 밖에서 확인', judgment: '직접 볼 것',
 };
 const UNIT = { keyword_count: '회', length: '자', photo_count: '장', video_count: '개', link: '개' };
 const fresh = () => ({ title: '', photo: null, video: null, map: null, tags: '' });
@@ -66,7 +66,6 @@ function render() {
   const view = { input: viewInput, busy: viewBusy, result: viewResult }[S.view];
   $('main').replaceChildren(...tidy(view()));
   document.body.dataset.view = S.view;
-  if (S.view === 'result') requestAnimationFrame(alignNotes);
 }
 
 function show(view, focusId) {
@@ -152,7 +151,7 @@ function viewInput() {
   title.addEventListener('input', () => { S.extra.title = title.value; });
   const titleField = h('div', { class: 'title-field' },
     h('label', { class: 'title-label', for: 'post-title', text: '제목' }), title,
-    h('p', { class: 'hint', id: 'post-title-help', text: '글쓰기 화면에서 복사하면 제목이 따라오지 않아요. 적어 주시면 제목 조건도 함께 볼게요.' }));
+    h('p', { class: 'hint', id: 'post-title-help', text: '글쓰기 화면에서 복사하면 제목이 따라오지 않아요. 적어 주시면 제목도 함께 볼게요.' }));
 
   const captions = h('input', { type: 'checkbox', id: 'opt-captions' });
   captions.checked = S.captions;
@@ -171,23 +170,23 @@ function viewInput() {
 
   return [
     h('div', { class: 'intro' },
-      h('h1', { id: 'page-title', tabindex: '-1', text: '내기 전에, 가이드와 원고를 맞춰 봐요' }),
-      h('p', { class: 'lead', text: '두 칸에 붙여 넣으면, 빠진 조건과 그 자리를 원고 위에 짚어 드릴게요. 글은 대신 쓰지 않아요.' })),
+      h('h1', { id: 'page-title', tabindex: '-1', text: '내기 전에, 가이드와 내 글을 맞춰 봐요' }),
+      h('p', { class: 'lead', text: '두 칸에 붙여 넣으면, 빠진 것과 그 자리를 글 위에 짚어 드릴게요. 글은 대신 쓰지 않아요.' })),
     S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
     h('div', { class: 'desk' },
       sheet('guide', '가이드', '캠페인 페이지에 있는 가이드 글이에요', guide,
         h('p', { class: 'field-err', id: 'guide-err', role: 'alert', text: fieldError('guide') })),
-      sheet('draft', '원고', '블로그 에디터에서 쓴 글이에요. 서식째 붙여 넣으면 사진 수도 세어 드려요', [titleField, draft], read, draftErr)),
+      sheet('draft', '내 글', '블로그 에디터에서 쓴 글이에요. 서식째 붙여 넣으면 사진 수도 세어 드려요', [titleField, draft], read, draftErr)),
     h('div', { class: 'go' },
       button('점검하기', 'primary', () => start(), { id: 'check' }),
       // 원고가 AI 서비스로 가는지는 블로거가 보고 골라야 해서 설정에 접지 않고 버튼 옆에 둬요
       h('label', { class: 'opt use-ai', for: 'use-ai' }, useAi, h('span', {},
-        '셀 수 없는 조건도 AI로 살펴보기. 켜면 원고 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.',
+        '세기 어려운 항목도 AI로 확인하기. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.',
         Api.mock ? h('em', { text: ' 예시 모드에서는 쓸 수 없어요.' }) : null)),
       h('details', { class: 'settings', id: 'settings' },
         h('summary', { text: '점검 설정' }),
         h('label', { class: 'opt', for: 'opt-captions' }, captions, h('span', { text: '사진 설명(캡션)도 글자 수에 넣기' })),
-        h('label', { class: 'opt', for: 'opt-tips' }, tips, h('span', { text: '도움이 될 팁 보기 (키워드를 넣을 자리, 띄어쓰기 안내). 점검 결과와 고칠 곳 개수에는 넣지 않아요.' })))),
+        h('label', { class: 'opt', for: 'opt-tips' }, tips, h('span', { text: '도움이 될 팁 보기 (키워드를 넣을 자리, 띄어쓰기 안내). 결과와 고칠 것 개수에는 넣지 않아요.' })))),
     Api.mock && h('details', { class: 'samples', id: 'samples' },
       h('summary', { text: '예시로 해 보기' }),
       h('div', { class: 'sample-list' }, Api.scenarios.map(s => button(s.name, 'quiet', () => {
@@ -205,8 +204,8 @@ function viewInput() {
 function viewBusy() {
   // 코드가 읽는 단계라 금방 끝나요. 가이드의 나머지는 결과 화면에서 읽어요
   return h('section', { class: 'busy', id: 'busy', role: 'status', 'aria-live': 'polite' },
-    h('h1', { id: 'busy-title', tabindex: '-1', text: '원고를 살펴보고 있어요' }),
-    h('ol', { class: 'busy-steps' }, h('li', { class: 'now', text: '가이드 조건을 읽고 원고를 세고 있어요' })));
+    h('h1', { id: 'busy-title', tabindex: '-1', text: '글을 확인하고 있어요' }),
+    h('ol', { class: 'busy-steps' }, h('li', { class: 'now', text: '가이드를 읽고 내 글을 세고 있어요' })));
 }
 
 function fail(text, where = 'top') {
@@ -224,8 +223,8 @@ async function start() {
   const guide = S.guide.replace(/\r\n?/g, '\n');
   if (!guide.trim()) return fail('가이드를 붙여 넣어 주세요.', 'guide');
   if (guide.length > MAX_GUIDE) return fail(`가이드가 너무 길어요. ${MAX_GUIDE.toLocaleString()}자까지 점검할 수 있어요.`, 'guide');
-  if (!S.draft.trim()) return fail('원고를 붙여 넣어 주세요.', 'draft');
-  if (Array.from(S.draft).length > MAX_DRAFT) return fail(`원고가 너무 길어요. ${MAX_DRAFT.toLocaleString()}자까지 점검할 수 있어요.`, 'draft');
+  if (!S.draft.trim()) return fail('내 글을 붙여 넣어 주세요.', 'draft');
+  if (Array.from(S.draft).length > MAX_DRAFT) return fail(`글이 너무 길어요. ${MAX_DRAFT.toLocaleString()}자까지 점검할 수 있어요.`, 'draft');
   const base = draftRequest();
   if (base.error) return fail(base.error, 'draft');
   S.info = S.base && S.draft === S.pasted ? S.pasteInfo : null;
@@ -276,7 +275,7 @@ async function readRest(clock = null) {
     Object.assign(S, { dropped: got.dropped, form: shownForm(got.form), original: clone(got.doc), doc: withEdits(got.doc) });
   }
   S.aiState = 'done';
-  if (!S.doc.conditions.length) S.aiMsg = '가이드에서 지킬 조건을 찾지 못했어요. 체험단 캠페인의 가이드 글이 맞는지 확인해 주세요.';
+  if (!S.doc.conditions.length) S.aiMsg = '가이드에서 지킬 항목을 찾지 못했어요. 체험단 가이드가 맞는지 확인해 주세요.';
   await check({ quiet: true });
   if (clock) Api.timing({ first_ms: clock.first, full_ms: Math.round(performance.now() - clock.t0), ai: 'done' });
 }
@@ -389,18 +388,32 @@ function feedback(kind, id, label, status) {
   }, { disabled: true, 'data-send': id });
   agree.addEventListener('change', () => { send.disabled = !agree.checked; });
   box.append(h('label', { class: 'opt', for: `agree-${kind}-${id}` }, agree,
-    h('span', { text: '이 조건 이름과 판정 결과를 보내는 데 동의해요. 원고 글은 보내지 않아요.' })), send);
-  return [button('판정이 틀렸어요', 'link', () => { box.hidden = !box.hidden; }, { 'data-wrong': id }), box];
+    h('span', { text: '이 항목 이름과 결과만 보내는 데 동의해요. 내 글은 보내지 않아요.' })), send);
+  return [button('결과가 이상해요', 'link', () => { box.hidden = !box.hidden; }, { 'data-wrong': id }), box];
 }
 
 function card(kind, r, opts = {}) {
   const id = kind === 'condition' ? r.condition_id : r.rule_id;
   const key = keyOf(kind, r);
   const cond = kind === 'condition' ? S.doc.conditions.find(c => c.id === r.condition_id) : null;
-  return noteCard(kind, r, { ...opts, changed: !!(S.changed && S.changed.has(key)), onPick: () => pick(key),
-    foot: feedback(kind, id, r.label, r.status), edit: cond ? editor(cond) : null, edited: !!(cond && S.edits[sig(cond)]),
-    // 셀 수 없는 조건이 판단 보류인데 AI가 꺼져 있으면 켤 수 있다고 작게 알려요 (예시 모드는 켤 수 없어서 빼요)
-    hint: cond && r.status === 'hold' && !S.ai && !Api.mock && qualitative({ conditions: [cond] }).length ? 'AI로 살펴보기를 켜면 같이 볼게요' : null });
+  const quote = cond && !(cond.params || {}).unverified ? String((cond.guide_quote || {}).text || '').trim() : '';
+  return noteCard(kind, r, { ...opts, quote, tips: cardTips(cond && cond.id), changed: !!(S.changed && S.changed.has(key)),
+    onPick: () => pick(key), foot: feedback(kind, id, r.label, r.status), edit: cond ? editor(cond) : null,
+    edited: !!(cond && S.edits[sig(cond)]),
+    // 세기 어려운 항목을 직접 볼 것으로 뒀는데 AI가 꺼져 있으면 켤 수 있다고 작게 알려요 (예시 모드는 켤 수 없어서 빼요)
+    hint: cond && r.status === 'hold' && !S.ai && !Api.mock && qualitative({ conditions: [cond] }).length ? 'AI로 확인하기를 켜면 같이 볼게요' : null });
+}
+
+// 이 항목에 붙는 팁 (관련 항목 카드 바로 밑에 작게)
+function cardTips(id) {
+  const items = shownTips().map((t, i) => [t, i]).filter(([t]) => id && t.condition_id === id);
+  return items.length ? h('ul', { class: 'card-tips' }, items.map(([t, i]) => tipItem(t, i, openTip))) : null;
+}
+// "자리 보기": 팁 자리를 내 글에 연한 색으로 켜고 그 자리로 가요
+function openTip(i) {
+  S.tipsOpen = true;
+  redrawSheet();
+  showTip(i);
 }
 
 // 조건 고치기 (가볍게): 그 조건의 값(횟수·장수·글자 수, 키워드·태그)만 고치거나 조건을 지워요.
@@ -441,7 +454,7 @@ function editor(c) {
         patch[key] = items;
       }
     }
-    if (Number.isInteger(patch.max) && Number.isInteger(patch.min) && patch.max < patch.min) { err.textContent = '최대는 기준보다 작을 수 없어요.'; return; }
+    if (Number.isInteger(patch.max) && Number.isInteger(patch.min) && patch.max < patch.min) { err.textContent = '최대는 최소보다 작을 수 없어요.'; return; }
     Object.assign(p, patch);
     delete p.needs_review;
     S.edits[sig(c)] = { ...(S.edits[sig(c)] || {}), ...patch };
@@ -451,13 +464,12 @@ function editor(c) {
     inputs.map(x => x[3]),
     err,
     h('div', { class: 'edit-actions' },
-      inputs.length ? button('고친 값으로 다시 점검', 'quiet', save, { 'data-save': c.id }) : null,
-      button('이 조건 지우기', 'link', () => { removeCondition(c); check({ quiet: true }); }, { 'data-delete': c.id })));
-  const toggle = button('고치기', 'link', () => {
+      inputs.length ? button('고친 숫자로 다시 확인', 'quiet', save, { 'data-save': c.id }) : null,
+      button('이 항목 지우기', 'link', () => { removeCondition(c); check({ quiet: true }); }, { 'data-delete': c.id })));
+  const toggle = button('가이드 숫자 고치기', 'link', () => {
     box.hidden = !box.hidden;
     toggle.setAttribute('aria-expanded', String(!box.hidden));
     if (!box.hidden && inputs[0]) inputs[0][2].focus();
-    requestAnimationFrame(alignNotes);
   }, { 'data-edit': c.id, 'aria-expanded': 'false', 'aria-controls': `edit-${c.id}` });
   return [toggle, box];
 }
@@ -488,7 +500,6 @@ function redrawSheet() {
   const picked = S.selected && allItems().inside.find(([kind, r]) => keyOf(kind, r) === S.selected);
   const sheet = $('manuscript');
   if (sheet) sheet.replaceWith(proofSheet(S.res.request, fixNotes(), picked && picked[1], openTips()));
-  requestAnimationFrame(alignNotes);
 }
 
 function pick(key) {
@@ -520,7 +531,7 @@ function needs() {
     || ['title', 'title_and_body'].includes((c.params || {}).scope)));
   if (request.title == null && titleConds) {
     out.push(['need-title', '블로그 글 제목', h('input', { type: 'text', id: 'need-title', value: S.extra.title, autocomplete: 'off' }),
-      '제목을 알려 주시면 제목 조건도 볼게요.']);
+      '제목을 알려 주시면 제목도 볼게요.']);
   }
   const counts = [['photo', 'photo_count', '사진 수', '장'], ['video', 'video_count', '동영상 수', '개']];
   for (const [key, field, name, unit] of counts) {
@@ -540,9 +551,9 @@ function needs() {
       autocomplete: 'off' }), '강남맛집 가이드는 지정 키워드 말고 직접 고른 키워드도 3번 이상 써야 해요. 고른 키워드를 적어 주세요.']);
   }
   for (const c of doc.conditions.filter(c => c.params && c.params.needs_review === true && Number.isInteger(c.params.min))) {
-    out.push([`need-min-${c.id}`, `기준 숫자: ${c.label}`, h('span', { class: 'with-unit' },
+    out.push([`need-min-${c.id}`, `가이드 숫자: ${c.label}`, h('span', { class: 'with-unit' },
       h('input', { type: 'number', id: `need-min-${c.id}`, min: 0, inputmode: 'numeric', value: c.params.min }), h('span', { text: UNIT[c.type] || '' })),
-    '가이드에서 이 숫자를 확인하지 못했어요. 가이드와 맞는지 봐 주세요.']);
+    '가이드에서 이 숫자를 못 찾았어요. 가이드와 맞는지 봐 주세요.']);
   }
   // 강남맛집 키워드(제목 + 본문 + 태그 칸)가 모자란데 붙여 넣은 글에 태그 칸이 없을 때 (글쓰기 화면 복사에는 따라오지 않아요)
   const tagScope = doc.conditions.some(c => c.countable && c.type === 'keyword_count' && (c.params || {}).scope === 'title_body_tags'
@@ -575,7 +586,7 @@ function needs() {
       }
       if (min && min.value.trim() !== '') {
         const n = Number(min.value);
-        if (!Number.isInteger(n) || n < 0) { err.textContent = '기준 숫자는 0 이상의 숫자로 적어 주세요.'; return; }
+        if (!Number.isInteger(n) || n < 0) { err.textContent = '가이드 숫자는 0 이상의 숫자로 적어 주세요.'; return; }
         c.params.min = n;
         delete c.params.needs_review;                    // 숫자를 확인했으면 표시를 지워요
         S.edits[sig(c)] = { ...(S.edits[sig(c)] || {}), min: n };
@@ -584,31 +595,30 @@ function needs() {
     check();
   };
   return h('section', { class: 'needs', id: 'needs', 'aria-labelledby': 'needs-title' },
-    h('h2', { id: 'needs-title', text: '점검에 필요한 것' }),
+    h('h2', { id: 'needs-title', text: '정확히 보려면 알려 주세요' }),
     h('div', { class: 'needs-fields' }, out.map(([id, name, input, help]) => h('div', { class: 'need' },
       h('label', { for: id, text: name }), input, h('p', { class: 'hint', text: help })))),
     err,
-    button('적은 값으로 다시 점검하기', 'quiet', apply, { id: 'recheck' }));
+    button('다시 확인', 'quiet', apply, { id: 'recheck' }));
 }
 
 function conditionsList() {
   const d = S.doc;                                       // 지금 조건 (예시 모드의 결과는 처음 조건으로 미리 계산한 값이라 S.res.doc과 다를 수 있어요)
   const formName = S.form ? FORMS[S.form] : '일반';
   return h('details', { class: 'fold', id: 'conds-list' },
-    h('summary', { text: `가이드에서 읽은 조건 ${d.conditions.length}개` }),
-    h('p', { class: 'hint', text: formName ? `${formName} 가이드로 읽었어요. 조건이 아닌 줄이 있으면 빼고 다시 점검할 수 있어요.`
-      : '조건이 아닌 줄이 있으면 빼고 다시 점검할 수 있어요.' }),
+    h('summary', { text: `가이드 항목 ${d.conditions.length}개` }),
+    h('p', { class: 'hint', text: `${formName} 가이드로 읽었어요. 항목이 아닌 줄은 빼고 다시 확인할 수 있어요.` }),
     h('ol', { class: 'conds' }, d.conditions.map(c => h('li', { class: 'cond', 'data-id': c.id },
-      h('span', { class: 'kind', text: c.params.unverified ? '확인 못 한 조건' : TYPE[c.type] || c.type }),
+      h('span', { class: 'kind', text: c.params.unverified ? '자동 확인 어려움' : TYPE[c.type] || c.type }),
       h('strong', { text: c.params.unverified ? `${c.label}. ${c.params.question}` : c.label }),
       c.guide_quote.text ? h('q', { class: 'quote', text: c.guide_quote.text }) : null,
       (c.extra_quotes || []).map(x => h('q', { class: 'quote quote-more', text: x.text })),
-      button('이 조건 빼고 다시 점검', 'link', () => {
+      button('이 항목 빼기', 'link', () => {
         removeCondition(c);
         check();
       }, { 'data-remove': c.id })))),
-    S.removed.length ? h('p', { class: 'undo' }, `뺀 조건 ${S.removed.length}개. `,
-      button('되돌리고 다시 점검', 'link', () => {
+    S.removed.length ? h('p', { class: 'undo' }, `뺀 항목 ${S.removed.length}개. `,
+      button('되돌리기', 'link', () => {
         const order = S.original.conditions.map(c => c.id);
         for (const c of S.removed) S.gone.delete(sig(c));
         S.doc.conditions.push(...S.removed.splice(0));
@@ -617,16 +627,42 @@ function conditionsList() {
       }, { id: 'undo' })) : null);
 }
 
-// AI가 낸 조건을 코드가 가이드에서 확인하지 못한 것(params.unverified)은 한 카드로 묶어요.
-// 판정이 아니라서 "판정이 틀렸어요"를 두지 않고, 자세히에는 가이드 문장(못 찾았으면 그렇다고)을 보여 줘요
+// AI가 읽은 항목을 코드가 가이드에서 확인하지 못한 것(params.unverified)은 한 카드로 묶어요.
+// 결과가 아니라서 "결과가 이상해요"를 두지 않고, 자세히에는 가이드 문장(못 찾았으면 그렇다고)을 보여 줘요
 function unreadCard(items, doc) {
   const quoteOf = r => ((doc.conditions.find(c => c.id === r.condition_id) || {}).guide_quote || {}).text || '';
   const quotes = [...new Set(items.map(([, r]) => quoteOf(r).trim()))];
-  const r = { condition_id: 'unread', status: 'hold', label: `가이드에서 읽지 못한 조건 ${items.length}개`,
-    note: '가이드의 아래 부분은 조건으로 읽지 못했어요. 가이드를 직접 보고 원고를 확인해 주세요.', draft_spans: [] };
-  return noteCard('condition', r, { cls: 'row', onPick: () => pick(keyOf('condition', r)),
+  const r = { condition_id: 'unread', status: 'hold', label: `가이드에서 읽지 못한 부분 ${items.length}개`,
+    note: '이건 자동으로 확인하기 어려워요. 가이드를 보고 직접 확인해 주세요.', draft_spans: [] };
+  return noteCard('condition', r, { cls: 'note-card look',
     foot: h('ul', { class: 'unread-quotes', id: 'unread-quotes' },
-      quotes.map(q => h('li', {}, q ? h('q', { class: 'quote', text: q }) : '가이드 원문 위치를 찾지 못했어요'))) });
+      quotes.map(q => h('li', {}, q ? h('q', { class: 'quote', text: q }) : '가이드에서 위치를 찾지 못했어요'))) });
+}
+
+// 같은 칸에서 같은 종류 카드가 2개 넘으면 한 카드로 묶어요 (예: 사진 내용 확인 2가지). 하나하나는 그 안에 작게
+const GROUP_NAME = { photo_count: '사진 내용', judgment: '직접 볼 내용', keyword_count: '본문 키워드', title_keyword: '제목 키워드',
+  hashtag: '태그', required_phrase: '꼭 넣을 문구', banned_terms: '쓰면 안 되는 말', exact_phrase: '이름 표기', link: '링크' };
+function grouped(entries, section) {           // entries: [{ kind, r, n }]
+  const typeOf = e => (e.kind === 'condition' ? (S.doc.conditions.find(c => c.id === e.r.condition_id) || {}).type : null);
+  const lists = [], byType = new Map();
+  for (const e of entries) {
+    const t = typeOf(e);
+    if (t && byType.has(t)) { byType.get(t).push(e); continue; }
+    const list = [e];
+    if (t) byType.set(t, list);
+    lists.push(list);
+  }
+  const cls = section === 'fix' ? 'note-card' : 'note-card look';
+  return lists.map(list => {
+    if (list.length === 1) return card(list[0].kind, list[0].r, { n: list[0].n, whole: section === 'fix', cls });
+    const type = typeOf(list[0]);
+    const name = GROUP_NAME[type] || TYPE[type] || '항목';
+    const say = section === 'fix' ? `${name} ${list.length}개를 고쳐 주세요` : `${name} ${list.length}개는 직접 확인해 주세요`;
+    return h('li', { class: `${cls} group ${section === 'fix' ? 'missing' : 'hold'}`, 'data-group': type },
+      h('div', { class: 'card-main' }, h('div', { class: 'card-text' },
+        h('span', { class: 'label', text: `${name} ${list.length}개` }), h('strong', { class: 'say', text: say }))),
+      h('ol', { class: 'sub-cards' }, list.map(e => card(e.kind, e.r, { n: e.n, cls: 'sub-card' }))));
+  });
 }
 
 function viewResult() {
@@ -643,6 +679,9 @@ function viewResult() {
   const picked = S.selected && inside.find(([kind, r]) => keyOf(kind, r) === S.selected);
   const asked = qualitative(doc).length;
   const formName = S.form ? FORMS[S.form] : '일반';
+  // 관련 항목 카드가 있는 팁은 그 카드 밑에. 없는 팁만 아래 "더 잘 쓰는 팁"으로
+  const shown = new Set(inside.filter(([kind]) => kind === 'condition').map(([, r]) => r.condition_id));
+  const loose = shownTips().map((t, i) => [t, i]).filter(([t]) => !t.condition_id || !shown.has(t.condition_id));
   const pickForm = h('select', { id: 'form-pick', 'aria-label': '가이드 형식' },
     FORM_CHOICES.map(([value, text]) => h('option', { value, text: `${text} 가이드` })));
   pickForm.value = S.form || 'general';
@@ -650,9 +689,8 @@ function viewResult() {
 
   return [
     h('div', { class: 'result-head' },
-      h('h1', { id: 'summary', tabindex: '-1', text: notes.length ? `고칠 곳 ${notes.length}개` : '고칠 곳이 없어요' }),
-      h('p', { class: 'summary-more', id: 'summary-more', text: `직접 확인할 것 ${lookCount}개, 지킨 것 ${kept.length}개.` }),
-      // 가이드 형식은 가이드의 칸 이름으로 알아봐요. 묻지 않고, 못 알아보면 일반 가이드로 점검해요
+      h('h1', { id: 'summary', tabindex: '-1', text: `고칠 것 ${notes.length}개 · 직접 볼 것 ${lookCount}개 · 잘 지킨 것 ${kept.length}개` }),
+      // 가이드 형식은 가이드의 칸 이름으로 알아봐요. 묻지 않고, 못 알아보면 일반 가이드로 읽어요
       h('p', { class: 'form-line', id: 'form-line' }, `${formName} 가이드로 읽었어요 · `,
         button('바꾸기', 'link', () => { S.picking = !S.picking; render(); }, { id: 'change-form', 'aria-expanded': String(S.picking) })),
       pasted && h('p', { class: 'form-line', id: 'paste-line', text: pasted }),
@@ -663,49 +701,50 @@ function viewResult() {
           start();
         }, { id: 'reread' })) : null),
     !exact && h('p', { class: 'banner', id: 'mock-banner', text:
-      '예시 모드라서, 이 결과는 예시 원고와 처음 조건으로 미리 계산해 둔 값이에요. 붙여 넣은 원고나 고친 값은 서버를 붙인 뒤에 반영돼요.' }),
+      '예시 모드라서 미리 계산해 둔 결과예요. 붙여 넣은 글과 고친 숫자는 서버에 연결하면 반영돼요.' }),
     S.aiState === 'reading' && h('p', { class: 'banner reading', id: 'ai-status', role: 'status',
-      text: '가이드의 나머지 조건을 읽고 있어요. 지금 보이는 것은 코드가 읽은 조건의 결과예요.' }),
+      text: '가이드의 나머지를 읽고 있어요. 먼저 읽은 항목의 결과부터 보여 드려요.' }),
     S.aiState === 'failed' && h('div', { class: 'banner', id: 'ai-failed', role: 'alert' },
-      h('p', { text: `나머지 조건은 읽지 못했어요. ${S.aiMsg} 코드가 읽은 결과는 그대로예요.` }),
+      h('p', { text: `가이드의 나머지를 읽지 못했어요. ${S.aiMsg} 먼저 읽은 결과는 그대로예요.` }),
       button('다시 시도', 'quiet', () => readRest(), { id: 'retry-ai' })),
     S.aiState === 'done' && S.aiMsg && h('p', { class: 'banner', id: 'ai-msg', role: 'status', text: S.aiMsg }),
     S.judging && h('p', { class: 'banner', id: 'judge-status', role: 'status',
-      text: `셀 수 없는 조건 ${asked}개는 AI가 살펴보는 중이에요. 지금 보이는 결과는 코드로 센 결과예요.` }),
-    S.judgeMsg && h('p', { class: 'banner', id: 'judge-msg', role: 'status', text: `${S.judgeMsg} 코드로 센 결과는 그대로예요.` }),
+      text: `세기 어려운 항목 ${asked}개를 AI로 확인하는 중이에요. 지금은 자동으로 센 결과예요.` }),
+    S.judgeMsg && h('p', { class: 'banner', id: 'judge-msg', role: 'status', text: `${S.judgeMsg} 자동으로 센 결과는 그대로예요.` }),
     needs(),
     h('div', { class: 'proof' },
       proofSheet(request, notes, picked && picked[1], openTips()),
-      h('aside', { class: 'margin', 'aria-label': '고칠 곳 메모' },
-        notes.length
-          ? h('ol', { class: 'notes', id: 'notes' }, notes.map(({ kind, r, n }) => card(kind, r, { n })))
-          : h('p', { class: 'clean', id: 'notes-empty', text: '빠진 조건을 찾지 못했어요. 아래 직접 확인할 것만 한 번 봐 주세요.' }))),
+      // 오른쪽 칸: ① 고칠 것 ② 직접 볼 것 ③ 잘 지킨 것(접힘). PC에서는 긴 글을 내려도 따라와요(sticky)
+      h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },
+        h('section', { class: 'side-group', 'aria-labelledby': 'fix-title' },
+          h('h2', { id: 'fix-title', text: `고칠 것 ${notes.length}개` }),
+          notes.length ? h('ol', { class: 'notes', id: 'notes' }, grouped(notes, 'fix'))
+            : h('p', { class: 'clean', id: 'notes-empty', text: '고칠 것이 없어요. 직접 볼 것만 확인해 주세요.' })),
+        lookCount ? h('section', { class: 'side-group', 'aria-labelledby': 'look-title' },
+          h('h2', { id: 'look-title', text: `직접 볼 것 ${lookCount}개` }),
+          h('p', { class: 'hint', text: '사진 내용처럼 자동으로 세기 어려운 것이에요.' }),
+          h('ol', { class: 'notes', id: 'look' }, unread.length ? unreadCard(unread, doc) : null,
+            grouped(look.map(([kind, r]) => ({ kind, r, n: null })), 'look'))) : null,
+        kept.length ? h('details', { class: 'fold side-fold', id: 'kept-list' },
+          h('summary', { text: `잘 지킨 것 ${kept.length}개` }),
+          h('ol', { class: 'rows', id: 'kept' }, kept.map(([kind, r]) => card(kind, r, { cls: 'row' })))) : null)),
     h('div', { class: 'lists' },
-      lookCount ? h('section', { class: 'list', 'aria-labelledby': 'look-title' },
-        h('h2', { id: 'look-title', text: `직접 확인할 것 ${lookCount}개` }),
-        h('p', { class: 'hint', text: '사진 내용처럼 세어 볼 수 없는 조건이에요. 원고를 보며 직접 확인해 주세요.' }),
-        h('ol', { class: 'rows', id: 'look' }, unread.length ? unreadCard(unread, doc) : null,
-          look.map(([kind, r]) => card(kind, r, { cls: 'row' })))) : null,
-      kept.length ? h('details', { class: 'fold', id: 'kept-list' },
-        h('summary', { text: `지킨 것 ${kept.length}개` }),
-        h('ol', { class: 'rows', id: 'kept' }, kept.map(([kind, r]) => card(kind, r, { cls: 'row' })))) : null,
+      looseTips(loose, openTip),
       outside.length ? h('details', { class: 'fold', id: 'outside-list' },
-        h('summary', { text: `원고 밖에서 확인할 것 ${outside.length}개` }),
-        h('p', { class: 'hint', text: '등록 기간처럼 원고만 봐서는 알 수 없는 조건이에요. 위 개수에는 넣지 않았어요.' }),
+        h('summary', { text: `글 밖에서 확인할 것 ${outside.length}개` }),
+        h('p', { class: 'hint', text: '등록 기간처럼 글만 봐서는 알 수 없는 것이에요. 위 개수에는 넣지 않았어요.' }),
         h('ul', { class: 'rows', id: 'outside' }, outside.map(r => h('li', { class: 'row plain' },
           h('strong', { class: 'label', text: r.label }), h('span', { class: 'line', text: r.note }))))) : null,
-      // 도움이 될 팁: 점검 결과보다 한 단계 가볍게, 접어 둬요. 펼치고 접을 때 원고의 표시만 바꿔요
-      tipsBlock(shownTips(), S.tipsOpen, open => { if (S.tipsOpen !== open) { S.tipsOpen = open; redrawSheet(); } }),
       conditionsList(),
       h('details', { class: 'fold', id: 'disclosure' },
-        h('summary', { text: '대가성 문구 예시' }),
+        h('summary', { text: '협찬 문구 예시' }),
         h('p', { class: 'example-text', id: 'disclosure-example', text: DISCLOSURE_EXAMPLE }),
         h('p', { class: 'hint', text: '정해진 예시 문구예요. 가이드가 문구를 따로 정했다면 가이드 문구를 쓰세요.' }),
         copyBtn),
       keywordLinks(doc)),
     h('div', { class: 'go end' },
-      button('원고 고치고 다시 점검하기', 'primary', () => { S.error = null; show('input', 'draft'); }, { id: 'edit' }),
-      button('새로 점검하기', 'quiet', () => {
+      button('글 고치고 다시 확인', 'primary', () => { S.error = null; show('input', 'draft'); }, { id: 'edit' }),
+      button('새로 확인하기', 'quiet', () => {
         Object.assign(S, { guide: '', draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, doc: null, res: null,
           error: null, readGuide: null,
           aiState: 'idle', aiMsg: '', edits: {}, gone: new Set(), formPick: null,
@@ -714,10 +753,6 @@ function viewResult() {
       }, { id: 'reset' })),
   ];
 }
-
-window.addEventListener('resize', () => { if (S.view === 'result') alignNotes(); });
-if (document.fonts) document.fonts.ready.then(() => { if (S.view === 'result') alignNotes(); });
-document.addEventListener('toggle', e => { if (e.target.closest && e.target.closest('#notes')) alignNotes(); }, true);
 
 render();
 

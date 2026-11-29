@@ -86,7 +86,7 @@
     $('recheck').click();
     const row = id => key(`condition:${id}`);
     ok('확인한 기준 숫자가 결과에 반영됨', await until(() => S.view === 'result' && row(review.id) && row(review.id).classList.contains('missing'))
-      && row(review.id).querySelector('.numbers').textContent.includes(`기준 ${review.params.min}`));
+      && row(review.id).textContent.includes(`가이드 ${review.params.min}장`));
     ok('확인한 숫자는 다시 묻지 않음', !$(`need-min-${review.id}`));
     q('[data-remove="c14"]').click();
     ok('뺀 조건은 결과에 없음', await until(() => S.view === 'result' && !S.doc.conditions.some(c => c.id === 'c14')) && !$('outside-list'));
@@ -98,7 +98,7 @@
     q('[data-wrong="c3"]').click();
     $('agree-condition-c3').click();
     q('[data-send="c3"]').click();
-    ok('"판정이 틀렸어요"를 서버가 받음', await until(() => q('[data-sent="c3"]')) && q('[data-sent="c3"]').textContent.includes('고마워요'));
+    ok('"결과가 이상해요"를 서버가 받음', await until(() => q('[data-sent="c3"]')) && q('[data-sent="c3"]').textContent.includes('고마워요'));
     // 셀 수 없는 조건은 켰을 때만 AI로. 코드 결과를 먼저 보여 준 뒤 이어 붙여요
     const quote = S.doc.conditions[0].guide_quote;
     S.doc.conditions.push({ id: 'c99', type: 'judgment', label: '비교 내용 없음', countable: false,
@@ -107,17 +107,17 @@
     const noJudge = judgeCalls();
     check();
     ok('AI를 끈 채로는 판단 보류 메모에 "켜면 같이 볼게요"가 보이고 판단 요청이 가지 않음', await until(() => S.view === 'result' && !S.checking && row('c99'))
-      && row('c99').classList.contains('hold') && row('c99').textContent.includes('AI로 살펴보기를 켜면 같이 볼게요') && judgeCalls() === noJudge);
+      && row('c99').classList.contains('hold') && row('c99').textContent.includes('AI로 확인하기를 켜면 같이 볼게요') && judgeCalls() === noJudge);
     $('edit').click();
     $('use-ai').click();                                  // 처음 화면의 체크로 켜요
     $('check').click();
     ok('처음 화면에서 AI로 살펴보기를 켜고 점검하면 판단 요청이 가고 AI 결과를 이어 붙임', await until(() => S.view === 'result' && !S.checking
-      && !S.judging && judgeCalls() > noJudge && row('c99') && row('c99').querySelector('.note').textContent.startsWith('AI 판단(참고용)'))
+      && !S.judging && judgeCalls() > noJudge && row('c99') && row('c99').querySelector('.say').textContent.startsWith('AI 참고'))
       && !!row('c99').querySelector('.tag') && !row('c99').textContent.includes('켜면 같이 볼게요'));
     const before = judgeCalls();
     check();
     ok('조건과 원고가 그대로면 AI를 다시 부르지 않음', await until(() => S.view === 'result' && !S.judging)
-      && judgeCalls() === before && row('c99').querySelector('.note').textContent.startsWith('AI 판단'));
+      && judgeCalls() === before && row('c99').querySelector('.say').textContent.startsWith('AI 참고'));
     ok('다시 점검하면 달라진 결과 없음 표시가 없음', !q('.tag.changed'));
     $('edit').click();
     type($('guide'), '가'.repeat(20001));
@@ -128,7 +128,7 @@
     // 서버가 AI를 부르기 전에 거절하거나(위쪽 안내), 조건이 하나도 없으면(가이드 칸 옆 안내) 이유를 말해 줘요
     const why = () => ($('guide-err') && $('guide-err').textContent) || ($('form-error') && $('form-error').textContent) || '';
     ok('가이드가 아닌 글이면 사람이 알아들을 말로 알려 줌', await until(() => S.view === 'input' && why())
-      && /가이드 글이 맞는지|가이드를 살펴볼 수 없어요/.test(why()));
+      && /가이드 글이 맞는지|가이드를 확인할 수 없어요/.test(why()));
     // 원고만 고쳐 다시 점검: 진짜 버튼으로. 가이드가 그대로면 조건을 다시 뽑지 않고, 결과 화면에서 적은 제목도 남아요
     const extracts = () => performance.getEntriesByType('resource').filter(e => e.name.endsWith('/api/extract')).length;
     type($('guide'), two.guide);
@@ -156,7 +156,7 @@
     check();
     ok('강남맛집: 태그 칸이 없으면 판단 보류 + 태그 칸 입력칸', await until(() => S.view === 'result' && !S.checking && row('c98'))
       && row('c98').classList.contains('hold') && !!$('need-tags')
-      && row('c98').querySelector('.note').textContent.includes('태그 칸에 넣은 태그를 적어 주시면'));
+      && row('c98').textContent.includes('태그 칸에 넣은 태그를 적어 주시면'));
     type($('need-tags'), '#지어낸태그말');
     $('recheck').click();
     ok('강남맛집: 적은 태그는 tag_area로 가고 지킴', await until(() => S.view === 'result' && !S.checking
@@ -188,7 +188,7 @@
     !$('settings').open && $('opt-captions').checked && !$('use-ai').checked);
   ok('예시 모드에서는 AI 설정을 켤 수 없음', $('use-ai').disabled);
   ok('AI로 살펴보기 체크와 안내는 설정 밖, 점검하기 옆에 보임', !$('use-ai').closest('details') && !!$('use-ai').closest('.go')
-    && $('use-ai').closest('label').textContent.includes('켜면 원고 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.'));
+    && $('use-ai').closest('label').textContent.includes('켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.'));
   ok('주소(URL) 입력칸이 없음', !q('input[type="url"]'));
   $('check').click();
   await settle();
@@ -268,7 +268,7 @@
   ok('누르면 점검 중 화면이 나옴', S.view === 'busy' && $('busy').getAttribute('aria-live') === 'polite');
   await settle();
   ok('코드가 읽은 결과를 먼저 보여 주고 나머지는 읽는 중이라고 알려 줌',
-    S.view === 'result' && S.aiState === 'reading' && $('ai-status').textContent.includes('가이드의 나머지 조건을 읽고 있어요')
+    S.view === 'result' && S.aiState === 'reading' && $('ai-status').textContent.includes('가이드의 나머지를 읽고 있어요')
     && S.doc.conditions.every(c => c.source === 'rule') && !$('mock-banner'));
   const firstCount = S.doc.conditions.length;
   await ready();
@@ -279,7 +279,9 @@
   ok('결과 화면에 false, null 같은 글자가 새어 나오지 않음', !stray());
   const fix = S.res.result.results.filter(r => r.status === 'missing' && r.condition_id !== 'c14').length
     + S.res.result.principles.filter(p => p.status === 'missing').length;
-  ok('맨 위 한 줄 요약이 고칠 곳 수와 같음', $('summary').textContent === `고칠 곳 ${fix}개` && all('#notes .note-card').length === fix);
+  ok('맨 위 한 줄 요약이 "고칠 것 N개 · 직접 볼 것 N개 · 잘 지킨 것 N개"이고 고칠 것 수와 같음',
+    $('summary').textContent.startsWith(`고칠 것 ${fix}개 · 직접 볼 것 `) && $('summary').textContent.includes(' · 잘 지킨 것 ')
+    && all('#notes [data-key]').length === fix);
   {
     // 제목 칸에 적은 제목이 점검 요청에 실려요. 비우면 받은 원고의 제목(없으면 null)
     const kept = S.extra.title, base = S.request.title;
@@ -296,9 +298,9 @@
   ok('통과한 항목은 접혀 있음', $('kept-list') && !$('kept-list').open && all('#kept .row').length === S.res.result.results.filter(r => r.status === 'kept').length
     + S.res.result.principles.filter(p => p.status === 'kept').length);
   ok('원고 밖 조건은 따로 접어 두고 개수에서 뺌', $('outside-list') && !$('outside-list').open
-    && q('#outside-list summary').textContent === '원고 밖에서 확인할 것 1개' && !key('condition:c14'));
-  const lookNotes = all('#look .row .note').map(n => n.textContent);
-  ok('직접 확인할 것마다 "이 조건은 직접 확인해 주세요"가 있음', lookNotes.length >= 2 && lookNotes.filter(t => t.includes('직접 확인해 주세요')).length >= 2);
+    && q('#outside-list summary').textContent === '글 밖에서 확인할 것 1개' && !key('condition:c14'));
+  const lookNotes = all('#look > li').map(n => n.textContent);
+  ok('직접 볼 것마다 "직접 확인해 주세요"가 카드에 보임', lookNotes.length >= 2 && lookNotes.every(t => t.includes('직접 확인해 주세요')));
   ok('네이버·공정위 점검은 표시와 근거가 있음', all('[data-key^="principle:"] .tag').some(t => t.textContent === '네이버·공정위')
     && all('[data-key^="principle:"] .basis').length === 5);
   ok('기준 숫자를 확인하지 못한 조건은 "점검에 필요한 것"에서만 물어봄', !!$('needs') && !!$('need-min-c12') && !$('need-title'));
@@ -351,24 +353,23 @@
   ok('새로 점검하면 두 칸이 비고 처음 화면으로', S.view === 'input' && $('guide').value === '' && $('draft').value === '');
   await run('sample-1');
   ok('예시 1 (글만 붙여 넣은 원고): 안내 없이 고칠 곳 4개, 숫자를 이미 넣었으면 더 묻지 않음',
-    !$('mock-banner') && $('summary').textContent === '고칠 곳 4개' && !$('needs'));
+    !$('mock-banner') && $('summary').textContent.startsWith('고칠 것 4개 ·') && !$('needs'));
   ok('예시 1: 형식을 못 알아보면 묻지 않고 일반 가이드로 점검함', $('form-line').textContent.startsWith('일반 가이드로 읽었어요')
     && !$('form-pick') && !q('select'));
 
-  // ── 도움이 될 팁 (2026-11-28): 판정과 고칠 곳 개수를 바꾸지 않아요. 접어 두고, 펼쳤을 때만 원고에 차분한 색으로 ──
+  // ── 도움이 될 팁: 결과와 고칠 것 개수를 바꾸지 않아요. 관련 항목 카드 바로 밑에 작게, "자리 보기"를 누르면 내 글에 차분한 색으로 ──
   {
     const tipN = S.res.result.tips.length;
-    const verdict = () => [$('summary').textContent, $('summary-more').textContent, all('#notes .note-card').length,
+    const verdict = () => [$('summary').textContent, all('#notes [data-key]').length,
       all('#manuscript mark.m-miss').length, all('#manuscript sup.n').length].join('|');
     const before = verdict();
-    ok('도움이 될 팁은 결과 아래에 접혀 있고 "팁 N개"만 보임', tipN === 1 && !!$('tips') && !$('tips').open
-      && q('#tips > summary').textContent === `도움이 될 팁 ${tipN}개` && !q('#manuscript mark.m-tip') && !S.tipsOpen
-      && !!($('look').compareDocumentPosition($('tips')) & Node.DOCUMENT_POSITION_FOLLOWING));
-    ok('팁은 고칠 곳 메모·직접 확인·지킨 것 목록에 들어가지 않음', !q('#notes [data-tip], #look [data-tip], #kept [data-tip]')
-      && all('#tips .tip').length === tipN && !all('[data-key]').some(li => li.textContent.includes('넣을 자리 추천')));
-    $('tips').open = true;
+    const tipCard = q('.card-tips .tip') && q('.card-tips .tip').closest('[data-key]');
+    ok('팁은 관련 항목 카드 바로 밑에 작게 붙고, 관련 항목이 없는 팁 묶음은 없음', tipN === 1 && all('.card-tips .tip').length === tipN
+      && !!tipCard && tipCard.closest('#notes') && !$('tips') && !q('#manuscript mark.m-tip') && !S.tipsOpen);
+    ok('팁은 카드 개수와 고칠 것 개수에 들어가지 않음', !q('.tip[data-key]') && all('#notes [data-key]').length === Number($('summary').textContent.match(/고칠 것 (\d+)개/)[1]));
+    q('[data-tip-show]').click();
     await settle();
-    ok('팁을 펼치면 원고에 차분한 색 표시가 생기고, 고칠 곳 개수와 빨간 표시는 그대로', S.tipsOpen && all('#manuscript mark.m-tip').length > 0
+    ok('"자리 보기"를 누르면 내 글에 차분한 색 표시가 생기고, 고칠 것 개수와 빨간 표시는 그대로', S.tipsOpen && all('#manuscript mark.m-tip').length > 0
       && verdict() === before && !q('#manuscript mark.m-tip.m-miss'));
     ok('팁 표시는 빨강이 아님 (팁 색 면, 밑줄·번호 없음)', (() => {
       const style = getComputedStyle(q('#manuscript mark.m-tip'));
@@ -379,29 +380,26 @@
       probe.remove();
       return style.backgroundColor !== red && style.backgroundColor !== 'rgba(0, 0, 0, 0)' && !style.textDecorationLine.includes('underline');
     })());
-    ok('팁의 틀은 빈칸(○○)이 있는 짧은 조각이고, 복사·판정 단추가 없음', all('#tips .tip-frames li').length >= 2
-      && all('#tips .tip-frames li').every(li => li.textContent.includes('○○') && !/[.!?]|[다요]$/.test(li.textContent))
-      && !q('#tips [data-wrong], #tips [data-edit], #tips .quiet') && !all('#tips button').some(b => b.textContent.includes('복사')));
-    ok('팁 글은 권하는 말 ("더 자연스러워요")이고 "고쳐야" 같은 말이 없음', q('#tips .tip .note').textContent.includes('더 자연스러워요')
-      && !/고쳐야 해요|빠졌어요|필요해요\./.test(q('#tips .tip-list').textContent));
+    ok('팁의 틀은 빈칸(○○)이 있는 짧은 조각이고, 복사·결과 단추가 없음', all('.card-tips .tip-frames li').length >= 2
+      && all('.card-tips .tip-frames li').every(li => li.textContent.includes('○○') && !/[.!?]|[다요]$/.test(li.textContent))
+      && !q('.card-tips [data-wrong], .card-tips [data-edit], .card-tips .quiet') && !all('.card-tips button').some(b => b.textContent.includes('복사')));
+    ok('팁 글은 권하는 말 ("자연스러워요")이고 "고쳐야" 같은 말이 없음', q('.card-tips .tip').textContent.includes('자연스러워요')
+      && !/고쳐야 해요|빠졌어요|필요해요\./.test(q('.card-tips').textContent));
     render();                                             // 가이드의 나머지가 도착할 때처럼 화면을 다시 그려도
     await settle();
-    ok('화면을 다시 그려도 펼친 팁과 원고 표시가 남음', $('tips').open && all('#manuscript mark.m-tip').length > 0 && verdict() === before);
+    ok('화면을 다시 그려도 팁 자리 표시가 남음', all('#manuscript mark.m-tip').length > 0 && verdict() === before);
     q('#notes .pick').click();
-    ok('팁을 펼친 채 고칠 곳을 골라도 팁 표시가 남음', all('#manuscript mark.m-tip').length > 0 && !!q('#notes .note-card.on'));
-    $('tips').open = false;
-    await settle();
-    ok('팁을 접으면 원고의 팁 표시가 사라짐', !S.tipsOpen && !q('#manuscript mark.m-tip') && verdict() === before);
+    ok('팁 자리를 켠 채 고칠 것을 골라도 팁 표시가 남음', all('#manuscript mark.m-tip').length > 0 && !!q('#notes .on'));
     $('edit').click();
     await settle();
     $('settings').open = true;
     ok('설정에 "도움이 될 팁 보기"가 있고 기본은 켬', $('opt-tips').checked && S.tips);
     $('opt-tips').click();
     await run();
-    ok('설정에서 팁을 끄면 팁 묶음이 없고 점검 결과는 그대로', !S.tips && !$('tips') && !q('#manuscript mark.m-tip') && verdict() === before);
+    ok('설정에서 팁을 끄면 팁이 없고 결과는 그대로', !S.tips && !q('.card-tips') && !$('tips') && !q('#manuscript mark.m-tip') && verdict() === before);
     S.tips = true;
     render();
-    ok('다시 켜면 팁이 돌아옴', !!$('tips') && verdict() === before);
+    ok('다시 켜면 팁이 돌아옴', !!q('.card-tips') && verdict() === before);
   }
   $('change-form').click();
   ok('"바꾸기"를 누르면 형식을 고를 수 있음', !!$('form-pick') && $('form-pick').value === 'general');
@@ -412,7 +410,7 @@
   ok('고른 형식으로 다시 읽고 결과 위에 적음', S.formPick === 'gangnam' && $('form-line').textContent.startsWith('강남맛집 가이드로 읽었어요'));
   $('kept-list') && ($('kept-list').open = true);
   q('#notes .pick') && q('#notes .pick').click();
-  ok('고칠 곳 메모를 누르면 그 메모가 표시됨', !!q('#notes .note-card.on'));
+  ok('"글에서 보기"를 누르면 그 카드가 표시됨', !!q('#notes .on'));
   $('edit').click();
   await settle();
   ok('원고 고쳐서 다시 점검: 처음 화면으로 돌아가고 두 칸은 그대로', S.view === 'input' && $('guide').value.length > 0 && $('draft').value.length > 0);
@@ -421,14 +419,15 @@
     all('#conds-list .cond').filter(li => li.querySelector('.kind').textContent === '링크').length === 1
     && all('#conds-list .cond[data-id="c8"] .quote').length === 2);
   await run('sample-4');
-  const lost = all('#conds-list .cond').filter(li => li.querySelector('.kind').textContent === '확인 못 한 조건');
-  ok('예시 4: 확인하지 못한 조건이 조건 목록에 안내로 보임', lost.length === 1
-    && lost[0].querySelector('strong').textContent === '조건 하나를 확인하지 못했어요. 가이드의 이 부분을 직접 봐 주세요');
+  const lost = all('#conds-list .cond').filter(li => li.querySelector('.kind').textContent === '자동 확인 어려움');
+  ok('예시 4: 자동으로 확인하기 어려운 부분이 가이드 항목 목록에 안내로 보임', lost.length === 1
+    && lost[0].querySelector('strong').textContent === '자동으로 확인하기 어려운 부분. 가이드의 이 부분을 직접 봐 주세요');
   // 확인하지 못한 조건은 한 카드로 묶어요 (2026-11-29 실제 글 1건에서 8장 넘게 반복됐어요)
-  const lostItem = all('#look .row').find(li => li.textContent.includes('가이드에서 읽지 못한 조건 1개'));
-  ok('확인하지 못한 조건은 "가이드에서 읽지 못한 조건 N개" 한 카드로, "판정이 틀렸어요" 없이 가이드 문장과 함께',
+  const lostItem = all('#look > li').find(li => li.textContent.includes('가이드에서 읽지 못한 부분 1개'));
+  ok('읽지 못한 부분은 "가이드에서 읽지 못한 부분 N개" 한 카드로, "결과가 이상해요" 없이 가이드 문장과 함께',
     !!lostItem && !lostItem.querySelector('[data-wrong]') && !!lostItem.querySelector('#unread-quotes q')
-    && lostItem.querySelector('.note').textContent.includes('가이드를 직접 보고'));
+    && lostItem.querySelector('.say').textContent === '이건 자동으로 확인하기 어려워요'
+    && lostItem.querySelector('.line').textContent.includes('가이드를 보고 직접 확인해 주세요'));
   ok('예시 4: 해시태그가 빠졌으면 태그 칸 태그를 물어봄', !!$('need-tags'));
   {
     const base = S.res.doc.conditions.find(c => c.params.unverified);
@@ -437,18 +436,18 @@
     for (const d of new Set([S.doc, S.res.doc])) d.conditions.push(...clone(more));      // 화면은 지금 조건(S.doc)에 있는 것만 보여 줘요
     S.res.result.results.push(...more.map(c => ({ ...clone(baseRow), condition_id: c.id })));
     render();
-    const group = all('#look .row').filter(li => li.textContent.includes('가이드에서 읽지 못한 조건'));
+    const group = all('#look > li').filter(li => li.textContent.includes('가이드에서 읽지 못한 부분'));
     const quotes = all('#unread-quotes li').map(li => li.textContent);
-    ok('못 읽은 조건 3개도 한 카드, 자세히에 가이드 문장 1개와 "가이드 원문 위치를 찾지 못했어요" 1번', group.length === 1
-      && group[0].querySelector('.label').textContent === '가이드에서 읽지 못한 조건 3개'
-      && quotes.length === 2 && quotes.filter(t => t === '가이드 원문 위치를 찾지 못했어요').length === 1
-      && $('summary-more').textContent.startsWith(`직접 확인할 것 ${all('#look > li').length}개`));
+    ok('읽지 못한 부분 3개도 한 카드, 자세히에 가이드 문장 1개와 "가이드에서 위치를 찾지 못했어요" 1번', group.length === 1
+      && group[0].querySelector('.label').textContent === '가이드에서 읽지 못한 부분 3개'
+      && quotes.length === 2 && quotes.filter(t => t === '가이드에서 위치를 찾지 못했어요').length === 1
+      && $('summary').textContent.includes(`직접 볼 것 ${all('#look > li').length}개`));
     for (const d of new Set([S.doc, S.res.doc])) d.conditions = d.conditions.filter(c => !['u2', 'u3'].includes(c.id));
     render();
   }
-  all('#conds-list .cond').find(li => li.querySelector('.kind').textContent === '확인 못 한 조건').querySelector('[data-remove]').click();
+  all('#conds-list .cond').find(li => li.querySelector('.kind').textContent === '자동 확인 어려움').querySelector('[data-remove]').click();
   await settle();
-  ok('조건이 아니면 빼고 다시 점검할 수 있음', S.view === 'result' && !all('#conds-list .kind').some(k => k.textContent === '확인 못 한 조건') && !!$('undo'));
+  ok('항목이 아니면 빼고 다시 확인할 수 있음', S.view === 'result' && !all('#conds-list .kind').some(k => k.textContent === '자동 확인 어려움') && !!$('undo'));
 
   // ── 조건 고치기 (가볍게): 값만 고치고, 지우고, 다시 점검해도 남아요 ──
   $('reset').click();
@@ -499,8 +498,8 @@
   $('reset').click();
   await settle();
   await run('sample-2');
-  ok('나머지 조건을 읽지 못하면 코드 결과는 그대로 두고 "다시 시도"가 나옴', S.view === 'result' && S.aiState === 'failed'
-    && $('ai-failed').textContent.includes('나머지 조건은 읽지 못했어요') && !!$('retry-ai') && all('#notes .note-card').length > 0);
+  ok('가이드의 나머지를 읽지 못하면 먼저 읽은 결과는 그대로 두고 "다시 시도"가 나옴', S.view === 'result' && S.aiState === 'failed'
+    && $('ai-failed').textContent.includes('가이드의 나머지를 읽지 못했어요') && !!$('retry-ai') && all('#notes .note-card').length > 0);
   Api.extract = realExtract;
   $('retry-ai').click();
   await ready();
