@@ -594,6 +594,16 @@ class Notices(unittest.TestCase):
         self.assertLess(time.time() - started, 2)
         self.assertLessEqual(len(notices(doc)), ex.MAX_NOTICES)
 
+    def test_guide_is_not_kept_in_memory_after_build(self):
+        """인용 찾기가 기억해 둔 가이드는 build가 끝나면(실패해도) 지워요. 붙여 넣은 글은 그 일에만 써요."""
+        ex.build(GUIDE, {"campaign_type": "모름", "conditions": [said("length", "지어낸   문장")]})   # 그대로 없어서 띄어쓰기 없이도 찾아요
+        self.assertEqual(ex._flat.cache_info().currsize, 0)
+        with mock.patch.object(ex, "_build", side_effect=RuntimeError("중간에 실패")):
+            ex._flat(GUIDE)
+            with self.assertRaises(RuntimeError):
+                ex.build(GUIDE, {"campaign_type": "모름", "conditions": []})
+        self.assertEqual(ex._flat.cache_info().currsize, 0)
+
     def test_drop_counts_have_codes_and_types_only(self):
         _, dropped = ex.extract(GUIDE, llm=fake([said("video_count", "지어낸 문장", min=1), said("video_count", "또 지어낸 문장", min=1),
                                                  said("length", "2. 사진은 12장 이상 올려 주세요.")]))

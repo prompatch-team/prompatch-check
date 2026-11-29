@@ -12,6 +12,7 @@ LLM은 조건을 뽑기만 해요. 아래는 전부 코드가 해요.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -160,10 +161,12 @@ def call_llm(guide: str, form: str | None = None) -> dict:
 QUOTE_MARKS = str.maketrans({c: '"' for c in "“”„‟＂«»‘’‚‛＇'`´"})
 
 
-def _flat(text: str) -> tuple[str, list[int]]:
-    """띄어쓰기·줄바꿈을 빼고 따옴표 종류를 하나로 맞춘 글자와, 그 글자들의 원래 위치."""
+@functools.lru_cache(maxsize=8)
+def _flat(text: str) -> tuple[str, tuple[int, ...]]:
+    """띄어쓰기·줄바꿈을 빼고 따옴표 종류를 하나로 맞춘 글자와, 그 글자들의 원래 위치.
+    한 가이드의 인용을 여러 번 찾을 때 가이드 전체를 매번 다시 만들지 않게 결과를 기억해 둬요 (값은 바꾸지 않는 tuple)."""
     keep = [(i, ch) for i, ch in enumerate(text) if not ch.isspace()]
-    return "".join(ch for _, ch in keep).translate(QUOTE_MARKS), [i for i, _ in keep]
+    return "".join(ch for _, ch in keep).translate(QUOTE_MARKS), tuple(i for i, _ in keep)
 
 
 def find_quote(guide: str, quote: str) -> tuple[int, int] | None:
@@ -942,6 +945,13 @@ def add_notices(guide: str, kept: list[dict], dropped: list[dict], blocks: list[
 
 def build(guide: str, raw: dict, guide_id: str | None = None, form: str | None = None) -> tuple[dict, list[dict]]:
     """LLM이 뽑은 것(raw)을 확인해서 (조건 목록, 버린 목록)으로 만들어요. form: 화면에서 바꾼 가이드 형식(없으면 알아봐요)."""
+    try:
+        return _build(guide, raw, guide_id, form)
+    finally:
+        _flat.cache_clear()      # 붙여 넣은 가이드는 이 일에만 써요. 끝나면(실패해도) 기억해 둔 글을 지워요
+
+
+def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tuple[dict, list[dict]]:
     kept, dropped = [], []
     items = raw.get("conditions") if isinstance(raw, dict) else None
     for rc in items if isinstance(items, list) else []:
