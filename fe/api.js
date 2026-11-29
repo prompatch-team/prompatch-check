@@ -11,13 +11,15 @@ const Api = (() => {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const copy = v => JSON.parse(JSON.stringify(v));
   const live = location.protocol !== 'file:';
+  // 크롬 확장(extension/)에서는 화면이 서버 밖에 있어서, 만들 때 정한 서버 주소를 앞에 붙여요. 웹에서는 빈 글자예요
+  const SERVER = typeof PROMPATCH_SERVER === 'string' ? PROMPATCH_SERVER : '';
 
   // 우리 서버의 /api/ 아래로만 보내요. 주소는 여기 한 곳에서만 만들어요.
   // wait: 기다리는 시간(밀리초). 넘으면 멈추고 사람이 알아들을 말로 알려요
   async function post(path, payload, wait = 90000) {
     let res;
     try {
-      res = await fetch('/api/' + path, {
+      res = await fetch(SERVER + '/api/' + path, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
         credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.timeout(wait),
       });

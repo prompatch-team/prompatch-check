@@ -25,6 +25,8 @@ const TYPE = {
 };
 const UNIT = { keyword_count: '회', length: '자', photo_count: '장', video_count: '개', link: '개' };
 const fresh = () => ({ title: '', photo: null, video: null, map: null, tags: '' });
+// 크롬 확장(extension/panel.js)에서만 있어요: "점검하기"를 누른 그때, 편집 중인 글을 읽어 오는 함수. 웹에서는 null이라 붙여 넣기로 받아요
+const SOURCE = typeof PromPatchSource === 'function' ? PromPatchSource : null;
 
 const S = {
   view: 'input',                    // input(처음 화면) → busy(점검 중) → result(교정지)
@@ -171,12 +173,16 @@ function viewInput() {
   return [
     h('div', { class: 'intro' },
       h('h1', { id: 'page-title', tabindex: '-1', text: '내기 전에, 가이드와 내 글을 맞춰 봐요' }),
-      h('p', { class: 'lead', text: '두 칸에 붙여 넣으면, 빠진 것과 그 자리를 글 위에 짚어 드릴게요. 글은 대신 쓰지 않아요.' })),
+      h('p', { class: 'lead', text: SOURCE ? '가이드를 붙여 넣고 "점검하기"를 누르면, 빠진 것과 그 자리를 짚어 드릴게요. 글은 대신 쓰지 않아요.'
+        : '두 칸에 붙여 넣으면, 빠진 것과 그 자리를 글 위에 짚어 드릴게요. 글은 대신 쓰지 않아요.' })),
     S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
     h('div', { class: 'desk' },
       sheet('guide', '가이드', '캠페인 페이지에 있는 가이드 글이에요', guide,
         h('p', { class: 'field-err', id: 'guide-err', role: 'alert', text: fieldError('guide') })),
-      sheet('draft', '내 글', '블로그 에디터에서 쓴 글이에요. 서식째 붙여 넣으면 사진 수도 세어 드려요', [titleField, draft], read, draftErr)),
+      SOURCE ? h('section', { class: 'sheet input-sheet', 'aria-labelledby': 'draft-label' },
+        h('p', { class: 'sheet-label', id: 'draft-label', text: '내 글' }),
+        h('p', { class: 'sheet-help', id: 'draft-help', text: '"점검하기"를 누르면 지금 쓰는 글을 읽어요. 누를 때만 읽고, 저장하지 않아요.' }), draftErr)
+        : sheet('draft', '내 글', '블로그 에디터에서 쓴 글이에요. 서식째 붙여 넣으면 사진 수도 세어 드려요', [titleField, draft], read, draftErr)),
     h('div', { class: 'go' },
       button('점검하기', 'primary', () => start(), { id: 'check' }),
       // 원고가 AI 서비스로 가는지는 블로거가 보고 골라야 해서 설정에 접지 않고 버튼 옆에 둬요
@@ -223,6 +229,14 @@ async function start() {
   const guide = S.guide.replace(/\r\n?/g, '\n');
   if (!guide.trim()) return fail('가이드를 붙여 넣어 주세요.', 'guide');
   if (guide.length > MAX_GUIDE) return fail(`가이드가 너무 길어요. ${MAX_GUIDE.toLocaleString()}자까지 점검할 수 있어요.`, 'guide');
+  if (SOURCE) {                                         // 확장: 누른 지금, 편집 중인 글을 읽어요 (제목·아래 태그도 함께)
+    const got = await SOURCE();
+    const paste = got.error ? got : Reader.fromPaste(got.html, '');
+    if (paste.error) return fail(got.error || '글쓰기 화면에 쓴 글이 없어요. 글을 쓴 뒤 다시 눌러 주세요.', 'draft');
+    Object.assign(S, { base: paste.request, pasteInfo: paste.info, scenario: null, draft: paste.request.draft_text, pasted: paste.request.draft_text });
+    S.extra.title = got.title || paste.request.title || '';
+    if (got.tags) S.extra.tags = got.tags.join(', ');
+  }
   if (!S.draft.trim()) return fail('내 글을 붙여 넣어 주세요.', 'draft');
   if (Array.from(S.draft).length > MAX_DRAFT) return fail(`글이 너무 길어요. ${MAX_DRAFT.toLocaleString()}자까지 점검할 수 있어요.`, 'draft');
   const base = draftRequest();
@@ -743,7 +757,8 @@ function viewResult() {
         copyBtn),
       keywordLinks(doc)),
     h('div', { class: 'go end' },
-      button('글 고치고 다시 확인', 'primary', () => { S.error = null; show('input', 'draft'); }, { id: 'edit' }),
+      // 확장에서는 글을 네이버 화면에서 고치니까, 누르면 바로 다시 읽어 확인해요
+      button(SOURCE ? '다시 확인' : '글 고치고 다시 확인', 'primary', () => { S.error = null; if (SOURCE) start(); else show('input', 'draft'); }, { id: 'edit' }),
       button('새로 확인하기', 'quiet', () => {
         Object.assign(S, { guide: '', draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, doc: null, res: null,
           error: null, readGuide: null,
