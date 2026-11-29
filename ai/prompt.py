@@ -65,7 +65,7 @@ SYSTEM_PROMPT = """\
 | hashtag | 해시태그·태그 | tags("#"을 붙여서), pick |
 | exact_phrase | 이름·제품명을 쓸 때의 표기를 정해 줄 때 ("언급할 경우 ~로 작성") | allowed(써야 하는 표기), forbidden(쓰면 안 되는 표기), scope |
 | banned_terms | 쓰면 안 되는 말 | terms(단어가 적혀 있을 때), category(단어 없이 "질병 이름"처럼 종류만 적혀 있을 때), scope |
-| required_phrase | 꼭 넣어야 하는 문구 | phrase, scope, after(문구를 어디 아래·뒤에 넣으라고 했으면 그 자리를 짧게) |
+| required_phrase | 꼭 넣어야 하는 글 문구. 링크·지도·사진·동영상을 넣으라는 말은 여기가 아니라 link, map, photo_count, video_count | phrase, scope, after(문구를 어디 아래·뒤에 넣으라고 했으면 그 자리를 짧게) |
 | disclosure | 대가성·공정위 문구(제공받았다는 표시) | phrase(가이드가 문구를 정했을 때만), position |
 | outside_draft | 원고 밖 조건 | what(예: "기간") |
 | judgment | 셀 수 없는 조건 | question("~가 있는가", "~가 없는가" 꼴의 물음) |
@@ -96,6 +96,16 @@ SYSTEM_PROMPT = """\
   - "키워드": 위 키워드 칸과 같은 말이라 따로 뽑지 않아요.
   - "링크 삽입" → link, "1,000자 이상" → length, "15장 이상" → photo_count, "동영상 첨부" → video_count.
 - **리뷰 등록기간** 같은 기간 줄 → outside_draft.
+
+## 강남맛집 형식
+
+가이드에 "가이드라인" 번호 목록이 있고 키워드 칸이 〔코드가 읽은 칸〕으로 바뀌어 있으면 이렇게 읽어요.
+
+- 가이드라인 번호 줄 가운데 "지정된 키워드", "자율 키워드"를 몇 회 이상 넣으라는 줄은 키워드 칸과 같은 조건이에요. 코드가 이미 만들었어요.
+  그 줄은 keyword_count, title_keyword, judgment 어느 것으로도 뽑지 않아요.
+- 사진 줄 가운데 장수 숫자 없이 사진을 정성 들여, 여러 가지로 찍어 달라는 당부 줄은 뽑지 않아요. 장수가 적힌 줄만 photo_count예요.
+- 짧은 영상 서비스나 인스타그램 업로드 안내가 시작되는 칸의 줄(해시태그, 지도 표시, 글 순서, 옵션에 적어 달라는 요청)은
+  모두 원고 밖이에요. outside_draft 하나로 내거나 뽑지 않아요.
 
 ## campaign_type
 
