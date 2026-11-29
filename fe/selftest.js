@@ -60,7 +60,11 @@
     const two = MOCK.scenarios.find(s => s.id === 'sample-2');
     ok('서버 모드에서는 예시 모드 안내와 예시 버튼이 없고, AI 설정을 켤 수 있음', !Api.mock && $('mode').hidden && !q('[data-sample]') && !$('use-ai').disabled);
     type($('guide'), two.guide);
-    Object.assign(S, { base: JSON.parse(JSON.stringify(two.request)), draft: two.request.draft_text, pasted: two.request.draft_text });
+    // 글쓰기 화면 복사처럼 제목 없이 온 원고 + 처음 화면 제목 칸에 적은 제목
+    const noTitle = JSON.parse(JSON.stringify(two.request));
+    noTitle.title = null;
+    Object.assign(S, { base: noTitle, draft: noTitle.draft_text, pasted: noTitle.draft_text });
+    type($('post-title'), two.request.title);
     $('settings').open = true;
     $('opt-captions').click();
     $('check').click();
@@ -68,6 +72,8 @@
     ok('코드 결과를 먼저 보이고, 가이드의 나머지까지 읽으면 교정지가 채워짐 (조건 14개)',
       await until(() => S.view === 'result' && S.aiState === 'done' && !S.checking) && !$('mock-banner')
       && all('#conds-list .cond').length === 14);
+    ok('처음 화면 제목 칸에 적은 제목으로 제목 키워드를 판정함', S.res.request.title === two.request.title
+      && $('ms-title').textContent === two.request.title && !!key('condition:c1') && !key('condition:c1').classList.contains('hold') && !$('need-title'));
     ok('서버가 알아본 가이드 형식을 작게 보여 줌', $('form-line').textContent.startsWith('리뷰플레이스 가이드로 읽었어요'));
     ok('첫 결과·전체 결과까지 걸린 시간을 숫자로 서버에 남김', await until(() =>
       performance.getEntriesByType('resource').some(e => e.name.endsWith('/api/timing'))));
@@ -97,11 +103,17 @@
     const quote = S.doc.conditions[0].guide_quote;
     S.doc.conditions.push({ id: 'c99', type: 'judgment', label: '비교 내용 없음', countable: false,
       params: { question: '다른 브랜드와 비교하는 내용이 없는가' }, guide_quote: { ...quote } });
-    S.ai = true;
-    check();
-    ok('코드 결과를 먼저 보여 주고 AI 결과가 오면 이어 붙임', await until(() => S.view === 'result' && !S.judging && row('c99'))
-      && row('c99').querySelector('.note').textContent.startsWith('AI 판단(참고용)') && !!row('c99').querySelector('.tag'));
     const judgeCalls = () => performance.getEntriesByType('resource').filter(e => e.name.endsWith('/api/judge')).length;
+    const noJudge = judgeCalls();
+    check();
+    ok('AI를 끈 채로는 판단 보류 메모에 "켜면 같이 볼게요"가 보이고 판단 요청이 가지 않음', await until(() => S.view === 'result' && !S.checking && row('c99'))
+      && row('c99').classList.contains('hold') && row('c99').textContent.includes('AI로 살펴보기를 켜면 같이 볼게요') && judgeCalls() === noJudge);
+    $('edit').click();
+    $('use-ai').click();                                  // 처음 화면의 체크로 켜요
+    $('check').click();
+    ok('처음 화면에서 AI로 살펴보기를 켜고 점검하면 판단 요청이 가고 AI 결과를 이어 붙임', await until(() => S.view === 'result' && !S.checking
+      && !S.judging && judgeCalls() > noJudge && row('c99') && row('c99').querySelector('.note').textContent.startsWith('AI 판단(참고용)'))
+      && !!row('c99').querySelector('.tag') && !row('c99').textContent.includes('켜면 같이 볼게요'));
     const before = judgeCalls();
     check();
     ok('조건과 원고가 그대로면 AI를 다시 부르지 않음', await until(() => S.view === 'result' && !S.judging)
@@ -124,8 +136,11 @@
     untitled.title = null;
     Object.assign(S, { base: untitled, draft: untitled.draft_text, pasted: untitled.draft_text, ai: false });
     render();
+    type($('post-title'), '');
     $('check').click();
-    await until(() => S.view === 'result');
+    await until(() => S.view === 'result' && !S.checking);
+    ok('제목 칸을 비우면 "제목을 몰라요"가 뜨고 제목 키워드는 판단 보류', $('ms-title').textContent === '제목을 몰라요'
+      && !!row('c1') && row('c1').classList.contains('hold') && !!$('need-title'));
     type($('need-title'), '바다숲녹차 후기');
     $('recheck').click();
     ok('결과 화면에서 적은 제목이 점검 요청에 실림', await until(() => S.view === 'result' && S.res.request.title === '바다숲녹차 후기'));
@@ -172,6 +187,8 @@
   ok('설정은 접혀 있고 기본값으로 바로 쓸 수 있음 (사진 설명 넣기 켬, AI 끔)',
     !$('settings').open && $('opt-captions').checked && !$('use-ai').checked);
   ok('예시 모드에서는 AI 설정을 켤 수 없음', $('use-ai').disabled);
+  ok('AI로 살펴보기 체크와 안내는 설정 밖, 점검하기 옆에 보임', !$('use-ai').closest('details') && !!$('use-ai').closest('.go')
+    && $('use-ai').closest('label').textContent.includes('켜면 원고 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.'));
   ok('주소(URL) 입력칸이 없음', !q('input[type="url"]'));
   $('check').click();
   await settle();

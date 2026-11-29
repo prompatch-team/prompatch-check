@@ -88,8 +88,8 @@ const numbersOf = r => r.expected != null
   ? `원고 ${r.actual == null ? '모름' : r.actual + (r.unit || '')} / 기준 ${r.expected}${r.unit || ''}` : null;
 
 // 메모 한 장 (여백) 또는 목록 한 줄. n: 메모 번호, onPick: 눌렀을 때, foot: "판정이 틀렸어요" 같은 것, changed: 지난 점검과 달라짐
-// edit: 조건 고치기 단추와 칸(app.js가 만들어 줘요), edited: 블로거가 고친 조건
-function noteCard(kind, r, { n = null, onPick, foot = null, changed = false, cls = 'note-card', edit = null, edited = false } = {}) {
+// edit: 조건 고치기 단추와 칸(app.js가 만들어 줘요), edited: 블로거가 고친 조건, hint: 메모 아래 작은 안내
+function noteCard(kind, r, { n = null, onPick, foot = null, changed = false, cls = 'note-card', edit = null, edited = false, hint = null } = {}) {
   const ai = String(r.note || '').startsWith(AI_NOTE);
   return h('li', { class: `${cls} ${r.status}`, 'data-key': keyOf(kind, r), 'data-n': n ? String(n) : null },
     h('button', { type: 'button', class: 'pick', 'aria-pressed': 'false', onclick: onPick },
@@ -99,6 +99,7 @@ function noteCard(kind, r, { n = null, onPick, foot = null, changed = false, cls
         h('strong', { class: 'label', text: r.label }),
         h('span', { class: 'line', text: shortLine(r) }),
         r.unit === '자' ? h('span', { class: 'count-note', text: '줄바꿈은 세지 않아요' }) : null,     // 글자 수 기준 (2026-11-28)
+        hint ? h('span', { class: 'count-note ai-hint', text: hint }) : null,
         tidy(ai && h('span', { class: 'tag', text: 'AI 참고' }),
           kind === 'principle' && r.rule_id !== 'p7' && h('span', { class: 'tag', text: '네이버·공정위' }),
           r.rule_id === 'p7' && h('span', { class: 'tag', text: '참고' }),
