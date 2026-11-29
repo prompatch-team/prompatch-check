@@ -40,7 +40,7 @@ SYSTEM_PROMPT = """\
 | title_keyword | 제목에 키워드를 넣으라고 할 때 | keywords, pick |
 | keyword_count | 본문에 키워드를 몇 번 이상 넣으라고 할 때 | keywords, min(횟수. 없으면 1), pick, scope |
 | length | 글자 수 | min, count_spaces |
-| photo_count | 사진 장수. 특정 내용의 사진(예: "메뉴판 사진 1장")이면 subject에 그 내용 | min(없으면 1), subject |
+| photo_count | 사진 장수. 움짤(GIF) 개수 조건도 여기. 특정 내용의 사진(예: "메뉴판 사진 1장")이면 subject에 그 내용 | min(없으면 1), subject |
 | video_count | 동영상 | min(없으면 1) |
 | link | 링크를 넣으라고 할 때 | min(없으면 1), url(가이드가 주소를 정했을 때만) |
 | map | 지도·장소를 첨부하라고 할 때 | position |

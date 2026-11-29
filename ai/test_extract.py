@@ -873,6 +873,20 @@ class FixedForms(unittest.TestCase):
 
 
 
+class GifCount(unittest.TestCase):
+    """움짤(GIF) 개수 조건은 사진 수 조건에 "gif": true를 달아요. "움짤 포함 N장"은 그냥 사진 수 조건이에요 (2026-11-29, 지어낸 가이드)."""
+    GUIDE = "사진은 움짤 포함 10장 이상 넣어 주세요.\n움짤 2개 이상 넣어 주세요.\n동영상 1개 첨부해 주세요.\n"
+
+    def test_gif_count_lines_become_gif_photo_conditions(self):
+        doc = ex.extract(self.GUIDE, llm=fake([
+            said("photo_count", "사진은 움짤 포함 10장 이상 넣어 주세요.", min=10),
+            said("video_count", "움짤 2개 이상 넣어 주세요.", min=2),             # AI가 동영상으로 봐도 움짤 조건으로 바꿔요
+            said("video_count", "동영상 1개 첨부해 주세요.", min=1)]))[0]
+        got = [(c["type"], c["params"]) for c in doc["conditions"]]
+        self.assertEqual(got, [("photo_count", {"min": 10}), ("photo_count", {"min": 2, "gif": True}), ("video_count", {"min": 1})])
+        self.assertEqual(validate("conditions", doc), [])
+
+
 class PhotoRange(unittest.TestCase):
     def test_photo_range_sets_the_maximum_and_counts_videos(self):
         guide = REVU.replace("2. 패키지와 우린 차를 함께 찍어 주세요.", "2. 사진·영상 합쳐 15~20장 넣어 주세요.")
