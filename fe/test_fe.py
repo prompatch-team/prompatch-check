@@ -268,7 +268,7 @@ def analyze_in_chrome(chrome: str, pasted: str) -> dict:
         page.write_text(
             f'<!doctype html><meta charset="utf-8"><script src="{(FE / "analyze.js").as_uri()}"></script><pre id="out"></pre>'
             f"<script>const r = analyze({json.dumps(pasted)}); document.getElementById('out').textContent = "
-            "JSON.stringify({ request: toRequest(r), imgs: r.imgs, units: r.units, excluded: r.excluded });</script>",
+            "JSON.stringify({ request: toRequest(r), imgs: r.imgs, units: r.units, excluded: r.excluded, tagsCut: r.tagsCut, cardCount: r.cardCount, cardHosts: r.cardHosts });</script>",
             encoding="utf-8")
         done = subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={tmp}/profile",
                                "--virtual-time-budget=3000", "--dump-dom", page.as_uri()], capture_output=True, timeout=120)
@@ -401,6 +401,76 @@ class BannerFilter(unittest.TestCase):
         self.assertIn("대가성 표시 있음(맨 위 배너)", p1(with_banner)["note"])
         nothing = dict(self.read(photo("https://example.com/a.png") + text("교재를 한 달 써 봤어요.")), title="교재 후기")
         self.assertEqual(p1(nothing)["status"], "missing")
+
+
+VIEWER_SAMPLE = ROOT / "samples" / "viewer" / "viewer-test.html"
+
+
+class ViewerCopy(unittest.TestCase):
+    """2026-11-29 발행된 글(보기 화면) 복사: 실제 글 1건의 짜임을 본뜬 지어낸 글 (samples/viewer/viewer-test.html).
+    블로거가 쓴 블록 밖(광고 칸, 공감·공유, 댓글, 아래 태그 칸)은 본문·사진·링크·동영상에 넣지 않아요."""
+
+    @classmethod
+    def setUpClass(cls):
+        chrome = find_chrome()
+        if not chrome:
+            raise unittest.SkipTest("크롬을 찾지 못했어요. CHROME 환경 변수에 경로를 넣으면 돌려요")
+        cls.chrome = chrome
+        cls.got = analyze_in_chrome(chrome, VIEWER_SAMPLE.read_text(encoding="utf-8"))
+        cls.req = cls.got["request"]
+        cls.lines = cls.req["draft_text"].split("\n")
+
+    def test_sample_uses_only_example_addresses(self):
+        hosts = set(re.findall(r"https?://([^/\"'&;)<\s]+)", VIEWER_SAMPLE.read_text(encoding="utf-8")))
+        self.assertTrue(all(h.endswith(("example.com", "revu.net", "youtube.com")) for h in hosts), hosts)
+
+    def test_gif_and_slide_are_photos_and_nothing_is_a_video(self):
+        """GIF(video 태그로 와요)는 사진, 슬라이드는 안의 사진 장수대로. 광고 칸의 iframe은 동영상이 아니에요."""
+        self.assertEqual((self.req["photo_count"], self.req["video_count"]), (5, 0))
+        self.assertEqual((self.req["banner_count"], self.req["banner_top"]), (1, True))
+        self.assertEqual(self.lines.count("[사진]"), 5)
+        self.assertNotIn("[동영상]", self.lines)
+        self.assertEqual(sorted(u["kind"] for u in self.got["units"]), ["oglink", "oglink"])
+
+    def test_naver_areas_are_not_in_the_draft(self):
+        for noise in ("광고", "공감", "공유", "댓글5", "+10", "이전 이미지", "다음 이미지"):
+            self.assertFalse(any(noise in l for l in self.lines), noise)
+        self.assertEqual(self.lines[-1], "#솔바람녹차 #녹차스틱 #아침차 #차추천")     # 본문 마지막은 블로거가 쓴 해시태그 줄
+
+    def test_links_are_the_youtube_link_and_two_cards_only(self):
+        urls = {l["url"] for l in self.req["links"]}
+        self.assertEqual(urls, {"https://www.youtube.com/@example_channel", "https://shop.example.com/item/30",
+                                "https://books.example.com/book/77"})
+        self.assertEqual((self.got["cardCount"], self.got["cardHosts"]), (2, ["shop.example.com", "books.example.com"]))
+
+    def test_bottom_tags_are_read_and_folding_is_noticed(self):
+        self.assertEqual(self.req["tag_area"], ["#솔바람녹차", "#녹차스틱", "#아침차"])
+        self.assertEqual(len(self.req["hashtags"]), 4)
+        self.assertTrue(self.got["tagsCut"])
+
+    def test_store_link_conditions_are_judged_by_the_link_cards(self):
+        """가이드의 "구매 링크 첨부"(주소 없음)와 "스토어 링크 첨부"(주소 있음)를 링크 카드로 판정해요."""
+        quote = {"text": "구매처 주소를 글에 넣어 주세요", "start": 0, "end": 16}
+        conds = {"version": "0.4", "guide_id": "viewer", "platform": None, "campaign_type": None, "conditions": [
+            {"id": "c1", "type": "link", "label": "구매 링크 첨부", "countable": True, "params": {"min": 1}, "guide_quote": quote},
+            {"id": "c2", "type": "link", "label": "스토어 링크 첨부", "countable": True,
+             "params": {"min": 1, "url": "https://shop.example.com/item/30"}, "guide_quote": quote},
+            {"id": "c3", "type": "link", "label": "다른 스토어 링크", "countable": True,
+             "params": {"min": 1, "url": "https://other.example.com/x"}, "guide_quote": quote}]}
+        res = {r["condition_id"]: r for r in engine.check(conds, self.req)["results"]}
+        self.assertEqual((res["c1"]["status"], res["c1"]["actual"]), ("kept", 3))      # 화면 링크(공감·공유·태그)는 세지 않아요
+        self.assertEqual((res["c2"]["status"], res["c3"]["status"]), ("kept", "missing"))
+
+    def test_only_video_blocks_are_videos(self):
+        """동영상은 네이버 동영상 블록(se-video)과 유튜브 삽입 블록(se-oembed)만. 링크·링크 카드·블록 밖 iframe은 아니에요."""
+        pasted = (text("동영상 두 개를 넣은 지어낸 글이에요")
+                  + se_block("video", '<div class="se-module se-module-video"><video src="https://example.com/v.mp4"></video></div>')
+                  + se_block("oembed", '<div class="se-module se-module-oembed"><iframe src="https://www.youtube.com/embed/example"></iframe></div>')
+                  + text('<a class="se-link" href="https://www.youtube.com/watch?v=example">유튜브 링크</a>')
+                  + '<div class="ad_area"><iframe title="광고"></iframe></div>')
+        req = analyze_in_chrome(self.chrome, pasted)["request"]
+        self.assertEqual(req["video_count"], 2)
+        self.assertEqual(req["draft_text"].split("\n").count("[동영상]"), 2)
 
 
 class SameCountEverywhere(unittest.TestCase):
