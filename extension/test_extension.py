@@ -1,7 +1,9 @@
 """크롬 확장 시험. 저장소 맨 위 폴더에서: python -m unittest extension.test_extension
 
-- 만들기(make.py): 권한이 딱 넷인지, 화면 파일이 fe/와 같은지, 서버 주소가 한 곳에서 다 바뀌는지.
-- 지키는 선: 누를 때만 읽는지(늘 넣어 두는 코드 없음), 읽기만 하는지, 저장하지 않는지.
+- 만들기(make.py): 권한이 딱 다섯인지, 화면 파일이 fe/와 같은지, 서버 주소가 한 곳에서 다 바뀌는지.
+- 지키는 선: 누를 때만 읽는지(늘 넣어 두는 코드 없음), 읽기만 하는지, 내 글을 저장하지 않는지.
+- 캠페인 보관함: 가이드와 읽은 항목만 확장 안에 두는지, 다시 열어도 남는지, 지울 날이 지나면 지워지는지.
+- 말투 카드: 본인 글 화면에서만 읽기가 켜지는지, 원문은 저장하지 않고 카드만 두는지.
 - 브라우저 시험: 만든 확장을 진짜로 띄우고(가짜 AI 서버), 지어낸 글쓰기 화면 글로 점검해서 붙여 넣기와 같은 요청이 나오는지.
   네이버 화면은 열지 않아요. 편집 영역을 읽는 부분만 지어낸 예시(samples/editor/editor-test.html)로 바꿔 끼워요.
   크롬 정식판은 명령줄로 확장을 못 불러와서, 엣지나 크로미움이 있을 때만 돌아요.
@@ -10,7 +12,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import html
 import json
 import os
 import re
@@ -57,8 +58,8 @@ class Build(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def test_permissions_are_exactly_four(self):
-        self.assertEqual(self.manifest["permissions"], ["sidePanel", "scripting"])
+    def test_permissions_are_exactly_five(self):
+        self.assertEqual(self.manifest["permissions"], ["sidePanel", "scripting", "storage"])
         self.assertEqual(self.manifest["host_permissions"], ["https://blog.naver.com/*", "https://check.example.com/*"])
         for more in ("optional_permissions", "optional_host_permissions", "content_scripts", "externally_connectable", "web_accessible_resources"):
             self.assertNotIn(more, self.manifest)
@@ -117,10 +118,42 @@ class Build(unittest.TestCase):
         self.assertEqual(panel.count("executeScript"), 1)
         self.assertIn("func: grabEditor", panel)
 
+    def test_vault_keeps_the_guide_only_and_never_the_post(self):
+        """캠페인 보관함은 확장 저장소만 쓰고, 내 글을 받지도 저장하지도 않아요. 화면 상태(S)를 직접 만지지 않아요."""
+        code = re.sub(r"//.*", "", read("vault.js"))
+        self.assertEqual(sorted(set(re.findall(r"chrome\.[\w.]+", code))), ["chrome.storage.local.get", "chrome.storage.local.set"])
+        for word in ("draft", "request", "localStorage", "sessionStorage", "indexedDB", "document.cookie", "fetch(", "XMLHttpRequest",
+                     "sendBeacon", "WebSocket", "innerHTML"):
+            self.assertNotIn(word, code, word)
+        self.assertIsNone(re.search(r"\bS\.", code))
+        app = (ROOT / "fe" / "app.js").read_text(encoding="utf-8")
+        saved = app[app.index("const savedNow"):app.index("function keepLast")]            # 보관함에 넘기는 것: 가이드 쪽 값뿐이에요
+        self.assertEqual(sorted(set(re.findall(r"S\.(\w+)", saved))), ["aiState", "edits", "form", "gone", "last", "original", "readGuide"])
+
+    def test_voice_card_reads_own_posts_only_and_keeps_the_card_only(self):
+        """말투 카드: 누를 때만, 본인 글 화면만 읽고, 원문을 서버로 보내거나 저장하지 않아요. 저장하는 것은 카드와 내 블로그 아이디뿐이에요."""
+        code = re.sub(r"//.*", "", read("voice.js"))
+        self.assertEqual(sorted(set(re.findall(r"chrome\.[\w.]+", code))), [
+            "chrome.scripting.executeScript", "chrome.storage.local.get", "chrome.storage.local.set",
+            "chrome.tabs.onActivated.addListener", "chrome.tabs.onUpdated.addListener", "chrome.tabs.query"])
+        for word in ("fetch(", "Api.", "XMLHttpRequest", "sendBeacon", "WebSocket", "localStorage", "sessionStorage", "indexedDB", "innerHTML"):
+            self.assertNotIn(word, code, word)
+        self.assertEqual(sorted(re.findall(r"storage\.local\.set\(\{ \[(\w+)\]: ([^}]+?) \}", code)),
+                         [("KEY", "card"), ("KEY", "card"), ("KEY", "null"), ("ME", "{ blogId: id")])
+        grab = code[code.index("function grabPost("):code.index("const PromPatchVoice")]
+        self.assertEqual(sorted(set(re.findall(r"\.(\w+)\(", grab))), ["querySelector"])               # 찾기만 해요
+        self.assertIn("'.se-viewer .se-main-container'", grab)
+        self.assertEqual(code.count("executeScript"), 1)
+        # 누른 그때 주소를 한 번 더 보고, 본인 글이 아니면 읽지 않아요 (읽는 코드는 그 확인 뒤에 있어요)
+        read_here = code[code.index("async function readHere"):code.index("async function make")]
+        self.assertLess(read_here.index("if (!here.can)"), read_here.index("executeScript"))
+        self.assertIn("texts = [];", code[code.index("async function make"):code.index("async function drop")])   # 카드를 만들면 원문을 버려요
+
     def test_words_follow_plain_words(self):
         page = read("panel.html")
         self.assertIn(NOTICE, page)
-        shown = re.sub(r"<!--.*?-->|<[^>]+>", " ", page, flags=re.S) + " ".join(re.findall(r"'([^']*[가-힣][^']*)'", read("panel.js")))
+        shown = re.sub(r"<!--.*?-->|<[^>]+>", " ", page, flags=re.S) + " ".join(
+            re.findall(r"['`]([^'`]*[가-힣][^'`]*)['`]", read("panel.js") + re.sub(r"//.*", "", read("vault.js") + read("voice.js"))))
         self.assertEqual([w for w in BANNED if w in shown], [])
         self.assertIn("저장하지 않아요", shown)
 
@@ -142,25 +175,127 @@ def find_browser() -> str | None:
 HARNESS = r"""
 // 시험에서만 넣는 파일이에요. 네이버 화면을 읽는 부분만 지어낸 글로 바꿔 끼우고, 나머지(확장 화면, 서버 요청)는 진짜로 돌려요.
 (async () => {
+ // 결과는 시험 서버로 보내요 (화면을 덤프하는 방식은 결과를 쓰기 전에 끝나 버리곤 했어요)
+ const report = data => fetch(PROMPATCH_SERVER + '/api/harness-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+ try {
   // 진짜 읽기를 먼저 한 번: 지금 탭은 네이버 글쓰기 화면이 아니라서(확장 화면) "찾지 못했어요"가 나와야 해요
   const real = await Panel.read();
   const page = html => new DOMParser().parseFromString(html, 'text/html');
   const grabbed = { editor: !!grabEditor(page(DATA.title + DATA.body)), viewer: grabEditor(page(DATA.viewer)), other: grabEditor(page('<p>글</p>')) };
   Panel.read = async () => Panel.clean(grabEditor(page(DATA.title + DATA.body)));
   const before = { draftBox: !!$('draft'), titleBox: !!$('post-title'), lead: document.querySelector('.lead').textContent };
-  const guide = $('guide');
-  guide.value = DATA.guide;
-  guide.dispatchEvent(new Event('input'));
+  // 기다릴 때는 타이머 대신 서버의 /api/health를 불러요. 시험 브라우저는 가상 시간으로 돌아서 타이머는 바로 지나가 버리는데,
+  // 확장 저장소와 서버 응답은 진짜 시간이 걸려요. 요청을 기다리는 동안에는 가상 시간이 멈춰요
+  const tick = () => fetch(PROMPATCH_SERVER + '/api/health', { cache: 'no-store' }).then(() => {}, () => {});
+  const settle = async ok => { for (let i = 0; i < 2000 && !ok(); i++) await tick(); };
+  const pause = async () => { for (let i = 0; i < 40; i++) await tick(); };
+  const during = async promise => { let done = false; promise.then(() => { done = true; }, () => { done = true; }); while (!done) await tick(); return promise; };
+  const type = v => { $('guide').value = v; $('guide').dispatchEvent(new Event('input')); };
+  const KEY = 'pp.campaigns';
+  const stored = async () => (await during(chrome.storage.local.get(KEY)))[KEY] || {};
+  const rows = () => [...document.querySelectorAll('#vault-list [data-campaign]')];
+  // 보관함 1: 글 없이 가이드만 넣어요 ("보관함에 넣기"). 등록기간 줄에서 마감일을 읽어요
+  await during(PromPatchVault.load());
+  render();
+  const vault = { empty: !!$('vault-empty') };
+  type(DATA.guide2);
+  $('vault-name').value = '시험 캠페인';
+  $('vault-name').dispatchEvent(new Event('input'));
+  $('vault-put').click();
+  await settle(() => S.campaign);
+  vault.put = { view: S.view, name: PromPatchVault.get(S.campaign).name, due: PromPatchVault.get(S.campaign).deadline,
+    row: rows().map(e => e.textContent).join(' '), picked: !!$('vault-picked'),
+    cal: [...document.querySelectorAll('#vault-list [data-cal]')].map(a => [a.dataset.cal, a.getAttribute('download'), decodeURIComponent(a.getAttribute('href'))]) };
+  // 보관함 2: 다른 가이드를 붙여 넣고 점검하면 그 캠페인도 들어가요 (가이드를 고치면 고른 캠페인이 풀려요)
+  type(DATA.guide);
+  vault.unpicked = S.campaign === null && !!$('vault-put');
   $('check').click();
-  const until = Date.now() + 15000;
-  while (Date.now() < until && !(S.view === 'result' && ['done', 'failed'].includes(S.aiState))) await new Promise(r => setTimeout(r, 50));
+  await settle(() => S.view === 'result' && ['done', 'failed'].includes(S.aiState) && S.campaign);
   const paste = Reader.fromPaste(DATA.body, '').request;
-  document.getElementById('out').textContent = JSON.stringify({
-    before, view: S.view, ai: S.aiState, error: S.error, request: S.res && S.res.request, paste,
-    summary: $('summary') && $('summary').textContent, edit: $('edit') && $('edit').textContent,
+  const first = { view: S.view, ai: S.aiState, error: S.error, request: S.res && S.res.request,
+    summary: $('summary') && $('summary').textContent, edit: $('edit') && $('edit').textContent };
+  // 보관함 3: 저장된 것에는 내 글이 없어요. 패널을 닫았다 연 것처럼 저장소에서 다시 읽어 와요
+  const all = await stored();
+  const mine = Object.values(all).find(c => c.guide === DATA.guide.replace(/\r\n?/g, '\n'));
+  vault.count = Object.keys(all).length;
+  vault.keys = Object.keys(mine).sort();
+  vault.hasPost = [paste.draft_text.slice(0, 20), DATA.titleText].some(t => JSON.stringify(all).includes(JSON.stringify(t).slice(1, -1)));
+  const flip = Object.keys(mine.last)[0];
+  mine.last[flip] = mine.last[flip] === 'kept' ? 'missing' : 'kept';        // 지난 결과가 달랐던 것처럼
+  all.old = { ...mine, id: 'old', guide: '지난 가이드', name: '지난 캠페인', deadline: '2020-01-01' };
+  all.near = { ...mine, id: 'near', guide: '막 지난 가이드', name: '막 지난 캠페인', deadline: Calendar.addDays(Calendar.today(), -10) };
+  await during(chrome.storage.local.set({ [KEY]: all }));
+  $('reset').click();
+  await during(PromPatchVault.load());
+  render();
+  vault.afterReload = rows().map(e => e.dataset.campaign).sort();
+  vault.oldGone = !(await stored()).old;
+  document.querySelector(`[data-campaign="${mine.id}"] .vault-name`).click();
+  vault.reopened = S.campaign === mine.id && S.view === 'input' && S.aiState === 'done' && $('guide').value === mine.guide;
+  $('check').click();
+  await settle(() => S.view === 'result' && S.changed && !S.judging);
+  vault.changed = [...(S.changed || [])];
+  vault.flip = flip;
+  vault.tag = !!document.querySelector('.tag.changed');
+  // 보관함 4: 마감일을 직접 고르고, 지워요
+  show('input');
+  const due = $(`due-${mine.id}`);
+  due.value = '2099-01-05';
+  due.dispatchEvent(new Event('change'));
+  await pause();
+  vault.manual = [PromPatchVault.get(mine.id).deadline, PromPatchVault.get(mine.id).deadlineFrom];
+  document.querySelector(`[data-drop="${mine.id}"]`).click();
+  await pause();
+  vault.dropped = { gone: !(await stored())[mine.id], campaign: S.campaign, guide: S.guide, view: S.view };
+  // 말투 카드: 본인 글 화면인지는 주소로만 봐요. 붙여 넣은 글은 화면에 보이지 않고, 카드를 만들면 버려요
+  // 지어낸 주소예요. 아이디 "me", "ot"는 두 글자라 진짜 네이버 아이디가 될 수 없어요 (주소는 조각을 이어 만들어요)
+  const B = 'https://blog.naver.com', N = '/223000000001', post = B + '/me' + N;
+  const voice = {
+    states: [PromPatchVoice.state(post, null).can, PromPatchVoice.state(post, 'me').can,
+      PromPatchVoice.state(B + '/PostView.naver?blogId=ME&logNo=223000000001', 'me').can,
+      PromPatchVoice.state(B + '/ot' + N, 'me').can, PromPatchVoice.state(B + '/me', 'me').can,
+      PromPatchVoice.state(B.replace('blog', 'm.blog') + '/me' + N, 'me').can, PromPatchVoice.state('https://example.invalid/me/1', 'me').can],
+    other: PromPatchVoice.state(B + '/ot' + N, 'me').why,
+    ids: [PromPatchVoice.blogIdOf(B + '/me/postwrite'), PromPatchVoice.blogIdOf(B + '/PostWriteForm.naver?blogId=me'),
+      PromPatchVoice.blogIdOf(B + '/GoBlogWrite.naver')],
+    grab: { viewer: !!grabPost(page(DATA.viewer)), editor: grabPost(page(DATA.title + DATA.body)), other: grabPost(page('<p>글</p>')) },
+  };
+  show('input');
+  $('voice').open = true;
+  voice.start = { read: $('voice-read').disabled, make: $('voice-make').disabled, why: $('voice-here').textContent };
+  const pasteIn = text => {
+    const dt = new DataTransfer();
+    dt.setData('text/plain', text);
+    $('voice-paste').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  };
+  pasteIn(DATA.voice[0]);
+  voice.needAgree = [PromPatchVoice.pending(), $('voice-note').textContent];
+  $('voice-agree').click();
+  for (const t of DATA.voice) pasteIn(t);
+  voice.pending = PromPatchVoice.pending();
+  voice.shown = $('voice-paste').value;
+  $('voice-make').click();
+  await settle(() => PromPatchVoice.get());
+  await pause();
+  const kept = await during(chrome.storage.local.get(['pp.style', 'pp.me']));
+  voice.card = kept['pp.style'];
+  voice.me = kept['pp.me'] || null;
+  voice.after = { pending: PromPatchVoice.pending(), summary: $('voice-summary') && $('voice-summary').textContent, open: $('voice').open };
+  voice.leak = DATA.voice.join('\n').split('\n').map(l => l.trim()).filter(l => Array.from(l).length > 30).concat(DATA.voice.map(t => t.split('\n')[4]))
+    .some(l => JSON.stringify(kept).includes(l));
+  $('voice-opening').value = '안녕하세요 시험이에요';
+  $('voice-phrases').value = '진짜, 완전, ' + '가'.repeat(20);
+  $('voice-save').click();
+  await pause();
+  voice.edited = (await during(chrome.storage.local.get('pp.style')))['pp.style'];
+  await report({
+    before, ...first, paste, vault, voice,
     emptyTitle: Panel.clean({ title: DATA.emptyTitle, body: '' }).title,
     privacy: document.getElementById('privacy-link').href, useAi: S.ai, real, grabbed,
   });
+ } catch (why) {                                         // 시험 코드가 멈추면 어디서 멈췄는지 보여 줘요
+  await report({ harnessError: String(why && why.stack || why) });
+ }
 })();
 """
 
@@ -173,16 +308,21 @@ class InBrowser(unittest.TestCase):
             self.skipTest("엣지나 크로미움을 찾지 못했어요. EDGE 환경 변수에 경로를 넣으면 돌려요")
         try:
             import uvicorn
+            from starlette.applications import Starlette
+            from starlette.responses import JSONResponse
+            from starlette.routing import Mount, Route
             from ai import extract as ai_extract, judge as ai_judge
             from be import server
             from be.test_server import fake_judge, fake_llm, text
         except ImportError:
             self.skipTest("서버 패키지가 없어요 (pip install -r be/requirements.txt)")
         ext_id = "".join(chr(ord("a") + int(c, 16)) for c in hashlib.sha256(base64.b64decode(TEST_KEY)).hexdigest()[:32])
-        data = {"guide": text("samples", "guide-sample.md"), "title": TITLE_BLOCK.format(f'<span class="se-fs32 __se-node">{TITLE}</span>'),
+        data = {"guide": text("samples", "guide-sample.md"), "guide2": text("samples", "guide-sample-2.md"), "titleText": TITLE,
+                "voice": [text("samples", "voice", f"a-{i}.txt") for i in (1, 2, 3)], "title": TITLE_BLOCK.format(f'<span class="se-fs32 __se-node">{TITLE}</span>'),
                 "emptyTitle": TITLE_BLOCK.format('<span class="se-placeholder __se_placeholder se-fs32">제목</span>'),
                 "body": '<div class="se-main-container">' + text("samples", "editor", "editor-test.html") + "</div>",
                 "viewer": text("samples", "viewer", "viewer-test.html")}
+        ai_calls = fake_llm.calls
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
                 mock.patch.object(ai_extract, "call_llm", fake_llm), mock.patch.object(ai_judge, "call_llm", fake_judge), \
                 mock.patch.object(server, "limiters", server.new_limiters()):
@@ -196,8 +336,17 @@ class InBrowser(unittest.TestCase):
             (out / "harness.js").write_text(HARNESS, encoding="utf-8")
             page = (out / "panel.html").read_text(encoding="utf-8")
             (out / "panel.html").write_text(page.replace(
-                "</body>", '<pre id="out"></pre><script src="harness-data.js"></script><script src="harness.js"></script></body>'), encoding="utf-8")
-            live = uvicorn.Server(uvicorn.Config(server.app, host="127.0.0.1", port=port, log_level="warning"))
+                "</body>", '<script src="harness-data.js"></script><script src="harness.js"></script></body>'), encoding="utf-8")
+            # 시험 화면이 결과를 보내는 주소 하나만 앞에 두고, 나머지는 진짜 서버가 그대로 받아요
+            box, arrived = {}, threading.Event()
+
+            async def harness_out(request):
+                box["got"] = await request.json()
+                arrived.set()
+                return JSONResponse({"ok": True})
+
+            outer = Starlette(routes=[Route("/api/harness-out", harness_out, methods=["POST"]), Mount("/", app=server.app)])
+            live = uvicorn.Server(uvicorn.Config(outer, host="127.0.0.1", port=port, log_level="warning"))
             thread = threading.Thread(target=live.run, daemon=True)
             thread.start()
             try:
@@ -206,15 +355,17 @@ class InBrowser(unittest.TestCase):
                         break
                     time.sleep(0.05)
                 self.assertTrue(live.started, "서버가 뜨지 않았어요")
-                done = subprocess.run(
+                # 화면을 열어 두려고 --dump-dom을 써요 (덤프한 내용은 쓰지 않아요. 결과는 위 주소로 와요)
+                subprocess.run(
                     [browser, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={tmp}/profile", f"--load-extension={out}",
-                     "--virtual-time-budget=20000", "--dump-dom", f"chrome-extension://{ext_id}/panel.html"], capture_output=True, timeout=180)
+                     "--virtual-time-budget=600000", "--dump-dom", f"chrome-extension://{ext_id}/panel.html"], capture_output=True, timeout=180)
+                arrived.wait(timeout=5)
             finally:
                 live.should_exit = True
                 thread.join(timeout=10)
-        found = re.search(r'<pre id="out">(.+?)</pre>', done.stdout.decode("utf-8", "replace"), re.S)
-        self.assertIsNotNone(found, "확장 화면에 시험 결과가 나오지 않았어요 (확장을 못 불러왔거나 스크립트 오류)")
-        got = json.loads(html.unescape(found.group(1)))
+        self.assertIn("got", box, "확장 화면에서 시험 결과가 오지 않았어요 (확장을 못 불러왔거나 스크립트 오류)")
+        got = box["got"]
+        self.assertNotIn("harnessError", got, got.get("harnessError"))
         # 처음 화면: 글을 붙여 넣는 칸과 제목 칸이 없고, 누르면 읽는다고 알려요
         self.assertEqual((got["before"]["draftBox"], got["before"]["titleBox"]), (False, False))
         self.assertIn('"점검하기"를 누르면', got["before"]["lead"])
@@ -234,6 +385,60 @@ class InBrowser(unittest.TestCase):
         self.assertEqual(got["real"], {"error": "글쓰기 화면을 찾지 못했어요. 네이버 블로그 글쓰기 화면을 연 탭에서 눌러 주세요."})
         self.assertEqual(got["privacy"], f"http://127.0.0.1:{port}/privacy.html")
         self.assertFalse(got["useAi"])                             # AI로 확인하기는 기본 꺼짐
+        # 캠페인 보관함: 가이드만 넣어도 이름·마감일·주요 항목이 목록에 나와요 (등록기간 12.02 ~ 12.09의 뒤 날짜)
+        vault = got["vault"]
+        self.assertTrue(vault["empty"])
+        self.assertEqual((vault["put"]["view"], vault["put"]["name"], vault["put"]["picked"]), ("input", "시험 캠페인", True))
+        self.assertIn("시험 캠페인", vault["put"]["row"])
+        self.assertRegex(vault["put"]["row"], r"(12월 9일 마감|마감일 모름) · .+ · .+")
+        year = time.localtime().tm_year                            # 연도 없는 날짜는 오늘과 가까운 해로 읽어요. 이미 지울 날을 넘겼으면 모름
+        self.assertIn(vault["put"]["due"], (None, f"{year - 1}-12-09", f"{year}-12-09", f"{year + 1}-12-09"))
+        self.assertTrue(vault["unpicked"])
+        # 캘린더로 보내기: 마감일이 있을 때만 버튼 둘(.ics, 구글 캘린더). 일정 제목은 "캠페인 이름 · 리뷰 마감"뿐이에요
+        due = vault["put"]["due"]
+        self.assertEqual([c[0] for c in vault["put"]["cal"]], ["ics", "google"] if due else [])
+        if due:
+            (_, name, ics), (_, _, google) = vault["put"]["cal"]
+            self.assertEqual(name, f"review-deadline-{due}.ics")
+            self.assertIn("SUMMARY:시험 캠페인 · 리뷰 마감\r\n", ics)
+            self.assertIn(f"DTSTART;VALUE=DATE:{due.replace('-', '')}\r\n", ics)
+            self.assertIn("&text=시험 캠페인 · 리뷰 마감&dates=" + due.replace("-", ""), google)
+        # 점검한 가이드도 들어가요. 저장한 것은 가이드 쪽뿐이고, 내 글(제목·본문)은 없어요
+        self.assertEqual(vault["count"], 2)
+        self.assertEqual(vault["keys"], ["deadline", "deadlineFrom", "doc", "edits", "form", "full", "gone", "guide", "id", "last", "name", "savedAt"])
+        self.assertFalse(vault["hasPost"])
+        # 다시 열면: 지울 날이 지난 캠페인은 지워지고(마감 14일 뒤), 막 지난 것은 남아요. 고르면 가이드를 다시 읽지 않아요
+        self.assertTrue(vault["oldGone"])
+        self.assertEqual(len(vault["afterReload"]), 3)
+        self.assertIn("near", vault["afterReload"])
+        self.assertTrue(vault["reopened"])
+        self.assertEqual(fake_llm.calls - ai_calls, 2, "가이드 둘을 한 번씩만 읽어야 해요 (보관함에서 고르면 AI를 다시 부르지 않아요)")
+        # 지난 결과를 기억해서, 다시 열어도 "지난번과 달라졌어요"가 나와요
+        self.assertEqual(vault["changed"], [vault["flip"]])
+        self.assertTrue(vault["tag"])
+        self.assertEqual(vault["manual"], ["2099-01-05", "manual"])
+        self.assertEqual(vault["dropped"], {"gone": True, "campaign": None, "guide": "", "view": "input"})
+        # 말투 카드: 본인 블로그의 글 화면에서만 읽기 버튼이 켜져요 (주소로만 봐요)
+        voice = got["voice"]
+        self.assertEqual(voice["states"], [False, True, True, False, False, False, False])
+        self.assertIn("다른 사람의 글이에요", voice["other"])
+        self.assertEqual(voice["ids"], ["me", "me", None])
+        self.assertEqual(voice["grab"], {"viewer": True, "editor": None, "other": None})       # 발행된 글의 본문만. 글쓰기 화면은 여기서 읽지 않아요
+        self.assertEqual((voice["start"]["read"], voice["start"]["make"]), (True, True))       # 내 블로그를 모르면 꺼져 있어요
+        self.assertIn("먼저 한 번", voice["start"]["why"])
+        # 붙여 넣기: 확인 칸에 표시해야 받고, 받은 글은 화면에 보이지 않아요. 카드를 만들면 읽은 글을 버려요
+        self.assertEqual(voice["needAgree"][0], 0)
+        self.assertIn("내가 쓴 글만 넣었어요", voice["needAgree"][1])
+        self.assertEqual((voice["pending"], voice["shown"]), (3, ""))
+        self.assertEqual(voice["after"]["pending"], 0)
+        self.assertTrue(voice["after"]["open"])
+        self.assertIn("글 3개로 만들었어요", voice["after"]["summary"])
+        self.assertEqual((voice["card"]["made_from"], voice["card"]["endings"][0]["form"], voice["card"]["opening"]), (3, "어요", "안녕하세요 모카예요 😊"))
+        self.assertFalse(voice["leak"])                                                        # 저장소에 원문 문장이 없어요
+        self.assertIsNone(voice["me"])
+        # 카드는 블로거가 고칠 수 있고, 한도를 넘는 값은 잘라요
+        self.assertEqual(voice["edited"]["opening"], "안녕하세요 시험이에요")
+        self.assertEqual(voice["edited"]["phrases"], ["진짜", "완전", "가" * 12])
 
 
 if __name__ == "__main__":

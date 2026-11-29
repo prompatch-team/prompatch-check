@@ -26,9 +26,9 @@ DEFAULT_SERVER = "http://127.0.0.1:8000"
 NAVER = "https://blog.naver.com/*"                      # 글쓰기 화면. 이 주소 밖의 페이지는 읽을 권한이 없어요
 LOCAL = ("127.0.0.1", "localhost")
 # fe/에서 그대로 가져오는 파일 (화면과 점검 요청 만들기). mock-data.js(예시 모드)와 selftest.js는 확장에 필요 없어요
-SHARED = ("analyze.js", "api.js", "reader.js", "results.js", "app.js", "style.css", "favicon-16.png", "favicon-32.png",
+SHARED = ("analyze.js", "api.js", "reader.js", "results.js", "calendar.js", "style.js", "app.js", "style.css", "favicon-16.png", "favicon-32.png",
           "fonts/Pretendard-Regular.subset.woff2", "fonts/Pretendard-Bold.subset.woff2", "fonts/OFL-Pretendard.txt")
-OWN = ("background.js", "panel.html", "panel.js", "panel.css")
+OWN = ("background.js", "panel.html", "panel.js", "vault.js", "voice.js", "panel.css")
 
 
 def server_parts(server: str) -> tuple[str, str]:
@@ -50,8 +50,9 @@ def manifest(server: str) -> dict:
         "version": VERSION,
         "description": "네이버 블로그 글쓰기 화면 옆에서, 지금 쓰는 글이 체험단 가이드와 맞는지 점검해요. 글은 대신 쓰지 않아요.",
         "minimum_chrome_version": "116",
-        # 권한은 이 넷뿐이에요: 옆 패널, 누를 때 읽기, 네이버 블로그, 점검 서버. content_scripts(늘 넣어 두는 코드)는 없어요
-        "permissions": ["sidePanel", "scripting"],
+        # 권한은 이 다섯뿐이에요: 옆 패널, 누를 때 읽기, 확장 안 저장(캠페인 보관함), 네이버 블로그, 점검 서버.
+        # content_scripts(늘 넣어 두는 코드)는 없어요
+        "permissions": ["sidePanel", "scripting", "storage"],
         "host_permissions": [NAVER, origin + "/*"],
         "action": {"default_title": "PromPatch 열기"},
         "side_panel": {"default_path": "panel.html"},

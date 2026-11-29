@@ -2,3 +2,17 @@
 :root { --gutter: 12px; }
 .panel-brand { font-weight: 700; font-size: var(--t-md); }
 .top-in { display: flex; align-items: baseline; gap: var(--s-2); }
+/* 캠페인 보관함 */
+.vault { margin-bottom: var(--s-4); }
+.vault-row { display: block; }
+.vault-row .line { display: block; font-size: var(--t-sm); }
+.vault-name { font-weight: 700; text-align: left; }
+.vault-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-top: var(--s-1); }
+.vault-save { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-3); }
+.vault-save .hint { flex-basis: 100%; }
+.vault-save .hint:empty { display: none; }
+/* 내 말투 카드 */
+.voice { margin-bottom: var(--s-4); }
+.voice-add { margin-top: var(--s-3); display: grid; gap: var(--s-2); justify-items: start; }
+.voice-paste { min-height: 72px; width: 100%; }
+.voice .hint:empty { display: none; }
