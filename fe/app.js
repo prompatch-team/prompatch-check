@@ -234,7 +234,7 @@ async function start() {
     const paste = got.error ? got : Reader.fromPaste(got.html, '');
     if (paste.error) return fail(got.error || '글쓰기 화면에 쓴 글이 없어요. 글을 쓴 뒤 다시 눌러 주세요.', 'draft');
     Object.assign(S, { base: paste.request, pasteInfo: paste.info, scenario: null, draft: paste.request.draft_text, pasted: paste.request.draft_text });
-    S.extra.title = got.title || paste.request.title || '';
+    S.extra.title = got.title || paste.request.title || S.extra.title;      // 제목을 못 읽으면 블로거가 적어 둔 제목을 그대로 둬요
     if (got.tags) S.extra.tags = got.tags.join(', ');
   }
   if (!S.draft.trim()) return fail('내 글을 붙여 넣어 주세요.', 'draft');
