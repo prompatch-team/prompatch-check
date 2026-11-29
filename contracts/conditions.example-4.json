@@ -215,7 +215,7 @@
     {
       "id": "c13",
       "type": "judgment",
-      "label": "조건 하나를 확인하지 못했어요",
+      "label": "자동으로 확인하기 어려운 부분",
       "countable": false,
       "params": {
         "question": "가이드의 이 부분을 직접 봐 주세요",
