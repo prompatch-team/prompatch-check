@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "초안 요청 (연결 ③, 0.5)",
+  "description": "AI 말투 초안을 만들 때 화면이 서버로 보내는 것. 가이드 항목(조건 목록 0.4)은 따로 함께 보내요. 서버는 저장하지 않아요. 본인 글 원문은 넣지 않아요 (말투 카드는 숫자와 짧은 조각뿐이에요).",
+  "type": "object",
+  "required": ["version", "memo"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {"const": "0.5"},
+    "memo": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 60,
+      "description": "경험 메모. 한 줄에 하나. 서버가 차례대로 m1, m2… 번호를 붙여요",
+      "items": {
+        "type": "object",
+        "required": ["kind", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {"enum": ["what", "good", "bad", "photo"], "description": "what: 써 본 것·먹은 것, good: 좋았던 점, bad: 아쉬운 점, photo: 사진 한 줄 설명(올릴 차례대로)"},
+          "text": {"type": "string", "minLength": 1, "maxLength": 300}
+        }
+      }
+    },
+    "style_card": {
+      "description": "말투 카드 (fe/style.js가 기기 안에서 만든 것). 없으면 null: 짧은 해요체로 써요",
+      "oneOf": [{"type": "null"}, {"$ref": "#/$defs/style_card"}]
+    },
+    "fix": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "고치기 요청일 때만: 지난 초안 결과의 fix를 그대로. previous와 함께 보내요",
+      "items": {
+        "type": "object",
+        "required": ["label", "note"],
+        "additionalProperties": false,
+        "properties": {"label": {"type": "string", "maxLength": 200}, "note": {"type": "string", "maxLength": 600}}
+      }
+    },
+    "previous": {
+      "type": "object",
+      "description": "고치기 요청일 때만: 지난 초안 결과의 title과 blocks",
+      "required": ["title", "blocks"],
+      "properties": {
+        "title": {"type": "string", "maxLength": 200},
+        "blocks": {"type": "array", "maxItems": 200, "items": {"$ref": "#/$defs/block"}}
+      }
+    }
+  },
+  "$defs": {
+    "share": {
+      "type": "object",
+      "required": ["form", "share"],
+      "additionalProperties": false,
+      "properties": {"form": {"type": "string", "maxLength": 4}, "share": {"type": "number", "minimum": 0, "maximum": 1}}
+    },
+    "style_card": {
+      "type": "object",
+      "required": ["version", "endings", "sentence_length", "marks", "phrases", "opening", "closing"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {"const": "0.5"},
+        "made_from": {"type": "integer", "minimum": 0},
+        "sentences": {"type": "integer", "minimum": 0},
+        "endings": {"type": "array", "maxItems": 5, "items": {"$ref": "#/$defs/share"}, "description": "문장 끝 두 글자와 비율"},
+        "tails": {"type": "array", "maxItems": 3, "items": {"$ref": "#/$defs/share"}, "description": "문장 끝 한 글자와 비율"},
+        "sentence_length": {"type": "object", "required": ["median"], "additionalProperties": false, "properties": {"median": {"type": "integer", "minimum": 0}}},
+        "paragraph": {"type": "object", "additionalProperties": false, "properties": {"sentences_median": {"type": "integer", "minimum": 0}}},
+        "between_photos": {"type": "object", "additionalProperties": false, "properties": {"chars_median": {"type": ["integer", "null"], "minimum": 0}}},
+        "marks": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "문장 100개에 몇 번 쓰는지",
+          "properties": {
+            "emoji_per_100": {"type": "integer", "minimum": 0}, "laugh_per_100": {"type": "integer", "minimum": 0},
+            "exclaim_per_100": {"type": "integer", "minimum": 0}, "tilde_per_100": {"type": "integer", "minimum": 0},
+            "cry_per_100": {"type": "integer", "minimum": 0},
+            "favorite_emoji": {"type": "array", "maxItems": 3, "items": {"type": "string", "maxLength": 8}}
+          }
+        },
+        "phrases": {"type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 12}, "description": "자주 쓰는 짧은 표현"},
+        "opening": {"type": "string", "maxLength": 30, "description": "여러 글에 똑같이 나온 첫 줄 (없으면 빈 글자)"},
+        "closing": {"type": "string", "maxLength": 30, "description": "여러 글에 똑같이 나온 끝 줄 (없으면 빈 글자)"}
+      }
+    },
+    "block": {
+      "type": "object",
+      "required": ["kind", "parts"],
+      "properties": {
+        "kind": {"enum": ["text", "photo", "video", "map", "link"]},
+        "text": {"type": "string", "maxLength": 4000},
+        "fixed": {"type": "boolean"},
+        "parts": {
+          "type": "array",
+          "maxItems": 60,
+          "items": {
+            "type": "object",
+            "required": ["text", "from"],
+            "properties": {
+              "text": {"type": "string", "maxLength": 600},
+              "from": {"type": "array", "maxItems": 12, "items": {"type": "string", "maxLength": 8}},
+              "unsure": {"enum": ["no_memo", "claim", "advice", "number", null]}
+            }
+          }
+        }
+      }
+    }
+  }
+}

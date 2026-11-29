@@ -5,6 +5,8 @@
     python contracts/validate.py conditions  내파일.json
     python contracts/validate.py check-request 내파일.json
     python contracts/validate.py check-result  내파일.json
+    python contracts/validate.py draft-request 내파일.json
+    python contracts/validate.py draft-result  내파일.json
 파일을 안 주면 그 종류의 예시 파일(<종류>.example*.json)을 전부 확인해요.
 """
 import json
@@ -14,7 +16,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 HERE = Path(__file__).parent
-KINDS = ("conditions", "check-request", "check-result")
+KINDS = ("conditions", "check-request", "check-result", "draft-request", "draft-result")
 
 
 def check(kind: str, path: Path) -> int:
