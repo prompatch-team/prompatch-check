@@ -39,6 +39,8 @@
 | `POST /api/judge` | `{"conditions", "request"}` | 점검 결과. 셀 수 없는 조건만 AI가 채워요 (저장된 응답 모드에서는 `/api/check`와 같아요) |
 | `POST /api/feedback` | `{"consent": true, "kind", "id", "label", "status"}` | 동의했을 때만 조건 이름과 판정을 `be/data/`에 저장 |
 | `POST /api/timing` | `{"first_ms", "full_ms", "ai"}` | 화면이 잰 시간(숫자만) |
+| `POST /api/draft` | `{"conditions", "request"}` (초안 요청 0.5) | 초안 결과 0.5. AI 말투 초안. 가이드에 생성형 AI 금지 항목이 있으면 422. 저장하지 않아요. 한도는 `PROMPATCH_DRAFT_PER_IP`, `PROMPATCH_DRAFT_PER_DAY`, `PROMPATCH_DRAFT_MAX_MEMO` |
+| `POST /api/event` | `{"name"}` (정해진 이름만) | 화면 일을 개수로만 기록해요 (점검 패스 안내를 본 수, "유료 출시 알림 받기"를 누른 수 등) |
 | `GET /api/health` | - | `{"ok": true}` |
 
 - 서버가 밖으로 보내는 요청은 AI API 하나뿐이에요. 네이버나 체험단 플랫폼에 접속하지 않아요.
