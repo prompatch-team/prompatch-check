@@ -1,5 +1,5 @@
 // 화면 자체 시험. index.html#selftest 로 열면 지어낸 예시로 흐름을 끝까지 눌러 보고 결과를 화면 아래에 적어요.
-// index.html#shot-2 … #shot-7 은 그 화면까지만 가요 (캡처할 때). 평소에는 불러오지 않아요 (app.js 맨 아래).
+// index.html#shot-0 … #shot-9 는 그 화면까지만 가요 (캡처할 때). 평소에는 불러오지 않아요 (app.js 맨 아래).
 'use strict';
 
 (async () => {
@@ -39,6 +39,20 @@
   const shot = /^#shot-(\d)$/.exec(location.hash);
   if (shot) {
     const n = Number(shot[1]);
+    if (n === 0) {                 // 보관함에 캠페인 셋이 있는 처음 화면 (캡처용, 지어낸 예시 가이드)
+      const today = Calendar.today(), camps = {};
+      [['sample-2', '바다숲 녹차 스틱', 10], ['sample-1', '봄날 브런치 카페', 4], ['sample-3', '물결 수분 크림', 16]].forEach(([id, name, d], i) => {
+        const sc = MOCK.scenarios.find(x => x.id === id);
+        camps[`cshot${i}aaaa`] = { id: `cshot${i}aaaa`, savedAt: today, name, deadline: Calendar.addDays(today, d), deadlineFrom: 'manual',
+          guide: sc.guide, doc: sc.doc, form: sc.form, full: true, edits: {}, gone: [], last: null };
+      });
+      await Store.set({ 'pp.campaigns': camps });
+      await PromPatchVault.load();
+      render();
+      q('[data-campaign="cshot0aaaa"] .vault-name').click();
+      await wait();
+      window.scrollTo(0, 0);
+    }
     if (n === 1) { await run('sample-1'); $('tips').open = true; }      // 도움이 될 팁을 펼친 결과 화면
     if (n === 2) await sample('sample-2');
     if (n === 3) await run('sample-2');

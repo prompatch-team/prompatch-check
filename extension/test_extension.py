@@ -182,7 +182,7 @@ HARNESS = r"""
   await settle(() => S.campaign);
   vault.put = { view: S.view, name: PromPatchVault.get(S.campaign).name, due: PromPatchVault.get(S.campaign).deadline,
     row: rows().map(e => e.textContent).join(' '), picked: !!$('vault-picked'),
-    cal: [...document.querySelectorAll('#vault-list [data-cal]')].map(a => [a.dataset.cal, a.getAttribute('download'), decodeURIComponent(a.getAttribute('href'))]) };
+    cal: [...document.querySelectorAll('#camp-head [data-cal]')].map(a => [a.dataset.cal, a.getAttribute('download'), decodeURIComponent(a.getAttribute('href'))]) };
   // 보관함 2: 다른 가이드를 붙여 넣고 점검하면 그 캠페인도 들어가요 (가이드를 고치면 고른 캠페인이 풀려요)
   type(DATA.guide);
   vault.unpicked = S.campaign === null && !!$('vault-put');

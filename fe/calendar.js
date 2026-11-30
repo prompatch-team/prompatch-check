@@ -84,6 +84,13 @@ const Calendar = (() => {
       return Array.from(first).slice(0, 30).join('') || '이름 없는 캠페인';
     },
 
+    // 마감까지 남은 날 → "D-10", 오늘이면 "D-day", 지났으면 "D+2". 마감일을 모르면 null (2026-11-29, 다이어리 화면의 큰 D-day)
+    dday(due, today = day(new Date())) {
+      if (!due) return null;
+      const n = Math.round((Date.parse(due) - Date.parse(today)) / 86400000);
+      return n === 0 ? 'D-day' : n > 0 ? `D-${n}` : `D+${-n}`;
+    },
+
     // '2026-12-05' → '12월 5일'
     say(s) { const [, m, d] = parts(s); return `${m}월 ${d}일`; },
   };
