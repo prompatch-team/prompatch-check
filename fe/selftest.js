@@ -46,7 +46,8 @@
         camps[`cshot${i}aaaa`] = { id: `cshot${i}aaaa`, savedAt: today, name, deadline: Calendar.addDays(today, d), deadlineFrom: 'manual',
           guide: sc.guide, doc: sc.doc, form: sc.form, full: true, edits: {}, gone: [], last: null };
       });
-      await Store.set({ 'pp.campaigns': camps });
+      await Store.set({ 'pp.campaigns': camps, 'pp.onboarded': true });
+      S.onboarded = true;                                   // 캡처에서는 첫 사용 안내를 닫은 상태로
       await PromPatchVault.load();
       render();
       q('[data-campaign="cshot0aaaa"] .vault-name').click();
@@ -209,6 +210,8 @@
   ok('처음 온 사람에게 첫 사용 안내 세 단계가 보임', !!$('onboard') && all('#onboard .onboard-steps li').length === 3);
   $('onboard-close').click();
   ok('"알겠어요"를 누르면 안내를 닫고 이 기기에 기억함', await until(() => !$('onboard') && localStorage.getItem('pp.onboarded') === 'true') && !!$('onboard-open'));
+  ok('로그인 메뉴에 카카오·구글 단추가 늘 보이고, 예시 모드에서는 준비 중으로 눌리지 않음',
+    await until(() => !!$('account-menu')) && !!q('.login-kakao') && !!q('.login-google') && q('.login-kakao').disabled && q('.login-google').disabled);
   ok('웹에도 캠페인 보관함과 내 말투 카드가 있고, 파일로 내보내기·가져오기와 이 브라우저에서 모두 지우기가 있음 (본인 글 화면 읽기는 확장에서만)',
     !!$('vault') && !!$('voice') && !!$('vault-export') && !!$('vault-import') && !!$('vault-clear') && !$('voice-read') && Store.web);
   // 가져오기: 내보내기 모양의 파일에서 맞는 캠페인만 넣고(모양이 다른 것은 버려요), 모두 지우기로 다시 비워요

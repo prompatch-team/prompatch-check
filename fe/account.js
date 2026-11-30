@@ -75,13 +75,18 @@ const Account = (() => {
   function view() {
     if (!me) return [];
     if (!me.logged_in) {
-      if (!me.providers.length) return note ? [h('p', { class: 'hint', role: 'status', text: note })] : [];
+      // 카카오·구글 단추는 늘 보여요. 서버에 키가 있으면 눌러지고, 없으면(또는 예시 모드면) "준비 중"으로 흐리게 (2026-11-30)
       const back = inExtension ? '/' : location.pathname + location.search;
+      const shown = ['kakao', 'google', ...me.providers.filter(p => p === 'fake')];
+      const off = shown.some(p => !me.providers.includes(p));
       return [h('details', { class: 'account-menu', id: 'account-menu' }, h('summary', { text: '로그인' }),
         h('div', { class: 'account-box' },
           h('p', { class: 'hint', text: 'AI 초안은 로그인한 뒤에 쓸 수 있어요. 점검은 로그인 없이 돼요.' }),
-          me.providers.map(p => h('a', { class: `login login-${p}`, href: Api.loginUrl(p, back), text: NAMES[p] || p,
-            ...(inExtension ? { target: '_blank', rel: 'noopener' } : {}) })),
+          shown.map(p => me.providers.includes(p)
+            ? h('a', { class: `login login-${p}`, href: Api.loginUrl(p, back), text: NAMES[p] || p,
+              ...(inExtension ? { target: '_blank', rel: 'noopener' } : {}) })
+            : h('button', { type: 'button', class: `login login-${p}`, disabled: true, 'aria-disabled': 'true', text: `${NAMES[p]} (준비 중)` })),
+          off ? h('p', { class: 'hint', id: 'login-off', text: Api.mock ? '예시 모드에서는 로그인할 수 없어요.' : '흐린 단추는 아직 준비 중이에요.' }) : null,
           h('p', { class: 'hint', text: '이름·이메일은 받지 않아요. 회원 번호를 알아볼 수 있는 값만 둬요.' }),
           note ? h('p', { class: 'hint', role: 'status', text: note }) : null))];
     }

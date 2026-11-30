@@ -19,9 +19,9 @@
 }
 
 /* ── 디자인 값 ─────────────────────────────────────────────────────────
-   대비(WCAG, 책상 위 기준): 본문 14.1:1, 보조 6.1:1, 흐림 4.9:1(입력칸 위 4.8:1), 버튼 글자 11.6:1, 링크 10.2:1,
-   고칠 곳 6.8:1(종이 위), 번호 글자 6.9:1, 지킴 5.4:1(지킴 면 위), 확인 필요 6.6:1, 오류 7.0:1, 입력칸 테두리 3.6:1,
-   팁 표시 글자 6.1:1(팁 면 위), 팁 면 위 본문 13.3:1 */
+   대비(WCAG, 2026-11-30에 이 값으로 잼): 본문 12.4:1(책상)·15.2:1(종이), 보조 5.8:1(책상)·7.1:1(종이), 흐림 4.7:1(책상)·5.3:1(입력칸),
+   단추 글자 15.2:1, 고칠 것 6.5:1(종이), 잘 지킨 것 5.3:1(지킴 면), 오류 6.0:1, 입력칸 테두리 4.0:1,
+   인덱스 탭 글자 5.7 · 5.2 · 5.2 · 5.0:1 */
 :root {
   /* 색: 바탕과 면 */
   --c-bg: #E6E9E4;          /* 책상 (차가운 회녹색) */
@@ -503,27 +503,44 @@ mark.unsure { background: #FFE98A; color: inherit; padding: 0 2px; border-radius
 .dday { font-size: 64px; font-weight: 700; line-height: .9; letter-spacing: -0.04em; text-align: right; white-space: nowrap; }
 .dday small { display: block; font-size: var(--t-xs); font-weight: 400; letter-spacing: 0; color: var(--c-text-2); margin-bottom: var(--s-2); }
 
-/* 캠페인 인덱스 탭 (보관함). PC에서는 종이 왼쪽에 붙어 튀어나와요 */
+/* 캠페인 인덱스 탭 (보관함): 탭 전체가 색이고, 안에는 이름과 D-day만 (시안 나). 고른 탭은 종이 쪽으로 더 나와요 */
 .vault { background: transparent; border: 0; box-shadow: none; padding: 0; }
-.vault .sheet-label { font-size: var(--t-md); }
-.vault .sheet-help { font-size: var(--t-xs); }
-#vault-list { margin-top: var(--s-3); }
-.vault-row { display: grid; grid-template-columns: 68px minmax(0, 1fr); column-gap: var(--s-3); align-items: start;
-  margin: 0 0 var(--s-2); padding: 0 var(--s-3) 0 0; border: 1px solid var(--c-line); background: var(--c-surface);
-  border-radius: var(--r-tab) 0 0 var(--r-tab); overflow: hidden; }
+.vault .sheet-label { font-size: var(--t-sm); color: var(--c-text-2); }
+.vault .sheet-help { font-size: var(--t-xs); margin-top: var(--s-3); }
+#vault-list { margin-top: var(--s-2); }
+.vault-row { display: block; margin: 0 0 var(--s-2); padding: var(--s-2) var(--s-4) var(--s-2) var(--s-3); border: 0;
+  background: var(--tab); color: var(--tab-ink); border-radius: var(--r-tab) 0 0 var(--r-tab); }
 .vault-row.t0 { --tab: var(--tab-0); --tab-ink: var(--tab-0-ink); }
 .vault-row.t1 { --tab: var(--tab-1); --tab-ink: var(--tab-1-ink); }
 .vault-row.t2 { --tab: var(--tab-2); --tab-ink: var(--tab-2-ink); }
 .vault-row.t3 { --tab: var(--tab-3); --tab-ink: var(--tab-3-ink); }
-.tab-dday { grid-row: 1 / span 2; align-self: stretch; display: flex; align-items: center; justify-content: center; min-height: 64px;
-  background: var(--tab); color: var(--tab-ink); font-weight: 700; font-size: var(--t-lg); letter-spacing: -0.03em; }
-.vault-row .vault-name, .vault-row .line { grid-column: 2; }
-.vault-row .vault-name { padding-top: var(--s-2); font-size: var(--t-sm); text-decoration: none; color: var(--c-text); text-align: left; }
-.vault-row .line { font-size: var(--t-xs); padding-bottom: var(--s-2); }
-.vault-row.on { border-color: var(--c-text); box-shadow: none; }
-.camp-head .vault-tools { margin-top: var(--s-2); font-size: var(--t-xs); }
-.vault-row.on .vault-name { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+.vault-row .vault-name { display: block; padding: 0; min-height: 0; color: inherit; font-size: var(--t-sm); font-weight: 700;
+  line-height: 1.35; text-align: left; text-decoration: none; }
+.vault-row .tab-dday { display: block; font-size: var(--t-xs); color: inherit; }
+.vault-row .line { display: none; }                       /* 마감일과 주요 항목은 캠페인 머리에 */
+.vault-row.on { background: var(--tab); box-shadow: none; }   /* 기본 .row.on(흰 면)보다 탭 색이 이기게 */
+.vault-row.on .vault-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
 .vault-files { font-size: var(--t-xs); }
+
+/* 캠페인 머리의 도구: 접힌 한 줄 */
+.camp-edit { margin-top: var(--s-2); font-size: var(--t-xs); }
+.camp-edit > summary { color: var(--c-text-2); width: max-content; }
+.camp-edit .vault-tools { margin-top: var(--s-2); }
+
+/* 종이 위 차례: 가이드(좁게) | 내 글(넓게) → 점검하기 → 접어 둔 말투 카드·초안 틀. 칸 이름과 짧은 안내는 한 줄에 */
+.page .desk { grid-template-columns: 2fr 3fr; margin-top: 0; }
+.page .input-sheet { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-auto-rows: min-content; align-content: start; align-items: start; column-gap: var(--s-3); }
+.page .input-sheet > .sheet-label, .page .input-sheet > .sheet-help { align-self: baseline; }
+.page .input-sheet > * { grid-column: 1 / -1; }
+.page .input-sheet > .sheet-label { grid-column: 1; }
+.page .input-sheet > .sheet-help { grid-column: 2; text-align: right; margin-top: 0; font-size: var(--t-xs); }
+.page .go { margin-bottom: var(--s-5); }
+.page > .fold:first-of-type { margin-top: var(--s-2); }
+
+/* 머리: 로고와 로그인만 (태그라인은 빼요). 로그인은 각진 테두리 단추 */
+.top .tagline { display: none; }
+.account-menu > summary { border: 1px solid var(--c-line-strong); background: var(--c-surface); border-radius: var(--r-md); padding: var(--s-1) var(--s-3); }
+.account-menu > summary::before { display: none; }
 
 /* 결과: 머리 오른쪽에 큰 D-day, 내 글은 도트 종이, 고칠 것은 각진 메모 */
 .result-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s-5); align-items: start; }
@@ -535,24 +552,24 @@ mark.unsure { background: #FFE98A; color: inherit; padding: 0 2px; border-radius
 
 /* PC: 처음 화면은 왼쪽 탭 | 오른쪽 종이 */
 @media (min-width: 1081px) {
-  body[data-view="input"] main { display: grid; grid-template-columns: 264px minmax(0, 1fr); align-items: start; }
-  body[data-view="input"] main > .vault { grid-column: 1; position: sticky; top: var(--s-4); padding-top: var(--s-5); }
+  body[data-view="input"] main { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: start; }
+  body[data-view="input"] main > .vault { grid-column: 1; position: sticky; top: var(--s-4); padding-top: var(--s-6); }
   body[data-view="input"] main > .page { grid-column: 2; }
-  .vault-row { margin-right: -1px; border-right: 0; }
-  .vault-row.on { margin-right: -2px; position: relative; z-index: 1; }
+  .vault-row.on { margin-right: -12px; padding-right: calc(var(--s-4) + 12px); position: relative; z-index: 1; }   /* 고른 탭은 종이 쪽으로 */
 }
 
-/* 좁은 화면과 확장 옆 패널: 탭을 위에 가로로 넘겨 봐요 */
+/* 좁은 화면과 확장 옆 패널: 색 탭을 종이 위에 가로로 (넘겨 봐요) */
 @media (max-width: 1080px) {
   .page { border-radius: var(--r-md); padding: var(--s-5) var(--s-4) var(--s-6); }
-  #vault-list { display: flex; align-items: flex-start; gap: var(--s-2); overflow-x: auto; padding-bottom: var(--s-2); }
-  .vault-row { flex-basis: auto; grid-template-columns: 56px auto; }
-  .vault-row .line { display: none; }                   /* 좁은 화면: 탭은 D-day와 이름만. 자세한 것은 캠페인 머리에 */
-  .tab-dday { min-height: 44px; font-size: var(--t-md); }
-  .vault-row .vault-name { padding: var(--s-2) 0; white-space: nowrap; }
-  .vault-row { flex: 0 0 min(260px, 78%); border-radius: var(--r-tab) var(--r-tab) 0 0; margin: 0; }
+  #vault-list { display: flex; gap: var(--s-1); overflow-x: auto; padding-bottom: var(--s-1); }
+  .vault-row { flex: 1 0 auto; min-width: 112px; max-width: 70%; margin: 0; border-radius: var(--r-tab) var(--r-tab) 0 0; }
+  .vault-row .vault-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dday { font-size: 44px; }
   .camp-name { font-size: var(--t-lg); }
+}
+@media (max-width: 720px) {
+  .page .desk { grid-template-columns: 1fr; }
+  .page .input-sheet > .sheet-help { grid-column: 1 / -1; text-align: left; }
 }
 
 /* 첫 사용 안내: 종이 위에 붙인 메모 한 장 (각진 노트, 왼쪽에 먹색 선) */
@@ -568,4 +585,10 @@ mark.unsure { background: #FFE98A; color: inherit; padding: 0 2px; border-radius
   background: var(--c-surface); border-bottom: 2px solid var(--c-text); font-size: var(--t-sm); }
 .notice-bar.warn { background: var(--c-error-wash); border-bottom-color: var(--c-error); }
 .notice-bar button.link { min-height: 32px; font-size: var(--t-xs); }
+
+/* 로그인 단추: 카카오는 카카오 로그인 안내의 노란 바탕과 검은 글자, 구글은 흰 바탕에 테두리 (각진 모양은 우리 화면에 맞춰요) */
+.account-box .login { font: inherit; font-weight: 700; cursor: pointer; }
+.account-box .login-kakao { background: #FEE500; color: #191919; border-color: #FEE500; }
+.account-box .login-google { background: #FFFFFF; color: var(--c-text); border-color: var(--c-line-strong); }
+.account-box .login:disabled { opacity: .45; cursor: not-allowed; }
 

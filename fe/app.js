@@ -121,7 +121,8 @@ function campHead() {
   if (!c) return null;
   const dday = Calendar.dday(c.deadline);
   return h('div', { class: 'camp-head', id: 'camp-head' },
-    h('div', {}, h('p', { class: 'camp-name', text: c.name }), h('p', { class: 'hint', text: VAULT.lineOf(c) }), VAULT.tools(c)),
+    h('div', {}, h('p', { class: 'camp-name', text: c.name }), h('p', { class: 'hint', text: VAULT.lineOf(c) }),
+      h('details', { class: 'camp-edit', id: 'camp-edit' }, h('summary', { text: '마감일 고치기 · 캘린더 · 지우기' }), VAULT.tools(c))),
     dday ? h('p', { class: 'dday', id: 'dday' }, h('small', { text: '리뷰 마감까지' }), dday) : null);
 }
 // 보관함의 캠페인을 지금 가이드로 올려요. 가이드를 다시 읽지 않아요 (AI를 다시 부르지 않아요)
@@ -262,10 +263,6 @@ function viewInput() {
     S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
     onboard(),
     campHead(),
-    VOICE && VOICE.view(),
-    // 초안 틀 잡기: 보관함에서 고른 캠페인의 가이드 항목으로 뼈대를 만들어요 (뼈대는 코드로만 만들고 AI를 부르지 않아요)
-    typeof Draft === 'object' && VAULT && S.campaign && S.doc ? Draft.view(S.doc, VOICE && VOICE.get(),
-      { copy: copyText, draft: request => Api.draft(S.doc, request), event: name => Api.event(name), plan: PLAN, guide: S.guide }) : null,
     h('div', { class: 'desk' },
       sheet('guide', '가이드', '캠페인 페이지에 있는 가이드 글이에요', guide,
         h('p', { class: 'field-err', id: 'guide-err', role: 'alert', text: fieldError('guide') }),
@@ -284,6 +281,11 @@ function viewInput() {
         h('summary', { text: '점검 설정' }),
         h('label', { class: 'opt', for: 'opt-captions' }, captions, h('span', { text: '사진 설명(캡션)도 글자 수에 넣기' })),
         h('label', { class: 'opt', for: 'opt-tips' }, tips, h('span', { text: '도움이 될 팁 보기 (키워드를 넣을 자리, 띄어쓰기 안내). 결과와 고칠 것 개수에는 넣지 않아요.' })))),
+    // 말투 카드와 초안 틀은 점검하기 아래에 접어 둬요 (시안 나: 종이 위에는 가이드 | 내 글 → 점검하기가 먼저)
+    VOICE && VOICE.view(),
+    // 초안 틀 잡기: 보관함에서 고른 캠페인의 가이드 항목으로 뼈대를 만들어요 (뼈대는 코드로만 만들고 AI를 부르지 않아요)
+    typeof Draft === 'object' && VAULT && S.campaign && S.doc ? Draft.view(S.doc, VOICE && VOICE.get(),
+      { copy: copyText, draft: request => Api.draft(S.doc, request), event: name => Api.event(name), plan: PLAN, guide: S.guide }) : null,
     S.onboarded && button('사용 안내 다시 보기', 'link', () => { S.onboarded = false; render(); $('onboard').scrollIntoView(); }, { id: 'onboard-open' }),
     Api.mock && h('details', { class: 'samples', id: 'samples' },
       h('summary', { text: '예시로 해 보기' }),

@@ -168,8 +168,8 @@ const PromPatchVault = (() => {
   // 인덱스 탭: 마감 차례로 색 넷을 돌려 써요 (t0~t3). 누르면 그 캠페인을 열어요
   function row(c, picked, i) {
     return h('li', { class: `row vault-row t${i % 4}${picked ? ' on' : ''}`, 'data-campaign': c.id },
-      h('span', { class: 'tab-dday', 'aria-hidden': 'true', text: Calendar.dday(c.deadline) || 'D-?' }),
       button(c.name, 'link vault-name', () => openSaved(c), { 'aria-pressed': String(picked) }),
+      h('span', { class: 'tab-dday', 'aria-hidden': 'true', text: Calendar.dday(c.deadline) || 'D-?' }),
       h('span', { class: 'line', text: [c.deadline ? `${Calendar.say(c.deadline)} 마감` : '마감일 모름', ...mainLabels(c.doc)].join(' · ') }));
   }
 
@@ -186,12 +186,12 @@ const PromPatchVault = (() => {
       const all = list();
       return h('section', { class: 'sheet input-sheet vault', id: 'vault', 'aria-labelledby': 'vault-label' },
         h('p', { class: 'sheet-label', id: 'vault-label', text: '캠페인 보관함' }),
-        h('p', { class: 'sheet-help', text: Store.web
-          ? `가이드는 이 브라우저 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요. 공용 컴퓨터라면 다 쓰고 지워 주세요.`
-          : `가이드는 이 컴퓨터의 확장 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요.` }),
         all.length ? h('ul', { class: 'rows', id: 'vault-list' }, all.map((c, i) => row(c, c.id === pickedId, i)))
           : h('p', { class: 'hint', id: 'vault-empty', text: '아직 넣은 캠페인이 없어요. 아래에 가이드를 붙여 넣어 주세요.' }),
-        fileTools());
+        fileTools(),
+        h('p', { class: 'sheet-help', text: Store.web
+          ? `가이드는 이 브라우저 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요. 공용 컴퓨터라면 다 쓰고 지워 주세요.`
+          : `가이드는 이 컴퓨터의 확장 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요.` }));
     },
 
     // 가이드 칸 아래: 이름 칸과 "보관함에 넣기"
