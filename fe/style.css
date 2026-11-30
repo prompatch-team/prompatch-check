@@ -1,5 +1,7 @@
-/* PromPatch 화면: "정돈된 교정지" (방향 A, 2026-11-27)
-   미색 책상 위에 흰 종이. 남색은 버튼·링크·로고에만, 빨강은 원고 위 고칠 곳 표시에만 써요.
+/* PromPatch 화면: "체험단 다이어리" (시안 나, 2026-11-29 카티 결정. 그 전은 "정돈된 교정지")
+   차가운 회녹색 책상 위에 흰 다이어리 종이. 왼쪽에 캠페인 인덱스 탭(마감 차례로 색 넷), 고른 캠페인은 큰 D-day.
+   흔한 생성형 화면을 피하려고: 미색 바탕 대신 회녹색, 둥근 카드·그림자 대신 각진 종이와 선, 알약 단추 대신 각진 먹색 단추.
+   빨강은 고칠 것에만, 노랑은 메모에 없는 내용에만, 탭 색은 캠페인 구별에만 써요.
    아래 :root의 값(토큰)만 쓰고, 화면 곳곳에 색·크기를 따로 적지 않아요.
    글꼴은 이 서버에 둔 Pretendard(OFL, fonts/OFL-Pretendard.txt)만 불러와요. 바깥 주소는 쓰지 않아요. */
 
@@ -22,33 +24,39 @@
    팁 표시 글자 6.1:1(팁 면 위), 팁 면 위 본문 13.3:1 */
 :root {
   /* 색: 바탕과 면 */
-  --c-bg: #F3F0E8;          /* 책상 (미색) */
-  --c-surface: #FFFDF8;     /* 종이 */
-  --c-field: #F1EDE3;       /* 입력칸 채움: 종이보다 살짝 어둡게, 어디에 붙여 넣는지 보이게 */
-  --c-sunken: #F7F4ED;      /* 눌러 볼 수 있는 면 (접기, 예시) */
-  --c-line: #DDD7CA;        /* 나누는 선 */
-  --c-line-strong: #8C8576; /* 입력칸 테두리 (3:1 이상) */
+  --c-bg: #E6E9E4;          /* 책상 (차가운 회녹색) */
+  --c-surface: #FFFFFF;     /* 다이어리 종이 */
+  --c-field: #F4F5F2;       /* 입력칸 채움 */
+  --c-sunken: #F0F2EE;      /* 눌러 볼 수 있는 면 (접기, 예시) */
+  --c-line: #D3D8D0;        /* 나누는 선 */
+  --c-line-strong: #7A8078; /* 입력칸 테두리 (3:1 이상) */
+  --c-dot: #DCE0D9;         /* 도트 모눈 */
   /* 색: 글자 */
-  --c-text: #1E2226;
-  --c-text-2: #555A60;      /* 보조 */
-  --c-text-3: #63686E;      /* 흐림 (안내, 빈칸 글자) */
-  /* 색: 대표 (버튼·링크·초점·로고에만) */
-  --c-brand: #23395B;
-  --c-brand-hover: #1A2C47;
-  --c-brand-press: #13213A;
-  --c-brand-wash: #E1E6EE;
+  --c-text: #22262B;
+  --c-text-2: #535960;      /* 보조 */
+  --c-text-3: #60666C;      /* 흐림 (안내, 빈칸 글자) */
+  /* 색: 대표 (단추·링크·초점). 먹색 */
+  --c-brand: #22262B;
+  --c-brand-hover: #3A4047;
+  --c-brand-press: #15181B;
+  --c-brand-wash: #E2E5E8;
   --c-on-brand: #FFFFFF;
   /* 색: 상태 */
-  --c-fix: #B3141E;         /* 고칠 곳 (원고 위 표시와 메모 번호에만) */
-  --c-fix-wash: #F8E1E1;
-  --c-kept: #2D6A4F;        /* 지킴 */
-  --c-kept-wash: #E2EEE7;
-  --c-hold: #4A5566;        /* 확인 필요 */
-  --c-hold-wash: #E9EBEF;
-  --c-error: #8A4600;       /* 오류 (빨강은 고칠 곳 전용이라 오류는 짙은 호박색) */
+  --c-fix: #B4232A;         /* 고칠 것 (빨간 색연필. 원고 위 표시와 번호에만) */
+  --c-fix-wash: #F7E1E1;
+  --c-kept: #2D6A4F;        /* 잘 지킨 것 */
+  --c-kept-wash: #E1EDE5;
+  --c-hold: #4A5566;        /* 직접 볼 것 */
+  --c-hold-wash: #E8EBEE;
+  --c-error: #8A4600;       /* 오류 (빨강은 고칠 것 전용이라 오류는 짙은 호박색) */
   --c-error-wash: #F8EAD6;
-  --c-tip: #5F5630;         /* 도움이 될 팁 (차분한 올리브. 고칠 곳의 빨강보다 한 단계 가볍게) */
+  --c-tip: #5F5630;         /* 도움이 될 팁 */
   --c-tip-wash: #EFEBD0;
+  /* 색: 캠페인 인덱스 탭 (마감 차례로 돌려 써요). 글자 색까지 짝으로 (대비 4.5:1 이상) */
+  --tab-0: #C9971C; --tab-0-ink: #22262B;   /* 겨자 */
+  --tab-1: #6E9579; --tab-1-ink: #16191C;   /* 세이지 */
+  --tab-2: #A9553E; --tab-2-ink: #FFFFFF;   /* 벽돌 */
+  --tab-3: #57718F; --tab-3-ink: #FFFFFF;   /* 슬레이트 */
 
   /* 글자 크기 6단계와 줄 간격 */
   --t-xs: 13px;
@@ -71,10 +79,11 @@
   --s-8: 64px;
 
   /* 모서리, 그림자, 움직임 */
-  --r-sm: 4px;
-  --r-md: 6px;
-  --shadow-1: 0 1px 2px rgba(30, 34, 38, .06);
-  --shadow-2: 0 2px 8px rgba(30, 34, 38, .10);
+  --r-sm: 2px;              /* 각진 종이와 단추 (둥근 카드 대신) */
+  --r-md: 3px;
+  --r-tab: 5px;             /* 인덱스 탭의 바깥 모서리만 */
+  --shadow-1: none;         /* 그림자 없이 선으로 나눠요 */
+  --shadow-2: none;
   --motion: 160ms ease-out;
 
   /* 판 */
@@ -470,3 +479,78 @@ mark.unsure { background: #FFE98A; color: inherit; padding: 0 2px; border-radius
 .admin-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 .admin-table th, .admin-table td { text-align: left; padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--c-line); }
 .admin-table td { text-align: right; }
+
+/* ── 체험단 다이어리 (시안 나) ─────────────────────────────────────────── */
+.page, #manuscript {
+  background-color: var(--c-surface);
+  background-image: radial-gradient(var(--c-dot) 1.1px, transparent 1.2px);
+  background-size: 22px 22px; background-position: 11px 11px;
+}
+/* 종이 한 장: 처음 화면의 오른쪽. 안의 칸은 카드가 아니라 종이 위의 구역이에요 */
+.page { border: 1px solid var(--c-line); border-radius: 0 var(--r-md) var(--r-md) var(--r-md); padding: var(--s-6) var(--s-6) var(--s-7); }
+.page .sheet { background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
+.page .input-sheet:focus-within { border: 0; }
+.page .desk { gap: var(--s-6); }
+.page .paper-input, .page input.title-input { background: var(--c-surface); border: 1.5px solid var(--c-line-strong); }
+.page .paper-input:focus, .page input.title-input:focus { border-color: var(--c-brand); }
+.page:has(.camp-head) .intro { display: none; }          /* 캠페인을 골랐으면 큰 제목 대신 캠페인 머리 */
+.intro h1 { font-size: var(--t-xl); }
+
+/* 고른 캠페인의 머리와 큰 D-day */
+.camp-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--s-4);
+  padding-bottom: var(--s-4); margin-bottom: var(--s-5); border-bottom: 2px solid var(--c-text); }
+.camp-name { font-size: var(--t-xl); font-weight: 700; letter-spacing: -0.02em; line-height: var(--lh-head); }
+.dday { font-size: 64px; font-weight: 700; line-height: .9; letter-spacing: -0.04em; text-align: right; white-space: nowrap; }
+.dday small { display: block; font-size: var(--t-xs); font-weight: 400; letter-spacing: 0; color: var(--c-text-2); margin-bottom: var(--s-2); }
+
+/* 캠페인 인덱스 탭 (보관함). PC에서는 종이 왼쪽에 붙어 튀어나와요 */
+.vault { background: transparent; border: 0; box-shadow: none; padding: 0; }
+.vault .sheet-label { font-size: var(--t-md); }
+.vault .sheet-help { font-size: var(--t-xs); }
+#vault-list { margin-top: var(--s-3); }
+.vault-row { display: grid; grid-template-columns: 68px minmax(0, 1fr); column-gap: var(--s-3); align-items: start;
+  margin: 0 0 var(--s-2); padding: 0 var(--s-3) 0 0; border: 1px solid var(--c-line); background: var(--c-surface);
+  border-radius: var(--r-tab) 0 0 var(--r-tab); overflow: hidden; }
+.vault-row.t0 { --tab: var(--tab-0); --tab-ink: var(--tab-0-ink); }
+.vault-row.t1 { --tab: var(--tab-1); --tab-ink: var(--tab-1-ink); }
+.vault-row.t2 { --tab: var(--tab-2); --tab-ink: var(--tab-2-ink); }
+.vault-row.t3 { --tab: var(--tab-3); --tab-ink: var(--tab-3-ink); }
+.tab-dday { grid-row: 1 / span 2; align-self: stretch; display: flex; align-items: center; justify-content: center; min-height: 64px;
+  background: var(--tab); color: var(--tab-ink); font-weight: 700; font-size: var(--t-lg); letter-spacing: -0.03em; }
+.vault-row .vault-name, .vault-row .line { grid-column: 2; }
+.vault-row .vault-name { padding-top: var(--s-2); font-size: var(--t-sm); text-decoration: none; color: var(--c-text); text-align: left; }
+.vault-row .line { font-size: var(--t-xs); padding-bottom: var(--s-2); }
+.vault-row.on { border-color: var(--c-text); box-shadow: none; }
+.camp-head .vault-tools { margin-top: var(--s-2); font-size: var(--t-xs); }
+.vault-row.on .vault-name { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+.vault-files { font-size: var(--t-xs); }
+
+/* 결과: 머리 오른쪽에 큰 D-day, 내 글은 도트 종이, 고칠 것은 각진 메모 */
+.result-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s-5); align-items: start; }
+.result-head > * { grid-column: 1; }
+.result-head > .dday { grid-column: 2; grid-row: 1 / span 6; }
+.result-head h1 { font-size: var(--t-xl); }
+.note-card, .note-card::before { border-radius: 0; }
+.num { border-radius: 50%; }
+
+/* PC: 처음 화면은 왼쪽 탭 | 오른쪽 종이 */
+@media (min-width: 1081px) {
+  body[data-view="input"] main { display: grid; grid-template-columns: 264px minmax(0, 1fr); align-items: start; }
+  body[data-view="input"] main > .vault { grid-column: 1; position: sticky; top: var(--s-4); padding-top: var(--s-5); }
+  body[data-view="input"] main > .page { grid-column: 2; }
+  .vault-row { margin-right: -1px; border-right: 0; }
+  .vault-row.on { margin-right: -2px; position: relative; z-index: 1; }
+}
+
+/* 좁은 화면과 확장 옆 패널: 탭을 위에 가로로 넘겨 봐요 */
+@media (max-width: 1080px) {
+  .page { border-radius: var(--r-md); padding: var(--s-5) var(--s-4) var(--s-6); }
+  #vault-list { display: flex; align-items: flex-start; gap: var(--s-2); overflow-x: auto; padding-bottom: var(--s-2); }
+  .vault-row { flex-basis: auto; grid-template-columns: 56px auto; }
+  .vault-row .line { display: none; }                   /* 좁은 화면: 탭은 D-day와 이름만. 자세한 것은 캠페인 머리에 */
+  .tab-dday { min-height: 44px; font-size: var(--t-md); }
+  .vault-row .vault-name { padding: var(--s-2) 0; white-space: nowrap; }
+  .vault-row { flex: 0 0 min(260px, 78%); border-radius: var(--r-tab) var(--r-tab) 0 0; margin: 0; }
+  .dday { font-size: 44px; }
+  .camp-name { font-size: var(--t-lg); }
+}

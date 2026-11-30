@@ -150,26 +150,34 @@ const PromPatchVault = (() => {
     forgetSaved(id);
   }
 
-  function row(c, picked) {
+  // 고른 캠페인의 도구: 마감일 고치기, 캘린더, 지우는 날, 지우기 (캠페인 머리에 붙어요. app.js의 campHead)
+  function tools(c) {
     const date = h('input', { type: 'date', id: `due-${c.id}`, value: c.deadline || '', 'aria-label': `${c.name} 마감일` });
     date.addEventListener('change', async () => {
       items[c.id] = { ...c, deadline: date.value || null, deadlineFrom: 'manual' };
       await save();
       render();
     });
-    return h('li', { class: `row vault-row${picked ? ' on' : ''}`, 'data-campaign': c.id },
+    return h('div', { class: 'vault-tools' },
+      h('label', { class: 'hint', for: `due-${c.id}`, text: c.deadline ? '마감일' : '마감일을 골라 주세요' }), date,
+      c.deadline ? Calendar.buttons(c.name, c.deadline) : null,
+      h('span', { class: 'hint', text: `${Calendar.say(dropDay(c))}에 지워져요` }),
+      button('지우기', 'link', () => remove(c.id), { 'data-drop': c.id }));
+  }
+
+  // 인덱스 탭: 마감 차례로 색 넷을 돌려 써요 (t0~t3). 누르면 그 캠페인을 열어요
+  function row(c, picked, i) {
+    return h('li', { class: `row vault-row t${i % 4}${picked ? ' on' : ''}`, 'data-campaign': c.id },
+      h('span', { class: 'tab-dday', 'aria-hidden': 'true', text: Calendar.dday(c.deadline) || 'D-?' }),
       button(c.name, 'link vault-name', () => openSaved(c), { 'aria-pressed': String(picked) }),
-      h('span', { class: 'line', text: [c.deadline ? `${Calendar.say(c.deadline)} 마감` : '마감일 모름', ...mainLabels(c.doc)].join(' · ') }),
-      h('div', { class: 'vault-tools' },
-        h('label', { class: 'hint', for: `due-${c.id}`, text: c.deadline ? '마감일' : '마감일을 골라 주세요' }), date,
-        c.deadline ? Calendar.buttons(c.name, c.deadline) : null,
-        h('span', { class: 'hint', text: `${Calendar.say(dropDay(c))}에 지워져요` }),
-        button('지우기', 'link', () => remove(c.id), { 'data-drop': c.id })));
+      h('span', { class: 'line', text: [c.deadline ? `${Calendar.say(c.deadline)} 마감` : '마감일 모름', ...mainLabels(c.doc)].join(' · ') }));
   }
 
   return {
-    load, keep, wipe,
+    load, keep, wipe, tools,
     get: id => items[id] || null,
+    // 고른 캠페인의 머리 한 줄: 마감일과 주요 항목 (app.js의 D-day 머리)
+    lineOf: c => [c.deadline ? `${Calendar.say(c.deadline)} 마감` : '마감일 모름', ...mainLabels(c.doc)].join(' · '),
     // 결과가 한 번이라도 나온 캠페인 수 (재사용 숫자용. app.js가 개수만 보내요)
     checked: () => Object.values(items).filter(c => c.last).length,
 
@@ -181,7 +189,7 @@ const PromPatchVault = (() => {
         h('p', { class: 'sheet-help', text: Store.web
           ? `가이드는 이 브라우저 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요. 공용 컴퓨터라면 다 쓰고 지워 주세요.`
           : `가이드는 이 컴퓨터의 확장 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요.` }),
-        all.length ? h('ul', { class: 'rows', id: 'vault-list' }, all.map(c => row(c, c.id === pickedId)))
+        all.length ? h('ul', { class: 'rows', id: 'vault-list' }, all.map((c, i) => row(c, c.id === pickedId, i)))
           : h('p', { class: 'hint', id: 'vault-empty', text: '아직 넣은 캠페인이 없어요. 아래에 가이드를 붙여 넣어 주세요.' }),
         fileTools());
     },
