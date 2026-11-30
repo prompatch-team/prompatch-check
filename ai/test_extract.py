@@ -1127,9 +1127,11 @@ class SameLineJudgment(unittest.TestCase):
 
 
 class NoiseRules(unittest.TestCase):
-    """2026-11-30 카티 규칙 R8b·R7·R4·R9·R3 (지어낸 가이드). 버린 것은 버린 목록에 이유 코드와 함께 남아요."""
+    """2026-11-30 카티 규칙 R8b·R7·R4·R9·R3 (지어낸 가이드). 버린 것은 버린 목록에 이유 코드와 함께 남아요.
+    원칙: 애매하면 버리지 말고 남겨서 "직접 볼 것"에 나오게 해요. 버리는 건 확실한 것뿐이에요."""
     GUIDE = ("[메뉴 소개]\n가게 분위기를 솔직하게 적어 주세요.\n기한을 넘기면 원고료가 환수될 수 있어요.\n"
-             "사진은 15장 이상 올려 주세요.\n")
+             "사진은 15장 이상 올려 주세요.\n타사 언급 금지\n얼굴 노출 금지\n반려동물과 함께 찍은 사진을 한 장 넣어 주세요\n"
+             "매장 외관 사진을 넣고, 직원이 친절했는지도 적어 주세요\n협찬 문구 미기재 시 원고료 환수\n")
 
     def build(self, guide, *conds):
         return ex.build(guide, {"campaign_type": "체험", "conditions": list(conds)})
@@ -1143,15 +1145,40 @@ class NoiseRules(unittest.TestCase):
         self.assertEqual([c["label"] for c in doc["conditions"]], ["분위기"])
         self.assertEqual([d["code"] for d in dropped], [ex.SHORT_QUOTE])
 
-    def test_r4_penalty_notice_judgment_is_dropped(self):
-        doc, dropped = self.build(self.GUIDE, self.judgment("기한을 넘기면 원고료가 환수될 수 있어요", "기한"))
-        self.assertEqual(doc["conditions"], [])
-        self.assertEqual([d["code"] for d in dropped], [ex.PENALTY_NOTICE])
+    def test_r7_short_quote_with_request_words_stays(self):
+        doc, dropped = self.build(self.GUIDE, self.judgment("타사 언급 금지", "타사 언급"), self.judgment("얼굴 노출 금지", "얼굴 노출"))
+        self.assertEqual([c["label"] for c in doc["conditions"]], ["타사 언급", "얼굴 노출"])
+        self.assertEqual(dropped, [])
 
-    def test_r3_same_quote_judgments_keep_the_first(self):
-        doc, dropped = self.build(self.GUIDE, self.judgment("가게 분위기를 솔직하게 적어 주세요", "분위기"),
-                                  self.judgment("가게 분위기를 솔직하게 적어 주세요", "솔직함"))
-        self.assertEqual([c["label"] for c in doc["conditions"]], ["분위기"])
+    def test_r4_penalty_judgment_stays_but_is_never_asked_to_ai(self):
+        """벌칙 문장은 버리지 않고 남겨요. 원고 점검 때 AI에 묻지 않아서 늘 "직접 볼 것"(판단 보류)이에요."""
+        from ai import judge
+        doc, dropped = self.build(self.GUIDE, self.judgment("협찬 문구 미기재 시 원고료 환수", "협찬 문구"),
+                                  self.judgment("기한을 넘기면 원고료가 환수될 수 있어요", "기한"))
+        self.assertEqual([(c["type"], c["label"]) for c in doc["conditions"]], [("judgment", "기한"), ("judgment", "협찬 문구")])
+        self.assertEqual(dropped, [])
+        self.assertTrue(all(ex.is_penalty(c) for c in doc["conditions"]))
+        self.assertEqual(judge.qualitative(doc), [])
+
+    def test_r4_pet_is_not_a_penalty(self):
+        from ai import judge
+        doc, dropped = self.build(self.GUIDE, self.judgment("반려동물과 함께 찍은 사진을 한 장 넣어 주세요", "반려동물 사진"))
+        self.assertEqual(([c["label"] for c in doc["conditions"]], dropped), (["반려동물 사진"], []))
+        self.assertFalse(ex.is_penalty(doc["conditions"][0]))
+        self.assertEqual([c["label"] for c in judge.qualitative(doc)], ["반려동물 사진"])       # AI에 물어요
+
+    def test_r3_same_quote_with_different_content_keeps_both(self):
+        quote = "매장 외관 사진을 넣고, 직원이 친절했는지도 적어 주세요"
+        doc, dropped = self.build(self.GUIDE, self.judgment(quote, "매장 외관 사진"), self.judgment(quote, "직원 친절"))
+        self.assertEqual([c["label"] for c in doc["conditions"]], ["매장 외관 사진", "직원 친절"])
+        self.assertEqual(dropped, [])
+
+    def test_r3_same_quote_and_same_content_keep_the_first(self):
+        """이름·물음이 띄어쓰기와 문장부호만 다르면 같은 내용이라 하나만 남겨요 (글자까지 같으면 DUPLICATE가 먼저 버려요)."""
+        quote = "가게 분위기를 솔직하게 적어 주세요"
+        doc, dropped = self.build(self.GUIDE, said("judgment", quote, "분위기 솔직하게", question="분위기를 솔직하게 적었는가"),
+                                  said("judgment", quote, "분위기, 솔직하게", question="분위기를 솔직하게 적었는가?"))
+        self.assertEqual([c["label"] for c in doc["conditions"]], ["분위기 솔직하게"])
         self.assertEqual([d["code"] for d in dropped], [ex.SAME_QUOTE_JUDGMENT])
 
     def test_r9_same_countable_condition_keeps_the_first(self):

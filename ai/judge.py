@@ -13,7 +13,7 @@ import os
 import re
 
 from . import client
-from .extract import _flat, find_quote, model_name
+from .extract import _flat, find_quote, is_penalty, model_name
 
 SCOPE_ENV = "PROMPATCH_JUDGE_SCOPE"
 NOT_FROM_DRAFT = ("outside_draft",)             # 원고 밖 조건은 원고로 판단할 수 없어요
@@ -56,11 +56,12 @@ OUTPUT_SCHEMA = {
 
 
 def qualitative(conditions: dict) -> list[dict]:
-    """AI에게 물을 조건: 셀 수 없는 조건 중 원고로 판단할 수 있는 것. 확인 못 한 조건(unverified)은 빼요."""
+    """AI에게 물을 조건: 셀 수 없는 조건 중 원고로 판단할 수 있는 것. 확인 못 한 조건(unverified)과
+    벌칙 문장을 잡은 조건(extract.is_penalty, 늘 "직접 볼 것")은 빼요."""
     out = []
     for c in conditions.get("conditions") or []:
         params = c.get("params") or {}
-        if c.get("countable") or c.get("type") in NOT_FROM_DRAFT or params.get("unverified"):
+        if c.get("countable") or c.get("type") in NOT_FROM_DRAFT or params.get("unverified") or is_penalty(c):
             continue
         if c.get("type") == "photo_count":          # 사진에 무엇이 찍혔는지는 글로 알 수 없어요
             continue

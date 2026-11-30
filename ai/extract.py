@@ -57,13 +57,11 @@ DUP_EXACT_PHRASE = "DUP_EXACT_PHRASE"          # 표기 조건과 같은 문장�
 DUPLICATE = "DUPLICATE"                        # 똑같은 조건이 두 번 나옴
 FIXED_FIELD = "FIXED_FIELD"                    # 코드가 이미 읽은 칸(〔코드가 읽은 칸〕)을 인용함
 SAME_LINE_COUNTABLE = "SAME_LINE_COUNTABLE"    # 셀 수 있는 조건이 이미 나온 가이드 줄에서 AI가 덧붙인 셀 수 없는 조건
-SHORT_QUOTE = "SHORT_QUOTE"                    # R7: 인용이 띄어쓰기 빼고 8글자 이하인 셀 수 없는 조건 (칸 이름만 잡음)
-PENALTY_NOTICE = "PENALTY_NOTICE"              # R4: 환수·반려 같은 벌칙 안내를 잡은 셀 수 없는 조건
+SHORT_QUOTE = "SHORT_QUOTE"                    # R7: 인용이 띄어쓰기 빼고 8글자 이하이고 요청 말이 없는 셀 수 없는 조건 (칸 이름만 잡음)
 SAME_PARAMS = "SAME_PARAMS"                    # R9: 종류와 기준이 똑같은 셀 수 있는 조건의 두 번째부터
-SAME_QUOTE_JUDGMENT = "SAME_QUOTE_JUDGMENT"    # R3: 같은 가이드 문장을 잡은 셀 수 없는 조건의 두 번째부터
+SAME_QUOTE_JUDGMENT = "SAME_QUOTE_JUDGMENT"    # R3: 같은 가이드 문장에서 이름과 물음까지 같은 셀 수 없는 조건의 두 번째부터
 DROP_CODES = (QUOTE_NOT_FOUND, VALUE_NOT_IN_GUIDE, SCHEMA_INVALID, LIMIT_EXCEEDED, MISSION_KEYWORD_LINE,
-              DUP_EXACT_PHRASE, DUPLICATE, FIXED_FIELD, SAME_LINE_COUNTABLE, SHORT_QUOTE, PENALTY_NOTICE, SAME_PARAMS,
-              SAME_QUOTE_JUDGMENT)
+              DUP_EXACT_PHRASE, DUPLICATE, FIXED_FIELD, SAME_LINE_COUNTABLE, SHORT_QUOTE, SAME_PARAMS, SAME_QUOTE_JUDGMENT)
 # 셀 수 있는 조건과 같은 가이드 줄에서 나온 AI의 셀 수 없는 조건(judgment)은 버려요 (2026-11-28, 저장된 응답 48개로 잼: docs/metrics.md)
 DROP_SAME_LINE_JUDGMENT = True
 
@@ -479,25 +477,41 @@ def _ai_judgment(c: dict) -> bool:
     return c["type"] == "judgment" and c.get("source") != "rule" and not c["params"].get("unverified")
 
 
-SHORT_QUOTE_MAX = 8               # R7: 띄어쓰기 빼고 이 글자 수 이하인 인용은 칸 이름만 잡은 것으로 봐요 (카티 기준)
-PENALTY = re.compile(r"환수|미지급|불이익|패널티|재작성|반려|제재")      # R4: 벌칙 안내 낱말 (카티 기준)
+# 원칙 (2026-11-30 카티): 애매하면 버리지 말고 남겨서 "직접 볼 것"에 나오게 해요. 버리는 건 확실한 것뿐이에요.
+SHORT_QUOTE_MAX = 8               # R7: 띄어쓰기 빼고 이 글자 수 이하인 인용은 칸 이름만 잡았을 수 있어요 (카티 기준)
+# R7: 짧아도 이런 요청 말이 있으면 진짜 조건이라 남겨요 ("타사 언급 금지", "얼굴 노출 금지")
+REQUEST_WORDS = re.compile(r"금지|필수|넣|포함|언급|노출|주세요|마세요|기재|작성|적어|써|쓰지|해야|말아|않|사용|삽입|첨부|촬영|찍")
+# R4: 벌칙 안내 낱말 (카티 기준). "반려"는 반려동물·반려견·반려묘·반려식물이 아닐 때만
+PENALTY = re.compile(r"환수|미지급|불이익|패널티|재작성|반려(?!동물|견|묘|식물)|제재")
+
+
+def is_penalty(c: dict) -> bool:
+    """R4: 벌칙 문장("미기재 시 환수")을 잡은 셀 수 없는 조건. 버리지 않고 남기되, 원고 점검 때 AI에 묻지 않아요
+    (ai/judge.py의 qualitative). 벌칙은 조건이 아니라 결과이고, 안의 진짜 조건은 따로 뽑혀 코드가 세요.
+    AI가 판단하면 코드 결과와 엇갈릴 수 있어서 늘 "직접 볼 것"(판단 보류)에 둬요."""
+    return c.get("type") == "judgment" and bool(PENALTY.search((c.get("guide_quote") or {}).get("text") or ""))
+
+
+def _content(text) -> str:
+    """R3에서 내용이 같은지 볼 글자: 띄어쓰기와 문장부호를 뺀 것."""
+    return re.sub(r"[\W_]+", "", str(text or ""))
 
 
 def drop_noise_judgments(kept: list[dict], dropped: list[dict]) -> None:
-    """AI가 낸 셀 수 없는 조건 가운데 원고 조건이 아닌 것을 버려요 (2026-11-30 카티, R7·R4·R3).
+    """AI가 낸 셀 수 없는 조건 가운데 확실히 원고 조건이 아닌 것만 버려요 (2026-11-30 카티, R7·R3).
     코드가 읽은 조건과 안내 조건은 건드리지 않아요. 버린 것은 버린 목록에 이유 코드와 함께 남아요."""
     for c in [c for c in kept if _ai_judgment(c)]:
         text = c["guide_quote"]["text"]
-        if len(_flat(text)[0]) <= SHORT_QUOTE_MAX:
-            _drop(kept, dropped, c, SHORT_QUOTE, f"인용이 띄어쓰기 빼고 {SHORT_QUOTE_MAX}글자 이하예요 (칸 이름만 잡았어요)")
-        elif PENALTY.search(text):
-            _drop(kept, dropped, c, PENALTY_NOTICE, "벌칙 안내라 원고 조건이 아니에요")
-    seen: set[tuple[int, int]] = set()
+        if len(_flat(text)[0]) <= SHORT_QUOTE_MAX and not REQUEST_WORDS.search(text):
+            _drop(kept, dropped, c, SHORT_QUOTE, f"인용이 띄어쓰기 빼고 {SHORT_QUOTE_MAX}글자 이하이고 요청 말이 없어요 (칸 이름만 잡았어요)")
+    seen: set[tuple] = set()
     for c in [c for c in kept if _ai_judgment(c)]:
-        span = (c["guide_quote"]["start"], c["guide_quote"]["end"])
-        if span in seen:
-            _drop(kept, dropped, c, SAME_QUOTE_JUDGMENT, "같은 가이드 문장을 잡은 셀 수 없는 조건이 이미 있어요")
-        seen.add(span)
+        # R3: 같은 문장이어도 내용(이름·물음)이 다르면 둘 다 남겨요. 띄어쓰기·문장부호만 다를 때만 하나로 해요
+        # (글자까지 똑같은 조건은 build 앞부분의 DUPLICATE가 이미 버려요)
+        key = (c["guide_quote"]["start"], c["guide_quote"]["end"], _content(c["label"]), _content(c["params"].get("question")))
+        if key in seen:
+            _drop(kept, dropped, c, SAME_QUOTE_JUDGMENT, "같은 가이드 문장에서 이름과 물음까지 같은 조건이 이미 있어요")
+        seen.add(key)
 
 
 GN_GUIDELINE = "가이드라인"
