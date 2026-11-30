@@ -1148,6 +1148,24 @@ def p2(d):
     return principle("p2", label, "kept", "\"수수료를 지급받을 수 있음\" 같은 애매한 표현이 없어요")
 
 
+def repeat_free_ranges(conds, d) -> list[tuple[int, int]]:
+    """p3이 반복으로 세지 않는 본문 자리. 이 안의 키워드는 블로거가 고른 반복이 아니에요.
+    - 가이드가 정한 문구(협찬 문구, 꼭 넣을 문구)가 있는 자리
+    - 가이드가 협찬 문구를 정하지 않았으면, 협찬 표시로 인정한 문장 하나만
+      (협찬 문구 항목과 p1이 "잘 지킨 것"으로 보여 주는 바로 그 자리. 제목이면 본문에서 뺄 곳이 없어요)"""
+    asked = countable(conds, "disclosure")
+    said = [c["params"].get("phrase") for c in asked + countable(conds, "required_phrase")]
+    out = [(s, s + len(p)) for p in said if isinstance(p, str) and p.strip() for s in find_all(d.text, p)]
+    if not any(isinstance(c["params"].get("phrase"), str) and c["params"]["phrase"].strip() for c in asked):
+        hits = disclosure_hits(d, [], use_terms=True)
+        top = [s for s in hits if is_top(d, s)]
+        anywhere = any(c["params"].get("position") is None for c in asked)     # 가이드가 자리를 정하지 않은 협찬 항목
+        seen = top[0] if top else hits[0] if anywhere and hits else None
+        if seen and seen.get("field") != "title":
+            out.append((seen["start"], seen["end"]))
+    return out
+
+
 def p3(conds, d):
     label = "같은 키워드 반복 없음"
     limits: dict[str, int] = {}
@@ -1162,14 +1180,16 @@ def p3(conds, d):
         return principle("p3", label, "hold", "가이드에 키워드 횟수가 없어서 아직 못 봤어요")
 
     spans, notes, most = [], [], None
+    free = repeat_free_ranges(conds, d)
     for k, need in limits.items():
-        # 해시태그 안의 키워드는 반복으로 치지 않아요 (가이드가 태그에 넣으라고 한 것일 수 있어요)
-        hits = [s for s in find_all(d.text, k) if not in_hashtag(d.text, s)]
+        # 해시태그 안의 키워드는 반복으로 치지 않아요 (가이드가 태그에 넣으라고 한 것일 수 있어요).
+        # 가이드가 정한 문구와 협찬 표시 문장 안의 키워드도 치지 않아요 (가이드가 시킨 대로 쓴 것이에요)
+        hits = [s for s in find_all(d.text, k) if not in_hashtag(d.text, s) and not any(a <= s < b for a, b in free)]
         if most is None or len(hits) > most[1]:
             most = (k, len(hits), need)
         if len(hits) > need * KEYWORD_REPEAT_FACTOR:
             spans += [body_span(s, s + len(k)) for s in hits]
-            notes.append(f'"{k}"를 {len(hits)}번 썼어요. 가이드 숫자({need}번)의 {KEYWORD_REPEAT_FACTOR}배를 넘어요')
+            notes.append(f'"{k}"{josa(k, "eul")} {len(hits)}번 썼어요. 가이드 숫자({need}번)의 {KEYWORD_REPEAT_FACTOR}배를 넘어요')
         # 키워드가 든 문장 번호를 찾고, 번호가 이어진 문장들의 키워드 위치를 모아요.
         # (문장마다 전부 훑지 않아요. 큰 원고와 많은 키워드로 서버를 붙잡는 것을 막아요.)
         where: dict[int, list[int]] = {}
@@ -1180,7 +1200,7 @@ def p3(conds, d):
         twice = [body_span(s, s + len(k)) for i in sorted(where) if i + 1 in where or i - 1 in where for s in where[i]]
         if twice:
             spans += twice
-            notes.append(f'이어진 두 문장에 "{k}"가 반복돼요')
+            notes.append(f'이어진 두 문장에 "{k}"{josa(k, "ga")} 반복돼요')
     if notes:
         return principle("p3", label, "missing", f"{'. '.join(notes)}(우리 기준). {KEYWORD_NOTE}", spans)
     k, n, need = most
@@ -1274,13 +1294,15 @@ def loose_hits(squashed: tuple[str, list[int]], keyword: str) -> list[tuple[int,
 
 
 def josa(word: str, kind: str) -> str:
-    """받침을 보고 고른 조사. kind: "ro"(로/으로), "eul"(을/를). 한글로 끝나지 않으면 둘 다 적어요."""
+    """받침을 보고 고른 조사. kind: "ro"(로/으로), "eul"(을/를), "ga"(이/가). 한글로 끝나지 않으면 둘 다 적어요."""
     last = word[-1]
     if not "가" <= last <= "힣":
-        return {"ro": "(으)로", "eul": "을(를)"}[kind]
+        return {"ro": "(으)로", "eul": "을(를)", "ga": "이(가)"}[kind]
     final = (ord(last) - 0xAC00) % 28
     if kind == "ro":
         return "로" if final in (0, 8) else "으로"        # 받침이 없거나 ㄹ
+    if kind == "ga":
+        return "이" if final else "가"
     return "을" if final else "를"
 
 
