@@ -6,6 +6,9 @@
 // - 경험은 대신 쓰지 않아요. 메모에 없는 것은 빈칸으로 두고, 블로거가 채워요.
 // - 초안과 메모는 저장하지 않아요. 이 화면이 열려 있는 동안만 기억해요.
 // - 네이버 화면에 자동으로 넣지 않아요. 블로거가 복사해서 직접 붙여 넣어요.
+// - AI 기본법 제31조(투명성): AI 말투 초안 단추를 처음 누르면 생성형 AI로 만든다고 먼저 알려요(한 번 보면 기억).
+//   AI가 만든 초안에는 화면에 늘 "AI로 만든 초안이에요"를 붙이고, 복사한 글에도 그 줄을 넣어요(블로거가 지울 수 있어요).
+//   복사한 글의 줄은 협찬 문구가 맨 위면 그 바로 아래, 아니면 맨 위예요(협찬 문구는 첫 부분에 있어야 해서요). 뼈대는 AI가 아니라 붙이지 않아요.
 // 상태(S)와 서버를 몰라요. 서버에 보내는 일과 복사, 무료·유료 틀은 받은 도구(tools)로만 해요.
 'use strict';
 
@@ -15,11 +18,13 @@ const Draft = (() => {
   // 가이드의 생성형 AI 금지 문장 (be/engine.py의 AI_BAN과 같은 규칙)
   const AI_BAN = /(생성형\s*)?AI.{0,25}(금지|불가|사용하지|쓰지|이용하지)/i;
   const UNSURE = '메모에 없는 내용이에요. 맞는지 확인해 주세요';
+  const AI_NOTICE = '이 기능은 생성형 AI(Claude)로 초안을 만들어요.';
+  const AI_MARK = 'AI로 만든 초안이에요.';
   const MEMO = [['what', '써 본 것 · 먹은 것', '한 줄에 하나씩 적어 주세요. 예: 라떼와 당근케이크를 먹음'],
     ['good', '좋았던 점', '예: 라떼가 고소했음'], ['bad', '아쉬운 점', '예: 케이크는 조금 달았음'],
     ['photo', '사진 차례와 한 줄 설명', '올릴 차례대로, 한 줄에 사진 하나. 예: 창가 자리']];
   // 화면이 열려 있는 동안만 기억해요: 적은 메모, 만든 초안(뼈대 또는 AI), 진행 글자, 점검 패스 안내를 보여 줬는지
-  let notes = { what: '', good: '', bad: '', photo: '' }, made = null, busy = '', error = '', asked = '', noticed = false;
+  let notes = { what: '', good: '', bad: '', photo: '' }, made = null, busy = '', error = '', asked = '', noticed = false, aiAsk = false;
 
   const params = c => c.params || {};
   const of = (doc, type) => doc.conditions.filter(c => c.type === type && c.countable !== false);
@@ -82,6 +87,13 @@ const Draft = (() => {
     return draft;
   }
   const textOf = draft => draft.blocks.map(b => b.text).join('\n\n');
+  // AI 초안을 복사할 글: "AI로 만든 초안이에요" 줄을 협찬 문구가 맨 위면 그 바로 아래, 아니면 맨 위에 넣어요
+  function aiTextOf(doc, draft) {
+    const phrases = [FIXED_DISCLOSURE, ...doc.conditions.filter(c => c.type === 'disclosure').map(c => (params(c).phrase || '').trim()).filter(Boolean)];
+    const first = draft.blocks[0];
+    const at = first && phrases.some(p => first.text.includes(p)) ? 1 : 0;
+    return [...draft.blocks.slice(0, at).map(b => b.text), AI_MARK, ...draft.blocks.slice(at).map(b => b.text)].join('\n\n');
+  }
   const count = draft => (`${draft.title}\n${textOf(draft)}`.match(/○○/g) || []).length;
 
   // "가이드 항목 N개 중 M개 반영 · 남은 일: 빈칸 K개, 글 X자 더, 사진 올린 뒤 다시 점검" (초안 결과의 progress로)
@@ -113,9 +125,13 @@ const Draft = (() => {
     });
     const makeSkeleton = () => { made = { kind: 'skeleton', draft: skeleton(doc, card, memoOf(notes)) }; error = ''; tools.event('skeleton_make'); redraw(); };
     // AI 말투 초안: AI를 한 번 불러요. 가이드 항목 가운데 셀 수 있는 것은 서버의 코드가 채워요
+    // 생성형 AI 사전 안내를 기억하는 곳은 기능 틀(plan)이에요. 기억할 수 없는 화면에서는 안내를 띄우지 않아요(초안 단추도 plan과 함께 나와요)
+    const remembers = !!plan && typeof plan.seeAiNotice === 'function';
     const makeAi = async () => {
       const memo = memoOf(notes);
       if (!memo.length) { error = '겪은 일을 한 줄이라도 적어 주세요.'; return redraw(); }
+      if (remembers && !plan.aiNoticeSeen()) { aiAsk = true; error = ''; return redraw(); }
+      aiAsk = false;
       error = '';
       busy = '메모를 읽고 초안을 쓰고 있어요. 조금 걸려요.';
       redraw();
@@ -156,15 +172,21 @@ const Draft = (() => {
       locked ? null : h('p', { text: '지금은 시험 기간이라 계속 쓸 수 있어요.' }),
       notify,
       asked && h('p', { class: 'hint', id: 'pass-asked', role: 'status', text: asked }));
+    // 처음 누를 때만: 생성형 AI로 만든다고 먼저 알리고, "알겠어요"를 누르면 기억한 뒤 초안을 만들어요
+    const ask = aiAsk && h('div', { class: 'banner', id: 'ai-notice', role: 'status' },
+      h('p', { text: AI_NOTICE }),
+      h('p', { text: '메모와 말투 카드가 AI 서비스(Anthropic)로 가요.' }),
+      button('알겠어요', 'quiet', async () => { await plan.seeAiNotice(); makeAi(); }, { id: 'ai-notice-ok' }));
     const d = made && made.draft;
     const out = d && h('div', { class: 'draft-out', id: 'draft-out', 'data-kind': made.kind },
+      made.kind === 'ai' ? h('p', { class: 'banner', id: 'draft-ai-mark', text: AI_MARK }) : null,
       h('p', { class: 'banner', text: '초안이에요. 내 경험으로 다듬어 올려 주세요.' }),
       made.kind === 'ai' ? h('p', { class: 'draft-progress', id: 'draft-progress', text: progressLine(d.progress) }) : null,
       d.unsure ? h('p', { class: 'hint', id: 'draft-unsure' }, h('mark', { class: 'unsure', text: '노란색' }), ` ${d.unsure}곳은 ${UNSURE}.`) : null,
       h('p', { class: 'draft-title', id: 'draft-title' }, '제목: ', d.title_unsure ? h('mark', { class: 'unsure', title: UNSURE, text: d.title }) : d.title),
       body(d),
       (() => {
-        const btn = button(d.blanks ? `복사 (빈칸 ${d.blanks}개)` : '복사', 'quiet', () => { tools.event('draft_copy'); tools.copy(textOf(d), btn, '복사했어요'); }, { id: 'draft-copy' });
+        const btn = button(d.blanks ? `복사 (빈칸 ${d.blanks}개)` : '복사', 'quiet', () => { tools.event('draft_copy'); tools.copy(made.kind === 'ai' ? aiTextOf(doc, d) : textOf(d), btn, '복사했어요'); }, { id: 'draft-copy' });
         return btn;
       })(),
       made.kind === 'ai' && !made.polished && d.fix.length ? h('div', { class: 'draft-polish' },
@@ -182,10 +204,11 @@ const Draft = (() => {
         ban ? null : button('AI 말투 초안 만들기', 'quiet', makeAi, { id: 'draft-ai', disabled: !!busy || locked })),
       ban ? null : h('p', { class: 'hint', id: 'draft-ai-help',
         text: `AI 말투 초안을 만들면 메모와 말투 카드가 AI 서비스(Anthropic)로 전송돼요. 내 글은 보내지 않아요.${plan && !over && plan.left() != null ? ` 무료로 ${plan.left()}번 더 써 볼 수 있어요.` : ''}` }),   // left()가 null이면 제한 없음
+      ask,
       busy && h('p', { class: 'banner reading', id: 'draft-busy', role: 'status', text: busy }),
       error && h('p', { class: 'field-err', id: 'draft-fail', role: 'alert', text: error }),
       out);
   }
 
-  return { BLANK, banned, memoOf, skeleton, textOf, progressLine, requestOf, view, forget() { made = null; error = ''; busy = ''; } };
+  return { BLANK, AI_MARK, banned, memoOf, skeleton, textOf, aiTextOf, progressLine, requestOf, view, forget() { made = null; error = ''; busy = ''; aiAsk = false; } };
 })();

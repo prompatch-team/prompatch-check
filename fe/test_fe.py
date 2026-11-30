@@ -214,7 +214,10 @@ class Skeleton(unittest.TestCase):
                 " Draft.banned({ conditions: [] }, '리뷰 안내\\n- 생성형 AI 이용 불가\\n- 사진 10장'), Draft.banned({ conditions: [] }, 'AI 스피커 체험단 가이드')],"
                 " empty: Draft.skeleton({ conditions: [] }, null, []), request: Draft.requestOf(null, memo.slice(0, 3)),"
                 " lines: [Draft.progressLine({ items: 9, kept: 7, blanks: 3, chars_short: 1240, photos: 12, unsure: 1 }),"
-                " Draft.progressLine({ items: 4, kept: 4, blanks: 0, chars_short: 0, photos: 0, unsure: 0 })] }; })()")
+                " Draft.progressLine({ items: 4, kept: 4, blanks: 0, chars_short: 0, photos: 0, unsure: 0 })],"
+                " mark: Draft.AI_MARK, aiCopy: Draft.aiTextOf(doc, made),"
+                " aiCopyPlain: Draft.aiTextOf({ conditions: [] }, { blocks: [{ text: '첫 문단' }, { text: '둘째 문단' }] }),"
+                " aiCopyLate: Draft.aiTextOf({ conditions: [] }, { blocks: [{ text: '첫 문단' }, { text: '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.' }] }) }; })()")
         cls.got = run_js(("style.js", "draft.js"), expr)
 
     def setUp(self):
@@ -249,6 +252,20 @@ class Skeleton(unittest.TestCase):
         self.assertIn('AI_BAN = re.compile(r"(생성형\\s*)?AI.{0,25}(금지|불가|사용하지|쓰지|이용하지)", re.I)', (ROOT / "be" / "engine.py").read_text(encoding="utf-8"))
         self.assertEqual(self.got["empty"]["blocks"], [{"kind": "text", "text": "○○(직접 적어 주세요)",
                                                          "parts": [{"text": "○○(직접 적어 주세요)", "from": ["blank"], "unsure": None}]}])
+
+    def test_ai_copy_says_it_is_ai_right_below_the_disclosure(self):
+        """AI 기본법 제31조: 복사한 AI 초안에도 "AI로 만든 초안이에요" 줄. 협찬 문구가 맨 위면 그 바로 아래, 아니면 맨 위예요."""
+        mark = self.got["mark"]
+        self.assertEqual(mark, "AI로 만든 초안이에요.")
+        first = self.got["made"]["blocks"][0]["text"]
+        self.assertTrue(first.startswith("본 포스팅은") or "제공" in first, first)          # 예시 가이드에는 협찬 문구가 있어요
+        self.assertEqual(self.got["aiCopy"].split("\n\n")[:2], [first, mark])
+        self.assertEqual(self.got["aiCopy"].count(mark), 1)
+        self.assertEqual(self.got["aiCopyPlain"], f"{mark}\n\n첫 문단\n\n둘째 문단")              # 협찬 문구가 없으면 맨 위
+        self.assertTrue(self.got["aiCopyLate"].startswith(mark))                               # 협찬 문구가 맨 위가 아니어도 맨 위
+        self.assertNotIn(mark, self.got["text"])                                               # 뼈대(코드로만)에는 붙이지 않아요
+        code = read("draft.js")
+        self.assertIn("이 기능은 생성형 AI(Claude)로 초안을 만들어요.", code)                 # 처음 누를 때 먼저 알리는 문구
 
     def test_skeleton_already_has_the_places_the_guide_asks_for(self):
         """뼈대를 그대로 점검하면, 자리로 채울 수 있는 항목(협찬 문구, 키워드 횟수, 꼭 넣을 문구, 태그, 링크, 사진 수)은 이미 맞아요."""
