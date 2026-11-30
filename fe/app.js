@@ -27,11 +27,11 @@ const UNIT = { keyword_count: '회', length: '자', photo_count: '장', video_co
 const fresh = () => ({ title: '', photo: null, video: null, map: null, tags: '' });
 // 크롬 확장(extension/panel.js)에서만 있어요: "점검하기"를 누른 그때, 편집 중인 글을 읽어 오는 함수. 웹에서는 null이라 붙여 넣기로 받아요
 const SOURCE = typeof PromPatchSource === 'function' ? PromPatchSource : null;
-// 크롬 확장(extension/vault.js)에서만 있어요: 캠페인 보관함. 가이드와 읽은 항목을 이 컴퓨터의 확장 안에 둬요. 내 글은 넣지 않아요
+// 캠페인 보관함(vault.js): 가이드와 읽은 항목을 이 기기 안(store.js)에 둬요. 내 글은 넣지 않아요. 웹과 확장 같이 써요
 const VAULT = typeof PromPatchVault === 'object' ? PromPatchVault : null;
-// 크롬 확장(extension/voice.js)에서만 있어요: 내 말투 카드. 본인 글에서 말투만 세어 이 컴퓨터의 확장 안에 둬요
+// 내 말투 카드(voice.js): 본인 글에서 말투만 세어 이 기기 안에 둬요. 웹은 붙여 넣기만, 확장은 본인 글 화면 읽기도 돼요
 const VOICE = typeof PromPatchVoice === 'object' ? PromPatchVoice : null;
-// 크롬 확장(extension/plan.js)에서만 있어요: 무료·유료 틀. 유료 기능 목록과 무료 체험 횟수를 한 곳에서 정해요. 지금은 아무것도 잠그지 않아요
+// 무료·유료 틀(plan.js): 유료 기능 목록과 무료 체험 횟수를 한 곳에서 정해요. 지금은 아무것도 잠그지 않아요
 const PLAN = typeof PromPatchPlan === 'object' ? PromPatchPlan : null;
 
 const S = {
@@ -49,7 +49,7 @@ const S = {
   extra: fresh(),                   // 결과 화면의 "점검에 필요한 것"에서 받은 값
   judging: false, judgeMsg: '', judged: null, last: null, changed: null,
   selected: null,
-  campaign: null,                   // 보관함에서 고른(또는 방금 넣은) 캠페인. 확장에서만 써요
+  campaign: null,                   // 보관함에서 고른(또는 방금 넣은) 캠페인
 };
 
 // ── 공통 ─────────────────────────────────────────────────────────────────
@@ -68,19 +68,19 @@ function markChanged(skip = new Set()) {
   S.changed = S.last ? new Set(Object.keys(now).filter(k => !skip.has(k) && k in S.last && S.last[k] !== now[k])) : null;
 }
 
-// ── 캠페인 보관함 (확장에서만) ─────────────────────────────────────────────
+// ── 캠페인 보관함 ─────────────────────────────────────────────
 
 const currentGuide = () => S.guide.replace(/\r\n?/g, '\n');
 // 보관함에 둘 것: 가이드, 읽은 항목, 고친 숫자, 뺀 항목, 지난 결과의 항목별 상태. 내 글은 넣지 않아요
 const savedNow = () => ({ guide: S.readGuide, doc: clone(S.original), form: S.form, full: S.aiState === 'done',
   edits: clone(S.edits), gone: [...S.gone], last: S.last });
-// 결과가 나올 때마다 "지난 결과"로 기억해요. 확장에서는 보관함에도 적어서, 패널을 닫았다 열어도 "지난번과 달라졌어요"가 나와요
+// 결과가 나올 때마다 "지난 결과"로 기억해요. 보관함에도 적어서, 화면을 닫았다 열어도 "지난번과 달라졌어요"가 나와요
 function keepLast(result) {
   S.last = statuses(result);
   const guide = S.readGuide;
   if (VAULT) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
 }
-// 리뷰 마감일과 캘린더에 적을 이름. 확장에서는 보관함의 것(블로거가 고친 날짜·이름), 웹에서는 가이드의 등록기간 줄과 첫 줄
+// 리뷰 마감일과 캘린더에 적을 이름. 보관함에 있으면 그 것(블로거가 고친 날짜·이름), 없으면 가이드의 등록기간 줄과 첫 줄
 function dueNow() {
   if (typeof Calendar !== 'object') return null;       // 서버가 calendar.js를 아직 내주지 않으면(be/server.py의 STATIC) 버튼 없이 그대로 돌아요
   const saved = VAULT && S.campaign && VAULT.get(S.campaign);
@@ -224,7 +224,7 @@ function viewInput() {
     S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
     VAULT && VAULT.view(S.campaign),
     VOICE && VOICE.view(),
-    // 초안 틀 잡기: 보관함에서 고른 캠페인의 가이드 항목으로 뼈대를 만들어요 (확장에서만. 코드로만 만들고 AI를 부르지 않아요)
+    // 초안 틀 잡기: 보관함에서 고른 캠페인의 가이드 항목으로 뼈대를 만들어요 (뼈대는 코드로만 만들고 AI를 부르지 않아요)
     typeof Draft === 'object' && VAULT && S.campaign && S.doc ? Draft.view(S.doc, VOICE && VOICE.get(),
       { copy: copyText, draft: request => Api.draft(S.doc, request), event: name => Api.event(name), plan: PLAN, guide: S.guide }) : null,
     h('div', { class: 'desk' },

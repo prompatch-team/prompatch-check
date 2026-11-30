@@ -20,7 +20,8 @@ from fe import make_analyze, make_mock
 
 FE = Path(__file__).resolve().parent
 ROOT = FE.parent
-OURS = ("index.html", "privacy.html", "404.html", "style.css", "api.js", "reader.js", "results.js", "calendar.js", "style.js", "draft.js", "app.js", "selftest.js")      # 손으로 쓴 파일
+OURS = ("index.html", "privacy.html", "404.html", "style.css", "api.js", "reader.js", "results.js", "calendar.js", "style.js", "draft.js",
+        "store.js", "vault.js", "voice.js", "plan.js", "app.js", "selftest.js")      # 손으로 쓴 파일
 ALL = OURS + ("analyze.js", "mock-data.js")
 NOTICE = "점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요."
 # 처리방침 페이지가 근거로 거는 공식 문서 주소. 이것 말고는 화면 파일에 바깥 주소가 없어야 해요.
@@ -197,6 +198,85 @@ class Voice(unittest.TestCase):
         self.assertIsNone(re.search(r"\bS\.", code))
 
 
+class DeviceStorage(unittest.TestCase):
+    """보관함·말투 카드·체험 횟수: 이 기기 안(store.js) 한 곳에만 저장하고, 서버로 보내지 않아요. 웹과 확장이 같은 파일을 써요.
+    (extension/test_extension.py에서 옮겨 와 웹까지 넓혔어요, 2026-11-29)"""
+
+    STORAGE = ("chrome.storage", "localStorage", "sessionStorage", "indexedDB", "document.cookie")
+
+    def test_only_store_js_touches_storage(self):
+        for name in OURS:
+            if name in ("store.js", "selftest.js"):
+                continue
+            code = re.sub(r"//.*", "", read(name))
+            for word in self.STORAGE:
+                self.assertNotIn(word, code, f"{name}에 {word}")
+        store = re.sub(r"//.*", "", read("store.js"))
+        self.assertEqual(sorted(set(re.findall(r"localStorage\.(\w+)", store))), ["getItem", "removeItem", "setItem"])
+        for word in ("fetch(", "Api.", "XMLHttpRequest", "sendBeacon", "WebSocket", "sessionStorage", "indexedDB", "document.cookie"):
+            self.assertNotIn(word, store, word)
+
+    def test_vault_keeps_the_guide_only_and_never_the_post(self):
+        """캠페인 보관함은 store.js만 쓰고, 내 글을 받지도 저장하지도 않아요. 화면 상태(S)를 직접 만지지 않아요."""
+        code = re.sub(r"//.*", "", read("vault.js"))
+        self.assertEqual(re.findall(r"chrome\.[\w.]+", code), [])
+        self.assertEqual(sorted(set(re.findall(r"Store\.(\w+)", code))), ["get", "set", "web"])
+        for word in ("draft", "request", "fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "innerHTML"):
+            self.assertNotIn(word, code, word)
+        self.assertIsNone(re.search(r"S\.", code))
+        # 내보낸 파일에 들어가는 것: 보관함과 말투 카드뿐이에요
+        self.assertIn("Store.get([KEY, STYLE_KEY])", code)
+        self.assertIn("campaigns: got[KEY] || {}, style: got[STYLE_KEY] || null", code)
+        self.assertIn("Store.web ? button('이 브라우저에서 모두 지우기'", code)      # 모두 지우기는 웹에서만
+        app = read("app.js")
+        saved = app[app.index("const savedNow"):app.index("function keepLast")]            # 보관함에 넘기는 것: 가이드 쪽 값뿐이에요
+        self.assertEqual(sorted(set(re.findall(r"S\.(\w+)", saved))), ["aiState", "edits", "form", "gone", "last", "original", "readGuide"])
+
+    def test_voice_card_reads_own_posts_only_and_keeps_the_card_only(self):
+        """말투 카드: 원문을 서버로 보내거나 저장하지 않아요. 저장하는 것은 카드와 내 블로그 아이디뿐이에요.
+        본인 글 화면 읽기는 확장(chrome.tabs가 있을 때)에서만, 누를 때만, 본인 글일 때만이에요."""
+        code = re.sub(r"//.*", "", read("voice.js"))
+        self.assertEqual(sorted(set(re.findall(r"chrome\.[\w.]+", code))), [
+            "chrome.scripting", "chrome.scripting.executeScript", "chrome.tabs", "chrome.tabs.onActivated.addListener",
+            "chrome.tabs.onUpdated.addListener", "chrome.tabs.query"])
+        for word in ("fetch(", "Api.", "XMLHttpRequest", "sendBeacon", "WebSocket", "innerHTML"):
+            self.assertNotIn(word, code, word)
+        self.assertEqual(sorted(re.findall(r"Store\.set\(\{ \[(\w+)\]: ([^}]+?) \}", code)),
+                         [("KEY", "card"), ("KEY", "card"), ("KEY", "null"), ("ME", "{ blogId: id")])
+        grab = code[code.index("function grabPost("):code.index("const PromPatchVoice")]
+        self.assertEqual(sorted(set(re.findall(r"\.(\w+)\(", grab))), ["querySelector"])               # 찾기만 해요
+        self.assertIn("'.se-viewer .se-main-container'", grab)
+        self.assertEqual(code.count("executeScript"), 1)
+        read_here = code[code.index("async function readHere"):code.index("async function make")]
+        self.assertLess(read_here.index("if (!here.can)"), read_here.index("executeScript"))
+        self.assertIn("texts = [];", code[code.index("async function make"):code.index("async function drop")])   # 카드를 만들면 원문을 버려요
+        self.assertIn("if (!TABS) return;", code)                                  # 웹에서는 탭을 보지 않아요
+        self.assertIn("if (!agreed)", code)                                        # 붙여 넣기는 "내가 쓴 글만 넣었어요" 뒤에만
+
+    def test_plan_keeps_paid_features_in_one_place_and_locks_nothing_yet(self):
+        plan = re.sub(r"//.*", "", read("plan.js"))
+        self.assertIn("CONFIG.free_ai_drafts", plan)
+        self.assertNotRegex(plan, r"FREE_AI_DRAFTS = \d")                       # 숫자 값은 저장소에 두지 않아요
+        self.assertIn("const PAID = ['ai_draft', 'ai_polish', 'ai_check'];", plan)
+        self.assertIn("const ENFORCE = false;", plan)
+        self.assertEqual(re.findall(r"chrome\.[\w.]+", plan), [])
+        self.assertEqual(re.findall(r"Store\.set\(\{ \[KEY\]: ([^}]+\}) \}\)", plan), ["{ ai_draft: used }"])
+        for word in ("fetch(", "Api.", "email"):
+            self.assertNotIn(word, plan, word)
+        app = read("app.js")
+        self.assertIn("PLAN && !PLAN.can('ai_check')", app)             # AI로 확인하기도 같은 곳에서 정해요
+        self.assertIn("plan: PLAN", app)
+
+    def test_web_page_loads_the_shared_files(self):
+        page = read("index.html")
+        order = [m for m in re.findall(r'<script src="([^"]+)"', page)]
+        for name in ("style.js", "draft.js", "store.js", "vault.js", "voice.js", "plan.js"):
+            self.assertIn(name, order)
+            self.assertLess(order.index(name), order.index("app.js"))
+        self.assertLess(order.index("store.js"), order.index("vault.js"))
+        self.assertIn("이 브라우저 안에만", page)
+
+
 class Skeleton(unittest.TestCase):
     """가이드 뼈대: 가이드 항목 + 말투 카드 + 메모로 코드가 만드는 틀 (fe/draft.js). AI를 부르지 않아요."""
 
@@ -351,6 +431,8 @@ class Rules(unittest.TestCase):
             text = read(name)
             if name == "calendar.js":                  # 내려받는 것은 마감일 일정(.ics) 하나뿐이에요. 아래에서 따로 봐요
                 text = text.replace("내려받기", "").replace("download:", "", 1)
+            if name == "vault.js":                     # 보관함 내보내기 파일 하나뿐이에요 (가이드와 말투 카드. 내 글은 없어요: DeviceStorage에서 봐요)
+                text = text.replace("createObjectURL", "", 1).replace("new Blob", "", 1).replace("download:", "", 1)
             for bad in ("내려받기", "createObjectURL", "new Blob", "download:", "download=", "JSON 복사"):
                 self.assertFalse(bad in text, f"{name}에 {bad}")
         tool = (ROOT / "tools" / "paste-test.html").read_text(encoding="utf-8")

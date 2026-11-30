@@ -7,6 +7,7 @@
   const ok = (name, pass) => checks.push([name, !!pass]);
   const wait = () => new Promise(r => setTimeout(r, 0));
   const settle = async () => { for (let i = 0; i < 6; i++) await wait(); };
+  const until = async test => { for (let i = 0; i < 400 && !test(); i++) await new Promise(r => setTimeout(r, 25)); return test(); };
   const q = sel => document.querySelector(sel);
   const all = sel => [...document.querySelectorAll(sel)];
   const type = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
@@ -56,7 +57,6 @@
 
   // ── 서버에서 열었을 때: 진짜 서버를 불러 끝까지 가요 (be/test_server.py가 가짜 AI로 서버를 띄워서 돌려요) ──
   if (location.hash === '#selftest-server') {
-    const until = async test => { for (let i = 0; i < 400 && !test(); i++) await new Promise(r => setTimeout(r, 25)); return test(); };
     const two = MOCK.scenarios.find(s => s.id === 'sample-2');
     ok('서버 모드에서는 예시 모드 안내와 예시 버튼이 없고, AI 설정을 켤 수 있음', !Api.mock && $('mode').hidden && !q('[data-sample]') && !$('use-ai').disabled);
     type($('guide'), two.guide);
@@ -177,13 +177,35 @@
   const stray = () => /(^|[^가-힣\w])(false|null|undefined|NaN)([^가-힣\w]|$)/.test($('main').textContent);
 
   // ── 1. 처음 화면: 두 칸과 버튼 하나 ──
-  ok('처음 화면에는 가이드·원고 두 칸과 점검하기 버튼 하나만 보임',
-    all('main textarea').length === 2 && all('main .primary').length === 1 && $('check').textContent === '점검하기'
+  // 2026-11-29: 웹에도 보관함·말투 카드·초안이 생겨서, 점검 칸(.desk) 안만 봐요
+  ok('점검 칸에는 가이드·원고 두 칸과 점검하기 버튼 하나만 보임',
+    all('.desk textarea').length === 2 && all('main .primary').length === 1 && $('check').textContent === '점검하기'
     && all('main input[type="number"], main select').length === 0);
   // 2026-11-27: 글쓰기 화면 복사에는 제목이 오지 않아서 원고 칸 위에 제목 한 줄 (필수 아님)
   ok('원고 칸 위에 제목 한 줄 입력칸이 있고 비워도 됨',
-    all('main input[type="text"]').map(i => i.id).join() === 'post-title' && !$('post-title').required
+    all('.desk input[type="text"]:not(#vault-name)').map(i => i.id).join() === 'post-title' && !$('post-title').required
     && !!($('post-title').compareDocumentPosition($('draft')) & Node.DOCUMENT_POSITION_FOLLOWING));
+  ok('웹에도 캠페인 보관함과 내 말투 카드가 있고, 파일로 내보내기·가져오기와 이 브라우저에서 모두 지우기가 있음 (본인 글 화면 읽기는 확장에서만)',
+    !!$('vault') && !!$('voice') && !!$('vault-export') && !!$('vault-import') && !!$('vault-clear') && !$('voice-read') && Store.web);
+  // 가져오기: 내보내기 모양의 파일에서 맞는 캠페인만 넣고(모양이 다른 것은 버려요), 모두 지우기로 다시 비워요
+  {
+    const today = Calendar.today();
+    const file = new File([JSON.stringify({ kind: 'prompatch-backup', version: 1, campaigns: {
+      cselftest1: { id: 'cselftest1', savedAt: today, name: '시험 캠페인', guide: '지어낸 가이드', doc: { conditions: [] }, deadline: null },
+      bad: { id: 'bad id', name: 1 } }, style: null })], 'prompatch.json', { type: 'application/json' });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    $('vault-file').files = dt.files;
+    $('vault-file').dispatchEvent(new Event('change'));
+    ok('보관함 파일을 가져오면 맞는 캠페인 하나만 들어감', await until(() => all('#vault-list [data-campaign]').length === 1
+      && !!q('[data-campaign="cselftest1"]') && $('vault-file-note').textContent.includes('캠페인 1개')));
+    const realConfirm = window.confirm;
+    window.confirm = () => true;
+    $('vault-clear').click();
+    ok('이 브라우저에서 모두 지우기를 누르면 보관함이 비고 저장소에도 남지 않음',
+      await until(() => !!$('vault-empty')) && !localStorage.getItem('pp.campaigns'));
+    window.confirm = realConfirm;
+  }
   ok('설정은 접혀 있고 기본값으로 바로 쓸 수 있음 (사진 설명 넣기 켬, AI 끔)',
     !$('settings').open && $('opt-captions').checked && !$('use-ai').checked);
   ok('예시 모드에서는 AI 설정을 켤 수 없음', $('use-ai').disabled);
