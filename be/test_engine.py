@@ -534,6 +534,53 @@ class Principles(unittest.TestCase):
         self.assertIn("지급받을수 있", [cut(text, s) for s in p["draft_spans"]])
         self.assertEqual(rule(run([], req("제품을 제공받아 썼어요.")), "p2")["status"], "kept")
 
+    def test_unclear_words_alone_are_not_a_disclosure(self):
+        """'체험단'·'체험 후기'만 있는 문장은 협찬 표시로 보지 않고 애매한 표현으로 알려요 (공정위 지침의 명확하지 않은 예, 지어낸 글)."""
+        ask = cond("disclosure", {"phrase": None, "position": "top"})
+        three = lambda out: [out["results"][0]["status"], rule(out, "p1")["status"], rule(out, "p2")["status"]]
+        for word in ("체험단", "체험 후기", "체험후기"):
+            text = f"모래알 카페 {word}예요.\n\n라떼가 고소했어요."
+            # 서식째 붙이거나 확장으로 읽어서 배너가 없는 것을 알 때: 협찬 항목, p1, p2 모두 고칠 것
+            out = run(ask, req(text, title="모래알 카페"))
+            self.assertEqual(three(out), ["missing"] * 3, word)
+            self.assertEqual([cut(text, s) for s in rule(out, "p2")["draft_spans"]], [word])
+            self.assertIn("만으로는 협찬인지 알기 어려워요", rule(out, "p2")["note"])
+            # 글만 붙여 넣어 배너 그림을 못 볼 때: 고치라고 하지 않고 직접 볼 것
+            unseen = run(ask, req(text, title="모래알 카페", input_mode="text"))
+            self.assertEqual(three(unseen), ["hold"] * 3, word)
+            self.assertIn("배너 그림을 넣었다면 괜찮아요", rule(unseen, "p2")["note"])
+            # 맨 위 배너가 있으면 배너가 협찬 표시라서 알리지 않아요
+            self.assertEqual(three(run(ask, req(text, title="모래알 카페", banner_top=True))), ["kept"] * 3, word)
+        # 제목에만 적었을 때도 같아요
+        titled = run(ask, req("라떼가 고소했어요.", title="모래알 카페 체험단"))
+        self.assertEqual((three(titled), [s.get("field") for s in rule(titled, "p2")["draft_spans"]]), (["missing"] * 3, ["title"]))
+        # 대가성 표현이 함께 있으면 협찬 표시예요
+        self.assertEqual(three(run(ask, req("체험단으로 음료를 제공받아 썼어요.\n\n라떼가 고소했어요.", title="모래알 카페"))), ["kept"] * 3)
+        # 분명한 협찬 표시가 맨 위에 있으면 본문 중간의 "체험 후기"는 건드리지 않아요
+        mid = "음료를 제공받아 썼어요.\n\n라떼가 고소했어요.\n\n솔직한 체험 후기였어요."
+        self.assertEqual(three(run(ask, req(mid, title="모래알 카페"))), ["kept"] * 3)
+        # 협찬 표시가 아예 없고 본문 중간에만 있을 때: p2는 알리지 않아요 (협찬 표시가 없다는 것은 협찬 항목과 p1이 알려요)
+        only_mid = run(ask, req("라떼가 고소했어요.\n\n솔직한 체험 후기였어요.", title="모래알 카페"))
+        self.assertEqual(three(only_mid), ["missing", "missing", "kept"])
+
+    def test_guide_phrase_with_only_an_unclear_word_stays_kept(self):
+        """가이드가 정한 문구가 '체험단'뿐이면 잘 지킨 것은 그대로 두고, 공정위가 어떻게 보는지 한 줄을 더해요."""
+        line = "가이드 문구대로 썼어요. 다만 공정위는 '체험단'만으로는 분명하지 않다고 봐요"
+        phrase = "모래알 카페 체험단으로 다녀온 후기입니다."
+        for position in ("top", None):
+            out = run(cond("disclosure", {"phrase": phrase, "position": position}), req(phrase + "\n\n라떼가 고소했어요.", title="모래알 카페"))
+            self.assertEqual([out["results"][0]["status"], rule(out, "p1")["status"], rule(out, "p2")["status"]], ["kept"] * 3)
+            self.assertIn(line, out["results"][0]["note"])
+        # 가이드 문구에 대가성 표현이 함께 있으면 그 줄을 붙이지 않아요
+        clear = "모래알 카페 체험단으로 음료를 제공받아 쓴 후기입니다."
+        out = run(cond("disclosure", {"phrase": clear, "position": "top"}), req(clear + "\n\n라떼가 고소했어요.", title="모래알 카페"))
+        self.assertEqual(out["results"][0]["status"], "kept")
+        self.assertNotIn("분명하지 않다고", out["results"][0]["note"])
+        # 가이드 문구를 쓰지 않았으면 그 줄을 붙이지 않아요 (고칠 것 그대로)
+        out = run(cond("disclosure", {"phrase": phrase, "position": "top"}), req("라떼가 고소했어요.", title="모래알 카페"))
+        self.assertEqual(out["results"][0]["status"], "missing")
+        self.assertNotIn("가이드 문구대로", out["results"][0]["note"])
+
     def test_p1_kept_notes_ask_to_check_what_we_cannot_see(self):
         """p1 "잘 지킨 것"에 안내 한 줄: 첫 문단이면 글자 크기·색, 제목이면 제목 길이, 배너만 있으면 배너 글자. 판정은 그대로예요."""
         body, title, banner = engine.TOP_BODY_HINT, engine.TOP_TITLE_HINT, "배너 글자가 또렷하게 보이는지 확인해 주세요"
@@ -574,6 +621,49 @@ class Principles(unittest.TestCase):
         tagged = rule(run(kw5, req("녹차가 맛있어요.\n\n#녹차 #차", hashtags=["#녹차", "#차"])), "p3")
         self.assertEqual((tagged["status"], tagged["draft_spans"]), ("kept", []))
         self.assertIn('"녹차" 1번', tagged["note"])
+
+    def test_p3_skips_the_accepted_sentence_outside_the_first_paragraph(self):
+        """p3: 가이드의 협찬 항목이 자리를 정하지 않았으면, 첫 문단 밖에 있어도 협찬 표시로 인정한 그 문장은 반복으로 세지 않아요 (지어낸 글)."""
+        accepted = "달빛정원에서 음료를 제공받아 썼어요."
+        text = "라떼가 고소했어요.\n\n" + accepted + "\n\n달빛정원은 조용해서 공부하기 좋았어요."
+        kw = cond("keyword_count", {"keywords": ["달빛정원"], "min": 3, "pick": "any", "scope": "body"}, cid="c2")
+        out = run([cond("disclosure", {"phrase": None, "position": None}), kw], req(text))
+        card = out["results"][0]
+        self.assertEqual((card["status"], [cut(text, s) for s in card["draft_spans"]]), ("kept", [accepted]))    # 카드가 인정한 문장
+        self.assertEqual((rule(out, "p3")["status"], rule(out, "p3")["draft_spans"]), ("kept", []))
+        # 가이드가 자리를 "맨 위"로 정했거나 협찬 항목이 없으면, 첫 문단 밖의 협찬 문장은 인정한 문장이 아니라서 전처럼 세요
+        for conds in ([cond("disclosure", {"phrase": None, "position": "top"}), kw], [kw]):
+            p = rule(run(conds, req(text)), "p3")
+            self.assertEqual((p["status"], len(p["draft_spans"])), ("missing", 2), len(conds))
+
+    def test_p3_title_repeat_is_something_to_look_at(self):
+        """p3: 제목 안에서 같은 키워드를 되풀이하면 "직접 볼 것"으로 알려요 (2번 이상은 우리 기준, 지어낸 글)."""
+        kw = cond("keyword_count", {"keywords": ["달빛정원"], "min": 1, "pick": "any", "scope": "body"}, cid="c2")
+        in_title = cond("title_keyword", {"keywords": ["부산대 카페"], "pick": "any"})
+        body = "달빛정원에 다녀왔어요.\n\n조용해서 공부하기 좋았어요."
+        twice = "달빛정원 후기, 부산대 카페 달빛정원"
+        p = rule(run([in_title, kw], req(body, title=twice)), "p3")
+        self.assertEqual((p["status"], [(s.get("field"), twice[s["start"]:s["end"]]) for s in p["draft_spans"]]),
+                         ("hold", [("title", "달빛정원")] * 2))
+        self.assertIn('제목에 "달빛정원"이 2번 나와요(우리 기준). 한 번으로 줄일지 확인해 보세요', p["note"])
+        # 한 번이면 전과 같아요
+        self.assertEqual(rule(run([in_title, kw], req(body, title="부산대 카페 달빛정원 후기")), "p3")["status"], "kept")
+        # 가이드의 제목 키워드도 봐요. 본문 키워드 횟수가 가이드에 없어도 제목은 볼 수 있어요
+        only_title = rule(run(in_title, req(body, title="부산대 카페 추천, 부산대 카페 달빛정원")), "p3")
+        self.assertEqual((only_title["status"], len(only_title["draft_spans"])), ("hold", 2))
+        self.assertIn('"부산대 카페"가 2번', only_title["note"])
+        self.assertIn("키워드 횟수가 없어서", rule(run(in_title, req(body, title="부산대 카페 달빛정원")), "p3")["note"])
+        # 긴 키워드 안에 든 짧은 키워드는 따로 세지 않아요
+        short = cond("keyword_count", {"keywords": ["카페"], "min": 1, "pick": "any", "scope": "body"}, cid="c3")
+        self.assertEqual(rule(run([in_title, short], req("카페에 다녀왔어요.", title="부산대 카페 달빛정원 카페 후기")), "p3")["status"], "kept")
+        self.assertEqual(rule(run([in_title, short], req("카페에 다녀왔어요.", title="부산대 카페, 조용한 카페, 예쁜 카페")), "p3")["status"], "hold")
+        # 제목을 모르면 보지 않아요
+        self.assertEqual(rule(run([in_title, kw], req(body)), "p3")["status"], "kept")
+        # 본문 반복이 함께 있으면 고칠 것이고, 제목 이야기를 뒤에 붙여요
+        both = rule(run([in_title, kw], req("달빛정원 좋아요. 달빛정원 또 가요.", title=twice)), "p3")
+        self.assertEqual((both["status"], [s.get("field") for s in both["draft_spans"]]), ("missing", ["title", "title", None, None]))
+        self.assertIn("이어진 두 문장", both["note"])
+        self.assertIn("제목에", both["note"])
 
     def test_p3_skips_guide_phrase(self):
         """p3: 가이드가 정한 문구(협찬 문구, 꼭 넣을 문구) 안의 키워드는 반복으로 세지 않아요 (지어낸 글, #50 시험)."""

@@ -61,6 +61,7 @@ KEYWORD_REPEAT_FACTOR = _setting("PROMPATCH_KEYWORD_REPEAT_FACTOR", 2)
 #   - 사진 설명(캡션): 요청의 captions 자리. 기본은 세요. PROMPATCH_COUNT_CAPTIONS=0이면 빼요.
 #     요청에 count_captions(참/거짓)가 있으면 그 값을 써요 (화면의 "설정").
 COUNT_CAPTIONS = os.environ.get("PROMPATCH_COUNT_CAPTIONS", "1").strip() != "0"
+TITLE_REPEAT_MIN = 2          # p3: 제목 안에 같은 키워드가 이 횟수 이상이면 "직접 볼 것" (우리 기준. 공식 숫자는 없어요)
 TITLE_FRONT_SHARE = 0.5       # 제목 키워드 위치 안내: 제목 앞 절반 안에서 시작하면 "앞쪽" (우리 기준)
 BODY_FRONT_CHARS = 300        # 본문 키워드 위치 안내: 본문 앞 300자 안에 한 번 나오면 "앞부분" (우리 기준)
 MAX_SPANS = 200               # 항목 하나가 돌려주는 위치 개수의 상한 (응답이 한없이 커지는 것을 막아요)
@@ -81,6 +82,8 @@ FTC_NOTE = "공정위가 부적절하다고 밝힌 표현이에요"             
 NAVER_NOTE = "네이버가 불리하다고 밝힌 패턴이에요"               # p4, p5
 # p3: 공식 숫자 기준이 없어서 공식 안내 문장만 옮기고 "확인해 보세요"까지만 말해요
 KEYWORD_NOTE = "네이버는 관련 없는 키워드를 억지로 넣지 말라고 안내해요. 확인해 보세요"
+# p3 제목: 네이버 검색 공식블로그(2016) "제목은 글의 내용을 대표할 수 있는, 명확하고 간결한 것이 좋습니다". 횟수 기준은 우리가 정했어요
+TITLE_REPEAT_NOTE = "한 번으로 줄일지 확인해 보세요. 네이버는 제목을 명확하고 간결하게 쓰라고 안내해요"
 TITLE_UNKNOWN = "제목을 몰라서 아직 못 봤어요. 제목을 적어 주시면 함께 볼게요"
 
 
@@ -987,6 +990,18 @@ def disclosure_hits(d: Draft, guide_phrases: list[str], use_terms: bool) -> list
     return ordered(hits)
 
 
+def loose(term: str) -> re.Pattern:
+    """띄어쓰기가 달라도 찾는 모양 ("체험 후기" = "체험후기")."""
+    return re.compile(r"\s*".join(re.escape(ch) for ch in term if not ch.isspace()))
+
+
+def unclear_only(text: str) -> str | None:
+    """text에 대가성 표현 없이 명확하지 않은 표현('체험단', '체험 후기')만 있으면 그 표현. 아니면 None."""
+    if any(term in text for term in phrases.DISCLOSURE_TERMS):
+        return None
+    return next((term for term in phrases.UNCLEAR_TERMS if loose(term).search(text)), None)
+
+
 def is_top(d: Draft, s: dict) -> bool:
     return s.get("field") == "title" or d.in_first_para(s["start"])
 
@@ -1019,11 +1034,14 @@ def rule_disclosure(c, p, d):
         return result(c, "hold", "이 위치는 아직 자동으로 못 봐요. 글을 보고 직접 확인해 주세요")
     hits = disclosure_hits(d, [phrase] if phrase else [], use_terms=not phrase)
     by_list = "" if phrase else " (협찬 표현 목록은 우리 기준)"
+    # 가이드가 정한 문구가 '체험단'뿐이어도 가이드대로 쓴 글이라 잘 지킨 것이에요. 공정위가 어떻게 보는지만 한 줄 알려요
+    vague = unclear_only(phrase) if phrase else None
+    said = f". 가이드 문구대로 썼어요. 다만 공정위는 '{vague}'만으로는 분명하지 않다고 봐요" if vague else ""
     top = [s for s in hits if is_top(d, s)]
     if position is None and hits:
-        return result(c, "kept", f"협찬 문구가 있어요{by_list}", hits[:1])
+        return result(c, "kept", f"협찬 문구가 있어요{by_list}{said}", hits[:1])
     if top:
-        return result(c, "kept", f"{where_top(top[0])}{by_list}", top[:1])
+        return result(c, "kept", f"{where_top(top[0])}{by_list}{said}", top[:1])
     if d.banner_top and not phrase:        # 가이드가 문구를 정하지 않았으면 맨 위 체험단 배너도 대가성 표시예요
         return result(c, "kept", BANNER_TOP_NOTE)
     if hits:
@@ -1119,12 +1137,16 @@ def countable(conds: list[dict], kind: str) -> list[dict]:
     return [c for c in conds if c.get("type") == kind and c.get("countable") and isinstance(c.get("params"), dict)]
 
 
+def guide_disclosures(conds) -> list[str]:
+    """가이드가 정한 협찬 문구들."""
+    return [c["params"]["phrase"] for c in countable(conds, "disclosure")
+            if isinstance(c["params"].get("phrase"), str) and c["params"]["phrase"].strip()]
+
+
 def p1(conds, d):
     label = "협찬 표시가 제목이나 글 앞에 있음"
     rule = "\"첫 부분\" = 본문 첫 문단(우리 기준)"
-    guide_phrases = [c["params"]["phrase"] for c in countable(conds, "disclosure")
-                     if isinstance(c["params"].get("phrase"), str) and c["params"]["phrase"].strip()]
-    hits = disclosure_hits(d, guide_phrases, use_terms=True)
+    hits = disclosure_hits(d, guide_disclosures(conds), use_terms=True)
     top = [s for s in hits if is_top(d, s)]
     if top:
         hint = TOP_TITLE_HINT if top[0].get("field") == "title" else TOP_BODY_HINT
@@ -1142,17 +1164,38 @@ def p1(conds, d):
                      f"협찬 표시를 넣어 주세요. {PATTERN_NOTE}. 협찬 표현 목록은 우리 기준이에요")
 
 
-def p2(d):
+def unclear_top(conds, d) -> tuple[list[dict], str | None]:
+    """협찬 표시 자리(제목, 본문 첫 문단)에 '체험단'·'체험 후기'만 적은 곳과 그 표현.
+    분명한 협찬 표시(가이드가 정한 문구, 대가성 표현, 맨 위 배너)가 글 어디에도 없을 때만 봐요. 본문 중간의 "체험 후기"는 건드리지 않아요."""
+    if d.banner_top or disclosure_hits(d, guide_disclosures(conds), use_terms=True):
+        return [], None
+    spans, word = [], None
+    for term in phrases.UNCLEAR_TERMS:
+        pattern = loose(term)
+        found = [span("title", m.start(), m.end()) for m in pattern.finditer(d.title)] if d.title is not None else []
+        found += [body_span(m.start(), m.end()) for m in pattern.finditer(d.text) if d.in_first_para(m.start())]
+        if found:
+            spans, word = spans + found, word or term
+    return ordered(spans), word
+
+
+def p2(conds, d):
     label = "애매한 협찬 표현 없음"
     spans = []
     for term in phrases.VAGUE_TERMS:
-        pattern = re.compile(r"\s*".join(re.escape(ch) for ch in term if not ch.isspace()))
+        pattern = loose(term)
         if d.title is not None:
             spans += [span("title", m.start(), m.end()) for m in pattern.finditer(d.title)]
         spans += [body_span(m.start(), m.end()) for m in pattern.finditer(d.text)]
-    if spans:
-        return principle("p2", label, "missing",
-                         f"\"받을 수 있음\" 같은 애매한 표현을 고쳐 주세요. {FTC_NOTE}. 표현 목록은 우리 기준이에요", spans)
+    notes = [f"\"받을 수 있음\" 같은 애매한 표현을 고쳐 주세요. {FTC_NOTE}. 표현 목록은 우리 기준이에요"] if spans else []
+    unclear, word = unclear_top(conds, d)
+    if unclear:
+        notes.append(f"\"{word}\"만으로는 협찬인지 알기 어려워요. \"제공받아 썼어요\"처럼 분명하게 적어 주세요. "
+                     f"공정위가 명확하지 않다고 밝힌 표현이에요" + banner_unseen(d, None))
+    if spans or unclear:
+        # 글만 붙여 넣어 배너 그림을 못 볼 때는 고치라고 하지 않아요. 맨 위 배너가 협찬 표시일 수 있어요
+        status = "missing" if spans or d.banner_top is not None else "hold"
+        return principle("p2", label, status, ". ".join(notes), spans + unclear)
     return principle("p2", label, "kept", "\"수수료를 지급받을 수 있음\" 같은 애매한 표현이 없어요")
 
 
@@ -1176,8 +1219,37 @@ def repeat_free_ranges(conds, d) -> list[tuple[int, int]]:
     return out
 
 
+def title_repeats(conds, d) -> list[tuple[str, list[int]]]:
+    """제목 안에서 TITLE_REPEAT_MIN번 이상 나오는 가이드 키워드와 그 자리 (우리 기준).
+    가이드의 제목 키워드와 본문 키워드를 함께 봐요. 제목을 모르면 보지 않아요.
+    긴 키워드부터 세고, 그 안에 든 짧은 키워드는 따로 세지 않아요 ("부산대 카페" 안의 "카페")."""
+    if d.title is None:
+        return []
+    words: list[str] = []
+    for kind in ("title_keyword", "keyword_count"):
+        for c in countable(conds, kind):
+            try:
+                words += strs(c["params"]["keywords"])
+            except (KeyError, TypeError, ValueError):
+                continue
+    taken, out = [], []
+    for k in sorted(dict.fromkeys(words), key=len, reverse=True):
+        hits = [s for s in find_all(d.title, k) if not any(a <= s and s + len(k) <= b for a, b in taken)]
+        taken += [(s, s + len(k)) for s in hits]
+        if len(hits) >= TITLE_REPEAT_MIN:
+            out.append((k, hits))
+    return out
+
+
 def p3(conds, d):
     label = "같은 키워드 반복 없음"
+    # 제목 안의 되풀이: 고치라고 하지 않고 "직접 볼 것"으로만 알려요 (횟수 기준이 우리 기준이라서)
+    in_title = title_repeats(conds, d)
+    title_spans = [span("title", s, s + len(k)) for k, hits in in_title for s in hits]
+    title_note = ""
+    if in_title:
+        said = ". ".join(f'제목에 "{k}"{josa(k, "ga")} {len(hits)}번 나와요' for k, hits in in_title)
+        title_note = f"{said}(우리 기준). {TITLE_REPEAT_NOTE}"
     limits: dict[str, int] = {}
     for c in countable(conds, "keyword_count"):
         try:
@@ -1187,6 +1259,8 @@ def p3(conds, d):
         except (KeyError, TypeError, ValueError):
             continue
     if not limits:
+        if title_note:
+            return principle("p3", label, "hold", title_note, title_spans)
         return principle("p3", label, "hold", "가이드에 키워드 횟수가 없어서 아직 못 봤어요")
 
     spans, notes, most = [], [], None
@@ -1212,7 +1286,10 @@ def p3(conds, d):
             spans += twice
             notes.append(f'이어진 두 문장에 "{k}"{josa(k, "ga")} 반복돼요')
     if notes:
-        return principle("p3", label, "missing", f"{'. '.join(notes)}(우리 기준). {KEYWORD_NOTE}", spans)
+        note = f"{'. '.join(notes)}(우리 기준). {KEYWORD_NOTE}" + (f". {title_note}" if title_note else "")
+        return principle("p3", label, "missing", note, title_spans + spans)
+    if title_note:
+        return principle("p3", label, "hold", title_note, title_spans)
     k, n, need = most
     return principle("p3", label, "kept",
                      f'"{k}" {n}번이에요. 가이드 숫자({need}번)의 {KEYWORD_REPEAT_FACTOR}배를 넘으면 알려요(우리 기준)')
@@ -1367,7 +1444,7 @@ def tip_places(d: Draft, keyword: str, starts: list[int]) -> list[dict]:
         start, pos = pos, pos + len(line) + 1
         words = line.split()
         if (words and line.strip() not in MARKS and not all(w.startswith("#") or URL.fullmatch(w) for w in words)
-                and not any(term in line for term in phrases.DISCLOSURE_TERMS)):
+                and not any(term in line for term in (*phrases.DISCLOSURE_TERMS, *phrases.UNCLEAR_TERMS))):
             paras.append((start, start + len(line)))
     found = []
     for n, (start, end) in enumerate(paras):
@@ -1455,7 +1532,7 @@ def check(conditions: dict, request: dict) -> dict:
     d = Draft(request)
     conds = conditions.get("conditions") or []
     results = [judge(c, d) for c in conds]
-    principles = [p1(conds, d), p2(d), p3(conds, d), p4(conds, d), p5(d)]
+    principles = [p1(conds, d), p2(conds, d), p3(conds, d), p4(conds, d), p5(d)]
     if conditions.get("campaign_type") == "기자단":
         principles.append(p6())
     if d.ai_marks:
