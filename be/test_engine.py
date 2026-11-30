@@ -588,9 +588,16 @@ class Principles(unittest.TestCase):
         self.assertEqual((two["status"], len(two["draft_spans"])), ("missing", 2))
         # 협찬 표시가 아닌 문장은 전과 같아요
         self.assertEqual(rule(run([kw], req("달빛정원에 다녀왔어요.\n\n달빛정원은 조용해요.")), "p3")["status"], "missing")
-        # 협찬 표시가 제목에 있으면 본문에서 뺄 문장이 없어요
-        titled = run([kw], req("달빛정원에 다녀왔어요.\n\n달빛정원은 조용해요.", title="달빛정원 협찬 후기"))
-        self.assertEqual((rule(titled, "p1")["status"], rule(titled, "p3")["status"]), ("kept", "missing"))
+        # 협찬 표시가 제목에 있어도, 본문 첫 문단에 협찬 표현이 든 문장이 있으면 그 문장은 빼요
+        titled = run([kw], req(text, title="달빛정원 협찬 후기"))
+        self.assertEqual([s.get("field") for s in rule(titled, "p1")["draft_spans"]], ["title"])       # 카드는 제목을 보여 줘요
+        self.assertEqual((rule(titled, "p3")["status"], rule(titled, "p3")["draft_spans"]), ("kept", []))
+        # 첫 문단 밖의 협찬 문장은 건드리지 않아요 (제목에 협찬 표시가 있고 본문 첫 문단은 보통 문장일 때)
+        later = "달빛정원에 다녀왔어요.\n\n맛있어요.\n\n달빛정원에서 음료를 제공받았어요.\n\n달빛정원은 조용해요."
+        out = rule(run([kw], req(later, title="달빛정원 협찬 후기")), "p3")
+        self.assertEqual((out["status"], starts(out)), ("missing", [later.index("달빛정원에서"), later.rindex("달빛정원")]))
+        plain = run([kw], req("달빛정원에 다녀왔어요.\n\n달빛정원은 조용해요.", title="달빛정원 협찬 후기"))
+        self.assertEqual((rule(plain, "p1")["status"], rule(plain, "p3")["status"]), ("kept", "missing"))
 
     def test_p4_counts_addresses_once_and_skips_required_links(self):
         def links(n):

@@ -1151,8 +1151,9 @@ def p2(d):
 def repeat_free_ranges(conds, d) -> list[tuple[int, int]]:
     """p3이 반복으로 세지 않는 본문 자리. 이 안의 키워드는 블로거가 고른 반복이 아니에요.
     - 가이드가 정한 문구(협찬 문구, 꼭 넣을 문구)가 있는 자리
-    - 가이드가 협찬 문구를 정하지 않았으면, 협찬 표시로 인정한 문장 하나만
-      (협찬 문구 항목과 p1이 "잘 지킨 것"으로 보여 주는 바로 그 자리. 제목이면 본문에서 뺄 곳이 없어요)"""
+    - 가이드가 협찬 문구를 정하지 않았으면, 협찬 표시로 인정한 문장 하나만:
+      본문 첫 문단에서 협찬 표현이 든 첫 문장 (협찬 표시가 제목에 있어도 이 문장은 빼요. 첫 문단 밖은 건드리지 않아요).
+      제목에도 첫 문단에도 없을 때는, 가이드가 자리를 정하지 않은 협찬 항목이 "잘 지킨 것"으로 보여 주는 그 문장"""
     asked = countable(conds, "disclosure")
     said = [c["params"].get("phrase") for c in asked + countable(conds, "required_phrase")]
     out = [(s, s + len(p)) for p in said if isinstance(p, str) and p.strip() for s in find_all(d.text, p)]
@@ -1160,8 +1161,9 @@ def repeat_free_ranges(conds, d) -> list[tuple[int, int]]:
         hits = disclosure_hits(d, [], use_terms=True)
         top = [s for s in hits if is_top(d, s)]
         anywhere = any(c["params"].get("position") is None for c in asked)     # 가이드가 자리를 정하지 않은 협찬 항목
-        seen = top[0] if top else hits[0] if anywhere and hits else None
-        if seen and seen.get("field") != "title":
+        first = [s for s in top if s.get("field") != "title"]
+        seen = first[0] if first else hits[0] if anywhere and hits and not top else None
+        if seen:
             out.append((seen["start"], seen["end"]))
     return out
 
