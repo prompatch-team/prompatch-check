@@ -40,9 +40,9 @@ with socket.socket() as so:
     so.bind(("127.0.0.1", 0))
     port = so.getsockname()[1]
 srv = subprocess.Popen([sys.executable, "-m", "uvicorn", "be.server:app", "--port", str(port)], cwd=ROOT,
-                       env={**os.environ, "PROMPATCH_AI_MODE": "recorded", "PROMPATCH_DATABASE_URL": str(tmp / "db.sqlite3")},
+                       env={**os.environ, "PROMPATCH_AI_MODE": "recorded"},
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-time.sleep(4)                                                  # 옆 패널이 부르는 진짜 서버 (내 계정 확인이 바로 끝나게)
+time.sleep(4)                                                  # 옆 패널이 부르는 진짜 서버
 out = make.build(f"http://127.0.0.1:{port}", tmp / "dist").with_suffix("")
 man = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
 (out / "manifest.json").write_text(json.dumps({**man, "key": TEST_KEY}), encoding="utf-8")
@@ -55,23 +55,14 @@ camps = {f"cshot{i}aaaa": {"id": f"cshot{i}aaaa", "savedAt": "2026-11-29", "name
 (out / "shot.js").write_text("""
 (async () => { try {
   document.documentElement.style.maxWidth = '400px';
-  await Account.load();                                  // 내 계정 확인(account.js)이 화면을 다시 그린 뒤에 시작해요 (타이머 없이)
-  await chrome.storage.local.set({ 'pp.campaigns': SHOT.camps, 'pp.onboarded': true });
+  // 가상 시간으로 찍어서, 확장 저장소를 기다리는 동안 서버를 불러 시간을 멈춰 둬요 (안 그러면 저장 전에 찍혀요)
+  const tick = () => fetch(PROMPATCH_SERVER + '/api/health', { cache: 'no-store' }).then(() => {}, () => {});
+  const during = async promise => { let done = false; promise.then(() => { done = true; }, () => { done = true; }); while (!done) await tick(); return promise; };
+  await during(chrome.storage.local.set({ 'pp.campaigns': SHOT.camps, 'pp.onboarded': true }));
   S.onboarded = true;                                   // 캡처에서는 첫 사용 안내를 닫은 상태로
-  await PromPatchVault.load();
+  await during(PromPatchVault.load());
   render();
   document.querySelector('[data-campaign="cshot0aaaa"] .vault-name').click();
-  if (location.hash === '#draft') {
-    const box = document.getElementById('draft-box');
-    box.open = true;
-    const fill = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input')); };
-    fill('memo-what', '사무실에서 녹차 스틱을 일주일 마심');
-    fill('memo-good', '찬물에도 잘 녹았음');
-    fill('memo-photo', '책상 위 스틱 상자');
-    document.getElementById('draft-make').click();
-    const made = document.getElementById('draft-box');
-    document.getElementById('page').prepend(made);      // 캡처용: 초안 칸을 종이 맨 위로 옮겨 한 화면에 담아요
-  }
   window.scrollTo(0, 0);
   document.title = 'SHOT-OK';
 } catch (e) { document.title = 'SHOT-ERR ' + e; document.body.prepend(String(e)); } })();
@@ -82,9 +73,6 @@ ext = "".join(chr(ord("a") + int(c, 16)) for c in hashlib.sha256(base64.b64decod
 edge = find_browser()
 for name, hash_ in (("panel-vault", ""),):
     shot(edge, f"chrome-extension://{ext}/panel.html{hash_}", name, "500,1300", (f"--load-extension={out}",))
-    if "--debug" in sys.argv:
-        r = subprocess.run([edge, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={tmp / 'dbg'}", f"--load-extension={out}", "--virtual-time-budget=8000", "--dump-dom", f"chrome-extension://{ext}/panel.html{hash_}"], capture_output=True, timeout=120)
-        d = r.stdout.decode("utf-8", "replace"); print(name, d[d.find("<title>"):d.find("</title>")], "draft-box open" if "draft-box\" open" in d or "id=\"draft-box\" open" in d else "closed", d.count("draft-out"))
 srv.terminate()
 srv.wait()
 # 시안과 나란히: 왼쪽 시안 나(na-first-pc.png), 오른쪽 이번에 찍은 처음 화면 (둘 다 PC 1366px를 반으로 줄여요)
