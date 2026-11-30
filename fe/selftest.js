@@ -7,6 +7,7 @@
   const ok = (name, pass) => checks.push([name, !!pass]);
   const wait = () => new Promise(r => setTimeout(r, 0));
   const settle = async () => { for (let i = 0; i < 6; i++) await wait(); };
+  const until = async test => { for (let i = 0; i < 400 && !test(); i++) await new Promise(r => setTimeout(r, 25)); return test(); };
   const q = sel => document.querySelector(sel);
   const all = sel => [...document.querySelectorAll(sel)];
   const type = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
@@ -56,7 +57,6 @@
 
   // ── 서버에서 열었을 때: 진짜 서버를 불러 끝까지 가요 (be/test_server.py가 가짜 AI로 서버를 띄워서 돌려요) ──
   if (location.hash === '#selftest-server') {
-    const until = async test => { for (let i = 0; i < 400 && !test(); i++) await new Promise(r => setTimeout(r, 25)); return test(); };
     const two = MOCK.scenarios.find(s => s.id === 'sample-2');
     ok('서버 모드에서는 예시 모드 안내와 예시 버튼이 없고, AI 설정을 켤 수 있음', !Api.mock && $('mode').hidden && !q('[data-sample]') && !$('use-ai').disabled);
     type($('guide'), two.guide);
@@ -177,13 +177,35 @@
   const stray = () => /(^|[^가-힣\w])(false|null|undefined|NaN)([^가-힣\w]|$)/.test($('main').textContent);
 
   // ── 1. 처음 화면: 두 칸과 버튼 하나 ──
-  ok('처음 화면에는 가이드·원고 두 칸과 점검하기 버튼 하나만 보임',
-    all('main textarea').length === 2 && all('main .primary').length === 1 && $('check').textContent === '점검하기'
+  // 2026-11-29: 웹에도 보관함이 생겨서, 점검 칸(.desk) 안만 봐요
+  ok('점검 칸에는 가이드·원고 두 칸과 점검하기 버튼 하나만 보임',
+    all('.desk textarea').length === 2 && all('main .primary').length === 1 && $('check').textContent === '점검하기'
     && all('main input[type="number"], main select').length === 0);
   // 2026-11-27: 글쓰기 화면 복사에는 제목이 오지 않아서 원고 칸 위에 제목 한 줄 (필수 아님)
   ok('원고 칸 위에 제목 한 줄 입력칸이 있고 비워도 됨',
-    all('main input[type="text"]').map(i => i.id).join() === 'post-title' && !$('post-title').required
+    all('.desk input[type="text"]:not(#vault-name)').map(i => i.id).join() === 'post-title' && !$('post-title').required
     && !!($('post-title').compareDocumentPosition($('draft')) & Node.DOCUMENT_POSITION_FOLLOWING));
+  ok('웹에도 캠페인 보관함이 있고, 파일로 내보내기·가져오기와 이 브라우저에서 모두 지우기가 있음',
+    !!$('vault') && !!$('vault-export') && !!$('vault-import') && !!$('vault-clear') && Store.web);
+  // 가져오기: 내보내기 모양의 파일에서 맞는 캠페인만 넣고(모양이 다른 것은 버려요), 모두 지우기로 다시 비워요
+  {
+    const today = Calendar.today();
+    const file = new File([JSON.stringify({ kind: 'prompatch-backup', version: 1, campaigns: {
+      cselftest1: { id: 'cselftest1', savedAt: today, name: '시험 캠페인', guide: '지어낸 가이드', doc: { conditions: [] }, deadline: null },
+      bad: { id: 'bad id', name: 1 } } })], 'prompatch.json', { type: 'application/json' });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    $('vault-file').files = dt.files;
+    $('vault-file').dispatchEvent(new Event('change'));
+    ok('보관함 파일을 가져오면 맞는 캠페인 하나만 들어감', await until(() => all('#vault-list [data-campaign]').length === 1
+      && !!q('[data-campaign="cselftest1"]') && $('vault-file-note').textContent.includes('캠페인 1개')));
+    const realConfirm = window.confirm;
+    window.confirm = () => true;
+    $('vault-clear').click();
+    ok('이 브라우저에서 모두 지우기를 누르면 보관함이 비고 저장소에도 남지 않음',
+      await until(() => !!$('vault-empty')) && !localStorage.getItem('pp.campaigns'));
+    window.confirm = realConfirm;
+  }
   ok('설정은 접혀 있고 기본값으로 바로 쓸 수 있음 (사진 설명 넣기 켬, AI 끔)',
     !$('settings').open && $('opt-captions').checked && !$('use-ai').checked);
   ok('예시 모드에서는 AI 설정을 켤 수 없음', $('use-ai').disabled);
@@ -331,7 +353,7 @@
     logs.length === 1 && Object.keys(sent).join() === 'consent,kind,id,label,status' && sent.status === 'kept'
     && sent.consent === true && !JSON.stringify(sent).includes('마셔') && !!q('[data-sent="c3"]'));
   ok('원고를 내려받거나 통째로 복사하는 버튼이 배포 화면에 없음',
-    !q('[download]') && !all('button, a').some(b => /내려받|다운로드|JSON/.test(b.textContent)));
+    !q('[download]:not([data-cal="ics"])') && !all('button, a').some(b => /내려받|다운로드|JSON/.test(b.textContent)));     // 마감일 일정(.ics)만 빼고
   ok('대가성 문구 예시(고정 문구)와 복사 버튼', $('disclosure-example').textContent === DISCLOSURE_EXAMPLE && !!$('copy-disclosure'));
   ok('하단 고지', q('.notice').textContent === '점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요.');
   ok('아래 안내문은 두 줄 이내이고 자세한 것은 개인정보 안내로', all('.foot p').length <= 2 && !!q('.foot a[href="privacy.html"]'));
@@ -356,6 +378,7 @@
     !$('mock-banner') && $('summary').textContent.startsWith('고칠 것 4개 ·') && !$('needs'));
   ok('예시 1: 형식을 못 알아보면 묻지 않고 일반 가이드로 점검함', $('form-line').textContent.startsWith('일반 가이드로 읽었어요')
     && !$('form-pick') && !q('select'));
+  ok('예시 1: 가이드에 등록기간이 없으면 캘린더 버튼이 없음', !$('due-line') && !q('[data-cal]'));
 
   // ── 도움이 될 팁: 결과와 고칠 것 개수를 바꾸지 않아요. 관련 항목 카드 바로 밑에 작게, "자리 보기"를 누르면 내 글에 차분한 색으로 ──
   {
@@ -453,6 +476,19 @@
   $('reset').click();
   await settle();
   await run('sample-2');
+  {
+    // 캘린더로 보내기: 등록기간(12.02 ~ 12.09)의 뒤 날짜가 마감일. 일정에는 캠페인 이름과 "리뷰 마감"만 들어가요
+    const file = q('[data-cal="ics"]'), web = q('[data-cal="google"]');
+    const text = file ? decodeURIComponent(file.getAttribute('href').split(',')[1]) : '';
+    const name = Calendar.nameOf(S.readGuide);
+    ok('마감일을 읽으면 "캘린더에 추가"(.ics)와 "구글 캘린더에 추가"가 보임', $('due-line').textContent.startsWith('리뷰 마감 12월 9일 · 캘린더에 추가')
+      && /^review-deadline-\d{4}-12-09\.ics$/.test(file.getAttribute('download')) && web.target === '_blank'
+      && web.getAttribute('href') === Calendar.google(name, Calendar.deadline(S.readGuide)) && /dates=\d{4}1209\/\d{4}1210$/.test(web.href));
+    ok('일정 제목은 "캠페인 이름 · 리뷰 마감"뿐이고, 내 글과 가이드 글은 들어가지 않음',
+      text.includes(`SUMMARY:${name} · 리뷰 마감\r\n`) && /DTSTART;VALUE=DATE:\d{4}1209\r\nDTEND;VALUE=DATE:\d{4}1210\r\n/.test(text)
+      && !/DESCRIPTION|LOCATION|ATTENDEE|ORGANIZER/.test(text) && text.split('\r\n').length === 12
+      && decodeURIComponent(web.href).includes(`text=${name} · 리뷰 마감&dates=`) && !text.includes(S.draft.slice(0, 12)));
+  }
   const c3 = () => S.doc.conditions.find(c => c.id === 'c3');
   $('kept-list').open = true;
   q('[data-edit="c3"]').click();

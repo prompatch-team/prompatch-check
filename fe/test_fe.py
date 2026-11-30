@@ -20,7 +20,8 @@ from fe import make_analyze, make_mock
 
 FE = Path(__file__).resolve().parent
 ROOT = FE.parent
-OURS = ("index.html", "privacy.html", "404.html", "style.css", "api.js", "reader.js", "results.js", "app.js", "selftest.js")      # 손으로 쓴 파일
+OURS = ("index.html", "privacy.html", "404.html", "style.css", "api.js", "reader.js", "results.js", "calendar.js",
+        "store.js", "vault.js", "app.js", "selftest.js")      # 손으로 쓴 파일
 ALL = OURS + ("analyze.js", "mock-data.js")
 NOTICE = "점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요."
 # 처리방침 페이지가 근거로 거는 공식 문서 주소. 이것 말고는 화면 파일에 바깥 주소가 없어야 해요.
@@ -32,6 +33,8 @@ OFFICIAL_LINKS = (
 )
 # 7-2: 키워드를 누르면 네이버 화면을 새 탭으로 여는 링크. results.js에만 있고, 요청은 보내지 않아요.
 NAVER_LINKS = ("https://search.naver.com/search.naver?query=", "https://datalab.naver.com/keyword/trendSearch.naver")
+# 3단계(캘린더): 마감일을 구글 캘린더에 넣는 화면을 새 탭으로 여는 링크. calendar.js에만 있고, 요청은 보내지 않아요.
+GOOGLE_CALENDAR = "https://calendar.google.com/calendar/render?action=TEMPLATE"
 
 
 def read(name: str) -> str:
@@ -68,6 +71,91 @@ class Generated(unittest.TestCase):
         self.assertTrue(any(c["params"].get("needs_review") for s in make_mock.scenarios() for c in s["doc"]["conditions"]))
 
 
+def run_js(files: tuple[str, ...], expr: str):
+    """fe/의 파일을 node에서 읽어 식 하나를 계산해요 (화면이 필요 없는 코드만). node가 없으면 None."""
+    node = shutil.which("node")
+    if not node:
+        return None
+    code = "\n".join(read(f) for f in files) + f"\nprocess.stdout.write(JSON.stringify({expr}));"
+    done = subprocess.run([node, "-"], input=code.encode("utf-8"), capture_output=True, timeout=60)
+    if done.returncode:
+        raise AssertionError(done.stderr.decode("utf-8", "replace"))
+    return json.loads(done.stdout.decode("utf-8"))
+
+
+class Deadline(unittest.TestCase):
+    """리뷰 마감일: 가이드의 등록기간 줄에서 날짜를 코드로 읽어요 (fe/calendar.js)."""
+    TODAY = "2026-11-29"
+    CASES = (
+        ("리뷰 등록기간 12.05 ~ 12.12", "2026-12-12"),                       # 기간이면 뒤의 날짜
+        ("리뷰 등록 기간: 2026.12.05 ~ 2026.12.19", "2026-12-19"),
+        ("콘텐츠 등록기간\n12/20(일) ~ 1/3(일) 23:59", "2027-01-03"),          # 다음 줄의 날짜, 해를 넘기는 기간
+        ("등록 마감 26-12-31", "2026-12-31"),
+        ("리뷰 마감일은 12월 5일 입니다", "2026-12-05"),
+        ("체험 기간 12.01 ~ 12.04\n유지기간 6개월", None),                     # 체험 기간·유지기간은 마감일이 아니에요
+        ("리뷰 등록기간: 선정 후 14일 이내\n문의 010-1234-5678", None),        # 날짜가 없으면 모름 (전화번호를 날짜로 읽지 않아요)
+        ("리뷰 등록기간 13.45 ~ 2.30", None),                                # 없는 날짜
+        ("등록기간 9.01 ~ 9.20", "2026-09-20"),                              # 연도가 없으면 오늘과 가까운 해
+    )
+
+    def test_reads_the_last_day_of_the_posting_period(self):
+        got = run_js(("calendar.js",), f"{json.dumps([g for g, _ in self.CASES], ensure_ascii=False)}.map(g => Calendar.deadline(g, '{self.TODAY}'))")
+        if got is None:
+            self.skipTest("node가 없어요")
+        self.assertEqual(got, [want for _, want in self.CASES])
+
+    def test_made_up_guides_have_a_deadline(self):
+        guides = [(ROOT / "samples" / f"guide-{n}.md").read_text(encoding="utf-8") for n in ("03", "04", "sample-2")]
+        got = run_js(("calendar.js",), f"{json.dumps(guides, ensure_ascii=False)}.map(g => [Calendar.deadline(g, '{self.TODAY}'), Calendar.nameOf(g).length])")
+        if got is None:
+            self.skipTest("node가 없어요")
+        self.assertEqual([d for d, _ in got], ["2026-12-12", "2026-12-10", "2026-12-09"])
+        self.assertTrue(all(0 < n <= 30 for _, n in got))
+
+
+class DeviceStorage(unittest.TestCase):
+    """보관함: 이 기기 안(store.js) 한 곳에만 저장하고, 서버로 보내지 않아요. 웹과 확장이 같은 파일을 써요.
+    (extension/test_extension.py에서 옮겨 와 웹까지 넓혔어요, 2026-11-29)"""
+
+    STORAGE = ("chrome.storage", "localStorage", "sessionStorage", "indexedDB", "document.cookie")
+
+    def test_only_store_js_touches_storage(self):
+        for name in OURS:
+            if name in ("store.js", "selftest.js"):
+                continue
+            code = re.sub(r"//.*", "", read(name))
+            for word in self.STORAGE:
+                self.assertNotIn(word, code, f"{name}에 {word}")
+        store = re.sub(r"//.*", "", read("store.js"))
+        self.assertEqual(sorted(set(re.findall(r"localStorage\.(\w+)", store))), ["getItem", "removeItem", "setItem"])
+        for word in ("fetch(", "Api.", "XMLHttpRequest", "sendBeacon", "WebSocket", "sessionStorage", "indexedDB", "document.cookie"):
+            self.assertNotIn(word, store, word)
+
+    def test_vault_keeps_the_guide_only_and_never_the_post(self):
+        """캠페인 보관함은 store.js만 쓰고, 내 글을 받지도 저장하지도 않아요. 화면 상태(S)를 직접 만지지 않아요."""
+        code = re.sub(r"//.*", "", read("vault.js"))
+        self.assertEqual(re.findall(r"chrome\.[\w.]+", code), [])
+        self.assertEqual(sorted(set(re.findall(r"Store\.(\w+)", code))), ["get", "set", "web"])
+        for word in ("draft", "request", "fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "innerHTML"):
+            self.assertNotIn(word, code, word)
+        self.assertIsNone(re.search(r"S\.", code))
+        # 내보낸 파일에 들어가는 것: 보관함뿐이에요
+        self.assertIn("campaigns: got[KEY] || {} }", code)
+        self.assertIn("Store.web ? button('이 브라우저에서 모두 지우기'", code)      # 모두 지우기는 웹에서만
+        app = read("app.js")
+        saved = app[app.index("const savedNow"):app.index("function keepLast")]            # 보관함에 넘기는 것: 가이드 쪽 값뿐이에요
+        self.assertEqual(sorted(set(re.findall(r"S\.(\w+)", saved))), ["aiState", "edits", "form", "gone", "last", "original", "readGuide"])
+
+    def test_web_page_loads_the_shared_files(self):
+        page = read("index.html")
+        order = [m for m in re.findall(r'<script src="([^"]+)"', page)]
+        for name in ("calendar.js", "store.js", "vault.js"):
+            self.assertIn(name, order)
+            self.assertLess(order.index(name), order.index("app.js"))
+        self.assertLess(order.index("store.js"), order.index("vault.js"))
+        self.assertIn("이 브라우저 안에만", page)
+
+
 class Rules(unittest.TestCase):
     def test_no_code_that_sends_anything_out(self):
         """화면에서 원고 글이 밖으로 나가는 코드가 없어요."""
@@ -91,7 +179,10 @@ class Rules(unittest.TestCase):
             if name == "results.js":
                 for link in NAVER_LINKS:
                     text = text.replace(f"'{link}'", "")
+            if name == "calendar.js":                  # 구글 캘린더의 "일정 만들기" 화면을 새 탭으로 여는 링크 하나
+                text = text.replace(f"'{GOOGLE_CALENDAR}'", "", 1)
             self.assertIsNone(re.search(r"https?://", text), f"{name}에 밖의 주소가 있어요")
+        self.assertIn("connect-src 'self';", read("index.html"))
 
     def test_pasted_content_is_never_put_on_the_page_as_html(self):
         for name in ("app.js", "api.js", "analyze.js", "reader.js", "results.js", "selftest.js"):
@@ -112,11 +203,35 @@ class Rules(unittest.TestCase):
         """원고가 든 JSON을 내려받거나 복사하는 버튼은 개발 도구(tools/paste-test.html)에만 있어요. 배포 화면에는 없어요."""
         for name in ALL + ("privacy.html",):
             text = read(name)
+            if name == "calendar.js":                  # 내려받는 것은 마감일 일정(.ics) 하나뿐이에요. 아래에서 따로 봐요
+                text = text.replace("내려받기", "").replace("download:", "", 1)
+            if name == "vault.js":                     # 보관함 내보내기 파일 하나뿐이에요 (가이드뿐이에요. 내 글은 없어요: DeviceStorage에서 봐요)
+                text = text.replace("createObjectURL", "", 1).replace("new Blob", "", 1).replace("download:", "", 1)
             for bad in ("내려받기", "createObjectURL", "new Blob", "download:", "download=", "JSON 복사"):
                 self.assertFalse(bad in text, f"{name}에 {bad}")
         tool = (ROOT / "tools" / "paste-test.html").read_text(encoding="utf-8")
         self.assertIn("점검 요청 JSON 내려받기", tool)
         self.assertIn(".request.json", tool)
+
+    def test_calendar_event_has_only_the_campaign_name_and_the_day(self):
+        """캘린더로 보내기: 일정에는 캠페인 이름과 "리뷰 마감", 날짜만 들어가요. 내 글을 받는 길이 없어요 (calendar.js는 S와 Api를 몰라요)."""
+        code = read("calendar.js")
+        self.assertIn("download: `review-deadline-${due}.ics`", code)
+        self.assertEqual(code.count(GOOGLE_CALENDAR), 1)
+        self.assertIn("target: '_blank', rel: 'noopener noreferrer'", code)
+        got = run_js(("calendar.js",), "[Calendar.ics('시험; 캠페인, 하나', '2026-12-31', new Date(Date.UTC(2026, 10, 29, 1, 2, 3))),"
+                                       " Calendar.google('시험 캠페인', '2026-12-31'), Calendar.ics('시험; 캠페인, 하나', '2026-12-31') ]")
+        if got is None:
+            self.skipTest("node가 없어요")
+        ics, google, again = got
+        lines = ics.split("\r\n")
+        self.assertEqual(lines[:4] + lines[5:], [
+            "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//PromPatch//KO", "BEGIN:VEVENT", "DTSTAMP:20261129T010203Z",
+            "DTSTART;VALUE=DATE:20261231", "DTEND;VALUE=DATE:20270101", "SUMMARY:시험\\; 캠페인\\, 하나 · 리뷰 마감", "END:VEVENT", "END:VCALENDAR", ""])
+        self.assertRegex(lines[4], r"^UID:pp-2026-12-31-[0-9a-z]+@prompatch$")
+        self.assertEqual(lines[4], again.split("\r\n")[4])          # 같은 캠페인·같은 날은 같은 일정으로 알아보게
+        self.assertEqual(google, GOOGLE_CALENDAR + "&text=" + "%EC%8B%9C%ED%97%98%20%EC%BA%A0%ED%8E%98%EC%9D%B8%20%C2%B7%20%EB%A6%AC%EB%B7%B0%20%EB%A7%88%EA%B0%90"
+                         + "&dates=20261231/20270101")
 
     def test_browser_blocks_outside_requests(self):
         page = read("index.html")
@@ -224,7 +339,7 @@ class Rules(unittest.TestCase):
 
     def test_reading_and_showing_are_separate_files(self):
         """8단계: 원고를 읽는 부분(reader.js)과 결과를 보여 주는 부분(results.js)은 상태(S)와 서버(Api)를 몰라요."""
-        for name in ("reader.js", "results.js"):
+        for name in ("reader.js", "results.js", "calendar.js"):
             text = read(name)
             self.assertIsNone(re.search(r"\bS\.|\bApi\.", text), name)
         self.assertNotIn("document", read("reader.js"))
@@ -232,7 +347,7 @@ class Rules(unittest.TestCase):
         message = re.search(r'MANY_POSTS = "([^"]+)"', server).group(1)
         self.assertIn(f"MANY_POSTS: '{message}'", read("reader.js"))        # 글 여러 개 안내는 화면과 서버가 같은 문장
         page = read("index.html")
-        order = [page.index(f'src="{n}"') for n in ("analyze.js", "api.js", "reader.js", "results.js", "app.js")]
+        order = [page.index(f'src="{n}"') for n in ("analyze.js", "api.js", "reader.js", "results.js", "calendar.js", "app.js")]
         self.assertEqual(order, sorted(order))
 
     def test_fixed_disclosure_example_passes_our_own_checks(self):
