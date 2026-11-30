@@ -101,6 +101,9 @@ PROXY_HOPS = env_number("PROMPATCH_PROXY_HOPS", 0, allow_zero=True)
 AI_MAX_GUIDE = min(env_number("PROMPATCH_AI_MAX_GUIDE", MAX_GUIDE), MAX_GUIDE)
 AI_MAX_DRAFT = min(env_number("PROMPATCH_AI_MAX_DRAFT", 20_000), MAX_DRAFT)
 JUDGE_RETRY = "AI 확인은 잠시 뒤 다시 해 주세요"
+# 서버에 AI 키가 없을 때 블로거에게 보여 주는 말. 키 이야기는 서버 기록의 이유 코드(AI_NO_KEY)에만 남겨요
+# 화면이 이 말 뒤에 "먼저 읽은 결과는 그대로예요"를 붙여서, 코드로 센 결과 이야기는 여기서 하지 않아요
+AI_OFF = "지금은 AI로 가이드를 읽을 수 없어요. 잠시 뒤 다시 해 주세요."
 
 
 def _schema(name: str) -> Draft202012Validator:
@@ -349,6 +352,8 @@ async def api_extract(request: Request):
         doc, dropped = await _in_thread(lambda: ai_extract.extract(guide, form=form))
     except ai_extract.ExtractError as why:
         log_event("ai_error", route="extract", code=why.code or "ExtractError", ai_ms=ms(started))
+        if why.code == ai_client.AI_NO_KEY:
+            raise Problem(503, AI_OFF) from None
         raise Problem(502, "가이드를 읽지 못했어요. 잠시 뒤에 다시 해 주세요.") from None
     # 숫자와 정해진 코드만 남겨요 (비용과, 조건을 왜 버렸는지 보려고). 가이드 글과 AI가 쓴 글은 남기지 않아요.
     log_event("extract", ai_ms=ms(started), **tokens(ai_extract.last_usage), **condition_counts(doc["conditions"]),
@@ -435,7 +440,7 @@ async def api_judge(request: Request):
         judged, info = await _in_thread(ai_judge.judge, conditions, req["draft_text"])
     except ai_client.AIError as why:
         log_event("ai_error", route="judge", code=why.code, ai_ms=ms(started))
-        raise Problem(502, f"{JUDGE_RETRY}.") from None
+        raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{JUDGE_RETRY}.") from None
     log_event("judge", ai_ms=ms(started), **tokens(info.get("usage")), asked=info["asked"], judged=len(judged),
               unsupported=info["unsupported"], scope=info["scope"])
     by_id = {r["condition_id"]: r for r in judged}
