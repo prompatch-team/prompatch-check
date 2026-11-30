@@ -622,6 +622,20 @@ class Principles(unittest.TestCase):
         self.assertEqual((tagged["status"], tagged["draft_spans"]), ("kept", []))
         self.assertIn('"녹차" 1번', tagged["note"])
 
+    def test_p3_skips_the_accepted_sentence_outside_the_first_paragraph(self):
+        """p3: 가이드의 협찬 항목이 자리를 정하지 않았으면, 첫 문단 밖에 있어도 협찬 표시로 인정한 그 문장은 반복으로 세지 않아요 (지어낸 글)."""
+        accepted = "달빛정원에서 음료를 제공받아 썼어요."
+        text = "라떼가 고소했어요.\n\n" + accepted + "\n\n달빛정원은 조용해서 공부하기 좋았어요."
+        kw = cond("keyword_count", {"keywords": ["달빛정원"], "min": 3, "pick": "any", "scope": "body"}, cid="c2")
+        out = run([cond("disclosure", {"phrase": None, "position": None}), kw], req(text))
+        card = out["results"][0]
+        self.assertEqual((card["status"], [cut(text, s) for s in card["draft_spans"]]), ("kept", [accepted]))    # 카드가 인정한 문장
+        self.assertEqual((rule(out, "p3")["status"], rule(out, "p3")["draft_spans"]), ("kept", []))
+        # 가이드가 자리를 "맨 위"로 정했거나 협찬 항목이 없으면, 첫 문단 밖의 협찬 문장은 인정한 문장이 아니라서 전처럼 세요
+        for conds in ([cond("disclosure", {"phrase": None, "position": "top"}), kw], [kw]):
+            p = rule(run(conds, req(text)), "p3")
+            self.assertEqual((p["status"], len(p["draft_spans"])), ("missing", 2), len(conds))
+
     def test_p3_title_repeat_is_something_to_look_at(self):
         """p3: 제목 안에서 같은 키워드를 되풀이하면 "직접 볼 것"으로 알려요 (2번 이상은 우리 기준, 지어낸 글)."""
         kw = cond("keyword_count", {"keywords": ["달빛정원"], "min": 1, "pick": "any", "scope": "body"}, cid="c2")
