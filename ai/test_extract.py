@@ -1126,5 +1126,73 @@ class SameLineJudgment(unittest.TestCase):
         self.assertEqual(len(doc["conditions"]), 2)
 
 
+class NoiseRules(unittest.TestCase):
+    """2026-11-30 카티 규칙 R8b·R7·R4·R9·R3 (지어낸 가이드). 버린 것은 버린 목록에 이유 코드와 함께 남아요."""
+    GUIDE = ("[메뉴 소개]\n가게 분위기를 솔직하게 적어 주세요.\n기한을 넘기면 원고료가 환수될 수 있어요.\n"
+             "사진은 15장 이상 올려 주세요.\n")
+
+    def build(self, guide, *conds):
+        return ex.build(guide, {"campaign_type": "체험", "conditions": list(conds)})
+
+    def judgment(self, quote, label="조건"):
+        return said("judgment", quote, label, question=f"{label}을 지켰는가")
+
+    def test_r7_short_quote_judgment_is_dropped(self):
+        doc, dropped = self.build(self.GUIDE, self.judgment("[메뉴 소개]", "메뉴 소개"),        # 띄어쓰기 빼고 7글자
+                                  self.judgment("가게 분위기를 솔직하게 적어 주세요", "분위기"))
+        self.assertEqual([c["label"] for c in doc["conditions"]], ["분위기"])
+        self.assertEqual([d["code"] for d in dropped], [ex.SHORT_QUOTE])
+
+    def test_r4_penalty_notice_judgment_is_dropped(self):
+        doc, dropped = self.build(self.GUIDE, self.judgment("기한을 넘기면 원고료가 환수될 수 있어요", "기한"))
+        self.assertEqual(doc["conditions"], [])
+        self.assertEqual([d["code"] for d in dropped], [ex.PENALTY_NOTICE])
+
+    def test_r3_same_quote_judgments_keep_the_first(self):
+        doc, dropped = self.build(self.GUIDE, self.judgment("가게 분위기를 솔직하게 적어 주세요", "분위기"),
+                                  self.judgment("가게 분위기를 솔직하게 적어 주세요", "솔직함"))
+        self.assertEqual([c["label"] for c in doc["conditions"]], ["분위기"])
+        self.assertEqual([d["code"] for d in dropped], [ex.SAME_QUOTE_JUDGMENT])
+
+    def test_r9_same_countable_condition_keeps_the_first(self):
+        guide = self.GUIDE + "사진은 15장 이상이 좋아요.\n"
+        doc, dropped = self.build(guide, said("photo_count", "사진은 15장 이상 올려 주세요", "사진 15장", min=15),
+                                  said("photo_count", "사진은 15장 이상이 좋아요", "사진 15장 이상", min=15))
+        self.assertEqual([c["label"] for c in doc["conditions"]], ["사진 15장"])
+        self.assertEqual([d["code"] for d in dropped], [ex.SAME_PARAMS])
+        doc, dropped = self.build(guide, said("photo_count", "사진은 15장 이상 올려 주세요", "사진 15장", min=15),
+                                  said("photo_count", "사진은 15장 이상이 좋아요", "사진 20장", min=20))
+        self.assertEqual((len(doc["conditions"]), dropped), (2, []))            # 기준이 다르면 둘 다 남아요
+
+    def test_rules_leave_code_notices_alone(self):
+        """R7·R4·R3은 AI가 낸 조건에만 써요. 인용을 못 찾은 조건의 "직접 다시 봐 주세요" 안내(인용 0글자)는 남아요."""
+        doc, dropped = self.build(self.GUIDE, said("judgment", "가이드에 없는 문장", "없는 문장", question="물음"))
+        self.assertEqual(len(notices(doc)), 1)
+        self.assertEqual(notices(doc)[0]["guide_quote"]["text"], "")
+        self.assertEqual([d["code"] for d in dropped], [ex.QUOTE_NOT_FOUND])
+
+    def test_r8b_gangnam_guideline_judgments_become_outside_draft(self):
+        doc, dropped = self.build(GANGNAM, self.judgment("1. 사진을 정성껏 찍어 주세요.", "사진을 정성껏"),
+                                  self.judgment("예약 시간을 지켜 주세요.", "예약 시간"))       # 가이드라인 칸 밖 (리뷰 시 주의사항)
+        moved = [c for c in doc["conditions"] if c["label"] == "사진을 정성껏"]
+        self.assertEqual([(c["type"], c["countable"], c["params"]) for c in moved],
+                         [("outside_draft", False, {"what": "사진을 정성껏"})])
+        self.assertEqual([c["type"] for c in doc["conditions"] if c["label"] == "예약 시간"], ["judgment"])
+        self.assertFalse(any(d["label"] == "사진을 정성껏" for d in dropped))        # 버리지 않고 바꿔요
+        self.assertEqual(validate("conditions", doc), [])
+
+    def test_r8b_also_moves_notices_in_the_guideline_block_but_not_code_rules(self):
+        doc, _ = self.build(GANGNAM, said("keyword_count", "5. 참고해 주세요.", "키워드", keywords=["없는키워드"], min=3))
+        self.assertEqual(notices(doc), [])                       # 가이드라인 칸의 안내는 원고 밖 조건으로 바뀌었어요
+        self.assertIn(("outside_draft", ex.NOTICE_LABEL), [(c["type"], c["label"]) for c in doc["conditions"]])
+        rules = lambda d: sorted((c["type"], c["label"]) for c in d["conditions"] if c.get("source") == "rule")
+        self.assertEqual(rules(doc), rules(rule_doc(GANGNAM)))      # 코드가 읽은 조건은 그대로예요
+
+    def test_r8b_only_for_gangnam_form(self):
+        guide = "가이드라인\n사진을 정성껏 찍어 주세요.\n"
+        doc, _ = self.build(guide, self.judgment("사진을 정성껏 찍어 주세요.", "사진을 정성껏"))
+        self.assertEqual([c["type"] for c in doc["conditions"]], ["judgment"])
+
+
 if __name__ == "__main__":
     unittest.main()
