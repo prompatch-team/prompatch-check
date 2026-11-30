@@ -55,6 +55,7 @@ def captured():
 
 SECRET_GUIDE = "솔바람찻집비밀가이드"       # 로그에 새면 안 되는 표시 글자
 SECRET_DRAFT = "아무도몰라야하는원고문장"
+REAL_CALL_LLM = ai_extract.call_llm      # 시험 틀이 가짜로 바꾸기 전의 진짜 함수 (키가 없을 때의 길을 끝까지 보려고)
 ANY_GUIDE = "본문에 키워드를 3회 이상 넣고, 사진은 15장 이상 올려 주세요."   # AI를 부르기 전 막기(의미 없는 글)를 지나는 짧은 가이드
 
 
@@ -188,6 +189,30 @@ class Api(ServerCase):
             r = self.post("/api/extract", {"guide": SECRET_GUIDE + " " + ANY_GUIDE})
         self.assertEqual((r.status_code, r.json()), (502, {"error": "가이드를 읽지 못했어요. 잠시 뒤에 다시 해 주세요."}))
         self.assertNotIn(SECRET_GUIDE, "\n".join(logs.output))
+
+    def test_no_ai_key_says_ai_is_off_and_logs_only_the_code(self):
+        """서버에 AI 키가 없으면 503과 블로거용 문구를 줘요. 키 이야기는 서버 기록의 이유 코드에만 남아요."""
+        env = {k: v for k, v in os.environ.items() if k not in ai_client.KEY_ENVS}
+        # 진짜 길(조건 뽑기 → AI 호출 공통)을 그대로 타요. SDK를 막아 둬서, 부르기 전에 멈추지 않으면 시험이 깨져요
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.dict("sys.modules", {"anthropic": None}), \
+                mock.patch.object(ai_extract, "call_llm", REAL_CALL_LLM), captured() as logs:
+            r = self.post("/api/extract", {"guide": ANY_GUIDE})
+            first = self.post("/api/extract", {"guide": ANY_GUIDE, "ai": False})      # 코드로 읽는 1단계는 그대로 돼요
+        self.assertEqual((r.status_code, r.json()), (503, {"error": server.AI_OFF}))
+        self.assertEqual(server.AI_OFF, "지금은 AI로 가이드를 읽을 수 없어요. 코드로 센 결과는 그대로 볼 수 있어요. 잠시 뒤 다시 해 주세요.")
+        self.assertNotIn("키", r.text.replace("키워드", ""))
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual([(e["route"], e["code"]) for e in logs.events if e["event"] == "ai_error"], [("extract", ai_client.AI_NO_KEY)])
+        # AI 확인(정성 판단)도 같은 이유 코드면 503이에요. 문구는 전과 같아요
+        doc, request = load("contracts", "conditions.example.json"), load("contracts", "check-request.example.json")
+
+        def no_key(req):
+            raise ai_client.AIError(ai_client.AI_NO_KEY, "AI 키가 없어요")
+        with mock.patch.object(ai_judge, "call_llm", no_key), captured() as logs:
+            j = self.post("/api/judge", {"conditions": doc, "request": request})
+        self.assertEqual(j.status_code, 503)
+        self.assertIn(server.JUDGE_RETRY, j.json()["error"])
+        self.assertIn(ai_client.AI_NO_KEY, "\n".join(logs.output))
 
     def test_feedback_needs_consent_and_stores_only_condition_and_status(self):
         base = {"kind": "condition", "id": "c3", "label": "본문 키워드 4번 이상", "status": "kept"}
