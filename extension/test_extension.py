@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import html
 import json
 import os
 import re
@@ -21,6 +20,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.request
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -142,6 +142,9 @@ def find_browser() -> str | None:
 HARNESS = r"""
 // 시험에서만 넣는 파일이에요. 네이버 화면을 읽는 부분만 지어낸 글로 바꿔 끼우고, 나머지(확장 화면, 서버 요청)는 진짜로 돌려요.
 (async () => {
+ // 결과는 시험 서버로 보내요 (화면을 덤프하는 방식은 결과를 쓰기 전에 브라우저가 끝나 버리곤 했어요)
+ const report = data => fetch(PROMPATCH_SERVER + '/api/harness-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+ try {
   // 진짜 읽기를 먼저 한 번: 지금 탭은 네이버 글쓰기 화면이 아니라서(확장 화면) "찾지 못했어요"가 나와야 해요
   const real = await Panel.read();
   const page = html => new DOMParser().parseFromString(html, 'text/html');
@@ -155,14 +158,47 @@ HARNESS = r"""
   const until = Date.now() + 15000;
   while (Date.now() < until && !(S.view === 'result' && ['done', 'failed'].includes(S.aiState))) await new Promise(r => setTimeout(r, 50));
   const paste = Reader.fromPaste(DATA.body, '').request;
-  document.getElementById('out').textContent = JSON.stringify({
+  await report({
     before, view: S.view, ai: S.aiState, error: S.error, request: S.res && S.res.request, paste,
     summary: $('summary') && $('summary').textContent, edit: $('edit') && $('edit').textContent,
     emptyTitle: Panel.clean({ title: DATA.emptyTitle, body: '' }).title,
     privacy: document.getElementById('privacy-link').href, useAi: S.ai, real, grabbed,
   });
+ } catch (why) {                                         // 시험 코드가 멈추면 어디서 멈췄는지 보여 줘요
+  await report({ harnessError: String(why && why.stack || why) });
+ }
 })();
 """
+
+
+def run_until(browser: str, profile: Path, ext: Path, ext_id: str, page: str, arrived: threading.Event, wait: float = 120) -> str:
+    """시험 브라우저에 확장을 불러와 확장 화면(page)을 열고, 시험 화면이 결과를 보낼 때까지(arrived) 진짜 시간으로 기다린 뒤 닫아요.
+    브라우저가 남긴 글을 돌려줘요.
+    - 가상 시간(--virtual-time-budget)은 쓰지 않아요. 확장 저장소처럼 네트워크가 아닌 일을 기다리는 사이 가상 시간이 예산 끝으로
+      건너뛰어, 결과를 쓰기 전에 브라우저가 끝나곤 했어요 (2026-11-30 확인).
+    - 확장 화면은 확장이 뜬 뒤에 열어요. 브라우저를 켜자마자 열면 확장이 아직 없어서 화면이 안 떠요.
+      확장이 떴는지는 이 시험 브라우저의 디버그 주소(127.0.0.1, 빈 포트)로 봐요."""
+    log = profile.parent / "browser.log"
+    with open(log, "wb") as out:              # 파이프 대신 파일: 브라우저 글이 많아도 막히지 않아요
+        proc = subprocess.Popen([browser, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={profile}", f"--load-extension={ext}",
+                                 "--remote-debugging-port=0", "about:blank"], stdout=out, stderr=subprocess.STDOUT)
+        try:
+            ask = lambda path, method="GET": json.loads(urllib.request.urlopen(urllib.request.Request(base + path, method=method), timeout=5).read())
+            port_file, until = profile / "DevToolsActivePort", time.time() + 30
+            while not (port_file.exists() and port_file.read_text().strip()) and time.time() < until:
+                time.sleep(0.05)
+            base = f"http://127.0.0.1:{port_file.read_text().split()[0]}"
+            while time.time() < until and not any(t.get("url", "").startswith(f"chrome-extension://{ext_id}/") for t in ask("/json/list")):
+                time.sleep(0.05)
+            ask(f"/json/new?chrome-extension://{ext_id}/{page}", "PUT")
+            arrived.wait(timeout=wait)
+        finally:
+            if os.name == "nt":                # 브라우저가 띄운 하위 프로세스까지 닫아요
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+            else:
+                proc.kill()
+            proc.wait(timeout=30)
+    return log.read_text(encoding="utf-8", errors="replace")
 
 
 class InBrowser(unittest.TestCase):
@@ -173,6 +209,9 @@ class InBrowser(unittest.TestCase):
             self.skipTest("엣지나 크로미움을 찾지 못했어요. EDGE 환경 변수에 경로를 넣으면 돌려요")
         try:
             import uvicorn
+            from starlette.applications import Starlette
+            from starlette.responses import JSONResponse
+            from starlette.routing import Mount, Route
             from ai import extract as ai_extract, judge as ai_judge
             from be import server
             from be.test_server import fake_judge, fake_llm, text
@@ -196,8 +235,16 @@ class InBrowser(unittest.TestCase):
             (out / "harness.js").write_text(HARNESS, encoding="utf-8")
             page = (out / "panel.html").read_text(encoding="utf-8")
             (out / "panel.html").write_text(page.replace(
-                "</body>", '<pre id="out"></pre><script src="harness-data.js"></script><script src="harness.js"></script></body>'), encoding="utf-8")
-            live = uvicorn.Server(uvicorn.Config(server.app, host="127.0.0.1", port=port, log_level="warning"))
+                "</body>", '<script src="harness-data.js"></script><script src="harness.js"></script></body>'), encoding="utf-8")
+            box, arrived = {}, threading.Event()
+
+            async def harness_out(request):
+                box["got"] = await request.json()
+                arrived.set()
+                return JSONResponse({"ok": True})
+
+            app = Starlette(routes=[Route("/api/harness-out", harness_out, methods=["POST"]), Mount("/", app=server.app)])
+            live = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
             thread = threading.Thread(target=live.run, daemon=True)
             thread.start()
             try:
@@ -206,15 +253,13 @@ class InBrowser(unittest.TestCase):
                         break
                     time.sleep(0.05)
                 self.assertTrue(live.started, "서버가 뜨지 않았어요")
-                done = subprocess.run(
-                    [browser, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={tmp}/profile", f"--load-extension={out}",
-                     "--virtual-time-budget=20000", "--dump-dom", f"chrome-extension://{ext_id}/panel.html"], capture_output=True, timeout=180)
+                shown = run_until(browser, Path(tmp) / "profile", out, ext_id, "panel.html", arrived)
             finally:
                 live.should_exit = True
                 thread.join(timeout=10)
-        found = re.search(r'<pre id="out">(.+?)</pre>', done.stdout.decode("utf-8", "replace"), re.S)
-        self.assertIsNotNone(found, "확장 화면에 시험 결과가 나오지 않았어요 (확장을 못 불러왔거나 스크립트 오류)")
-        got = json.loads(html.unescape(found.group(1)))
+        self.assertIn("got", box, "확장 화면에서 시험 결과가 오지 않았어요 (확장을 못 불러왔거나 스크립트 오류): " + shown[-800:])
+        got = box["got"]
+        self.assertNotIn("harnessError", got, got.get("harnessError"))
         # 처음 화면: 글을 붙여 넣는 칸과 제목 칸이 없고, 누르면 읽는다고 알려요
         self.assertEqual((got["before"]["draftBox"], got["before"]["titleBox"]), (False, False))
         self.assertIn('"점검하기"를 누르면', got["before"]["lead"])
