@@ -123,7 +123,7 @@ class Build(unittest.TestCase):
 
     def test_plan_numbers_come_from_the_private_file_only(self):
         """체험 횟수는 저장소 밖 설정 파일(plan.private.json)에서 읽고, 없으면 제한 없음이에요. plan.js 자체는 fe/에서 봐요."""
-        self.assertEqual(json.loads(read("plan.example.json")), {"free_ai_drafts": None})
+        self.assertEqual(json.loads(read("plan.example.json")), {"free_ai_drafts": None, "price_krw": None})   # 값은 비어 있어요 (숫자는 저장소 밖)
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             conf = Path(tmp) / "plan.private.json"
             self.assertEqual(make.plan_config(conf), {"free_ai_drafts": None})  # 파일이 없으면 제한 없음
@@ -377,7 +377,14 @@ class InBrowser(unittest.TestCase):
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
                 port = s.getsockname()[1]
-            out = make.build(f"http://127.0.0.1:{port}", Path(tmp) / "dist", plan={"free_ai_drafts": 7}).with_suffix("")   # 체험 흐름을 보려고 시험에서만 지어낸 7번
+            # 체험 흐름을 보려고 시험에서만 지어낸 7번. 숫자는 서버 설정 파일이 정하고(/api/me), 확장에 구운 값은 서버에 닿지 못할 때만 써요
+            conf = Path(tmp) / "plan.private.json"
+            conf.write_text('{"free_ai_drafts": 7}', encoding="utf-8")
+            env = mock.patch.dict(os.environ, {"PROMPATCH_PLAN_FILE": str(conf), "PROMPATCH_ENFORCE": ""})
+            env.start()
+            self.addCleanup(env.stop)
+            server.db.reset(":memory:")
+            out = make.build(f"http://127.0.0.1:{port}", Path(tmp) / "dist", plan={"free_ai_drafts": 7}).with_suffix("")
             manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
             (out / "manifest.json").write_text(json.dumps({**manifest, "key": TEST_KEY}), encoding="utf-8")
             (out / "harness-data.js").write_text("const DATA = " + json.dumps(data, ensure_ascii=False) + ";", encoding="utf-8")
