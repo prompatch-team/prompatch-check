@@ -102,7 +102,8 @@ AI_MAX_GUIDE = min(env_number("PROMPATCH_AI_MAX_GUIDE", MAX_GUIDE), MAX_GUIDE)
 AI_MAX_DRAFT = min(env_number("PROMPATCH_AI_MAX_DRAFT", 20_000), MAX_DRAFT)
 JUDGE_RETRY = "AI 확인은 잠시 뒤 다시 해 주세요"
 # 서버에 AI 키가 없을 때 블로거에게 보여 주는 말. 키 이야기는 서버 기록의 이유 코드(AI_NO_KEY)에만 남겨요
-AI_OFF = "지금은 AI로 가이드를 읽을 수 없어요. 코드로 센 결과는 그대로 볼 수 있어요. 잠시 뒤 다시 해 주세요."
+# 화면이 이 말 뒤에 "먼저 읽은 결과는 그대로예요"를 붙여서, 코드로 센 결과 이야기는 여기서 하지 않아요
+AI_OFF = "지금은 AI로 가이드를 읽을 수 없어요. 잠시 뒤 다시 해 주세요."
 
 
 def _schema(name: str) -> Draft202012Validator:

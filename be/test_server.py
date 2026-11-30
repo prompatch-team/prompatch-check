@@ -199,7 +199,7 @@ class Api(ServerCase):
             r = self.post("/api/extract", {"guide": ANY_GUIDE})
             first = self.post("/api/extract", {"guide": ANY_GUIDE, "ai": False})      # 코드로 읽는 1단계는 그대로 돼요
         self.assertEqual((r.status_code, r.json()), (503, {"error": server.AI_OFF}))
-        self.assertEqual(server.AI_OFF, "지금은 AI로 가이드를 읽을 수 없어요. 코드로 센 결과는 그대로 볼 수 있어요. 잠시 뒤 다시 해 주세요.")
+        self.assertEqual(server.AI_OFF, "지금은 AI로 가이드를 읽을 수 없어요. 잠시 뒤 다시 해 주세요.")
         self.assertNotIn("키", r.text.replace("키워드", ""))
         self.assertEqual(first.status_code, 200)
         self.assertEqual([(e["route"], e["code"]) for e in logs.events if e["event"] == "ai_error"], [("extract", ai_client.AI_NO_KEY)])
