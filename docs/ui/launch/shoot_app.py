@@ -56,7 +56,8 @@ camps = {f"cshot{i}aaaa": {"id": f"cshot{i}aaaa", "savedAt": "2026-11-29", "name
 (async () => { try {
   document.documentElement.style.maxWidth = '400px';
   await Account.load();                                  // 내 계정 확인(account.js)이 화면을 다시 그린 뒤에 시작해요 (타이머 없이)
-  await chrome.storage.local.set({ 'pp.campaigns': SHOT.camps });
+  await chrome.storage.local.set({ 'pp.campaigns': SHOT.camps, 'pp.onboarded': true });
+  S.onboarded = true;                                   // 캡처에서는 첫 사용 안내를 닫은 상태로
   await PromPatchVault.load();
   render();
   document.querySelector('[data-campaign="cshot0aaaa"] .vault-name').click();
