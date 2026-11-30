@@ -84,6 +84,17 @@ function dueNow() {
   const day = saved ? saved.deadline : Calendar.deadline(S.readGuide);
   return day ? { name: saved ? saved.name : Calendar.nameOf(S.readGuide), day } : null;
 }
+
+// 고른 캠페인의 머리: 이름, 마감일과 주요 항목, 큰 D-day (다이어리 화면). 고른 캠페인이 없으면 없어요
+function campHead() {
+  const c = VAULT && S.campaign && VAULT.get(S.campaign);
+  if (!c) return null;
+  const dday = Calendar.dday(c.deadline);
+  return h('div', { class: 'camp-head', id: 'camp-head' },
+    h('div', {}, h('p', { class: 'camp-name', text: c.name }), h('p', { class: 'hint', text: VAULT.lineOf(c) }),
+      h('details', { class: 'camp-edit', id: 'camp-edit' }, h('summary', { text: '마감일 고치기 · 캘린더 · 지우기' }), VAULT.tools(c))),
+    dday ? h('p', { class: 'dday', id: 'dday' }, h('small', { text: '리뷰 마감까지' }), dday) : null);
+}
 // 보관함의 캠페인을 지금 가이드로 올려요. 가이드를 다시 읽지 않아요 (AI를 다시 부르지 않아요)
 function openSaved(c) {
   Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), gone: new Set(c.gone || []), formPick: null, error: null });
@@ -212,13 +223,14 @@ function viewInput() {
     h('p', { class: 'sheet-help', id: `${id}-help`, text: help }),
     input, after);
 
-  return [
+  // 다이어리 화면: 왼쪽은 캠페인 인덱스 탭(보관함), 오른쪽은 종이 한 장 (2026-11-29 시안 나)
+  const page = [
     h('div', { class: 'intro' },
       h('h1', { id: 'page-title', tabindex: '-1', text: '내기 전에, 가이드와 내 글을 맞춰 봐요' }),
       h('p', { class: 'lead', text: SOURCE ? '가이드를 붙여 넣고 "점검하기"를 누르면, 빠진 것과 그 자리를 짚어 드릴게요. 글은 대신 쓰지 않아요.'
         : '두 칸에 붙여 넣으면, 빠진 것과 그 자리를 글 위에 짚어 드릴게요. 글은 대신 쓰지 않아요.' })),
     S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
-    VAULT && VAULT.view(S.campaign),
+    campHead(),
     h('div', { class: 'desk' },
       sheet('guide', '가이드', '캠페인 페이지에 있는 가이드 글이에요', guide,
         h('p', { class: 'field-err', id: 'guide-err', role: 'alert', text: fieldError('guide') }),
@@ -247,6 +259,7 @@ function viewInput() {
         $('check').focus();
       }, { 'data-sample': s.id })))),
   ];
+  return VAULT ? [VAULT.view(S.campaign), h('div', { class: 'page', id: 'page' }, page)] : page;
 }
 
 // ── 점검 중 ──────────────────────────────────────────────────────────────
@@ -748,6 +761,7 @@ function viewResult() {
 
   return [
     h('div', { class: 'result-head' },
+      due && Calendar.dday(due.day) ? h('p', { class: 'dday', id: 'dday' }, h('small', { text: '리뷰 마감까지' }), Calendar.dday(due.day)) : null,
       h('h1', { id: 'summary', tabindex: '-1', text: `고칠 것 ${notes.length}개 · 직접 볼 것 ${lookCount}개 · 잘 지킨 것 ${kept.length}개` }),
       // 가이드 형식은 가이드의 칸 이름으로 알아봐요. 묻지 않고, 못 알아보면 일반 가이드로 읽어요
       h('p', { class: 'form-line', id: 'form-line' }, `${formName} 가이드로 읽었어요 · `,
