@@ -987,6 +987,18 @@ def disclosure_hits(d: Draft, guide_phrases: list[str], use_terms: bool) -> list
     return ordered(hits)
 
 
+def loose(term: str) -> re.Pattern:
+    """띄어쓰기가 달라도 찾는 모양 ("체험 후기" = "체험후기")."""
+    return re.compile(r"\s*".join(re.escape(ch) for ch in term if not ch.isspace()))
+
+
+def unclear_only(text: str) -> str | None:
+    """text에 대가성 표현 없이 명확하지 않은 표현('체험단', '체험 후기')만 있으면 그 표현. 아니면 None."""
+    if any(term in text for term in phrases.DISCLOSURE_TERMS):
+        return None
+    return next((term for term in phrases.UNCLEAR_TERMS if loose(term).search(text)), None)
+
+
 def is_top(d: Draft, s: dict) -> bool:
     return s.get("field") == "title" or d.in_first_para(s["start"])
 
@@ -1019,11 +1031,14 @@ def rule_disclosure(c, p, d):
         return result(c, "hold", "이 위치는 아직 자동으로 못 봐요. 글을 보고 직접 확인해 주세요")
     hits = disclosure_hits(d, [phrase] if phrase else [], use_terms=not phrase)
     by_list = "" if phrase else " (협찬 표현 목록은 우리 기준)"
+    # 가이드가 정한 문구가 '체험단'뿐이어도 가이드대로 쓴 글이라 잘 지킨 것이에요. 공정위가 어떻게 보는지만 한 줄 알려요
+    vague = unclear_only(phrase) if phrase else None
+    said = f". 가이드 문구대로 썼어요. 다만 공정위는 '{vague}'만으로는 분명하지 않다고 봐요" if vague else ""
     top = [s for s in hits if is_top(d, s)]
     if position is None and hits:
-        return result(c, "kept", f"협찬 문구가 있어요{by_list}", hits[:1])
+        return result(c, "kept", f"협찬 문구가 있어요{by_list}{said}", hits[:1])
     if top:
-        return result(c, "kept", f"{where_top(top[0])}{by_list}", top[:1])
+        return result(c, "kept", f"{where_top(top[0])}{by_list}{said}", top[:1])
     if d.banner_top and not phrase:        # 가이드가 문구를 정하지 않았으면 맨 위 체험단 배너도 대가성 표시예요
         return result(c, "kept", BANNER_TOP_NOTE)
     if hits:
@@ -1119,12 +1134,16 @@ def countable(conds: list[dict], kind: str) -> list[dict]:
     return [c for c in conds if c.get("type") == kind and c.get("countable") and isinstance(c.get("params"), dict)]
 
 
+def guide_disclosures(conds) -> list[str]:
+    """가이드가 정한 협찬 문구들."""
+    return [c["params"]["phrase"] for c in countable(conds, "disclosure")
+            if isinstance(c["params"].get("phrase"), str) and c["params"]["phrase"].strip()]
+
+
 def p1(conds, d):
     label = "협찬 표시가 제목이나 글 앞에 있음"
     rule = "\"첫 부분\" = 본문 첫 문단(우리 기준)"
-    guide_phrases = [c["params"]["phrase"] for c in countable(conds, "disclosure")
-                     if isinstance(c["params"].get("phrase"), str) and c["params"]["phrase"].strip()]
-    hits = disclosure_hits(d, guide_phrases, use_terms=True)
+    hits = disclosure_hits(d, guide_disclosures(conds), use_terms=True)
     top = [s for s in hits if is_top(d, s)]
     if top:
         hint = TOP_TITLE_HINT if top[0].get("field") == "title" else TOP_BODY_HINT
@@ -1142,17 +1161,38 @@ def p1(conds, d):
                      f"협찬 표시를 넣어 주세요. {PATTERN_NOTE}. 협찬 표현 목록은 우리 기준이에요")
 
 
-def p2(d):
+def unclear_top(conds, d) -> tuple[list[dict], str | None]:
+    """협찬 표시 자리(제목, 본문 첫 문단)에 '체험단'·'체험 후기'만 적은 곳과 그 표현.
+    분명한 협찬 표시(가이드가 정한 문구, 대가성 표현, 맨 위 배너)가 글 어디에도 없을 때만 봐요. 본문 중간의 "체험 후기"는 건드리지 않아요."""
+    if d.banner_top or disclosure_hits(d, guide_disclosures(conds), use_terms=True):
+        return [], None
+    spans, word = [], None
+    for term in phrases.UNCLEAR_TERMS:
+        pattern = loose(term)
+        found = [span("title", m.start(), m.end()) for m in pattern.finditer(d.title)] if d.title is not None else []
+        found += [body_span(m.start(), m.end()) for m in pattern.finditer(d.text) if d.in_first_para(m.start())]
+        if found:
+            spans, word = spans + found, word or term
+    return ordered(spans), word
+
+
+def p2(conds, d):
     label = "애매한 협찬 표현 없음"
     spans = []
     for term in phrases.VAGUE_TERMS:
-        pattern = re.compile(r"\s*".join(re.escape(ch) for ch in term if not ch.isspace()))
+        pattern = loose(term)
         if d.title is not None:
             spans += [span("title", m.start(), m.end()) for m in pattern.finditer(d.title)]
         spans += [body_span(m.start(), m.end()) for m in pattern.finditer(d.text)]
-    if spans:
-        return principle("p2", label, "missing",
-                         f"\"받을 수 있음\" 같은 애매한 표현을 고쳐 주세요. {FTC_NOTE}. 표현 목록은 우리 기준이에요", spans)
+    notes = [f"\"받을 수 있음\" 같은 애매한 표현을 고쳐 주세요. {FTC_NOTE}. 표현 목록은 우리 기준이에요"] if spans else []
+    unclear, word = unclear_top(conds, d)
+    if unclear:
+        notes.append(f"\"{word}\"만으로는 협찬인지 알기 어려워요. \"제공받아 썼어요\"처럼 분명하게 적어 주세요. "
+                     f"공정위가 명확하지 않다고 밝힌 표현이에요" + banner_unseen(d, None))
+    if spans or unclear:
+        # 글만 붙여 넣어 배너 그림을 못 볼 때는 고치라고 하지 않아요. 맨 위 배너가 협찬 표시일 수 있어요
+        status = "missing" if spans or d.banner_top is not None else "hold"
+        return principle("p2", label, status, ". ".join(notes), spans + unclear)
     return principle("p2", label, "kept", "\"수수료를 지급받을 수 있음\" 같은 애매한 표현이 없어요")
 
 
@@ -1367,7 +1407,7 @@ def tip_places(d: Draft, keyword: str, starts: list[int]) -> list[dict]:
         start, pos = pos, pos + len(line) + 1
         words = line.split()
         if (words and line.strip() not in MARKS and not all(w.startswith("#") or URL.fullmatch(w) for w in words)
-                and not any(term in line for term in phrases.DISCLOSURE_TERMS)):
+                and not any(term in line for term in (*phrases.DISCLOSURE_TERMS, *phrases.UNCLEAR_TERMS))):
             paras.append((start, start + len(line)))
     found = []
     for n, (start, end) in enumerate(paras):
@@ -1455,7 +1495,7 @@ def check(conditions: dict, request: dict) -> dict:
     d = Draft(request)
     conds = conditions.get("conditions") or []
     results = [judge(c, d) for c in conds]
-    principles = [p1(conds, d), p2(d), p3(conds, d), p4(conds, d), p5(d)]
+    principles = [p1(conds, d), p2(conds, d), p3(conds, d), p4(conds, d), p5(d)]
     if conditions.get("campaign_type") == "기자단":
         principles.append(p6())
     if d.ai_marks:
