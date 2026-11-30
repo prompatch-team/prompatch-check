@@ -122,6 +122,10 @@ const PromPatchVault = (() => {
   // 웹에서만: 이 브라우저에 둔 보관함과 말투 카드를 모두 지워요 (공용 컴퓨터)
   async function clearAll() {
     if (!window.confirm('이 브라우저의 보관함과 말투 카드를 모두 지울까요? 되돌릴 수 없어요.')) return;
+    await wipe();
+  }
+  // 묻지 않고 지워요 (탈퇴할 때 "이 기기의 보관함과 말투 카드도 지우기"를 골랐을 때도 불러요)
+  async function wipe() {
     const ids = Object.keys(items);
     items = {};
     await Store.set({ [KEY]: null, [STYLE_KEY]: null });     // 빈 목록도 남기지 않고 지워요
@@ -164,8 +168,10 @@ const PromPatchVault = (() => {
   }
 
   return {
-    load, keep,
+    load, keep, wipe,
     get: id => items[id] || null,
+    // 결과가 한 번이라도 나온 캠페인 수 (재사용 숫자용. app.js가 개수만 보내요)
+    checked: () => Object.values(items).filter(c => c.last).length,
 
     // 처음 화면 맨 위: 넣어 둔 캠페인 목록
     view(pickedId) {

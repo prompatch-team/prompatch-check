@@ -1,0 +1,104 @@
+// 로그인·내 계정 화면 (웹과 크롬 확장 같이 써요). 서버와는 api.js(Api.me 등)로만 만나요.
+//
+// - 로그인 단추는 카카오·구글 로그인 화면으로 가는 링크예요. 확장에서는 웹 로그인을 새 탭으로 열고, 돌아오면 같은 계정으로 보여요.
+// - 점검은 로그인 없이 돼요. 로그인은 AI 기능(초안, 더 다듬기, AI로 확인하기)을 계정으로 세려고 해요.
+// - 탈퇴: 서버의 계정을 바로 지우고, 고르면(기본 켬) 이 기기의 보관함과 말투 카드도 지워요.
+// - 가입 동의 화면(signup.html)에서는 이용약관, 개인정보 안내, 만 14세 이상 세 가지를 받아요.
+// - 로그인 단추는 서버에 키가 있을 때만 보여요. TODO(카티): 카카오·구글 키 (docs/work/kartee-todo.md 4, 5번)
+'use strict';
+
+const Account = (() => {
+  const NAMES = { kakao: '카카오로 계속하기', google: '구글로 계속하기', fake: '가짜 로그인 (내 PC 시험용)' };
+  const inExtension = typeof PROMPATCH_SERVER === 'string';
+  let me = null, note = '';
+
+  async function load({ quiet = false } = {}) {
+    const before = JSON.stringify(me);
+    try { me = await Api.me(); } catch { me = null; }
+    // 창으로 돌아올 때(quiet)는 계정이 바뀐 경우에만 다시 그려요. 붙여 넣으러 오갈 때 펼친 칸과 글쓰기 자리를 지키려고요
+    if (quiet && JSON.stringify(me) === before) return;
+    draw();
+    // 무료·유료 판정은 서버 것을 따라요 (plan.js). 처음 화면도 다시 그려서 초안 단추를 맞춰요
+    if (typeof PromPatchPlan === 'object') {
+      PromPatchPlan.useServer(me);
+      if (typeof render === 'function') render();
+    }
+    const price = document.getElementById('pass-price');
+    if (price && me) price.textContent = me.price_krw ? `월 ${me.price_krw.toLocaleString('ko-KR')}원` : '가격은 아직 정하지 않았어요.';
+  }
+  function draw() {
+    const slot = document.getElementById('account');
+    if (slot) slot.replaceChildren(...tidy(view()));
+  }
+
+  async function logout() {
+    try { await Api.logout(); note = ''; } catch (why) { note = why.message; }
+    await load();
+  }
+  async function leave(wipe) {
+    if (!window.confirm('탈퇴할까요? 계정이 바로 지워지고 되돌릴 수 없어요.')) return;
+    try {
+      await Api.deleteAccount();
+    } catch (why) {
+      note = why.message;
+      return draw();
+    }
+    if (wipe && typeof PromPatchVault === 'object') await PromPatchVault.wipe();
+    note = wipe ? '탈퇴했어요. 이 기기의 보관함과 말투 카드도 지웠어요.' : '탈퇴했어요.';
+    await load();
+  }
+
+  function view() {
+    if (!me) return [];
+    if (!me.logged_in) {
+      if (!me.providers.length) return note ? [h('p', { class: 'hint', role: 'status', text: note })] : [];
+      const back = inExtension ? '/' : location.pathname + location.search;
+      return [h('details', { class: 'account-menu', id: 'account-menu' }, h('summary', { text: '로그인' }),
+        h('div', { class: 'account-box' },
+          h('p', { class: 'hint', text: 'AI 초안은 로그인한 뒤에 쓸 수 있어요. 점검은 로그인 없이 돼요.' }),
+          me.providers.map(p => h('a', { class: `login login-${p}`, href: Api.loginUrl(p, back), text: NAMES[p] || p,
+            ...(inExtension ? { target: '_blank', rel: 'noopener' } : {}) })),
+          h('p', { class: 'hint', text: '이름·이메일은 받지 않아요. 회원 번호를 알아볼 수 있는 값만 둬요.' }),
+          note ? h('p', { class: 'hint', role: 'status', text: note }) : null))];
+    }
+    const wipe = h('input', { type: 'checkbox', id: 'wipe-device' });
+    wipe.checked = true;
+    return [h('details', { class: 'account-menu', id: 'account-menu' }, h('summary', { text: '내 계정' }),
+      h('div', { class: 'account-box' },
+        h('p', { id: 'account-plan', text: me.plan === 'pass' ? '점검 패스를 쓰고 있어요.'
+          : me.trial_left != null ? `무료로 쓰고 있어요. AI 초안 ${me.trial_left}번 더 써 볼 수 있어요.` : '무료로 쓰고 있어요.' }),
+        h('a', { class: 'link', href: `${inExtension ? PROMPATCH_SERVER : ''}/pass.html`, ...(inExtension ? { target: '_blank', rel: 'noopener' } : {}), text: '무료와 점검 패스' }),
+        me.admin ? h('a', { class: 'link', href: `${inExtension ? PROMPATCH_SERVER : ''}/admin.html`, ...(inExtension ? { target: '_blank', rel: 'noopener' } : {}), text: '관리자 지표' }) : null,
+        button('로그아웃', 'link', logout, { id: 'logout' }),
+        h('div', { class: 'account-leave' },
+          h('label', { class: 'opt', for: 'wipe-device' }, wipe, h('span', { text: '이 기기의 보관함과 말투 카드도 지우기' })),
+          button('탈퇴하기', 'link', () => leave(wipe.checked), { id: 'account-delete' })),
+        h('p', { class: 'hint', id: 'account-id', text: `계정 번호: ${me.account} (문의할 때 알려 주세요)` }),
+        h('p', { class: 'hint', role: 'status', id: 'account-note', text: note })))];
+  }
+
+  // 가입 동의 화면
+  function signup(form) {
+    const err = document.getElementById('signup-error');
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const agree = { terms: form.terms.checked, privacy: form.privacy.checked, age14: form.age14.checked };
+      if (!agree.terms || !agree.privacy || !agree.age14) { err.textContent = '세 가지 모두 표시해 주세요.'; return; }
+      try {
+        const got = await Api.consent(agree);
+        location.href = got.next || '/';
+      } catch (why) {
+        err.textContent = why.message;
+      }
+    });
+  }
+
+  const form = document.getElementById('signup');
+  if (form) signup(form);
+  else {
+    load();
+    // 확장: 새 탭에서 로그인하고 돌아오면 다시 물어봐요
+    window.addEventListener('focus', () => { load({ quiet: true }); });
+  }
+  return { load, get: () => me };
+})();

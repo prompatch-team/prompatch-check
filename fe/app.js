@@ -78,7 +78,15 @@ const savedNow = () => ({ guide: S.readGuide, doc: clone(S.original), form: S.fo
 function keepLast(result) {
   S.last = statuses(result);
   const guide = S.readGuide;
-  if (VAULT) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
+  if (!VAULT) return;
+  const before = VAULT.checked();
+  VAULT.keep(S.campaign, savedNow()).then(id => {
+    if (S.readGuide === guide) S.campaign = id;
+    // 재사용 숫자(개수만): 이 기기에서 처음·두 번째 캠페인을 점검했을 때 한 번씩
+    const after = VAULT.checked();
+    if (before === 0 && after === 1) Api.event('campaign_first');
+    if (before === 1 && after === 2) Api.event('campaign_second');
+  });
 }
 // 리뷰 마감일과 캘린더에 적을 이름. 보관함에 있으면 그 것(블로거가 고친 날짜·이름), 없으면 가이드의 등록기간 줄과 첫 줄
 function dueNow() {

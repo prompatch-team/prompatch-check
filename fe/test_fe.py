@@ -21,7 +21,7 @@ from fe import make_analyze, make_mock
 FE = Path(__file__).resolve().parent
 ROOT = FE.parent
 OURS = ("index.html", "privacy.html", "404.html", "style.css", "api.js", "reader.js", "results.js", "calendar.js", "style.js", "draft.js",
-        "store.js", "vault.js", "voice.js", "plan.js", "app.js", "selftest.js")      # 손으로 쓴 파일
+        "store.js", "vault.js", "voice.js", "plan.js", "app.js", "account.js", "signup.html", "terms.html", "pass.html", "admin.html", "admin.js", "selftest.js")      # 손으로 쓴 파일
 ALL = OURS + ("analyze.js", "mock-data.js")
 NOTICE = "점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요."
 # 처리방침 페이지가 근거로 거는 공식 문서 주소. 이것 말고는 화면 파일에 바깥 주소가 없어야 해요.
@@ -258,7 +258,8 @@ class DeviceStorage(unittest.TestCase):
         self.assertIn("CONFIG.free_ai_drafts", plan)
         self.assertNotRegex(plan, r"FREE_AI_DRAFTS = \d")                       # 숫자 값은 저장소에 두지 않아요
         self.assertIn("const PAID = ['ai_draft', 'ai_polish', 'ai_check'];", plan)
-        self.assertIn("const ENFORCE = false;", plan)
+        self.assertNotIn("ENFORCE = true", plan)
+        self.assertIn("const enforce = () => !!(server && server.enforce);", plan)       # 잠글지는 서버가 정해요 (/api/me)
         self.assertEqual(re.findall(r"chrome\.[\w.]+", plan), [])
         self.assertEqual(re.findall(r"Store\.set\(\{ \[KEY\]: ([^}]+\}) \}\)", plan), ["{ ai_draft: used }"])
         for word in ("fetch(", "Api.", "email"):
@@ -346,6 +347,9 @@ class Skeleton(unittest.TestCase):
         self.assertNotIn(mark, self.got["text"])                                               # 뼈대(코드로만)에는 붙이지 않아요
         code = read("draft.js")
         self.assertIn("이 기능은 생성형 AI(Claude)로 초안을 만들어요.", code)                 # 처음 누를 때 먼저 알리는 문구
+        for page in ("privacy.html", "terms.html"):                                            # 사전 고지: 생성형 AI를 쓰는 세 곳
+            for words in ("생성형 AI(Anthropic의 Claude)", "가이드 항목 읽기", "AI로 확인하기", "AI 말투 초안", "AI로 만든 초안이에요"):
+                self.assertIn(words, read(page), page)
 
     def test_skeleton_already_has_the_places_the_guide_asks_for(self):
         """뼈대를 그대로 점검하면, 자리로 채울 수 있는 항목(협찬 문구, 키워드 횟수, 꼭 넣을 문구, 태그, 링크, 사진 수)은 이미 맞아요."""
@@ -397,7 +401,10 @@ class Rules(unittest.TestCase):
         self.assertIn("fetch(SERVER + '/api/' + path, {", api)
         # SERVER는 크롬 확장에서만 값이 있어요 (만들 때 정한 서버 주소 하나). 웹에서는 빈 글자라 같은 주소의 /api/로 가요
         self.assertIn("const SERVER = typeof PROMPATCH_SERVER === 'string' ? PROMPATCH_SERVER : '';", api)
-        self.assertIn("credentials: 'omit'", api)
+        # 로그인 쿠키는 계정 주소(me, consent, logout, account/delete)에만 실어요. 점검·AI 요청에는 싣지 않아요 (누가 점검했는지 서버가 모르게)
+        self.assertIn("credentials: login ? 'include' : 'omit'", api)
+        self.assertEqual(sorted(re.findall(r"post\('([\w/]+)'[^;]*?, true\)", api)),
+                         ["account/delete", "admin/stats", "consent", "draft", "judge", "logout", "me"])      # 계정 주소와 유료 기능(초안, AI로 확인하기)만
         for name in OURS:
             text = read(name).replace("https://example.invalid/", "")      # 자체 시험의 지어낸 주소
             if name == "privacy.html":

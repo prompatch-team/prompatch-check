@@ -159,7 +159,8 @@ const Draft = (() => {
       busy = '';
       redraw();
     };
-    const over = !!plan && plan.over('ai_draft'), locked = !!plan && !plan.can('ai_draft');
+    const login = !!plan && plan.needsLogin('ai_draft');                // 서버가 잠그는 중인데 로그인 안 했어요
+    const over = !login && !!plan && plan.over('ai_draft'), locked = !!plan && !plan.can('ai_draft');
     if (over && !noticed) { noticed = true; tools.event('pass_notice_show'); }
     const notify = button('유료 출시 알림 받기', 'quiet', () => {
       tools.event('pass_notify_click');                    // 누른 수만 세요. 이메일은 받지 않아요
@@ -198,6 +199,7 @@ const Draft = (() => {
       h('p', { class: 'hint', text: '겪은 일을 짧게 적으면 가이드에 맞춘 초안을 만들어요. 경험은 대신 쓰지 않아요. 메모에 없는 것은 빈칸으로 둬요.' }),
       ban ? h('p', { class: 'banner', id: 'draft-ban', text: '이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요. 뼈대는 AI 없이 정해진 틀로 만들어요.' }) : null,
       fields,
+      login ? h('p', { class: 'banner', id: 'draft-login', text: 'AI 말투 초안은 로그인한 뒤에 쓸 수 있어요. 오른쪽 위 "로그인"을 눌러 주세요. 가이드 뼈대는 로그인 없이 돼요.' }) : null,
       pass,
       h('div', { class: 'draft-actions' },
         button('가이드 뼈대 만들기', 'quiet', makeSkeleton, { id: 'draft-make', disabled: !!busy }),

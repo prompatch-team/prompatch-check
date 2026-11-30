@@ -455,3 +455,18 @@ sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-heig
 mark.unsure { background: #FFE98A; color: inherit; padding: 0 2px; border-radius: 2px; }
 .pass .quiet { margin-top: var(--s-2); }
 .draft-text { font: inherit; width: 100%; margin: 0; padding: var(--s-3); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); }
+
+/* ── 로그인·내 계정 (account.js), 가입 동의 (signup.html) ── */
+.account { position: relative; margin-left: auto; }
+.account-menu > summary { cursor: pointer; font-weight: 700; font-size: var(--t-sm); padding: var(--s-1) var(--s-2); }
+.account-box { position: absolute; right: 0; z-index: 5; width: min(320px, 90vw); display: grid; gap: var(--s-2); justify-items: start;
+  padding: var(--s-3) var(--s-4); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); }
+.account-box .login { display: block; width: 100%; text-align: center; font-weight: 700; padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--c-line-strong); border-radius: var(--r-md); color: var(--c-text); text-decoration: none; }
+.account-leave { display: grid; gap: var(--s-1); margin-top: var(--s-2); }
+.account .hint:empty { display: none; }
+.signup { display: grid; gap: var(--s-3); justify-items: start; margin-top: var(--s-4); }
+.signup .form-error:empty { display: none; }
+.admin-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.admin-table th, .admin-table td { text-align: left; padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--c-line); }
+.admin-table td { text-align: right; }
