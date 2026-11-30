@@ -534,6 +534,31 @@ class Principles(unittest.TestCase):
         self.assertIn("지급받을수 있", [cut(text, s) for s in p["draft_spans"]])
         self.assertEqual(rule(run([], req("제품을 제공받아 썼어요.")), "p2")["status"], "kept")
 
+    def test_p1_kept_notes_ask_to_check_what_we_cannot_see(self):
+        """p1 "잘 지킨 것"에 안내 한 줄: 첫 문단이면 글자 크기·색, 제목이면 제목 길이, 배너만 있으면 배너 글자. 판정은 그대로예요."""
+        body, title, banner = engine.TOP_BODY_HINT, engine.TOP_TITLE_HINT, "배너 글자가 또렷하게 보이는지 확인해 주세요"
+        ask = cond("disclosure", {"phrase": None, "position": "top"})
+        cases = (
+            (req("제품을 제공받아 썼어요.\n\n맛있어요.", title="모래알 카페 후기"), body),
+            (req("맛있어요.", title="모래알 카페 협찬 후기"), title),
+            (req("맛있어요.", title="모래알 카페 후기", banner_top=True), banner),
+        )
+        for request, want in cases:
+            out = run(ask, request)
+            p = rule(out, "p1")
+            self.assertEqual(p["status"], "kept", want)
+            for hint in (body, title, banner):
+                self.assertEqual(hint in p["note"], hint == want, (want, p["note"]))
+                self.assertNotIn(hint, out["results"][0]["note"])            # 가이드 항목 카드의 설명은 그대로예요
+            self.assertEqual(out["results"][0]["status"], "kept")
+            self.assertNotRegex(p["note"], r"\d+\s*자")                       # 제목이 몇 자에서 잘리는지는 말하지 않아요
+        # 고칠 것·직접 볼 것에는 붙이지 않아요
+        for request in (req("맛있어요.\n\n제품을 제공받아 썼어요.", title="후기"), req("맛있어요.", title="후기", banner_top=False), req("맛있어요.")):
+            p = rule(run(ask, request), "p1")
+            self.assertNotEqual(p["status"], "kept")
+            for hint in (body, title, banner):
+                self.assertNotIn(hint, p["note"])
+
     def test_p3(self):
         kw = cond("keyword_count", {"keywords": ["녹차"], "min": 1, "pick": "any", "scope": "body"})
         many = rule(run(kw, req("녹차 좋아요.\n\n맛있어요.\n\n녹차 또.\n\n그래요.\n\n녹차 끝.")), "p3")
