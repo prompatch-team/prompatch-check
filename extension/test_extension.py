@@ -281,6 +281,9 @@ HARNESS = r"""
   voice.edited = (await during(chrome.storage.local.get('pp.style')))['pp.style'];
   // 초안 틀 잡기: 캠페인을 고르면 나와요. 메모를 적고 누르면 뼈대와 "복사 (빈칸 N개)"가 보여요. AI를 부르지 않아요
   const draft = { hidden: !$('draft-box') };
+  // 체험 횟수는 시험에서만 지어낸 7번. 5번 쓴 것으로 두고 시작해서 초안 두 번이면 다 써요
+  await during(chrome.storage.local.set({ 'pp.usage': { ai_draft: 5 } }));
+  await during(PromPatchPlan.load());
   document.querySelector('#vault-list .vault-name').click();
   $('draft-box').open = true;
   draft.aiOn = !!$('draft-ai') && !$('draft-ban') && !$('draft-ai').disabled;
@@ -315,7 +318,7 @@ HARNESS = r"""
   // 체험 횟수를 다 쓰면 "점검 패스" 안내와 "유료 출시 알림 받기"가 나와요. 지금은 잠그지 않아요
   draft.passBefore = !!$('pass-notice');
   $('draft-ai').click();
-  await settle(() => PromPatchPlan.used() >= 2 && !$('draft-busy'));
+  await settle(() => PromPatchPlan.used() >= 7 && !$('draft-busy'));
   draft.pass = { text: $('pass-notice') && $('pass-notice').textContent, aiStillOn: !!$('draft-ai') && !$('draft-ai').disabled };
   draft.noticeAgain = !!$('ai-notice');                                     // 두 번째부터는 안내 없이 바로 만들어요
   draft.noticeKept = (await during(chrome.storage.local.get('pp.aiNotice')))['pp.aiNotice'];
@@ -374,7 +377,7 @@ class InBrowser(unittest.TestCase):
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
                 port = s.getsockname()[1]
-            out = make.build(f"http://127.0.0.1:{port}", Path(tmp) / "dist", plan={"free_ai_drafts": 2}).with_suffix("")   # 체험 흐름을 보려고 시험에서만 2번
+            out = make.build(f"http://127.0.0.1:{port}", Path(tmp) / "dist", plan={"free_ai_drafts": 7}).with_suffix("")   # 체험 흐름을 보려고 시험에서만 지어낸 7번
             manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
             (out / "manifest.json").write_text(json.dumps({**manifest, "key": TEST_KEY}), encoding="utf-8")
             (out / "harness-data.js").write_text("const DATA = " + json.dumps(data, ensure_ascii=False) + ";", encoding="utf-8")
@@ -489,7 +492,7 @@ class InBrowser(unittest.TestCase):
         self.assertTrue(draft["hidden"])
         self.assertTrue(draft["aiOn"])
         self.assertIn("메모와 말투 카드가 AI 서비스(Anthropic)로 전송돼요", draft["aiHelp"])
-        self.assertIn("무료로 2번 더", draft["aiHelp"])
+        self.assertIn("무료로 2번 더", draft["aiHelp"])                      # 7번 중 5번 쓴 것으로 시작
         for piece in ("시험 음료를 마심", "향이 진했음", "[사진 1: 컵]", "[사진 2: 자리]", "○○(직접 적어 주세요)", "안녕하세요 시험이에요"):
             self.assertIn(piece, draft["text"], piece)
         self.assertRegex(draft["copy"], r"^복사 \(빈칸 \d+개\)$")
@@ -512,11 +515,11 @@ class InBrowser(unittest.TestCase):
         self.assertIn("제공받아", ai["top"])
         # 체험과 점검 패스 안내: 체험 횟수를 다 쓰면 안내가 나오고, 지금은 계속 쓸 수 있어요. 알림 받기는 누른 수만 세요
         self.assertFalse(draft["passBefore"])
-        self.assertIn("AI 말투 초안 2번을 다 썼어요", draft["pass"]["text"])
+        self.assertIn("AI 말투 초안 7번을 다 썼어요", draft["pass"]["text"])
         self.assertIn("지금은 시험 기간이라 계속 쓸 수 있어요.", draft["pass"]["text"])
         self.assertTrue(draft["pass"]["aiStillOn"])
         self.assertIn("이메일은 받지 않아서", draft["asked"])
-        self.assertEqual(draft["usage"], {"ai_draft": 2})
+        self.assertEqual(draft["usage"], {"ai_draft": 7})
         seen = [e["what"] for e in logs.events if e["event"] == "ui"]
         self.assertEqual((seen.count("skeleton_make"), seen.count("draft_make"), seen.count("pass_notice_show"), seen.count("pass_notify_click")), (1, 2, 1, 1))
         made = [e for e in logs.events if e["event"] == "draft"]
