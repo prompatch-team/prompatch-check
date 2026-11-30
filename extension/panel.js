@@ -24,11 +24,15 @@ const Panel = {
 
   // 편집 화면에서 읽은 서식 → { html, title, tags }. DOMParser로 분석만 해요 (화면에 넣지 않아서 사진을 불러오지 않아요).
   // 제목 칸이 비어 있을 때의 안내 글자(se-placeholder)는 블로거가 쓴 제목이 아니라서 빼요. 본문의 안내 글자는 analyze.js가 빼요.
+  // 제목 배경 사진의 단추 글자(se-cover-button…: "위치이동", "취소" 등)도 빼요. 제목 글은 __se-node 안의 글자만 이어 붙여요
+  // (겹쳐 있으면 바깥 것만 읽어요). __se-node가 하나도 없으면 전처럼 제목 칸 전체를 읽어요. 글꼴·크기 class는 바뀔 수 있어서 보지 않아요.
   // tags: 아래 태그 칸. 아직 읽지 못해서 null이에요 (필요하면 결과 화면이 "정확히 보려면 알려 주세요"에서 받아요)
   clean(found) {
     const doc = new DOMParser().parseFromString(found.title || '', 'text/html');
-    doc.querySelectorAll('.se-placeholder').forEach(e => e.remove());
-    const title = doc.body.textContent.replace(/[​⁠﻿]/g, '').replace(/\s+/g, ' ').trim();
+    doc.querySelectorAll('.se-placeholder, [class^="se-cover-button"], [class*=" se-cover-button"]').forEach(e => e.remove());
+    const nodes = [...doc.querySelectorAll('.__se-node')].filter(n => !n.parentElement.closest('.__se-node'));
+    const raw = nodes.length ? nodes.map(n => n.textContent).join('') : doc.body.textContent;
+    const title = raw.replace(/[​⁠﻿]/g, '').replace(/\s+/g, ' ').trim();
     return { html: found.body, title, tags: null };
   },
 
