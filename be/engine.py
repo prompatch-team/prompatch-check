@@ -997,6 +997,13 @@ def where_top(s: dict) -> str:
 
 BANNER_TOP_NOTE = "협찬 표시가 있어요(맨 위 배너). 글 맨 위에 체험단 배너가 있어요"
 BANNER_RULE = "\"맨 위\" = 첫 사진 블록이나 첫 3블록 안(우리 기준)"
+# p1 "잘 지킨 것"에 붙이는 안내 한 줄 (판정은 바꾸지 않아요. 글자 모양과 배너 그림은 보지 않아서 확인만 권해요)
+# 근거: 공정위 심사지침 Ⅴ.6.다.(1)(가) "글자 크기를 본문보다 크게 하거나 글자색을 본문과 달리하는 등",
+#       2024 개정 "표시문구가 생략되지 않도록 제목의 길이를 적절하게 조절한다" (몇 자인지는 공식 숫자가 없어서 말하지 않아요),
+#       공정위 2022·2023년 점검 자료: 글자가 흐리거나 문구가 불명확한 배너는 부적절
+TOP_BODY_HINT = "글자 크기나 색으로 본문과 구분되는지 확인해 주세요"
+TOP_TITLE_HINT = "제목이 길면 잘려서 문구가 안 보일 수 있어요. 제목 길이를 확인해 주세요"
+BANNER_HINT_NOTE = "협찬 표시가 있어요(맨 위 배너). 배너 글자가 또렷하게 보이는지 확인해 주세요. 그림 속 글자는 자동으로 확인하기 어려워요"
 BANNER_UNSEEN = "협찬 문구를 못 찾았어요. 배너 그림을 넣었다면 괜찮아요"
 
 
@@ -1120,9 +1127,10 @@ def p1(conds, d):
     hits = disclosure_hits(d, guide_phrases, use_terms=True)
     top = [s for s in hits if is_top(d, s)]
     if top:
-        return principle("p1", label, "kept", f"{where_top(top[0])}. {rule}", top[:1])
+        hint = TOP_TITLE_HINT if top[0].get("field") == "title" else TOP_BODY_HINT
+        return principle("p1", label, "kept", f"{where_top(top[0])}. {hint}. {rule}", top[:1])
     if d.banner_top:
-        return principle("p1", label, "kept", f"{BANNER_TOP_NOTE}. {BANNER_RULE}")
+        return principle("p1", label, "kept", f"{BANNER_HINT_NOTE}. {BANNER_RULE}")
     if hits:
         return principle("p1", label, "missing",
                          f"협찬 표시를 글 앞으로 옮겨 주세요. 지금은 뒤쪽에 있어요. {PATTERN_NOTE}. {rule}" + banner_unseen(d, None), hits)
