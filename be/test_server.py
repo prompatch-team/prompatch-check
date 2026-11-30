@@ -31,7 +31,7 @@ from ai import client as ai_client
 from ai import extract as ai_extract
 from ai import judge as ai_judge
 from ai.test_extract import as_llm_output, said
-from be import db, engine, events
+from be import auth, db, engine, events
 
 server = None
 if TestClient is not None:
@@ -399,6 +399,46 @@ class Privacy(ServerCase):
         self.assertEqual(self.client.get("/api/health").json(), {"ok": True})
 
 
+# "점검 요청은 쿠키 없이" (2026-11-29 카티 요청): 브라우저에 로그인 쿠키를 하나 심어 두고, 서버에 온 요청마다 쿠키가 실렸는지 적어요.
+# 점검·가이드 읽기·시간·개수·피드백 요청에는 없어야 하고, 내 계정 요청(/api/me)에는 있어야 해요 (쿠키가 정말 있다는 증거).
+COOKIELESS = ("/api/extract", "/api/check", "/api/timing", "/api/event", "/api/feedback")
+
+
+class CookieRecorder:
+    """ASGI 겉감: /api/ 요청마다 (주소, 로그인 쿠키가 실렸는지)를 seen에 적어요."""
+
+    def __init__(self, app):
+        self.app, self.seen = app, []
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"].startswith("/api/"):
+            cookie = dict(scope["headers"]).get(b"cookie", b"").decode("latin-1")
+            self.seen.append((scope["path"], f"{auth.COOKIE}=" in cookie))
+        await self.app(scope, receive, send)
+
+
+def probe_cookie_route():
+    """GET /probe-cookie: 로그인 쿠키 자리에 시험용 값을 심어요 (진짜 세션이 아니라 서버는 로그인으로 보지 않아요)."""
+    from starlette.responses import JSONResponse as Plain
+    from starlette.routing import Route
+
+    async def set_cookie(request):
+        r = Plain({"ok": True})
+        r.set_cookie(auth.COOKIE, "probe", max_age=3600, path="/", samesite="lax", httponly=True)   # 브라우저를 다시 켜도 남게
+        return r
+    return Route("/probe-cookie", set_cookie)
+
+
+def assert_cookieless(case, seen):
+    sent = {}
+    for path, with_cookie in seen:
+        sent.setdefault(path, set()).add(with_cookie)
+    checked = [p for p in COOKIELESS if p in sent]
+    case.assertIn("/api/check", checked)                                       # 점검 요청이 정말 갔어요
+    case.assertEqual({p: sent[p] for p in checked}, {p: {False} for p in checked})   # 점검 쪽에는 쿠키가 없어요
+    case.assertIn(True, sent.get("/api/me", set()))                            # 쿠키는 정말 브라우저에 있어요 (계정 요청에는 실려요)
+
+
 @needs_server
 class Browser(unittest.TestCase):
     """서버를 진짜로 띄우고(가짜 AI), 크롬에서 화면을 끝까지 눌러 봐요."""
@@ -418,7 +458,10 @@ class Browser(unittest.TestCase):
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
                 port = s.getsockname()[1]
-            live = uvicorn.Server(uvicorn.Config(server.app, host="127.0.0.1", port=port, log_level="warning"))
+            from starlette.applications import Starlette
+            from starlette.routing import Mount
+            recorder = CookieRecorder(Starlette(routes=[probe_cookie_route(), Mount("/", app=server.app)]))
+            live = uvicorn.Server(uvicorn.Config(recorder, host="127.0.0.1", port=port, log_level="warning"))
             thread = threading.Thread(target=live.run, daemon=True)
             thread.start()
             try:
@@ -427,6 +470,9 @@ class Browser(unittest.TestCase):
                         break
                     time.sleep(0.05)
                 self.assertTrue(live.started, "서버가 뜨지 않았어요")
+                # 같은 브라우저 프로필에 로그인 쿠키를 먼저 심어요 (점검 요청에는 실리지 않아야 해요)
+                subprocess.run([chrome, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={tmp}/chrome",
+                                "--virtual-time-budget=3000", "--dump-dom", f"http://127.0.0.1:{port}/probe-cookie"], capture_output=True, timeout=60)
                 done = subprocess.run(
                     [chrome, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={tmp}/chrome",
                      "--virtual-time-budget=20000", "--dump-dom", f"http://127.0.0.1:{port}/#selftest-server"],
@@ -442,6 +488,7 @@ class Browser(unittest.TestCase):
         self.assertEqual(failed, [])
         self.assertGreaterEqual(int(report.group(2)), 16)                                      # 4단계 시험 7개 포함
         self.assertEqual([json.loads(line)["id"] for line in saved.splitlines()], ["c3"])    # 동의한 피드백 1건이 저장됨
+        assert_cookieless(self, recorder.seen)                                                # 웹: 점검 요청은 쿠키 없이
 
 
 

@@ -33,7 +33,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from jsonschema import Draft202012Validator
 
-from . import auth, db, engine, events, plan, recorded, stats
+from . import auth, billing, db, engine, events, plan, recorded, stats
 from .events import log_event, ms
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -71,6 +71,9 @@ STATIC = {
     "pass.html": ("pass.html", "text/html; charset=utf-8"),          # 무료와 점검 패스
     "admin.html": ("admin.html", "text/html; charset=utf-8"),        # 관리자 지표 (숫자는 관리자 계정만 받아요)
     "admin.js": ("admin.js", "text/javascript; charset=utf-8"),
+    "billing.html": ("billing.html", "text/html; charset=utf-8"),    # 결제와 결제 내역
+    "billing.js": ("billing.js", "text/javascript; charset=utf-8"),
+    "refund.html": ("refund.html", "text/html; charset=utf-8"),
     "privacy.html": ("privacy.html", "text/html; charset=utf-8"),
     "404.html": ("404.html", "text/html; charset=utf-8"),
     "favicon.svg": ("favicon.svg", "image/svg+xml"),
@@ -130,7 +133,7 @@ def _schema(name: str) -> Draft202012Validator:
     return Draft202012Validator(json.loads((ROOT / "contracts" / f"{name}.schema.json").read_text(encoding="utf-8")))
 
 
-SCHEMAS = {name: _schema(name) for name in ("conditions", "check-request", "check-result", "draft-request", "draft-result", "account-me")}
+SCHEMAS = {name: _schema(name) for name in ("conditions", "check-request", "check-result", "draft-request", "draft-result", "account-me", "billing-start", "billing-history")}
 
 
 class Problem(Exception):
@@ -213,6 +216,7 @@ def new_limiters() -> dict[str, Limiter]:
 limiters = new_limiters()
 app = FastAPI(title="PromPatch", docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(auth.router)                  # 로그인·내 계정 (be/auth.py). 맨 아래 화면 파일 주소보다 먼저 둬요
+app.include_router(billing.router)               # 결제 (be/billing.py, 토스 테스트 모드만)
 events.sink = stats.bump                         # 서버 기록의 정해진 이름만 날마다 개수로 세요 (관리자 지표)
 
 

@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -192,6 +193,10 @@ def current(request: Request) -> tuple[str, str] | None:
         if expires <= stamp(now()):
             q("DELETE FROM sessions WHERE token_hash = ?", (token_hash(token),))
             return None
+        from . import billing                       # 구독 기간이 끝났으면 무료로 (읽을 때 맞춰요)
+        plan, expired_key = billing.settle_plan(q, account, plan)
+    if expired_key:
+        billing.drop_later(expired_key, account)    # 토스의 빌링키는 tx 밖에서, 따로 지워요
     return account, plan
 
 
@@ -344,6 +349,8 @@ async def logout(request: Request):
 def delete_account(q, account: str) -> None:
     """탈퇴: 그 계정의 줄을 모두 바로 지워요. 체험 흔적(HMAC 값과 횟수)만 계정과 끊어 남겨요 (be/plan.py)."""
     plan.keep_trial(q, account, now(), stamp)
+    from . import billing
+    billing.detach(q, account)                      # 결제 기록은 연결만 끊어 남기고, 구독 줄은 지워요
     for table in db.ACCOUNT_TABLES:
         q(f"DELETE FROM {table} WHERE account_id = ?", (account,))
     q("DELETE FROM accounts WHERE id = ?", (account,))
@@ -359,6 +366,8 @@ async def account_delete(request: Request):
         return refuse(401, "로그인한 뒤에 할 수 있어요.")
     if data.get("confirm") is not True:
         return refuse(400, "탈퇴를 한 번 더 확인해 주세요.")
+    from . import billing
+    await asyncio.to_thread(billing.forget_card, who[0])     # 토스의 빌링키부터 지워요 (tx 밖에서, 다른 요청을 막지 않게)
     with db.get().tx() as q:
         delete_account(q, who[0])
     response = JSONResponse({"ok": True})

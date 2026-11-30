@@ -29,6 +29,12 @@ SCHEMA = (
     " PRIMARY KEY (account_id, feature, period))",
     # 탈퇴한 사람의 체험 흔적: 로그인 번호의 HMAC 값과 체험 횟수만. 계정과 이어지지 않아요 (be/plan.py의 TRIAL_KEEP_DAYS)
     "CREATE TABLE IF NOT EXISTS trial_marks (subject_hmac TEXT PRIMARY KEY, used INTEGER NOT NULL, keep_until TEXT NOT NULL)",
+    # 구독 (be/billing.py). status: pending → charging → active → canceled(해지, 기간 끝까지) → ended. 빌링키는 암호화해서만
+    "CREATE TABLE IF NOT EXISTS subscriptions (account_id TEXT PRIMARY KEY, status TEXT NOT NULL, customer_key TEXT, billing_key_enc TEXT,"
+    " card_hint TEXT, started_at TEXT, current_period_end TEXT, canceled_at TEXT, charging_since TEXT)",
+    # 결제 기록. 탈퇴하면 account_id만 비워 남겨요 (법정 보관)
+    "CREATE TABLE IF NOT EXISTS payments (order_id TEXT PRIMARY KEY, account_id TEXT, amount INTEGER NOT NULL, status TEXT NOT NULL,"
+    " payment_key TEXT, approved_at TEXT, receipt_url TEXT, kind TEXT NOT NULL, created_at TEXT NOT NULL)",
     # 관리자 지표: 날마다 이름별 개수만 (be/stats.py)
     "CREATE TABLE IF NOT EXISTS daily_counts (day TEXT NOT NULL, name TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY (day, name))",
 )

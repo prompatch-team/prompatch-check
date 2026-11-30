@@ -24,6 +24,9 @@
 | `db.py` | 계정 DB. 운영은 Postgres(`PROMPATCH_DATABASE_URL`), 내 PC와 시험은 같은 SQL을 sqlite로 |
 | `plan.py` | 무료·유료 판정과 사용량. 숫자는 저장소 밖 설정 파일(`PROMPATCH_PLAN_FILE`), 잠금은 `PROMPATCH_ENFORCE`. AI 부르기 전에 세고 실패하면 되돌려요. 탈퇴한 사람의 체험 흔적(1년) |
 | `stats.py` | 관리자 지표: 날마다 정해진 이름의 개수만 (`POST /api/admin/stats`, 관리자 계정만) |
+| `billing.py`, `toss.py` | 월 정기결제(토스 테스트 모드만): 시작, 해지, 결제 내역, 기간이 끝나면 읽을 때 무료로. 주문을 먼저 적고 → 결제 → 반영, 멈추면 주문 번호로 토스에 물어 맞춤. 빌링키는 AES-GCM으로만. 자동 갱신·재시도·환불·웹훅은 아직 |
+| `test_billing.py` | 시작→결제→내역→해지→기간 끝, 새로고침 두 번 결제 안 됨, 돌아온 요청 확인, 실패, 테스트 키만, 탈퇴 |
+| `daily.py` | 매일 정리 (로컬 명령 `python -m be.daily`): 만료 세션, 1년 지난 체험 흔적, 기간 끝난 구독(토스 빌링키도), 대기 중인 결제 맞추기, 6개월 지난 피드백. 숫자만 출력 |
 | `test_plan.py` | 세기만/잠그기, 실패하면 되돌리기, 점검 패스, 탈퇴 뒤 다시 가입, 지표 |
 | `test_auth.py` | 가입→동의→로그아웃→다시 로그인→탈퇴, state·Origin·JSON 확인, id_token 확인. 카카오·구글에 나가지 않아요 |
 | `__main__.py` | 명령줄에서 엔진 한 번 돌리기 |
@@ -53,6 +56,9 @@
 | `POST /api/me` | `{}` | 내 계정 (`contracts/account-me`, 0.1) |
 | `POST /api/logout`, `POST /api/account/delete` (`{"confirm": true}`) | | 로그아웃, 탈퇴(바로 지워요) |
 | `POST /api/admin/stats` | `{}` | 최근 30일 개수와 발표용 비율 (관리자만) |
+| `POST /api/billing/start` | `{"agree": true}` | 토스 카드 등록창 값 (`contracts/billing-start`) |
+| `GET /billing/success`, `/billing/fail` | 토스가 돌려보냄 | 빌링키 발급·첫 달 결제 뒤 `/billing.html`로 |
+| `POST /api/billing/cancel`, `POST /api/billing/history` | `{}` | 해지(빌링키 바로 삭제), 결제 내역 (`contracts/billing-history`) |
 
 - 서버가 밖으로 보내는 요청은 허락한 곳뿐이에요: AI API, 카카오·구글 토큰 주소(로그인), 나중에 토스(결제)·메일. 네이버나 체험단 플랫폼에 접속하지 않아요.
 - 계정 주소(`/api/me`, `consent`, `logout`, `account/delete`)는 JSON만 받고 `Origin`이 우리 주소나 우리 확장일 때만 받아요. 화면은 이 주소에만 쿠키를 실어요. 점검 요청에는 싣지 않아요.

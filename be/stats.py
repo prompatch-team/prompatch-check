@@ -11,7 +11,8 @@ import time
 
 from . import db
 
-ROUTES = {"check": "check", "extract": "extract", "judge": "judge", "signup": "signup", "login": "login", "account_deleted": "account_deleted"}
+ROUTES = {"check": "check", "extract": "extract", "judge": "judge", "signup": "signup", "login": "login", "account_deleted": "account_deleted",
+          "subscribed": "subscribed", "unsubscribed": "unsubscribed"}
 
 
 def names(event: str, fields: dict) -> list[str]:
