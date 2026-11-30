@@ -176,6 +176,11 @@
     ok('강남맛집: 적은 태그는 tag_area로 가고 지킴', await until(() => S.view === 'result' && !S.checking
       && (S.res.request.tag_area || []).includes('#지어낸태그말')) && row('c98').classList.contains('kept'));
     const local = location.origin;
+    // 서비스 공지: 서버 설정 파일의 공지가 맨 위 띠로 보이고, 닫으면 이 기기에 기억해요 (be/test_server.py가 시험 공지를 줘요)
+    ok('서버 공지가 맨 위 띠로 보임', await until(() => $('notice-bar') && $('notice-bar').dataset.notice === 'selftest')
+      && $('notice-bar').textContent.includes('시험 공지예요.'));
+    $('notice-close').click();
+    ok('공지를 닫으면 띠가 사라지고 같은 공지는 다시 안 보이게 기억함', await until(() => !$('notice-bar') && localStorage.getItem('pp.notice-closed') === '"selftest"'));
     ok('우리 서버 말고는 요청이 없음', performance.getEntriesByType('resource').every(e => e.name.startsWith(local)));
     const pass = checks.filter(c => c[1]).length;
     document.body.append(h('section', { id: 'selftest-report' },
@@ -199,6 +204,11 @@
   ok('원고 칸 위에 제목 한 줄 입력칸이 있고 비워도 됨',
     all('.desk input[type="text"]:not(#vault-name)').map(i => i.id).join() === 'post-title' && !$('post-title').required
     && !!($('post-title').compareDocumentPosition($('draft')) & Node.DOCUMENT_POSITION_FOLLOWING));
+  // 첫 사용 안내: 처음에는 세 단계를 보이고, "알겠어요"를 누르면 이 기기에 기억해서 다시 안 보여요 (다시 보기 단추는 있어요)
+  await until(() => !!$('onboard'));
+  ok('처음 온 사람에게 첫 사용 안내 세 단계가 보임', !!$('onboard') && all('#onboard .onboard-steps li').length === 3);
+  $('onboard-close').click();
+  ok('"알겠어요"를 누르면 안내를 닫고 이 기기에 기억함', await until(() => !$('onboard') && localStorage.getItem('pp.onboarded') === 'true') && !!$('onboard-open'));
   ok('웹에도 캠페인 보관함과 내 말투 카드가 있고, 파일로 내보내기·가져오기와 이 브라우저에서 모두 지우기가 있음 (본인 글 화면 읽기는 확장에서만)',
     !!$('vault') && !!$('voice') && !!$('vault-export') && !!$('vault-import') && !!$('vault-clear') && !$('voice-read') && Store.web);
   // 가져오기: 내보내기 모양의 파일에서 맞는 캠페인만 넣고(모양이 다른 것은 버려요), 모두 지우기로 다시 비워요

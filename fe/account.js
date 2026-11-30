@@ -10,11 +10,11 @@
 const Account = (() => {
   const NAMES = { kakao: '카카오로 계속하기', google: '구글로 계속하기', fake: '가짜 로그인 (내 PC 시험용)' };
   const inExtension = typeof PROMPATCH_SERVER === 'string';
-  let me = null, note = '';
+  let me = null, note = '', offline = false;       // offline: 서버에 닿지 못함 (주소 설정이 틀려 거절된 것과 구별해요)
 
   async function load({ quiet = false } = {}) {
     const before = JSON.stringify(me);
-    try { me = await Api.me(); } catch { me = null; }
+    try { me = await Api.me(); offline = false; } catch (why) { me = null; offline = !!(why && why.offline); }
     // 창으로 돌아올 때(quiet)는 계정이 바뀐 경우에만 다시 그려요. 붙여 넣으러 오갈 때 펼친 칸과 글쓰기 자리를 지키려고요
     if (quiet && JSON.stringify(me) === before) return;
     draw();
@@ -23,6 +23,7 @@ const Account = (() => {
       PromPatchPlan.useServer(me);
       if (typeof render === 'function') render();
     }
+    await bar();
     const price = document.getElementById('pass-price');
     if (price && me) price.textContent = me.price_krw ? `월 ${me.price_krw.toLocaleString('ko-KR')}원` : '가격은 아직 정하지 않았어요.';
   }
@@ -46,6 +47,29 @@ const Account = (() => {
     if (wipe && typeof PromPatchVault === 'object') await PromPatchVault.wipe();
     note = wipe ? '탈퇴했어요. 이 기기의 보관함과 말투 카드도 지웠어요.' : '탈퇴했어요.';
     await load();
+  }
+
+  // 화면 맨 위 띠: 서비스 공지(서버 설정 파일), 또는 서버에 닿지 못했을 때의 장애 안내. 글자로만 넣어요
+  const SEEN = 'pp.notice-closed';
+  async function bar() {
+    const old = document.getElementById('notice-bar');
+    let show = null;
+    if (me && me.notice) {
+      const closed = typeof Store === 'object' ? (await Store.get(SEEN))[SEEN] : null;
+      if (closed !== me.notice.id) show = { ...me.notice, closable: true };
+    } else if (!me && offline && !Api.mock) {
+      show = { id: 'down', level: 'warn', closable: false,
+        text: '지금 서버에 닿지 못했어요. 점검과 AI 기능은 잠시 뒤에 다시 해 주세요. 보관함과 말투 카드는 이 기기에 그대로 있어요.' };
+    }
+    if (!show) { if (old) old.remove(); return; }
+    const close = async () => {
+      if (typeof Store === 'object') await Store.set({ [SEEN]: show.id });
+      document.getElementById('notice-bar').remove();
+    };
+    const fresh = h('div', { class: `notice-bar ${show.level}`, id: 'notice-bar', role: show.level === 'warn' ? 'alert' : 'status', 'data-notice': show.id },
+      h('p', { text: show.text }), show.closable ? button('닫기', 'link', close, { id: 'notice-close' }) : null);
+    if (old) old.replaceWith(fresh);
+    else document.body.prepend(fresh);
   }
 
   function view() {

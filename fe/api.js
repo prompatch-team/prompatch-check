@@ -28,7 +28,7 @@ const Api = (() => {
       });
     } catch (why) {
       if (why && why.name === 'TimeoutError') throw new Error('시간이 너무 오래 걸려서 멈췄어요. 다시 시도해 주세요.');
-      throw new Error('서버에 닿지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.');
+      throw Object.assign(new Error('서버에 닿지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.'), { offline: true });   // 장애 안내 띠는 이때만
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || '서버에서 문제가 생겼어요. 잠시 뒤에 다시 해 주세요.');
