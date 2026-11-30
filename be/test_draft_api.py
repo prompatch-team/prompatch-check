@@ -149,10 +149,12 @@ class UiEvents(ServerCase):
         self.assertNotIn(SECRET_MEMO, "\n".join(logs.output))
         self.assertNotIn("example.invalid", "\n".join(logs.output))
 
-    def test_calendar_script_is_served_for_the_web_screen(self):
-        r = self.client.get("/calendar.js")
-        self.assertEqual((r.status_code, r.headers["content-type"].split(";")[0]), (200, "text/javascript"))
-        for path in ("/style.js", "/draft.js", "/plan.js"):          # 확장에서만 쓰는 파일은 웹에서 내보내지 않아요
+    def test_shared_scripts_are_served_for_the_web_screen(self):
+        """2026-11-29: 웹에도 보관함·말투 카드·초안이 있어서 확장과 같은 화면 파일을 내보내요. 확장만의 파일은 내보내지 않아요."""
+        for path in ("/calendar.js", "/style.js", "/draft.js", "/store.js", "/vault.js", "/voice.js", "/plan.js"):
+            r = self.client.get(path)
+            self.assertEqual((r.status_code, r.headers["content-type"].split(";")[0]), (200, "text/javascript"), path)
+        for path in ("/panel.js", "/background.js", "/selftest.js"):
             self.assertEqual(self.client.get(path).status_code, 404, path)
 
 
