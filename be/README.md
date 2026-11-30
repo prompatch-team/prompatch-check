@@ -72,9 +72,8 @@
 
 ## 배포
 
-- 주소: https://54-180-107-229.sslip.io
 - 서버 위치: Amazon Web Services(미국), 서울 리전(ap-northeast-2)
 - 구성: EC2 1대(Ubuntu 24.04, t3.micro) — Caddy(HTTPS, 80/443) → uvicorn(127.0.0.1:8000)
 - 실행: systemd 서비스 `prompatch`, 워커 1개 (요청 제한을 메모리에 세기 때문에 한 대·한 프로세스로 둠)
 - 환경 변수: 서버의 `~/prompatch.env`에만 있음 (레포에 없음). `PROMPATCH_PROXY_HOPS=1`
-- 현재 `PROMPATCH_AI_MODE=recorded`. AI 키를 받으면 실제 AI로 전환 예정
+- `PROMPATCH_AI_MODE=recorded`: AI 키를 넣기 전까지만 쓰는 설정이에요. 키를 넣으면 이 줄을 지워요
