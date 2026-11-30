@@ -16,9 +16,17 @@ const PromPatchPlan = (() => {
   const KEY = 'pp.usage';
   let used = 0;                              // 만든 AI 말투 초안 수
   const paid = false;                        // 결제가 붙으면 여기서 정해요
+  const NOTICE = 'pp.aiNotice';              // AI 기본법: 생성형 AI 사전 안내를 본 적 있는지 (참·거짓 하나만)
+  let noticeSeen = false;
 
   async function load() {
-    used = Number(((await chrome.storage.local.get(KEY))[KEY] || {}).ai_draft) || 0;
+    const got = await chrome.storage.local.get([KEY, NOTICE]);
+    used = Number((got[KEY] || {}).ai_draft) || 0;
+    noticeSeen = got[NOTICE] === true;
+  }
+  async function seeAiNotice() {
+    noticeSeen = true;
+    await chrome.storage.local.set({ [NOTICE]: true });
   }
   // 체험이 끝났는지 (유료 기능인데 결제 전이고, 무료 횟수를 다 썼을 때). 더 다듬기와 AI로 확인하기는 체험 횟수가 없어요
   const over = feature => PAID.includes(feature) && !paid && (feature !== 'ai_draft' || (FREE_AI_DRAFTS !== null && used >= FREE_AI_DRAFTS));
@@ -30,5 +38,5 @@ const PromPatchPlan = (() => {
     await chrome.storage.local.set({ [KEY]: { ai_draft: used } });
   }
 
-  return { FREE_AI_DRAFTS, PAID, ENFORCE, load, over, can, spend, used: () => used, left: () => FREE_AI_DRAFTS === null ? null : Math.max(0, FREE_AI_DRAFTS - used) };
+  return { FREE_AI_DRAFTS, PAID, ENFORCE, load, over, can, spend, seeAiNotice, aiNoticeSeen: () => noticeSeen, used: () => used, left: () => FREE_AI_DRAFTS === null ? null : Math.max(0, FREE_AI_DRAFTS - used) };
 })();

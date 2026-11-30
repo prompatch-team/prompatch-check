@@ -335,21 +335,29 @@ HARNESS = r"""
   draft.open = $('draft-box').open;
   // AI 말투 초안: 누를 때만 서버로 보내요. 메모에 없는 내용으로 본 문장은 노란색이고, "통과" 대신 진행 한 줄이 나와요
   $('draft-ai').click();
+  await pause();
+  // AI 기본법: 처음 누르면 생성형 AI로 만든다고 먼저 알려요. "알겠어요"를 누르면 기억하고 그때 초안을 만들어요
+  draft.notice = { text: $('ai-notice') && $('ai-notice').textContent, made: !!$('draft-out') && $('draft-out').dataset.kind === 'ai' };
+  $('ai-notice-ok').click();
   await settle(() => ($('draft-progress') || $('draft-fail')) && !$('draft-busy'));
   draft.ai = { kind: $('draft-out') && $('draft-out').dataset.kind, progress: $('draft-progress') && $('draft-progress').textContent,
     marks: [...document.querySelectorAll('#draft-text mark.unsure')].map(m => [m.dataset.unsure, m.textContent, m.title]),
     legend: $('draft-unsure') && $('draft-unsure').textContent, copy: $('draft-copy') && $('draft-copy').textContent,
-    err: $('draft-fail') && $('draft-fail').textContent, top: $('draft-text') && $('draft-text').firstChild.textContent };
+    err: $('draft-fail') && $('draft-fail').textContent, top: $('draft-text') && $('draft-text').firstChild.textContent,
+    mark: $('draft-ai-mark') && $('draft-ai-mark').textContent };
   // "더 다듬기": 초안을 만들 때는 AI를 한 번만 불러요. 이 버튼을 누를 때만 한 번 더 고쳐요
   draft.polish = { button: !!$('draft-polish') };
   $('draft-polish').click();
   await settle(() => !$('draft-busy') && !$('draft-polish'));
-  draft.polish.after = { kind: $('draft-out') && $('draft-out').dataset.kind, again: !!$('draft-polish'), err: $('draft-fail') && $('draft-fail').textContent };
+  draft.polish.after = { kind: $('draft-out') && $('draft-out').dataset.kind, again: !!$('draft-polish'), err: $('draft-fail') && $('draft-fail').textContent,
+    mark: $('draft-ai-mark') && $('draft-ai-mark').textContent };
   // 체험 횟수를 다 쓰면 "점검 패스" 안내와 "유료 출시 알림 받기"가 나와요. 지금은 잠그지 않아요
   draft.passBefore = !!$('pass-notice');
   $('draft-ai').click();
   await settle(() => PromPatchPlan.used() >= 2 && !$('draft-busy'));
   draft.pass = { text: $('pass-notice') && $('pass-notice').textContent, aiStillOn: !!$('draft-ai') && !$('draft-ai').disabled };
+  draft.noticeAgain = !!$('ai-notice');                                     // 두 번째부터는 안내 없이 바로 만들어요
+  draft.noticeKept = (await during(chrome.storage.local.get('pp.aiNotice')))['pp.aiNotice'];
   $('pass-notify').click();
   await pause();
   draft.asked = $('pass-asked') && $('pass-asked').textContent;
@@ -529,6 +537,12 @@ class InBrowser(unittest.TestCase):
         # AI 말투 초안: 메모에 없는 평가와 출처 없는 문장은 노란색으로, 맨 위에는 코드가 넣은 협찬 문구
         ai = draft["ai"]
         self.assertEqual((ai["kind"], ai["err"]), ("ai", None))
+        # AI 기본법: 처음 누르면 먼저 알리고(그 전에는 만들지 않아요), 만든 초안에는 늘 표시해요. 본 것은 참·거짓 하나로만 기억해요
+        self.assertIn("이 기능은 생성형 AI(Claude)로 초안을 만들어요.", draft["notice"]["text"])
+        self.assertFalse(draft["notice"]["made"])
+        self.assertEqual(ai["mark"], "AI로 만든 초안이에요.")
+        self.assertFalse(draft["noticeAgain"])
+        self.assertIs(draft["noticeKept"], True)
         self.assertRegex(ai["progress"], r"^가이드 항목 \d+개 중 \d+개 반영 · 남은 일: .*빈칸 \d+개")
         note = "메모에 없는 내용이에요. 맞는지 확인해 주세요"
         self.assertEqual(ai["marks"], [["claim", "직원분이 친절했어요.", note], ["no_memo", "한참 쉬다 왔어요.", note]])
@@ -548,7 +562,7 @@ class InBrowser(unittest.TestCase):
         self.assertTrue(made and all(e["model"] == "claude-sonnet-5-5" for e in made))
         # 초안 두 번 = AI 두 번, "더 다듬기" 한 번 = AI 한 번 더 (저절로 고치지 않아요)
         self.assertEqual([e["fixing"] for e in made], [False, True, False])
-        self.assertEqual(draft["polish"], {"button": True, "after": {"kind": "ai", "again": False, "err": None}})
+        self.assertEqual(draft["polish"], {"button": True, "after": {"kind": "ai", "again": False, "err": None, "mark": "AI로 만든 초안이에요."}})
         self.assertNotIn("시험 음료", "\n".join(logs.output))                         # 메모는 서버 기록에 남지 않아요
         self.assertEqual(draft["left"], "글에 빈칸(○○) 1개와 사진 자리 표시 1개가 남아 있어요. 채우거나 지우고 올려 주세요.")
         self.assertIsNone(got.get("leftAtFirst"))                  # 빈칸이 없는 글에는 안내가 없어요
