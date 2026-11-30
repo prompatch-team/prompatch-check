@@ -23,6 +23,10 @@ AI_CONNECTION = "AI_CONNECTION"    # 연결 못 함
 AI_TRUNCATED = "AI_TRUNCATED"      # 응답이 max_tokens에서 잘림
 AI_NOT_JSON = "AI_NOT_JSON"        # 응답이 JSON이 아님
 AI_REFUSAL = "AI_REFUSAL"          # AI가 거절함
+AI_NO_KEY = "AI_NO_KEY"            # 서버에 AI 키가 없음 (부르기 전에 멈춰요)
+
+# SDK가 환경에서 읽는 키 이름. 여기서는 값이 있는지만 봐요 (값을 꺼내 쓰거나 넘기지 않아요)
+KEY_ENVS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 
 
 class AIError(Exception):
@@ -79,7 +83,10 @@ def usage_of(response) -> dict | None:
 
 def call(request: dict) -> tuple[dict, dict | None]:
     """Messages API를 한 번(실패하면 한 번 더) 불러 JSON 응답과 토큰 수를 돌려줘요."""
-    import anthropic   # 테스트는 이 함수를 부르지 않아서, SDK 없이도 돌아가요
+    if not any(os.environ.get(name, "").strip() for name in KEY_ENVS):
+        # 키가 없으면 SDK가 알아보기 어려운 오류(TypeError)를 내서, 부르기 전에 이유 코드로 멈춰요
+        raise AIError(AI_NO_KEY, "AI 키가 없어요. .env의 ANTHROPIC_API_KEY를 확인해 주세요")
+    import anthropic   # 테스트는 여기까지 오지 않아서, SDK 없이도 돌아가요
 
     try:
         response = anthropic.Anthropic(timeout=timeout(), max_retries=RETRIES).messages.create(**request)

@@ -122,6 +122,20 @@ class Client(unittest.TestCase):
                 client.parse(resp)
             self.assertEqual(caught.exception.code, code)
 
+    def test_no_key_stops_before_calling(self):
+        """키가 없으면 SDK를 불러오기도 전에 AI_NO_KEY로 멈춰요. 빈 값도 없는 것으로 봐요."""
+        for extra in ({}, {"ANTHROPIC_API_KEY": "  "}):
+            env = {k: v for k, v in os.environ.items() if k not in client.KEY_ENVS} | extra
+            with mock.patch.dict(os.environ, env, clear=True), mock.patch.dict("sys.modules", {"anthropic": None}):
+                with self.assertRaises(client.AIError) as caught:
+                    client.call({})
+            self.assertEqual(caught.exception.code, client.AI_NO_KEY)
+        # 키가 있으면 여기서 막지 않아요 (SDK를 불러오는 데까지 가요. 이 시험에서는 SDK를 막아 둬서 ImportError)
+        for name in client.KEY_ENVS:
+            with mock.patch.dict(os.environ, {name: "가짜"}), mock.patch.dict("sys.modules", {"anthropic": None}):
+                with self.assertRaises(ImportError):
+                    client.call({})
+
     def test_timeout_from_env(self):
         for value, want in (("", 60.0), ("5", 5.0), ("0", 60.0), ("많이", 60.0)):     # 기본 60초 (2026-11-27)
             with mock.patch.dict(os.environ, {client.TIMEOUT_ENV: value}):
