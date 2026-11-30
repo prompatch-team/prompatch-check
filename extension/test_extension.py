@@ -119,43 +119,10 @@ class Build(unittest.TestCase):
         self.assertEqual(panel.count("executeScript"), 1)
         self.assertIn("func: grabEditor", panel)
 
-    def test_vault_keeps_the_guide_only_and_never_the_post(self):
-        """캠페인 보관함은 확장 저장소만 쓰고, 내 글을 받지도 저장하지도 않아요. 화면 상태(S)를 직접 만지지 않아요."""
-        code = re.sub(r"//.*", "", read("vault.js"))
-        self.assertEqual(sorted(set(re.findall(r"chrome\.[\w.]+", code))), ["chrome.storage.local.get", "chrome.storage.local.set"])
-        for word in ("draft", "request", "localStorage", "sessionStorage", "indexedDB", "document.cookie", "fetch(", "XMLHttpRequest",
-                     "sendBeacon", "WebSocket", "innerHTML"):
-            self.assertNotIn(word, code, word)
-        self.assertIsNone(re.search(r"\bS\.", code))
-        app = (ROOT / "fe" / "app.js").read_text(encoding="utf-8")
-        saved = app[app.index("const savedNow"):app.index("function keepLast")]            # 보관함에 넘기는 것: 가이드 쪽 값뿐이에요
-        self.assertEqual(sorted(set(re.findall(r"S\.(\w+)", saved))), ["aiState", "edits", "form", "gone", "last", "original", "readGuide"])
+    # 보관함·말투 카드·무료·유료 틀의 선 지키는 시험은 파일과 함께 fe/test_fe.py(DeviceStorage)로 옮겼어요 (2026-11-29, 웹과 같이 써요)
 
-    def test_voice_card_reads_own_posts_only_and_keeps_the_card_only(self):
-        """말투 카드: 누를 때만, 본인 글 화면만 읽고, 원문을 서버로 보내거나 저장하지 않아요. 저장하는 것은 카드와 내 블로그 아이디뿐이에요."""
-        code = re.sub(r"//.*", "", read("voice.js"))
-        self.assertEqual(sorted(set(re.findall(r"chrome\.[\w.]+", code))), [
-            "chrome.scripting.executeScript", "chrome.storage.local.get", "chrome.storage.local.set",
-            "chrome.tabs.onActivated.addListener", "chrome.tabs.onUpdated.addListener", "chrome.tabs.query"])
-        for word in ("fetch(", "Api.", "XMLHttpRequest", "sendBeacon", "WebSocket", "localStorage", "sessionStorage", "indexedDB", "innerHTML"):
-            self.assertNotIn(word, code, word)
-        self.assertEqual(sorted(re.findall(r"storage\.local\.set\(\{ \[(\w+)\]: ([^}]+?) \}", code)),
-                         [("KEY", "card"), ("KEY", "card"), ("KEY", "null"), ("ME", "{ blogId: id")])
-        grab = code[code.index("function grabPost("):code.index("const PromPatchVoice")]
-        self.assertEqual(sorted(set(re.findall(r"\.(\w+)\(", grab))), ["querySelector"])               # 찾기만 해요
-        self.assertIn("'.se-viewer .se-main-container'", grab)
-        self.assertEqual(code.count("executeScript"), 1)
-        # 누른 그때 주소를 한 번 더 보고, 본인 글이 아니면 읽지 않아요 (읽는 코드는 그 확인 뒤에 있어요)
-        read_here = code[code.index("async function readHere"):code.index("async function make")]
-        self.assertLess(read_here.index("if (!here.can)"), read_here.index("executeScript"))
-        self.assertIn("texts = [];", code[code.index("async function make"):code.index("async function drop")])   # 카드를 만들면 원문을 버려요
-
-    def test_plan_keeps_paid_features_in_one_place_and_locks_nothing_yet(self):
-        """무료·유료 틀: 유료 기능 목록은 한 파일에 있어요. 체험 횟수는 저장소 밖 설정 파일에서 읽고, 없으면 제한 없음이에요.
-        지금은 잠그지 않고, 쓴 횟수만 확장 안에 숫자로 둬요."""
-        plan = re.sub(r"//.*", "", read("plan.js"))
-        self.assertIn("CONFIG.free_ai_drafts", plan)
-        self.assertNotRegex(plan, r"FREE_AI_DRAFTS = \d")                       # 숫자 값은 저장소에 두지 않아요
+    def test_plan_numbers_come_from_the_private_file_only(self):
+        """체험 횟수는 저장소 밖 설정 파일(plan.private.json)에서 읽고, 없으면 제한 없음이에요. plan.js 자체는 fe/에서 봐요."""
         self.assertEqual(json.loads(read("plan.example.json")), {"free_ai_drafts": None})
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             conf = Path(tmp) / "plan.private.json"
@@ -168,21 +135,15 @@ class Build(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     make.plan_config(conf)
         self.assertEqual(subprocess.run(["git", "check-ignore", "-q", str(HERE / "plan.private.json")], cwd=ROOT).returncode, 0)
-        self.assertIn("const PAID = ['ai_draft', 'ai_polish', 'ai_check'];", plan)
-        self.assertIn("const ENFORCE = false;", plan)
-        self.assertEqual(sorted(set(re.findall(r"chrome\.[\w.]+", plan))), ["chrome.storage.local.get", "chrome.storage.local.set"])
-        self.assertEqual(re.findall(r"storage\.local\.set\(\{ \[KEY\]: ([^}]+\}) \}\)", plan), ["{ ai_draft: used }"])
-        for word in ("fetch(", "Api.", "email", "localStorage"):
-            self.assertNotIn(word, plan, word)
-        app = (ROOT / "fe" / "app.js").read_text(encoding="utf-8")
-        self.assertIn("PLAN && !PLAN.can('ai_check')", app)             # AI로 확인하기도 같은 곳에서 정해요
-        self.assertIn("plan: PLAN", app)
+        for name in ("store.js", "vault.js", "voice.js", "plan.js"):
+            self.assertIn(name, make.SHARED)
+            self.assertFalse((HERE / name).exists(), f"{name} 사본이 extension/에 남아 있어요")
 
     def test_words_follow_plain_words(self):
         page = read("panel.html")
         self.assertIn(NOTICE, page)
         shown = re.sub(r"<!--.*?-->|<[^>]+>", " ", page, flags=re.S) + " ".join(
-            re.findall(r"['`]([^'`]*[가-힣][^'`]*)['`]", read("panel.js") + re.sub(r"//.*", "", read("vault.js") + read("voice.js") + (ROOT / "fe" / "draft.js").read_text(encoding="utf-8"))))
+            re.findall(r"['`]([^'`]*[가-힣][^'`]*)['`]", read("panel.js") + re.sub(r"//.*", "", "".join((ROOT / "fe" / n).read_text(encoding="utf-8") for n in ("vault.js", "voice.js", "draft.js")))))
         self.assertEqual([w for w in BANNED if w in shown], [])
         self.assertIn("저장하지 않아요", shown)
 

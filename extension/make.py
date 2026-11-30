@@ -27,9 +27,10 @@ DEFAULT_SERVER = "http://127.0.0.1:8000"
 NAVER = "https://blog.naver.com/*"                      # 글쓰기 화면. 이 주소 밖의 페이지는 읽을 권한이 없어요
 LOCAL = ("127.0.0.1", "localhost")
 # fe/에서 그대로 가져오는 파일 (화면과 점검 요청 만들기). mock-data.js(예시 모드)와 selftest.js는 확장에 필요 없어요
-SHARED = ("analyze.js", "api.js", "reader.js", "results.js", "calendar.js", "style.js", "draft.js", "app.js", "style.css", "favicon-16.png", "favicon-32.png",
+SHARED = ("analyze.js", "api.js", "reader.js", "results.js", "calendar.js", "style.js", "draft.js", "store.js", "vault.js", "voice.js", "plan.js",
+          "app.js", "style.css", "favicon-16.png", "favicon-32.png",
           "fonts/Pretendard-Regular.subset.woff2", "fonts/Pretendard-Bold.subset.woff2", "fonts/OFL-Pretendard.txt")
-OWN = ("background.js", "panel.html", "panel.js", "vault.js", "voice.js", "plan.js", "panel.css")
+OWN = ("background.js", "panel.html", "panel.js", "panel.css")
 PLAN_FILE = HERE / "plan.private.json"                  # 무료 체험 횟수 같은 숫자 값. 저장소에 안 올라가요 (*.private.*). 예시: plan.example.json
 
 
