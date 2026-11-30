@@ -29,7 +29,7 @@ class Login(unittest.TestCase):
         self.db = db.reset(":memory:")
         env = mock.patch.dict("os.environ", {"KAKAO_CLIENT_ID": "test-kakao", "GOOGLE_CLIENT_ID": "test-google",
                                              "PROMPATCH_HMAC_SECRET": "test-secret", "PROMPATCH_FAKE_LOGIN": "",
-                                             "PROMPATCH_ENFORCE": "", "PROMPATCH_PLAN_FILE": ""})
+                                             "PROMPATCH_ENFORCE": "", "PROMPATCH_PLAN_FILE": "", "PROMPATCH_NOTICE_FILE": ""})
         env.start()
         self.addCleanup(env.stop)
         self.subject = SUB
@@ -52,7 +52,7 @@ class Login(unittest.TestCase):
             return {t: q(f"SELECT * FROM {t}") for t in ("accounts", "identities", "sessions", "consents", "usage")}
 
     def test_signup_logout_login_delete(self):
-        self.assertEqual(self.post("/api/me").json(), {"version": "0.2", "logged_in": False, "providers": ["kakao", "google"],
+        self.assertEqual(self.post("/api/me").json(), {"version": "0.3", "logged_in": False, "providers": ["kakao", "google"], "notice": None,
                                                        "enforce": False, "free_ai_drafts": None, "price_krw": None})
         first = self.login(next_path="/?from=draft")
         self.assertEqual(first.headers["location"], "/signup.html")          # 처음 온 사람은 동의 화면으로
@@ -62,7 +62,7 @@ class Login(unittest.TestCase):
         self.assertEqual(made.json(), {"ok": True, "next": "/?from=draft"})
         self.assertEqual(self.post("/api/me").json()["logged_in"], True)
         self.assertEqual(self.post("/api/me").json()["plan"], "free")
-        for body in (self.post("/api/me").json(), {"version": "0.2", "logged_in": False, "providers": []}):
+        for body in (self.post("/api/me").json(), {"version": "0.3", "logged_in": False, "providers": [], "notice": None}):
             self.assertEqual(server.shape_errors("account-me", body), [])     # contracts/account-me.schema.json
         saved = json.dumps(self.rows())
         self.assertNotIn(SUB, saved)                                          # 원래 회원 번호는 DB에 없어요 (HMAC 값만)
@@ -123,6 +123,29 @@ class Login(unittest.TestCase):
             q("UPDATE sessions SET expires_at = ?", ("2000-01-01T00:00:00Z",))
         self.assertEqual(self.post("/api/me").json()["logged_in"], False)
         self.assertEqual(self.rows()["sessions"], [])
+
+
+class Notice(unittest.TestCase):
+    """서비스 공지: 저장소 밖 설정 파일에서 읽고, 모양이 틀리거나 기간이 지나면 보이지 않아요."""
+
+    def check(self, raw, today="2026-12-01"):
+        import tempfile
+        from pathlib import Path
+        from be import notice
+        path = Path(tempfile.mkdtemp()) / "notice.json"
+        path.write_text(raw if isinstance(raw, str) else json.dumps(raw), encoding="utf-8")
+        with mock.patch.dict("os.environ", {"PROMPATCH_NOTICE_FILE": str(path)}):
+            return notice.current(today)
+
+    def test_reads_checks_and_expires(self):
+        good = {"id": "maint-1", "text": "  오늘 밤 10분 점검해요. ", "level": "warn", "until": "2026-12-01"}
+        self.assertEqual(self.check(good), {"id": "maint-1", "text": "오늘 밤 10분 점검해요.", "level": "warn"})
+        self.assertIsNone(self.check(good, today="2026-12-02"))                   # 기간이 지나면 안 보여요
+        for bad in ({**good, "level": "red"}, {**good, "text": "가" * 121}, {**good, "id": "a b"}, {**good, "until": "12/1"}, "{깨짐"):
+            self.assertIsNone(self.check(bad), bad)
+        with mock.patch.dict("os.environ", {"PROMPATCH_NOTICE_FILE": ""}):
+            from be import notice
+            self.assertIsNone(notice.current())
 
 
 class IdToken(unittest.TestCase):

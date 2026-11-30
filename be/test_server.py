@@ -454,12 +454,17 @@ class Browser(unittest.TestCase):
                 mock.patch.object(ai_judge, "call_llm", fake_judge), \
                 mock.patch.object(server, "FEEDBACK_FILE", Path(tmp) / "feedback.jsonl"), \
                 mock.patch.object(server, "limiters", server.new_limiters()), \
-                mock.patch.dict(server.STATIC, {"selftest.js": ("selftest.js", "text/javascript; charset=utf-8")}):
+                mock.patch.dict(server.STATIC, {"selftest.js": ("selftest.js", "text/javascript; charset=utf-8")}),                 mock.patch.dict(os.environ, {"PROMPATCH_NOTICE_FILE": str(Path(tempfile.gettempdir()) / "pp-selftest-notice.json")}):
+            (Path(tempfile.gettempdir()) / "pp-selftest-notice.json").write_text(
+                json.dumps({"id": "selftest", "text": "시험 공지예요.", "level": "info"}, ensure_ascii=False), encoding="utf-8")
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
                 port = s.getsockname()[1]
             from starlette.applications import Starlette
             from starlette.routing import Mount
+            origin = mock.patch.object(auth, "ORIGIN", f"http://127.0.0.1:{port}")     # 이 시험 서버의 주소를 우리 주소로 (계정 주소의 Origin 확인)
+            origin.start()
+            self.addCleanup(origin.stop)
             recorder = CookieRecorder(Starlette(routes=[probe_cookie_route(), Mount("/", app=server.app)]))
             live = uvicorn.Server(uvicorn.Config(recorder, host="127.0.0.1", port=port, log_level="warning"))
             thread = threading.Thread(target=live.run, daemon=True)
@@ -484,7 +489,7 @@ class Browser(unittest.TestCase):
         dom = done.stdout.decode("utf-8", "replace")
         failed = [html.unescape(t) for good, t in re.findall(r'<li data-pass="(\w+)">(.*?)</li>', dom) if good != "true"]
         report = re.search(r'id="selftest"[^>]*>서버 자체 시험 (\d+)/(\d+) 통과<', dom)
-        self.assertIsNotNone(report, "서버 자체 시험 결과가 화면에 나오지 않았어요")
+        self.assertIsNotNone(report, "서버 자체 시험 결과가 화면에 나오지 않았어요: " + re.sub(r"<[^>]+>", " ", dom)[-600:])
         self.assertEqual(failed, [])
         self.assertGreaterEqual(int(report.group(2)), 16)                                      # 4단계 시험 7개 포함
         self.assertEqual([json.loads(line)["id"] for line in saved.splitlines()], ["c3"])    # 동의한 피드백 1건이 저장됨

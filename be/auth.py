@@ -324,7 +324,8 @@ async def me(request: Request):
     if isinstance(data, JSONResponse):
         return data
     who = current(request)
-    out = {"version": "0.2", "logged_in": bool(who), "providers": available()}
+    from . import notice
+    out = {"version": "0.3", "logged_in": bool(who), "providers": available(), "notice": notice.current()}
     if who:
         out.update(plan=who[1], account=who[0], admin=who[0] in ADMIN_IDS)
     with db.get().tx() as q:

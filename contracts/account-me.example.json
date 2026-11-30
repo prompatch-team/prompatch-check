@@ -1,5 +1,5 @@
 {
-  "version": "0.2",
+  "version": "0.3",
   "logged_in": true,
   "providers": [
     "kakao",
@@ -11,5 +11,10 @@
   "enforce": false,
   "free_ai_drafts": null,
   "price_krw": null,
-  "trial_left": null
+  "trial_left": null,
+  "notice": {
+    "id": "2026-12-01-maint",
+    "text": "12월 1일 밤 10시에 10분 동안 점검해요.",
+    "level": "info"
+  }
 }
