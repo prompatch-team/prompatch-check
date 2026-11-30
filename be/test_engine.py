@@ -622,6 +622,35 @@ class Principles(unittest.TestCase):
         self.assertEqual((tagged["status"], tagged["draft_spans"]), ("kept", []))
         self.assertIn('"녹차" 1번', tagged["note"])
 
+    def test_p3_title_repeat_is_something_to_look_at(self):
+        """p3: 제목 안에서 같은 키워드를 되풀이하면 "직접 볼 것"으로 알려요 (2번 이상은 우리 기준, 지어낸 글)."""
+        kw = cond("keyword_count", {"keywords": ["달빛정원"], "min": 1, "pick": "any", "scope": "body"}, cid="c2")
+        in_title = cond("title_keyword", {"keywords": ["부산대 카페"], "pick": "any"})
+        body = "달빛정원에 다녀왔어요.\n\n조용해서 공부하기 좋았어요."
+        twice = "달빛정원 후기, 부산대 카페 달빛정원"
+        p = rule(run([in_title, kw], req(body, title=twice)), "p3")
+        self.assertEqual((p["status"], [(s.get("field"), twice[s["start"]:s["end"]]) for s in p["draft_spans"]]),
+                         ("hold", [("title", "달빛정원")] * 2))
+        self.assertIn('제목에 "달빛정원"이 2번 나와요(우리 기준). 한 번으로 줄일지 확인해 보세요', p["note"])
+        # 한 번이면 전과 같아요
+        self.assertEqual(rule(run([in_title, kw], req(body, title="부산대 카페 달빛정원 후기")), "p3")["status"], "kept")
+        # 가이드의 제목 키워드도 봐요. 본문 키워드 횟수가 가이드에 없어도 제목은 볼 수 있어요
+        only_title = rule(run(in_title, req(body, title="부산대 카페 추천, 부산대 카페 달빛정원")), "p3")
+        self.assertEqual((only_title["status"], len(only_title["draft_spans"])), ("hold", 2))
+        self.assertIn('"부산대 카페"가 2번', only_title["note"])
+        self.assertIn("키워드 횟수가 없어서", rule(run(in_title, req(body, title="부산대 카페 달빛정원")), "p3")["note"])
+        # 긴 키워드 안에 든 짧은 키워드는 따로 세지 않아요
+        short = cond("keyword_count", {"keywords": ["카페"], "min": 1, "pick": "any", "scope": "body"}, cid="c3")
+        self.assertEqual(rule(run([in_title, short], req("카페에 다녀왔어요.", title="부산대 카페 달빛정원 카페 후기")), "p3")["status"], "kept")
+        self.assertEqual(rule(run([in_title, short], req("카페에 다녀왔어요.", title="부산대 카페, 조용한 카페, 예쁜 카페")), "p3")["status"], "hold")
+        # 제목을 모르면 보지 않아요
+        self.assertEqual(rule(run([in_title, kw], req(body)), "p3")["status"], "kept")
+        # 본문 반복이 함께 있으면 고칠 것이고, 제목 이야기를 뒤에 붙여요
+        both = rule(run([in_title, kw], req("달빛정원 좋아요. 달빛정원 또 가요.", title=twice)), "p3")
+        self.assertEqual((both["status"], [s.get("field") for s in both["draft_spans"]]), ("missing", ["title", "title", None, None]))
+        self.assertIn("이어진 두 문장", both["note"])
+        self.assertIn("제목에", both["note"])
+
     def test_p3_skips_guide_phrase(self):
         """p3: 가이드가 정한 문구(협찬 문구, 꼭 넣을 문구) 안의 키워드는 반복으로 세지 않아요 (지어낸 글, #50 시험)."""
         phrase = "본 포스팅은 달빛정원으로부터 음료를 제공받아 작성되었습니다."

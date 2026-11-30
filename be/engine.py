@@ -61,6 +61,7 @@ KEYWORD_REPEAT_FACTOR = _setting("PROMPATCH_KEYWORD_REPEAT_FACTOR", 2)
 #   - 사진 설명(캡션): 요청의 captions 자리. 기본은 세요. PROMPATCH_COUNT_CAPTIONS=0이면 빼요.
 #     요청에 count_captions(참/거짓)가 있으면 그 값을 써요 (화면의 "설정").
 COUNT_CAPTIONS = os.environ.get("PROMPATCH_COUNT_CAPTIONS", "1").strip() != "0"
+TITLE_REPEAT_MIN = 2          # p3: 제목 안에 같은 키워드가 이 횟수 이상이면 "직접 볼 것" (우리 기준. 공식 숫자는 없어요)
 TITLE_FRONT_SHARE = 0.5       # 제목 키워드 위치 안내: 제목 앞 절반 안에서 시작하면 "앞쪽" (우리 기준)
 BODY_FRONT_CHARS = 300        # 본문 키워드 위치 안내: 본문 앞 300자 안에 한 번 나오면 "앞부분" (우리 기준)
 MAX_SPANS = 200               # 항목 하나가 돌려주는 위치 개수의 상한 (응답이 한없이 커지는 것을 막아요)
@@ -81,6 +82,8 @@ FTC_NOTE = "공정위가 부적절하다고 밝힌 표현이에요"             
 NAVER_NOTE = "네이버가 불리하다고 밝힌 패턴이에요"               # p4, p5
 # p3: 공식 숫자 기준이 없어서 공식 안내 문장만 옮기고 "확인해 보세요"까지만 말해요
 KEYWORD_NOTE = "네이버는 관련 없는 키워드를 억지로 넣지 말라고 안내해요. 확인해 보세요"
+# p3 제목: 네이버 검색 공식블로그(2016) "제목은 글의 내용을 대표할 수 있는, 명확하고 간결한 것이 좋습니다". 횟수 기준은 우리가 정했어요
+TITLE_REPEAT_NOTE = "한 번으로 줄일지 확인해 보세요. 네이버는 제목을 명확하고 간결하게 쓰라고 안내해요"
 TITLE_UNKNOWN = "제목을 몰라서 아직 못 봤어요. 제목을 적어 주시면 함께 볼게요"
 
 
@@ -1216,8 +1219,37 @@ def repeat_free_ranges(conds, d) -> list[tuple[int, int]]:
     return out
 
 
+def title_repeats(conds, d) -> list[tuple[str, list[int]]]:
+    """제목 안에서 TITLE_REPEAT_MIN번 이상 나오는 가이드 키워드와 그 자리 (우리 기준).
+    가이드의 제목 키워드와 본문 키워드를 함께 봐요. 제목을 모르면 보지 않아요.
+    긴 키워드부터 세고, 그 안에 든 짧은 키워드는 따로 세지 않아요 ("부산대 카페" 안의 "카페")."""
+    if d.title is None:
+        return []
+    words: list[str] = []
+    for kind in ("title_keyword", "keyword_count"):
+        for c in countable(conds, kind):
+            try:
+                words += strs(c["params"]["keywords"])
+            except (KeyError, TypeError, ValueError):
+                continue
+    taken, out = [], []
+    for k in sorted(dict.fromkeys(words), key=len, reverse=True):
+        hits = [s for s in find_all(d.title, k) if not any(a <= s and s + len(k) <= b for a, b in taken)]
+        taken += [(s, s + len(k)) for s in hits]
+        if len(hits) >= TITLE_REPEAT_MIN:
+            out.append((k, hits))
+    return out
+
+
 def p3(conds, d):
     label = "같은 키워드 반복 없음"
+    # 제목 안의 되풀이: 고치라고 하지 않고 "직접 볼 것"으로만 알려요 (횟수 기준이 우리 기준이라서)
+    in_title = title_repeats(conds, d)
+    title_spans = [span("title", s, s + len(k)) for k, hits in in_title for s in hits]
+    title_note = ""
+    if in_title:
+        said = ". ".join(f'제목에 "{k}"{josa(k, "ga")} {len(hits)}번 나와요' for k, hits in in_title)
+        title_note = f"{said}(우리 기준). {TITLE_REPEAT_NOTE}"
     limits: dict[str, int] = {}
     for c in countable(conds, "keyword_count"):
         try:
@@ -1227,6 +1259,8 @@ def p3(conds, d):
         except (KeyError, TypeError, ValueError):
             continue
     if not limits:
+        if title_note:
+            return principle("p3", label, "hold", title_note, title_spans)
         return principle("p3", label, "hold", "가이드에 키워드 횟수가 없어서 아직 못 봤어요")
 
     spans, notes, most = [], [], None
@@ -1252,7 +1286,10 @@ def p3(conds, d):
             spans += twice
             notes.append(f'이어진 두 문장에 "{k}"{josa(k, "ga")} 반복돼요')
     if notes:
-        return principle("p3", label, "missing", f"{'. '.join(notes)}(우리 기준). {KEYWORD_NOTE}", spans)
+        note = f"{'. '.join(notes)}(우리 기준). {KEYWORD_NOTE}" + (f". {title_note}" if title_note else "")
+        return principle("p3", label, "missing", note, title_spans + spans)
+    if title_note:
+        return principle("p3", label, "hold", title_note, title_spans)
     k, n, need = most
     return principle("p3", label, "kept",
                      f'"{k}" {n}번이에요. 가이드 숫자({need}번)의 {KEYWORD_REPEAT_FACTOR}배를 넘으면 알려요(우리 기준)')
