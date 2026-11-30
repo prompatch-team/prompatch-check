@@ -168,6 +168,9 @@ HARNESS = r"""
  // 결과는 시험 서버로 보내요 (화면을 덤프하는 방식은 결과를 쓰기 전에 끝나 버리곤 했어요)
  const report = data => fetch(PROMPATCH_SERVER + '/api/harness-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
  try {
+  // 로그인 쿠키를 먼저 심고(확장은 서버 주소 권한이 있어 쿠키가 같이 가요), 내 계정을 한 번 물어요. 점검 요청에는 실리지 않아야 해요
+  await fetch(PROMPATCH_SERVER + '/probe-cookie', { credentials: 'include' });
+  await Account.load();
   // 진짜 읽기를 먼저 한 번: 지금 탭은 네이버 글쓰기 화면이 아니라서(확장 화면) "찾지 못했어요"가 나와야 해요
   const real = await Panel.read();
   const page = html => new DOMParser().parseFromString(html, 'text/html');
@@ -400,8 +403,10 @@ class InBrowser(unittest.TestCase):
                 arrived.set()
                 return JSONResponse({"ok": True})
 
-            outer = Starlette(routes=[Route("/api/harness-out", harness_out, methods=["POST"]), Mount("/", app=server.app)])
-            live = uvicorn.Server(uvicorn.Config(outer, host="127.0.0.1", port=port, log_level="warning"))
+            from be.test_server import CookieRecorder, probe_cookie_route
+            recorder = CookieRecorder(Starlette(routes=[Route("/api/harness-out", harness_out, methods=["POST"]), probe_cookie_route(),
+                                                        Mount("/", app=server.app)]))
+            live = uvicorn.Server(uvicorn.Config(recorder, host="127.0.0.1", port=port, log_level="warning"))
             thread = threading.Thread(target=live.run, daemon=True)
             thread.start()
             try:
@@ -411,16 +416,19 @@ class InBrowser(unittest.TestCase):
                     time.sleep(0.05)
                 self.assertTrue(live.started, "서버가 뜨지 않았어요")
                 # 화면을 열어 두려고 --dump-dom을 써요 (덤프한 내용은 쓰지 않아요. 결과는 위 주소로 와요)
-                subprocess.run(
+                shown = subprocess.run(
                     [browser, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={tmp}/profile", f"--load-extension={out}",
                      "--virtual-time-budget=600000", "--dump-dom", f"chrome-extension://{ext_id}/panel.html"], capture_output=True, timeout=180)
                 arrived.wait(timeout=5)
             finally:
                 live.should_exit = True
                 thread.join(timeout=10)
-        self.assertIn("got", box, "확장 화면에서 시험 결과가 오지 않았어요 (확장을 못 불러왔거나 스크립트 오류)")
+        self.assertIn("got", box, "확장 화면에서 시험 결과가 오지 않았어요 (확장을 못 불러왔거나 스크립트 오류): "
+                      + shown.stdout.decode("utf-8", "replace")[-400:] + shown.stderr.decode("utf-8", "replace")[-400:])
         got = box["got"]
         self.assertNotIn("harnessError", got, got.get("harnessError"))
+        from be.test_server import assert_cookieless
+        assert_cookieless(self, recorder.seen)                       # 확장: 점검 요청은 쿠키 없이 (2026-11-29)
         # 처음 화면: 글을 붙여 넣는 칸과 제목 칸이 없고, 누르면 읽는다고 알려요
         self.assertEqual((got["before"]["draftBox"], got["before"]["titleBox"]), (False, False))
         self.assertIn('"점검하기"를 누르면', got["before"]["lead"])
