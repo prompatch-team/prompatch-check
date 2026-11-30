@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "결제 시작 (연결 ⑤, 0.1)",
+  "description": "POST /api/billing/start의 응답. 화면은 이 값으로 토스 카드 등록창을 열어요. 금액은 서버 설정 파일에서 와요. 테스트 키(test_ck)만이에요.",
+  "type": "object",
+  "required": [
+    "version",
+    "client_key",
+    "customer_key",
+    "amount",
+    "order_name",
+    "success_url",
+    "fail_url"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "0.1"
+    },
+    "client_key": {
+      "type": "string",
+      "pattern": "^test_ck"
+    },
+    "customer_key": {
+      "type": "string",
+      "minLength": 22,
+      "maxLength": 50
+    },
+    "amount": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "order_name": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "success_url": {
+      "type": "string"
+    },
+    "fail_url": {
+      "type": "string"
+    }
+  }
+}

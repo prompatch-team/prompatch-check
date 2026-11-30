@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "결제 내역 (연결 ⑤, 0.1)",
+  "description": "POST /api/billing/history의 응답. 카드는 토스가 준 가려진 번호와 카드사 코드만, 빌링키는 들어 있지 않아요.",
+  "type": "object",
+  "required": [
+    "version",
+    "available",
+    "price_krw",
+    "plan",
+    "subscription",
+    "payments"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "0.1"
+    },
+    "available": {
+      "type": "boolean",
+      "description": "지금 결제를 시작할 수 있는지 (테스트 키·가격이 있을 때)"
+    },
+    "price_krw": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "plan": {
+      "enum": [
+        "free",
+        "pass"
+      ]
+    },
+    "subscription": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "status",
+            "card_hint",
+            "current_period_end",
+            "canceled_at"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "enum": [
+                "charging",
+                "active",
+                "canceled",
+                "ended"
+              ]
+            },
+            "card_hint": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "current_period_end": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "canceled_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "payments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "order_id",
+          "amount",
+          "status",
+          "approved_at",
+          "receipt_url",
+          "created_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "order_id": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "paid",
+              "failed",
+              "refunded"
+            ]
+          },
+          "approved_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "receipt_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "version": "0.1",
+  "client_key": "test_ck_example0000000000",
+  "customer_key": "ppc_0123456789abcdef01234567",
+  "amount": 1234,
+  "order_name": "프롬패치 점검 패스 1개월",
+  "success_url": "http://127.0.0.1:8000/billing/success",
+  "fail_url": "http://127.0.0.1:8000/billing/fail"
+}
