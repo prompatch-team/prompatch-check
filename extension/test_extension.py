@@ -39,6 +39,10 @@ TEST_KEY = ("MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm3npnbL+Me/qRANPr0TSObJ
 TITLE = "시험맛집 라떼 후기"
 TITLE_BLOCK = ('<div class="se-component se-documentTitle"><div class="se-component-content"><div class="se-section se-section-documentTitle">'
                '<div class="se-module se-module-text se-title-text"><p class="se-text-paragraph">{}</p></div></div></div></div>')
+# 제목 배경 사진을 넣으면 제목 칸 안에 생기는 단추 글자 (class 이름은 #50 시험에서 본 것, 글자는 단추 이름)
+COVER_BUTTONS = ('<span class="se-cover-button-label">위치이동</span><span class="se-cover-button-label">제목 배경 사진 삭제</span>'
+                 '<span class="se-cover-button se-cover-button-discard-position">취소</span>'
+                 '<span class="se-cover-button se-cover-button-confirm-position">확인</span>')
 
 
 def read(name: str) -> str:
@@ -162,6 +166,7 @@ HARNESS = r"""
     before, view: S.view, ai: S.aiState, error: S.error, request: S.res && S.res.request, paste,
     summary: $('summary') && $('summary').textContent, edit: $('edit') && $('edit').textContent,
     emptyTitle: Panel.clean({ title: DATA.emptyTitle, body: '' }).title,
+    coverTitle: Panel.clean({ title: DATA.coverTitle, body: '' }).title, plainCoverTitle: Panel.clean({ title: DATA.plainCoverTitle, body: '' }).title,
     privacy: document.getElementById('privacy-link').href, useAi: S.ai, real, grabbed,
   });
  } catch (why) {                                         // 시험 코드가 멈추면 어디서 멈췄는지 보여 줘요
@@ -220,6 +225,9 @@ class InBrowser(unittest.TestCase):
         ext_id = "".join(chr(ord("a") + int(c, 16)) for c in hashlib.sha256(base64.b64decode(TEST_KEY)).hexdigest()[:32])
         data = {"guide": text("samples", "guide-sample.md"), "title": TITLE_BLOCK.format(f'<span class="se-fs32 __se-node">{TITLE}</span>'),
                 "emptyTitle": TITLE_BLOCK.format('<span class="se-placeholder __se_placeholder se-fs32">제목</span>'),
+                "coverTitle": TITLE_BLOCK.format(f'<span class="se-ff-nanumgothic se-fs32 __se-node">{TITLE[:5]}</span>'
+                                                 f'<span class="se-fs32 __se-node">{TITLE[5:]}</span>' + COVER_BUTTONS),
+                "plainCoverTitle": TITLE_BLOCK.format(f'<span class="se-fs32">{TITLE}</span>' + COVER_BUTTONS),
                 "body": '<div class="se-main-container">' + text("samples", "editor", "editor-test.html") + "</div>",
                 "viewer": text("samples", "viewer", "viewer-test.html")}
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
@@ -273,6 +281,8 @@ class InBrowser(unittest.TestCase):
         self.assertEqual((got["request"]["photo_count"], got["request"]["video_count"], got["request"]["has_map"]), (7, 1, True))
         self.assertEqual(got["request"]["title"], TITLE)
         self.assertEqual(got["emptyTitle"], "")                    # 빈 제목 칸의 안내 글자는 제목이 아니에요
+        # 제목 배경 사진의 단추 글자는 제목이 아니에요: 제목 글 요소(__se-node)만 이어 붙이고, 그 요소가 없을 때도 단추는 빼요
+        self.assertEqual((got["coverTitle"], got["plainCoverTitle"]), (TITLE, TITLE))
         # 글쓰기 화면만 읽어요: 발행된 글(보기 화면)과 다른 페이지는 읽지 않고, 네이버가 아닌 탭에서는 찾지 못했다고 알려요
         self.assertEqual(got["grabbed"], {"editor": True, "viewer": None, "other": None})
         self.assertIn("se-main-container", text("samples", "viewer", "viewer-test.html"))      # 보기 화면도 같은 class를 써요

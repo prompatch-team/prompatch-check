@@ -550,6 +550,55 @@ class Principles(unittest.TestCase):
         self.assertEqual((tagged["status"], tagged["draft_spans"]), ("kept", []))
         self.assertIn('"녹차" 1번', tagged["note"])
 
+    def test_p3_skips_guide_phrase(self):
+        """p3: 가이드가 정한 문구(협찬 문구, 꼭 넣을 문구) 안의 키워드는 반복으로 세지 않아요 (지어낸 글, #50 시험)."""
+        phrase = "본 포스팅은 달빛정원으로부터 음료를 제공받아 작성되었습니다."
+        text = phrase + "\n\n달빛정원은 부산대 정문에서 걸어서 5분이에요. 조용해서 공부하기 좋았어요.\n\n라떼가 고소했어요."
+        kw = cond("keyword_count", {"keywords": ["달빛정원"], "min": 3, "pick": "any", "scope": "body"}, cid="c2")
+        top = cond("disclosure", {"phrase": phrase, "position": "top"})
+        for fixed in (top, cond("required_phrase", {"phrase": phrase})):
+            p = rule(run([fixed, kw], req(text)), "p3")
+            self.assertEqual((p["status"], p["draft_spans"]), ("kept", []), fixed["type"])
+            self.assertIn('"달빛정원" 1번', p["note"])
+        # 문구 밖에서 이어지면 전처럼 알려요. 조사는 받침에 맞춰요
+        both = rule(run([top, kw], req(text.replace("조용해서", "달빛정원은 조용해서"))), "p3")
+        self.assertEqual((both["status"], len(both["draft_spans"])), ("missing", 2))
+        self.assertIn('"달빛정원"이 반복돼요', both["note"])
+        # 가이드가 정한 문구를 글에 쓰지 않았으면 뺄 자리가 없어요 (다르게 쓴 협찬 문장은 전처럼 세요)
+        other = cond("disclosure", {"phrase": "달빛정원 협찬을 받아 쓴 글입니다.", "position": "top"})
+        self.assertEqual(rule(run([other, kw], req(text)), "p3")["status"], "missing")
+        many = rule(run(cond("keyword_count", {"keywords": ["달빛정원"], "min": 1, "pick": "any", "scope": "body"}),
+                        req("달빛정원 좋아요.\n\n맛있어요.\n\n달빛정원 또.\n\n그래요.\n\n달빛정원 끝.")), "p3")
+        self.assertIn('"달빛정원"을 3번 썼어요', many["note"])
+
+    def test_p3_skips_the_accepted_disclosure_sentence(self):
+        """p3: 가이드가 협찬 문구를 정하지 않았으면, 협찬 표시로 인정한 문장 하나만 반복으로 세지 않아요 (지어낸 글)."""
+        first = "달빛정원에서 음료를 제공받아 썼어요."
+        text = first + "\n\n달빛정원은 부산대 정문에서 걸어서 5분이에요. 조용해서 공부하기 좋았어요."
+        kw = cond("keyword_count", {"keywords": ["달빛정원"], "min": 3, "pick": "any", "scope": "body"}, cid="c2")
+        for conds in ([cond("disclosure", {"phrase": None, "position": "top"}), kw],
+                      [cond("disclosure", {"phrase": None, "position": None}), kw], [kw]):      # 끝은 협찬 항목이 없는 가이드 (p1만)
+            out = run(conds, req(text))
+            self.assertEqual((rule(out, "p3")["status"], rule(out, "p3")["draft_spans"]), ("kept", []), len(conds))
+            # 뺀 문장은 카드가 "잘 지킨 것"으로 보여 주는 바로 그 문장이에요
+            shown = (out["results"][0] if len(conds) == 2 else rule(out, "p1"))
+            self.assertEqual((shown["status"], [cut(text, s) for s in shown["draft_spans"]]), ("kept", [first]))
+        # 하나만 빼요: 협찬 표현이 든 문장이 더 있으면 그 문장부터는 전처럼 세요
+        two = rule(run([kw], req(text.replace("\n\n", " 달빛정원 협찬으로 다녀왔어요.\n\n", 1))), "p3")
+        self.assertEqual((two["status"], len(two["draft_spans"])), ("missing", 2))
+        # 협찬 표시가 아닌 문장은 전과 같아요
+        self.assertEqual(rule(run([kw], req("달빛정원에 다녀왔어요.\n\n달빛정원은 조용해요.")), "p3")["status"], "missing")
+        # 협찬 표시가 제목에 있어도, 본문 첫 문단에 협찬 표현이 든 문장이 있으면 그 문장은 빼요
+        titled = run([kw], req(text, title="달빛정원 협찬 후기"))
+        self.assertEqual([s.get("field") for s in rule(titled, "p1")["draft_spans"]], ["title"])       # 카드는 제목을 보여 줘요
+        self.assertEqual((rule(titled, "p3")["status"], rule(titled, "p3")["draft_spans"]), ("kept", []))
+        # 첫 문단 밖의 협찬 문장은 건드리지 않아요 (제목에 협찬 표시가 있고 본문 첫 문단은 보통 문장일 때)
+        later = "달빛정원에 다녀왔어요.\n\n맛있어요.\n\n달빛정원에서 음료를 제공받았어요.\n\n달빛정원은 조용해요."
+        out = rule(run([kw], req(later, title="달빛정원 협찬 후기")), "p3")
+        self.assertEqual((out["status"], starts(out)), ("missing", [later.index("달빛정원에서"), later.rindex("달빛정원")]))
+        plain = run([kw], req("달빛정원에 다녀왔어요.\n\n달빛정원은 조용해요.", title="달빛정원 협찬 후기"))
+        self.assertEqual((rule(plain, "p1")["status"], rule(plain, "p3")["status"]), ("kept", "missing"))
+
     def test_p4_counts_addresses_once_and_skips_required_links(self):
         def links(n):
             return [{"url": f"https://example.invalid/{i}", "start": None} for i in range(n)]
