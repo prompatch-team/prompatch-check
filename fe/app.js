@@ -46,6 +46,7 @@ const S = {
   judging: false, judgeMsg: '', judged: null, last: null, changed: null,
   selected: null,
   campaign: null,                   // 보관함에서 고른(또는 방금 넣은) 캠페인
+  onboarded: true,                  // 첫 사용 안내를 닫았는지. 저장소에서 읽기 전에는 보이지 않게 true로 시작해요
 };
 
 // ── 공통 ─────────────────────────────────────────────────────────────────
@@ -83,6 +84,23 @@ function dueNow() {
   const saved = VAULT && S.campaign && VAULT.get(S.campaign);
   const day = saved ? saved.deadline : Calendar.deadline(S.readGuide);
   return day ? { name: saved ? saved.name : Calendar.nameOf(S.readGuide), day } : null;
+}
+// 첫 사용 안내 (처음 온 사람에게 한 번). "알겠어요"를 누르면 이 기기 안(store.js)에 기억해요. 차례가 있는 일이라 번호를 붙여요
+const ONBOARD_KEY = 'pp.onboarded';
+function onboard() {
+  if (S.onboarded) return null;
+  const close = async () => {
+    S.onboarded = true;
+    if (typeof Store === 'object') await Store.set({ [ONBOARD_KEY]: true });
+    render();
+  };
+  return h('section', { class: 'onboard', id: 'onboard', 'aria-labelledby': 'onboard-title' },
+    h('h2', { id: 'onboard-title', text: '처음이라면 이렇게 써 보세요' }),
+    h('ol', { class: 'onboard-steps' },
+      h('li', { text: '체험단 가이드를 붙여 넣고 "보관함에 넣기"를 눌러요. 마감일과 주요 항목을 읽어 둬요.' }),
+      h('li', { text: SOURCE ? '네이버 블로그 글쓰기 화면을 연 채로 "점검하기"를 눌러요.' : '블로그 글쓰기 화면에서 글을 모두 복사해 "내 글" 칸에 붙여 넣어요.' }),
+      h('li', { text: '고칠 것과 그 자리를 보고 고친 뒤 "다시 확인"을 눌러요.' })),
+    button('알겠어요', 'quiet', close, { id: 'onboard-close' }));
 }
 
 // 고른 캠페인의 머리: 이름, 마감일과 주요 항목, 큰 D-day (다이어리 화면). 고른 캠페인이 없으면 없어요
@@ -230,6 +248,7 @@ function viewInput() {
       h('p', { class: 'lead', text: SOURCE ? '가이드를 붙여 넣고 "점검하기"를 누르면, 빠진 것과 그 자리를 짚어 드릴게요. 글은 대신 쓰지 않아요.'
         : '두 칸에 붙여 넣으면, 빠진 것과 그 자리를 글 위에 짚어 드릴게요. 글은 대신 쓰지 않아요.' })),
     S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
+    onboard(),
     campHead(),
     h('div', { class: 'desk' },
       sheet('guide', '가이드', '캠페인 페이지에 있는 가이드 글이에요', guide,
@@ -249,6 +268,7 @@ function viewInput() {
         h('summary', { text: '점검 설정' }),
         h('label', { class: 'opt', for: 'opt-captions' }, captions, h('span', { text: '사진 설명(캡션)도 글자 수에 넣기' })),
         h('label', { class: 'opt', for: 'opt-tips' }, tips, h('span', { text: '도움이 될 팁 보기 (키워드를 넣을 자리, 띄어쓰기 안내). 결과와 고칠 것 개수에는 넣지 않아요.' })))),
+    S.onboarded && button('사용 안내 다시 보기', 'link', () => { S.onboarded = false; render(); $('onboard').scrollIntoView(); }, { id: 'onboard-open' }),
     Api.mock && h('details', { class: 'samples', id: 'samples' },
       h('summary', { text: '예시로 해 보기' }),
       h('div', { class: 'sample-list' }, Api.scenarios.map(s => button(s.name, 'quiet', () => {
@@ -832,6 +852,7 @@ function viewResult() {
 
 render();
 if (VAULT) VAULT.load().then(render);                  // 보관함은 저장소에서 읽어 온 뒤에 한 번 더 그려요
+if (typeof Store === 'object') Store.get(ONBOARD_KEY).then(got => { S.onboarded = !!got[ONBOARD_KEY]; render(); });   // 첫 사용 안내를 닫은 적이 있는지
 
 // 자체 시험과 화면 확인용 (평소에는 불러오지 않아요)
 if (/^#(selftest|selftest-server|shot-\d)$/.test(location.hash)) document.body.append(h('script', { src: 'selftest.js' }));

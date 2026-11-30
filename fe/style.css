@@ -537,5 +537,13 @@ sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-heig
   .page .input-sheet > .sheet-help { grid-column: 1 / -1; text-align: left; }
 }
 
+/* 첫 사용 안내: 종이 위에 붙인 메모 한 장 (각진 노트, 왼쪽에 먹색 선) */
+.onboard { margin: var(--s-4) 0 var(--s-5); padding: var(--s-4) var(--s-5); background: var(--c-surface); border: 1px solid var(--c-line);
+  box-shadow: inset 4px 0 0 var(--c-text); display: grid; gap: var(--s-2); justify-items: start; }
+.onboard h2 { font-size: var(--t-md); }
+.onboard-steps { margin: 0; padding-left: 1.4em; display: grid; gap: var(--s-1); font-size: var(--t-sm); }
+.onboard-steps li::marker { font-weight: 700; }
+#onboard-open { font-size: var(--t-xs); }
+
 
 
