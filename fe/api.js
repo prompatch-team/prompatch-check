@@ -1,5 +1,5 @@
 // 서버와 만나는 곳은 이 파일 하나예요. 화면(app.js)은 Api.extract, Api.check, Api.judge, Api.feedback, Api.draft, Api.event만 불러요.
-// 로그인·내 계정(account.js)은 Api.me, Api.consent, Api.logout, Api.deleteAccount, Api.loginUrl을, 관리자 화면(admin.js)은 Api.adminStats를 불러요.
+// 로그인·내 계정(account.js)은 Api.me, Api.consent, Api.logout, Api.deleteAccount, Api.loginUrl을, 관리자 화면(admin.js)은 Api.adminStats를, 결제 화면(billing.js)은 Api.billingStart·billingCancel·billingHistory를 불러요.
 //
 // - 서버에서 열었을 때(http, https): 우리 서버의 /api/ 주소만 불러요. 다른 곳으로는 아무것도 보내지 않아요.
 //   가이드와 원고는 점검하려고 우리 서버로 보내고, 서버는 저장하지 않아요.
@@ -108,6 +108,10 @@ const Api = (() => {
     async logout() { return post('logout', {}, 10000, true); },
     // 탈퇴: 서버의 계정을 바로 지워요
     async deleteAccount() { return post('account/delete', { confirm: true }, 10000, true); },
+    // 결제 (be/billing.py, 토스 테스트 모드만. contracts/billing-start, billing-history)
+    async billingStart(agree) { return post('billing/start', agree, 10000, true); },
+    async billingCancel() { return post('billing/cancel', {}, 30000, true); },
+    async billingHistory() { return post('billing/history', {}, 10000, true); },
     // 관리자 지표 (개수만, 관리자 계정만)
     async adminStats() { return post('admin/stats', {}, 10000, true); },
     // 카카오·구글 로그인 화면으로 가는 우리 서버 주소 (요청을 보내지 않아요. 링크로만 써요)

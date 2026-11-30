@@ -68,6 +68,7 @@ const Account = (() => {
         h('p', { id: 'account-plan', text: me.plan === 'pass' ? '점검 패스를 쓰고 있어요.'
           : me.trial_left != null ? `무료로 쓰고 있어요. AI 초안 ${me.trial_left}번 더 써 볼 수 있어요.` : '무료로 쓰고 있어요.' }),
         h('a', { class: 'link', href: `${inExtension ? PROMPATCH_SERVER : ''}/pass.html`, ...(inExtension ? { target: '_blank', rel: 'noopener' } : {}), text: '무료와 점검 패스' }),
+        h('a', { class: 'link', href: `${inExtension ? PROMPATCH_SERVER : ''}/billing.html`, ...(inExtension ? { target: '_blank', rel: 'noopener' } : {}), text: '결제 내역' }),
         me.admin ? h('a', { class: 'link', href: `${inExtension ? PROMPATCH_SERVER : ''}/admin.html`, ...(inExtension ? { target: '_blank', rel: 'noopener' } : {}), text: '관리자 지표' }) : null,
         button('로그아웃', 'link', logout, { id: 'logout' }),
         h('div', { class: 'account-leave' },

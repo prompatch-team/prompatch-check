@@ -21,7 +21,7 @@ from fe import make_analyze, make_mock
 FE = Path(__file__).resolve().parent
 ROOT = FE.parent
 OURS = ("index.html", "privacy.html", "404.html", "style.css", "api.js", "reader.js", "results.js", "calendar.js", "style.js", "draft.js",
-        "store.js", "vault.js", "voice.js", "plan.js", "app.js", "account.js", "signup.html", "terms.html", "pass.html", "admin.html", "admin.js", "selftest.js")      # 손으로 쓴 파일
+        "store.js", "vault.js", "voice.js", "plan.js", "app.js", "account.js", "signup.html", "terms.html", "pass.html", "admin.html", "admin.js", "billing.html", "billing.js", "refund.html", "selftest.js")      # 손으로 쓴 파일
 ALL = OURS + ("analyze.js", "mock-data.js")
 NOTICE = "점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요."
 # 처리방침 페이지가 근거로 거는 공식 문서 주소. 이것 말고는 화면 파일에 바깥 주소가 없어야 해요.
@@ -35,6 +35,7 @@ OFFICIAL_LINKS = (
 NAVER_LINKS = ("https://search.naver.com/search.naver?query=", "https://datalab.naver.com/keyword/trendSearch.naver")
 # 3단계(캘린더): 마감일을 구글 캘린더에 넣는 화면을 새 탭으로 여는 링크. calendar.js에만 있고, 요청은 보내지 않아요.
 GOOGLE_CALENDAR = "https://calendar.google.com/calendar/render?action=TEMPLATE"
+TOSS_SDK = "https://js.tosspayments.com/v2/standard"      # 결제 화면(billing.html)만. TODO(카티): 테스트 키로 처음 돌릴 때 주소 확인
 
 
 def read(name: str) -> str:
@@ -404,7 +405,7 @@ class Rules(unittest.TestCase):
         # 로그인 쿠키는 계정 주소(me, consent, logout, account/delete)에만 실어요. 점검·AI 요청에는 싣지 않아요 (누가 점검했는지 서버가 모르게)
         self.assertIn("credentials: login ? 'include' : 'omit'", api)
         self.assertEqual(sorted(re.findall(r"post\('([\w/]+)'[^;]*?, true\)", api)),
-                         ["account/delete", "admin/stats", "consent", "draft", "judge", "logout", "me"])      # 계정 주소와 유료 기능(초안, AI로 확인하기)만
+                         ["account/delete", "admin/stats", "billing/cancel", "billing/history", "billing/start", "consent", "draft", "judge", "logout", "me"])      # 계정 주소와 유료 기능(초안, AI로 확인하기)만
         for name in OURS:
             text = read(name).replace("https://example.invalid/", "")      # 자체 시험의 지어낸 주소
             if name == "privacy.html":
@@ -415,7 +416,12 @@ class Rules(unittest.TestCase):
                     text = text.replace(f"'{link}'", "")
             if name == "calendar.js":                  # 구글 캘린더의 "일정 만들기" 화면을 새 탭으로 여는 링크 하나
                 text = text.replace(f"'{GOOGLE_CALENDAR}'", "", 1)
+            if name == "billing.html":                 # 결제 화면만 토스 결제 스크립트와 토스 주소를 허락해요 (2026-11-29, 아래에서 따로 봐요)
+                text = text.replace(f'<script src="{TOSS_SDK}"></script>', "", 1).replace("https://js.tosspayments.com", "").replace("https://*.tosspayments.com", "")
             self.assertIsNone(re.search(r"https?://", text), f"{name}에 밖의 주소가 있어요")
+        # 토스 스크립트는 결제 화면 하나에서만 불러요. 다른 화면의 보안 설정은 그대로예요
+        self.assertEqual([n for n in OURS if "tosspayments" in read(n)], ["billing.html"])
+        self.assertIn("connect-src 'self';", read("index.html"))
 
     def test_pasted_content_is_never_put_on_the_page_as_html(self):
         for name in ("app.js", "api.js", "analyze.js", "reader.js", "results.js", "selftest.js"):
