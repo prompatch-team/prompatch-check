@@ -56,7 +56,8 @@ camps = {f"cshot{i}aaaa": {"id": f"cshot{i}aaaa", "savedAt": "2026-11-29", "name
 (async () => { try {
   document.documentElement.style.maxWidth = '400px';
   await Account.load();                                  // 내 계정 확인(account.js)이 화면을 다시 그린 뒤에 시작해요 (타이머 없이)
-  await chrome.storage.local.set({ 'pp.campaigns': SHOT.camps });
+  await chrome.storage.local.set({ 'pp.campaigns': SHOT.camps, 'pp.onboarded': true });
+  S.onboarded = true;                                   // 캡처에서는 첫 사용 안내를 닫은 상태로
   await PromPatchVault.load();
   render();
   document.querySelector('[data-campaign="cshot0aaaa"] .vault-name').click();
@@ -86,5 +87,17 @@ for name, hash_ in (("panel-vault", ""), ("panel-draft", "#draft")):
         d = r.stdout.decode("utf-8", "replace"); print(name, d[d.find("<title>"):d.find("</title>")], "draft-box open" if "draft-box\" open" in d or "id=\"draft-box\" open" in d else "closed", d.count("draft-out"))
 srv.terminate()
 srv.wait()
+# 시안과 나란히: 왼쪽 시안 나(na-first-pc.png), 오른쪽 이번에 찍은 처음 화면 (둘 다 PC 1366px를 반으로 줄여요)
+if tag == "after":
+    pair = tmp / "pair.html"
+    pair.write_text(
+        '<!doctype html><meta charset="utf-8"><body style="margin:0;padding:16px;background:#fff;font:600 15px sans-serif;color:#222;display:flex;gap:16px">'
+        + "".join(f'<figure style="margin:0;width:683px"><figcaption style="margin-bottom:8px">{cap}</figcaption>'
+                  f'<img src="{(OUT / img).as_uri()}" style="width:683px;border:1px solid #bbb;display:block"></figure>'
+                  for cap, img in (("시안 나 (na-first-pc.png)", "na-first-pc.png"), ("적용 후 (app-after-first-pc.png)", "app-after-first-pc.png")))
+        + "</body>", encoding="utf-8")
+    subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={tmp / 'p-pair'}", "--hide-scrollbars",
+                    "--allow-file-access-from-files", "--window-size=1414,720", "--virtual-time-budget=4000",
+                    f"--screenshot={OUT / 'compare-first-pc.png'}", pair.as_uri()], capture_output=True, timeout=120)
 shutil.rmtree(tmp, ignore_errors=True)
 print("찍었어요:", sorted(p.name for p in OUT.glob(f"app-{tag}-*.png")))
