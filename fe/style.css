@@ -423,3 +423,18 @@ sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-heig
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ── 보관함 (웹과 확장 같이 써요. 옆 패널의 여백은 extension/panel.css) ── */
+/* 캠페인 보관함 */
+.vault { margin-bottom: var(--s-4); }
+.vault-row { display: block; }
+.vault-row .line { display: block; font-size: var(--t-sm); }
+.vault-name { font-weight: 700; text-align: left; }
+.vault-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-top: var(--s-1); }
+.vault-save { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-3); }
+.vault-save .hint { flex-basis: 100%; }
+.vault-save .hint:empty { display: none; }
+.vault-files { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-top: var(--s-3); }
+.vault-files .hint { flex-basis: 100%; }
+.vault-files .hint:empty { display: none; }
+

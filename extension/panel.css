@@ -2,3 +2,4 @@
 :root { --gutter: 12px; }
 .panel-brand { font-weight: 700; font-size: var(--t-md); }
 .top-in { display: flex; align-items: baseline; gap: var(--s-2); }
+/* 보관함의 모양은 fe/style.css에 있어요 (웹과 같이 써요) */

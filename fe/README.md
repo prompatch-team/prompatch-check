@@ -29,6 +29,8 @@
 | `reader.js`, `analyze.js` | 붙여 넣은 서식·글 → 점검 요청. `analyze.js`는 `tools/paste-test.html`에서 만들어요 (`python fe/make_analyze.py`, 손으로 고치지 않아요) |
 | `results.js` | 결과 그리기 (교정지, 메모, 팁, 키워드 링크) |
 | `api.js` | 서버와 만나는 유일한 곳. 파일로 열면 예시 모드 |
+| `store.js` | 이 기기 안의 저장소 한 곳. 웹은 이 브라우저(localStorage), 확장은 확장 저장소. 서버로 보내지 않아요 |
+| `vault.js` | 캠페인 보관함: 가이드를 캠페인별로 두고 마감일·캘린더, 마감 14일 뒤 지우기, 파일로 내보내기·가져오기. 웹에는 "이 브라우저에서 모두 지우기"도 있어요 |
 | `mock-data.js` | 예시 모드 데이터. 엔진을 돌려 만들어요 (`python fe/make_mock.py`, 손으로 고치지 않아요) |
 | `selftest.js`, `test_fe.py` | 화면 자체 시험과 확인 |
 | `privacy.html`, `404.html` | 개인정보 안내(초안), 없는 주소 화면 |
