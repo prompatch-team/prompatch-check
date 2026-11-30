@@ -122,6 +122,7 @@ AI 말투 초안을 만들 때 화면과 서버가 주고받아요 (`POST /api/d
 
 - 초안 요청(`draft-request`): `memo`(경험 메모. `kind`는 `what` 써 본 것, `good` 좋았던 점, `bad` 아쉬운 점, `photo` 사진 한 줄 설명), `style_card`(말투 카드. 없으면 `null`), 고치기일 때만 `fix`와 `previous`.
 - 초안 결과(`draft-result`): `title`, `blocks`(글과 사진·지도·동영상·링크 자리), `blanks`(남은 빈칸 수), `unsure`(표시한 문장 수), `progress`, `fix`, `model`.
+- 내 계정(`account-me`, 0.2): `POST /api/me`의 응답. `logged_in`, `providers`(켜진 로그인 방법), `enforce`, `free_ai_drafts`, `price_krw`, 로그인했을 때만 `plan`·`trial_left`·`account`(우리 계정 번호)·`admin`. 이름·이메일·카카오·구글 회원 번호는 없어요.
 - 글 문단의 문장(`parts`)마다 `from`이 있어요: 메모 줄 번호(`m1`…), `guide`(가이드 문구 그대로), `style`(말투 카드의 인사·마무리), `blank`(빈칸).
 - `unsure`는 코드가 정해요 (AI가 아니에요): `no_memo`(메모 번호 없음), `claim`(메모에 없는 평가 낱말), `advice`(권유), `number`(메모·가이드에 없는 숫자). 가이드 항목을 안내하는 문장(구매 링크 안내, 꼭 넣을 문구, 태그)은 `from`이 `guide`이고, 겪은 일을 말하지 않으면 표시하지 않아요. 화면은 `unsure` 문장을 노란색으로 보여 주고 "메모에 없는 내용이에요. 맞는지 확인해 주세요"라고 알려요. 문장을 지우지는 않아요.
 - `fixed: true`인 블록은 코드가 넣은 것이에요: 협찬 문구, 모자란 키워드 횟수만큼의 빈칸 문단, 꼭 넣을 문구, 태그 줄, 링크·지도·동영상 자리.

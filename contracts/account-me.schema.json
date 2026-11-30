@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "내 계정 (연결 ④, 0.2)",
+  "description": "POST /api/me의 응답. 로그인 전에도 불러요. 이름·이메일·회원 번호는 들어 있지 않아요. 플랜과 남은 횟수는 서버가 정해요(화면이 정하지 않아요).",
+  "type": "object",
+  "required": [
+    "version",
+    "logged_in",
+    "providers"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "0.2"
+    },
+    "logged_in": {
+      "type": "boolean"
+    },
+    "providers": {
+      "type": "array",
+      "description": "지금 켜진 로그인 방법. 서버에 키가 있는 것만. fake는 내 PC 시험용이에요",
+      "items": {
+        "enum": [
+          "kakao",
+          "google",
+          "fake"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "plan": {
+      "enum": [
+        "free",
+        "pass"
+      ],
+      "description": "로그인했을 때만"
+    },
+    "account": {
+      "type": "string",
+      "description": "우리가 무작위로 만든 계정 번호 (로그인했을 때만). 문의할 때 써요. 카카오·구글 회원 번호가 아니에요"
+    },
+    "admin": {
+      "type": "boolean",
+      "description": "관리자 지표를 볼 수 있는지 (로그인했을 때만)"
+    },
+    "enforce": {
+      "type": "boolean",
+      "description": "유료 기능을 잠그는 중인지. false면 세기만 해요 (시험 기간)"
+    },
+    "free_ai_drafts": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "무료로 써 볼 수 있는 AI 초안 수. null이면 제한 없음 (서버 설정 파일)"
+    },
+    "price_krw": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "description": "점검 패스 월 가격. null이면 미정 (서버 설정 파일)"
+    },
+    "trial_left": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "남은 무료 AI 초안 수 (로그인했을 때만). 점검 패스이거나 제한 없음이면 null"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "version": "0.2",
+  "logged_in": true,
+  "providers": [
+    "kakao",
+    "google"
+  ],
+  "plan": "free",
+  "account": "0f3c2a9d8e7b6a5f4c3b2a1d0e9f8a7b",
+  "admin": false,
+  "enforce": false,
+  "free_ai_drafts": null,
+  "price_krw": null,
+  "trial_left": null
+}
