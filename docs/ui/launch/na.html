@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시안 나: 체험단 다이어리</title>
+<!-- 디자인 시안이에요. 지어낸 예시(samples/guide-sample-2.md와 지어낸 캠페인)만 써요. 화면 코드가 아니에요. -->
+<style>
+@font-face { font-family: "Pretendard"; font-weight: 400; src: url("../../../fe/fonts/Pretendard-Regular.subset.woff2") format("woff2"); }
+@font-face { font-family: "Pretendard"; font-weight: 700; src: url("../../../fe/fonts/Pretendard-Bold.subset.woff2") format("woff2"); }
+
+:root {
+  --desk: #DCCFB4;        /* 크라프트 책상 */
+  --page: #FFFFFF;
+  --ink: #34383E;         /* 연필 */
+  --soft: #6A665E;        /* 보조 글자 */
+  --dot: #D3CEC4;         /* 도트 모눈 */
+  --red: #B83227;         /* 빨간 색연필: 고칠 것에만 */
+  --hl: #FFE066;          /* 형광 노랑: 메모에 없는 내용에만 */
+  --t1: #D4A21C; --t2: #7C9F86; --t3: #BE634A;   /* 캠페인 탭 색 (마감 차례로 돌아가며) */
+  --sans: "Pretendard", "Malgun Gothic", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--desk); color: var(--ink); font: 400 16px/1.6 var(--sans); font-variant-numeric: tabular-nums; }
+section.screen { display: none; }
+body[data-s="first"] #first, body[data-s="result"] #result, body[data-s="panel"] #panel { display: block; }
+
+.top { display: flex; align-items: center; gap: 20px; padding: 18px 40px; }
+.logo { font-weight: 700; font-size: 19px; letter-spacing: -0.02em; }
+.logo i { font-style: normal; color: var(--red); }
+.top nav { display: flex; gap: 6px; }
+.top nav span { padding: 6px 12px; border-radius: 999px; font-size: 15px; color: var(--soft); }
+.top nav span.on { background: var(--ink); color: #fff; }
+.top .me { margin-left: auto; font-size: 15px; }
+.top .me button { font: inherit; background: var(--page); border: 0; padding: 8px 14px; border-radius: 8px; }
+
+/* 공책: 왼쪽에 캠페인 인덱스 탭이 종이 밖으로 튀어나와요 */
+.book { position: relative; margin: 8px auto 48px; max-width: 1180px; padding-left: 168px; }
+.tabsL { position: absolute; left: 0; top: 36px; width: 176px; display: flex; flex-direction: column; gap: 10px; }
+.tab { display: block; padding: 10px 26px 10px 14px; border-radius: 10px 0 0 10px; color: #1F1D1A; }
+.tab .nm { font-weight: 700; font-size: 14px; display: block; line-height: 1.3; }
+.tab .dd { font-size: 13px; }
+.tab.a { background: var(--t1); } .tab.b { background: var(--t2); } .tab.c { background: var(--t3); color: #fff; }
+.tab.on { margin-right: -12px; box-shadow: -2px 2px 0 rgba(52,56,62,.18); }
+.tab.add { background: transparent; border: 1.5px dashed #8E8473; color: var(--ink); font-size: 14px; font-weight: 700; }
+.page { position: relative; background: var(--page); border-radius: 4px 14px 14px 4px; padding: 36px 48px 40px;
+  background-image: radial-gradient(var(--dot) 1.2px, transparent 1.3px); background-size: 22px 22px; background-position: 11px 11px;
+  box-shadow: 0 1px 0 #BFB297, 0 3px 0 #EDE6D6, 0 4px 0 #BFB297; }   /* 아래로 겹친 종이 몇 장 */
+
+/* 페이지 머리: 캠페인 이름과 큰 D-day */
+.head { display: grid; grid-template-columns: 1fr auto; align-items: end; border-bottom: 2px solid var(--ink); padding-bottom: 14px; margin-bottom: 24px; background: var(--page); }
+.head h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
+.head .when { color: var(--soft); font-size: 15px; }
+.dday { font-size: 64px; font-weight: 700; line-height: .9; letter-spacing: -0.04em; text-align: right; }
+.dday small { display: block; font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--soft); margin-bottom: 6px; }
+
+.cols { display: grid; grid-template-columns: 2fr 3fr; gap: 28px; }
+.blk { background: var(--page); }
+.blk label { font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; }
+.blk label span { font-weight: 400; font-size: 13px; color: var(--soft); }
+.in { margin-top: 8px; height: 380px; border: 1.5px solid var(--ink); border-radius: 8px; padding: 14px; font-size: 15px; color: var(--soft); white-space: pre-line; background: var(--page); }
+.title-in { margin-top: 8px; border: 0; border-bottom: 1.5px solid var(--ink); width: 100%; padding: 8px 2px; font: 700 17px var(--sans); color: var(--soft); background: none; }
+.row { display: flex; gap: 18px; align-items: center; margin-top: 22px; }
+.btn { font: 700 16px var(--sans); background: var(--ink); color: #fff; border: 0; padding: 13px 28px; border-radius: 10px; }
+.btn.line { background: var(--page); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.opt { font-size: 14px; color: var(--soft); display: flex; gap: 8px; align-items: center; }
+.opt i { width: 16px; height: 16px; border: 1.5px solid var(--ink); border-radius: 4px; }
+.foot { margin: 28px 0 0; font-size: 13px; color: var(--soft); background: var(--page); display: inline-block; }
+
+/* 결과: 펼친 두 쪽. 왼쪽 내 글, 오른쪽 남은 일 */
+.spread { display: grid; grid-template-columns: 1.25fr 1fr; gap: 0; }
+.left { padding-right: 36px; border-right: 1px solid #E3DED4; }
+.right { padding-left: 36px; }
+.post { background: var(--page); font-size: 17px; line-height: 2; }
+.post .t { font-weight: 700; font-size: 21px; margin-bottom: 8px; }
+.ph { font-size: 13px; color: var(--soft); border: 1.5px dashed #A59E91; padding: 1px 8px; border-radius: 6px; }
+.mk { text-decoration: underline var(--red) 2.5px; text-underline-offset: 4px; text-decoration-skip-ink: none; }
+.cn { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1.5px solid var(--red); color: var(--red); border-radius: 50%; font: 700 12px/1 var(--sans); vertical-align: 2px; margin: 0 2px; }
+.sum { display: flex; gap: 18px; font-size: 15px; background: var(--page); margin-bottom: 14px; }
+.sum b { font-size: 26px; margin-right: 3px; }
+.sum .f b { color: var(--red); }
+.todo { list-style: none; margin: 0; padding: 0; background: var(--page); }
+.todo li { display: grid; grid-template-columns: 26px 1fr; gap: 8px; padding: 12px 0; border-top: 1px solid #E3DED4; }
+.box { width: 20px; height: 20px; border: 2px solid var(--ink); border-radius: 4px; margin-top: 3px; }
+.box.round { border-radius: 50%; border-style: dashed; border-color: var(--soft); }
+.todo b { display: block; }
+.todo .f { color: var(--red); }
+.todo .num { font-size: 14px; color: var(--soft); }
+.todo .why { font-size: 14px; }
+.todo .act { font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.sub { font-size: 14px; font-weight: 700; margin: 22px 0 0; background: var(--page); }
+.fold { font-weight: 700; padding: 12px 0; border-top: 1px solid #E3DED4; background: var(--page); margin: 0; }
+.fold::before { content: "▸ "; color: var(--soft); }
+
+/* 확장 패널 */
+#panel { padding: 32px; min-height: 100vh; }
+.panels { display: flex; gap: 40px; justify-content: center; align-items: flex-start; }
+.cap { font-size: 13px; margin: 0 0 8px; }
+.pane { width: 400px; min-height: 860px; background: var(--page); border-radius: 12px; overflow: hidden; }
+.pane .top { padding: 14px 18px; }
+.ptabs { display: flex; gap: 4px; padding: 0 12px; background: var(--desk); }
+.ptabs span { flex: 1; text-align: center; padding: 9px 0 8px; border-radius: 10px 10px 0 0; font-size: 14px; font-weight: 700; background: #CBBC9E; color: #3F3A31; }
+.ptabs span.on { background: var(--page); color: var(--ink); }
+.pin { padding: 18px; background-image: radial-gradient(var(--dot) 1.2px, transparent 1.3px); background-size: 22px 22px; min-height: 790px; }
+.pin h2 { font-size: 17px; margin: 0; background: var(--page); display: inline-block; }
+.pin .note { font-size: 13px; color: var(--soft); margin: 2px 0 14px; background: var(--page); }
+.camp { display: grid; grid-template-columns: 74px 1fr; background: var(--page); border-radius: 10px; overflow: hidden; margin-bottom: 12px; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.camp .d { display: grid; place-items: center; align-content: center; font-weight: 700; font-size: 26px; line-height: 1; color: #1F1D1A; }
+.camp .d small { font-size: 11px; font-weight: 400; margin-top: 4px; }
+.camp.a .d { background: var(--t1); } .camp.b .d { background: var(--t2); } .camp.c .d { background: var(--t3); color: #fff; }
+.camp .body { padding: 10px 12px; }
+.camp .nm { font-weight: 700; }
+.camp .it { font-size: 13px; color: var(--soft); }
+.camp .tl { font-size: 13px; display: flex; gap: 12px; margin-top: 4px; }
+.camp .tl a { text-decoration: underline; text-underline-offset: 3px; }
+.camp .tl span { margin-left: auto; color: var(--soft); }
+.camp.on { box-shadow: inset 0 0 0 3px var(--ink); }
+.paste { height: 100px; border: 1.5px dashed #8E8473; border-radius: 10px; padding: 12px; font-size: 14px; color: var(--soft); background: var(--page); }
+.pin .btn { width: 100%; margin-top: 10px; font-size: 15px; padding: 11px; }
+.small { font-size: 12px; color: var(--soft); background: var(--page); display: inline-block; margin-top: 10px; }
+
+.dh { display: flex; justify-content: space-between; align-items: center; background: var(--page); }
+.dh b { font-size: 16px; }
+.aitag { font-size: 12px; background: var(--ink); color: #fff; padding: 2px 8px; border-radius: 999px; }
+.prog { background: var(--page); border: 1.5px solid var(--ink); border-radius: 10px; padding: 10px 12px; margin: 12px 0; font-size: 14px; }
+.prog b { display: block; font-size: 15px; }
+.bar2 { height: 8px; border-radius: 4px; background: #EDE8DD; margin: 6px 0 4px; overflow: hidden; }
+.bar2 i { display: block; height: 100%; width: 75%; background: var(--t2); }
+.draft { background: var(--page); font-size: 15.5px; line-height: 1.85; }
+.draft p { margin: 0 0 6px; }
+.blank { background: #F1ECE1; border-radius: 4px; padding: 1px 6px; font-size: 14px; color: var(--soft); }
+.hl { background: var(--hl); border-radius: 3px; padding: 0 2px; }
+.unsure { font-size: 13px; color: #6B5200; margin: -2px 0 8px; }
+.unsure::before { content: "▲ "; color: #C9A400; }
+.slot { font-size: 13px; color: var(--soft); border: 1.5px dashed #A59E91; padding: 2px 8px; display: inline-block; margin: 2px 0 8px; border-radius: 6px; }
+.dt { display: flex; gap: 10px; margin-top: 12px; }
+.dt .btn { flex: 1; width: auto; margin: 0; }
+
+@media (max-width: 720px) {
+  .top { padding: 14px 16px; } .top nav { display: none; }
+  .book { padding-left: 0; margin: 0 8px 32px; }
+  .tabsL { position: static; width: auto; flex-direction: row; overflow: hidden; gap: 6px; }
+  .tab { border-radius: 10px 10px 0 0; padding: 8px 10px; flex: 1; } .tab.add { display: none; } .tab .nm { font-size: 13px; }
+  .tab.on { margin-right: 0; }
+  .page { padding: 20px 16px; border-radius: 0 0 12px 12px; }
+  .dday { font-size: 44px; } .head h1 { font-size: 20px; }
+  .spread { grid-template-columns: 1fr; } .left { padding: 0; border: 0; } .right { padding: 20px 0 0; }
+}
+</style>
+</head>
+<body>
+<script>document.body.dataset.s = new URLSearchParams(location.search).get('s') || 'first';</script>
+
+<!-- 1. 첫 화면 -->
+<section class="screen" id="first">
+<header class="top"><span class="logo">Prom<i>Patch</i></span>
+  <nav><span class="on">점검</span><span>초안</span><span>말투 카드</span></nav>
+  <span class="me"><button>카카오·구글로 로그인</button></span></header>
+<div class="book">
+  <div class="tabsL">
+    <span class="tab a"><span class="nm">봄날 브런치 카페</span><span class="dd">D-4</span></span>
+    <span class="tab b on"><span class="nm">바다숲 녹차 스틱</span><span class="dd">D-10</span></span>
+    <span class="tab c"><span class="nm">물결 수분 크림</span><span class="dd">D-16</span></span>
+    <span class="tab add">+ 새 캠페인</span>
+  </div>
+  <div class="page">
+    <div class="head">
+      <div><h1>바다숲 녹차 스틱</h1><span class="when">12월 9일 마감 · 본문 키워드 4번 · 1,000자 · 사진 15장 · 동영상</span></div>
+      <div class="dday"><small>리뷰 마감까지</small>D-10</div>
+    </div>
+    <div class="cols">
+      <div class="blk"><label>가이드 <span>보관함에서 골랐어요</span></label>
+        <div class="in">[블로그] 바다숲 녹차 스틱을 소개해주세요
+
+제목키워드
+녹차스틱 , 바다숲녹차 , 간편녹차
+
+본문키워드
+녹차스틱 , 바다숲녹차 , 간편녹차 , 사무실차
+# 키워드 중 1개를 선택하여 본문에 4번 이상…</div></div>
+      <div class="blk"><label>내 글 <span>모두 선택해 복사한 뒤 붙여 넣으면 사진 수도 세요</span></label>
+        <input class="title-in" value="제목 (없어도 돼요)" readonly>
+        <div class="in" style="height:330px">여기에 붙여 넣으세요 (Ctrl+V)</div></div>
+    </div>
+    <div class="row"><button class="btn">점검하기</button><span class="opt"><i></i>세기 어려운 항목도 AI로 확인하기</span></div>
+    <p class="foot">점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요. 가이드는 이 컴퓨터 안에만 두고, 마감 14일 뒤에 지워져요.</p>
+  </div>
+</div>
+</section>
+
+<!-- 2. 결과 -->
+<section class="screen" id="result">
+<header class="top"><span class="logo">Prom<i>Patch</i></span>
+  <nav><span class="on">점검</span><span>초안</span><span>말투 카드</span></nav>
+  <span class="me">내 계정</span></header>
+<div class="book">
+  <div class="tabsL">
+    <span class="tab a"><span class="nm">봄날 브런치 카페</span><span class="dd">D-4</span></span>
+    <span class="tab b on"><span class="nm">바다숲 녹차 스틱</span><span class="dd">D-10</span></span>
+    <span class="tab c"><span class="nm">물결 수분 크림</span><span class="dd">D-16</span></span>
+  </div>
+  <div class="page">
+    <div class="head">
+      <div><h1>바다숲 녹차 스틱</h1><span class="when">12월 9일 마감 · 리뷰플레이스 가이드로 읽었어요</span></div>
+      <div class="dday"><small>리뷰 마감까지</small>D-10</div>
+    </div>
+    <div class="spread">
+      <div class="left post">
+        <div class="t">바다숲녹차 일주일 후기, 바다숲 녹차 맛은</div>
+        업체로부터 제품을 제공받아 작성한 글입니다.<br>
+        사무실에서 마시기 좋은 바다숲녹차를 일주일 마셔 봤어요. <span class="ph">사진</span><span class="cn">1</span><br>
+        <span class="mk">바다숲녹차는</span> 찬물에도 잘 녹아요. <span class="mk">바다숲녹차</span> 한 포면 한 잔이 돼요.<span class="cn">2</span><br>
+        찻잎을 곱게 갈아 만든 가루예요.<br>
+        *제품이 아닌 원료에 관한 내용입니다 <span class="ph">동영상</span><br>
+        오후에 바다숲녹차를 타 두면 퇴근할 때까지 마셔요.<span class="cn">3</span><br>
+        #바다숲녹차 #간편녹차
+      </div>
+      <div class="right">
+        <div class="sum"><span class="f"><b>3</b>고칠 것</span><span><b>2</b>직접 볼 것</span><span><b>13</b>잘 지킨 것</span></div>
+        <ul class="todo">
+          <li><i class="box"></i><div><b class="f">1 사진 14장 더 넣어 주세요</b><span class="num">지금 1장 · 가이드 15장 이상</span> <span class="act">가이드에서 보기</span></div></li>
+          <li><i class="box"></i><div><b class="f">2 같은 키워드가 이어서 나와요</b><span class="why">한 곳은 다른 말로 바꿔 보세요. 네이버가 불리하다고 밝힌 패턴이에요 (우리 기준).</span></div></li>
+          <li><i class="box"></i><div><b class="f">3 820자 더 써 주세요</b><span class="num">지금 180자 · 가이드 1,000자 이상</span> <span class="act">가이드에서 보기</span></div></li>
+        </ul>
+        <p class="sub">직접 볼 것</p>
+        <ul class="todo">
+          <li><i class="box round"></i><div><b>사무실 책상 위 제품 사진 1장 이상</b><span class="num">사진에 무엇이 찍혔는지는 확인하기 어려워요</span></div></li>
+          <li><i class="box round"></i><div><b>원료 문장 아래 안내 문구</b><span class="num">문구는 있어요. 자리가 맞는지 봐 주세요</span></div></li>
+        </ul>
+        <p class="fold">잘 지킨 것 13개</p>
+        <p class="fold">글 밖에서 확인할 것 1개</p>
+        <div class="row"><button class="btn">다시 확인</button></div>
+      </div>
+    </div>
+    <p class="foot">점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요.</p>
+  </div>
+</div>
+</section>
+
+<!-- 3. 확장 패널 -->
+<section class="screen" id="panel">
+<div class="panels">
+  <div>
+    <p class="cap">확장 패널 · 보관함 (폭 400px)</p>
+    <div class="pane">
+      <header class="top"><span class="logo">Prom<i>Patch</i></span><span class="me" style="font-size:13px">내 계정</span></header>
+      <div class="ptabs"><span>점검</span><span>초안</span><span class="on">보관함</span><span>말투</span></div>
+      <div class="pin">
+        <h2>캠페인 3개</h2>
+        <p class="note">가이드는 이 컴퓨터 안에만 둬요. 마감 14일 뒤에 지워져요.</p>
+        <div class="camp a"><div class="d">D-4<small>12월 3일</small></div><div class="body"><span class="nm">봄날 브런치 카페</span><div class="it">본문 키워드 3번 · 1,500자 · 사진 20장</div>
+          <div class="tl"><a>캘린더에 넣기</a><a>지우기</a><span>12월 17일에 지워져요</span></div></div></div>
+        <div class="camp b on"><div class="d">D-10<small>12월 9일</small></div><div class="body"><span class="nm">바다숲 녹차 스틱</span><div class="it">본문 키워드 4번 · 1,000자 · 사진 15장 · 동영상</div>
+          <div class="tl"><a>캘린더에 넣기</a><a>지우기</a><span>12월 23일에 지워져요</span></div></div></div>
+        <div class="camp c"><div class="d">D-16<small>12월 15일</small></div><div class="body"><span class="nm">물결 수분 크림</span><div class="it">제목 키워드 · 800자 · 사진 10장</div>
+          <div class="tl"><a>캘린더에 넣기</a><a>지우기</a><span>12월 29일에 지워져요</span></div></div></div>
+        <div class="paste">새 캠페인 가이드를 붙여 넣으세요</div>
+        <button class="btn">보관함에 넣기</button>
+        <span class="small">보관함 파일로 내보내기 · 가져오기</span>
+      </div>
+    </div>
+  </div>
+  <div>
+    <p class="cap">확장 패널 · 초안 (폭 400px)</p>
+    <div class="pane">
+      <header class="top"><span class="logo">Prom<i>Patch</i></span><span class="me" style="font-size:13px">내 계정</span></header>
+      <div class="ptabs"><span>점검</span><span class="on">초안</span><span>보관함</span><span>말투</span></div>
+      <div class="pin">
+        <div class="dh"><b>바다숲 녹차 스틱 · D-10</b><span class="aitag">AI가 만든 초안</span></div>
+        <div class="prog"><b>가이드 항목 12개 중 9개 반영</b><div class="bar2"><i></i></div>남은 일: 빈칸 2개, 글 420자 더, 사진 올린 뒤 다시 점검</div>
+        <div class="draft">
+          <p><b>바다숲녹차 <span class="blank">○○(직접 적어 주세요)</span></b></p>
+          <p>본 포스팅은 업체로부터 제품을 제공받아 작성했습니다.</p>
+          <p>사무실에서 마시려고 바다숲녹차 스틱을 일주일 동안 챙겨 마셨어요.</p>
+          <span class="slot">사진 1: 책상 위 스틱 상자</span>
+          <p>찬물에 넣어도 금방 녹아서 편했어요.</p>
+          <p><span class="hl">맛이 깔끔해서 누구에게나 권하고 싶어요.</span></p>
+          <p class="unsure">메모에 없는 내용이에요. 맞는지 확인해 주세요</p>
+          <p>한 상자 가격은 <span class="blank">○○(직접 적어 주세요)</span></p>
+          <p>#바다숲녹차 #간편녹차</p>
+        </div>
+        <div class="dt"><button class="btn">복사하기</button><button class="btn line">더 다듬기</button></div>
+        <span class="small">초안이에요. 내 경험으로 다듬어 올려 주세요. 빈칸 2개가 남았어요.</span>
+      </div>
+    </div>
+  </div>
+</div>
+</section>
+</body>
+</html>
