@@ -18,6 +18,8 @@
     checking: '결제가 됐는지 확인하고 있어요. 2~3분 뒤에 이 화면을 다시 열어 주세요. 두 번 결제되지 않아요.',
     fail: `결제하지 못했어요. 카드를 확인하고 다시 해 주세요.${code ? ` (${code})` : ''}` };
   let note = MSG[result] || '';
+  let enforced = false;                       // 서버가 유료 기능을 잠그는 중인지 (/api/me). 환불 규정 링크를 보일지 정해요
+  try { enforced = !!(await Api.me()).enforce; } catch { /* 모르면 숨겨요 */ }
 
   async function draw() {
     let got;
@@ -66,7 +68,9 @@
         h('p', { text: `월 ${won(got.price_krw)}. 매달 같은 날 자동으로 결제되고, 언제든 해지할 수 있어요.` }),
         h('p', { class: 'hint', text: '지금은 테스트 모드라 첫 달만 결제되고, 한 달 뒤 무료로 돌아가요.' }),
         h('label', { class: 'opt', for: 'billing-agree' }, agree,
-          h('span', {}, h('a', { class: 'link', href: 'refund.html', target: '_blank', rel: 'noopener', text: '결제·자동 갱신·환불 규정' }), '에 동의해요 (필수)')),
+          // 환불 규정은 법률 검토 전 초안이라, 잠금(enforce) 전에는 링크 없이 글자만 (TODO(카티): 검토 뒤 늘 링크)
+          h('span', {}, enforced ? h('a', { class: 'link', href: 'refund.html', target: '_blank', rel: 'noopener', text: '결제·자동 갱신·환불 규정(초안)' })
+            : '결제·자동 갱신·환불 규정', '에 동의해요 (필수)')),
         button('점검 패스 시작하기', 'primary', start, { id: 'billing-start' })),
       !got.available && got.plan === 'free' && h('p', { class: 'hint', id: 'billing-off', text: '결제는 아직 준비 중이에요.' }),
       h('h2', { text: '결제 내역' }),

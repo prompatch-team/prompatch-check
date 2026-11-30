@@ -15,6 +15,7 @@ const Account = (() => {
   async function load({ quiet = false } = {}) {
     const before = JSON.stringify(me);
     try { me = await Api.me(); offline = false; } catch (why) { me = null; offline = !!(why && why.offline); }
+    draftDocs();
     // 창으로 돌아올 때(quiet)는 계정이 바뀐 경우에만 다시 그려요. 붙여 넣으러 오갈 때 펼친 칸과 글쓰기 자리를 지키려고요
     if (quiet && JSON.stringify(me) === before) return;
     draw();
@@ -107,13 +108,22 @@ const Account = (() => {
         h('p', { class: 'hint', role: 'status', id: 'account-note', text: note })))];
   }
 
+  // 이용약관·환불 규정은 법률 검토 전 초안이라, 서버가 유료 기능을 잠그기(enforce) 전에는 링크를 숨겨요 (data-draft-doc)
+  // TODO(카티): 법률 검토가 끝나면 늘 보이게 바꿔요 (kartee-todo 12번)
+  function draftDocs() {
+    for (const el of document.querySelectorAll('[data-draft-doc]')) el.hidden = !(me && me.enforce);
+  }
+
   // 가입 동의 화면
-  function signup(form) {
+  async function signup(form) {
     const err = document.getElementById('signup-error');
+    try { me = await Api.me(); } catch { me = null; }
+    draftDocs();
     form.addEventListener('submit', async e => {
       e.preventDefault();
-      const agree = { terms: form.terms.checked, privacy: form.privacy.checked, age14: form.age14.checked };
-      if (!agree.terms || !agree.privacy || !agree.age14) { err.textContent = '세 가지 모두 표시해 주세요.'; return; }
+      const askTerms = !!(me && me.enforce);
+      const agree = { terms: askTerms ? form.terms.checked : false, privacy: form.privacy.checked, age14: form.age14.checked };
+      if ((askTerms && !agree.terms) || !agree.privacy || !agree.age14) { err.textContent = '필수 항목에 모두 표시해 주세요.'; return; }
       try {
         const got = await Api.consent(agree);
         location.href = got.next || '/';

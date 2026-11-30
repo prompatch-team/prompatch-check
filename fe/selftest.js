@@ -210,6 +210,7 @@
   ok('처음 온 사람에게 첫 사용 안내 세 단계가 보임', !!$('onboard') && all('#onboard .onboard-steps li').length === 3);
   $('onboard-close').click();
   ok('"알겠어요"를 누르면 안내를 닫고 이 기기에 기억함', await until(() => !$('onboard') && localStorage.getItem('pp.onboarded') === 'true') && !!$('onboard-open'));
+  ok('이용약관 링크는 법률 검토 전 초안이라 잠금 전(예시 모드 포함)에는 숨겨져 있음', [...document.querySelectorAll('[data-draft-doc]')].every(e => e.hidden));
   ok('로그인 메뉴에 카카오·구글 단추가 늘 보이고, 예시 모드에서는 준비 중으로 눌리지 않음',
     await until(() => !!$('account-menu')) && !!q('.login-kakao') && !!q('.login-google') && q('.login-kakao').disabled && q('.login-google').disabled);
   ok('웹에도 캠페인 보관함과 내 말투 카드가 있고, 파일로 내보내기·가져오기와 이 브라우저에서 모두 지우기가 있음 (본인 글 화면 읽기는 확장에서만)',
