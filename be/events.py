@@ -32,10 +32,15 @@ def _write(line: str) -> None:
     sys.stdout.flush()
 
 
+sink = None      # 숫자 세기(be/stats.py의 bump). 서버가 정해요. 시험에서는 비어 있어요
+
+
 def log_event(name: str, **fields) -> None:
     record = {"event": _clean(name), "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     record.update({k: _clean(v) for k, v in fields.items() if SAFE.fullmatch(k)})
     _write(json.dumps(record, ensure_ascii=False, sort_keys=True))
+    if sink:
+        sink(record["event"], record)
 
 
 def ms(started: float) -> int:

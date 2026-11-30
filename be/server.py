@@ -33,7 +33,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from jsonschema import Draft202012Validator
 
-from . import engine, recorded
+from . import auth, db, engine, events, plan, recorded, stats
 from .events import log_event, ms
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -65,6 +65,12 @@ STATIC = {
     "voice.js": ("voice.js", "text/javascript; charset=utf-8"),
     "plan.js": ("plan.js", "text/javascript; charset=utf-8"),
     "app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "account.js": ("account.js", "text/javascript; charset=utf-8"),      # 로그인·내 계정 화면
+    "signup.html": ("signup.html", "text/html; charset=utf-8"),
+    "terms.html": ("terms.html", "text/html; charset=utf-8"),
+    "pass.html": ("pass.html", "text/html; charset=utf-8"),          # 무료와 점검 패스
+    "admin.html": ("admin.html", "text/html; charset=utf-8"),        # 관리자 지표 (숫자는 관리자 계정만 받아요)
+    "admin.js": ("admin.js", "text/javascript; charset=utf-8"),
     "privacy.html": ("privacy.html", "text/html; charset=utf-8"),
     "404.html": ("404.html", "text/html; charset=utf-8"),
     "favicon.svg": ("favicon.svg", "image/svg+xml"),
@@ -116,14 +122,15 @@ DRAFT_MAX_PREVIOUS = 12_000      # 고치기 요청에 실어 보내는 지난 �
 DRAFT_RETRY = "AI 초안은 잠시 뒤 다시 해 주세요"
 AI_BANNED = "이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요."      # fe/draft.js의 안내와 같은 문장
 # 개수만 세는 화면 일 (be/events.py의 ui 기록). 여기 없는 이름은 받지 않아요
-UI_EVENTS = ("pass_notice_show", "pass_notify_click", "skeleton_make", "draft_make", "draft_copy")
+UI_EVENTS = ("pass_notice_show", "pass_notify_click", "skeleton_make", "draft_make", "draft_copy",
+             "campaign_first", "campaign_second")      # 보관함에서 처음·두 번째 캠페인을 점검한 기기 (재사용 숫자, 개수만)
 
 
 def _schema(name: str) -> Draft202012Validator:
     return Draft202012Validator(json.loads((ROOT / "contracts" / f"{name}.schema.json").read_text(encoding="utf-8")))
 
 
-SCHEMAS = {name: _schema(name) for name in ("conditions", "check-request", "check-result", "draft-request", "draft-result")}
+SCHEMAS = {name: _schema(name) for name in ("conditions", "check-request", "check-result", "draft-request", "draft-result", "account-me")}
 
 
 class Problem(Exception):
@@ -205,6 +212,8 @@ def new_limiters() -> dict[str, Limiter]:
 
 limiters = new_limiters()
 app = FastAPI(title="PromPatch", docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(auth.router)                  # 로그인·내 계정 (be/auth.py). 맨 아래 화면 파일 주소보다 먼저 둬요
+events.sink = stats.bump                         # 서버 기록의 정해진 이름만 날마다 개수로 세요 (관리자 지표)
 
 
 @app.middleware("http")
@@ -416,6 +425,34 @@ async def api_check(request: Request):
     return result
 
 
+def paid_gate(request: Request, feature: str) -> tuple[str, str, str] | None:
+    """유료 기능: 로그인과 체험·플랜을 서버에서 정해요 (be/plan.py. 화면에서만 막지 않아요).
+    쓸 수 있으면 (계정, 기능, 기간)을 돌려줘요. AI가 실패하면 give_back으로 되돌려요. 로그인 안 했고 잠그지 않을 때는 None."""
+    who = auth.current(request)
+    if not who:
+        if plan.enforce():
+            raise Problem(401, plan.LOGIN_FIRST)
+        return None
+    try:
+        with db.get().tx() as q:
+            held = plan.reserve(q, who[0], who[1], feature, time.strftime("%Y-%m-%d", time.gmtime()))
+    except plan.Over as why:
+        log_event("refused", code="PLAN_OVER", feature=feature)
+        raise Problem(402, str(why)) from None
+    return who[0], feature, held
+
+
+def give_back(held) -> None:
+    if held:
+        with db.get().tx() as q:
+            plan.release(q, *held)
+
+
+def limit_key(request: Request, held) -> str:
+    """요청 한도는 로그인했으면 계정으로, 아니면 IP로 세요."""
+    return f"acct:{held[0]}" if held else client_ip(request)
+
+
 @app.post("/api/judge")
 @quiet
 async def api_judge(request: Request):
@@ -445,22 +482,27 @@ async def api_judge(request: Request):
     if no:
         log_event("ai_skipped", what="draft", code=no[0])
         raise Problem(422, f"AI 확인을 하지 않았어요. {no[1]}.")
-    if not limiters["judge"].allow(client_ip(request)):
-        log_event("limited", route="judge_ai")
-        raise Problem(429, f"너무 자주 불렀어요. {JUDGE_RETRY}.")
-    started = time.perf_counter()
-    try:
-        judged, info = await _in_thread(ai_judge.judge, conditions, req["draft_text"])
-    except ai_client.AIError as why:
-        log_event("ai_error", route="judge", code=why.code, ai_ms=ms(started))
-        raise Problem(502, f"{JUDGE_RETRY}.") from None
-    log_event("judge", ai_ms=ms(started), **tokens(info.get("usage")), asked=info["asked"], judged=len(judged),
-              unsupported=info["unsupported"], scope=info["scope"])
-    by_id = {r["condition_id"]: r for r in judged}
-    result["results"] = [by_id.get(r["condition_id"], r) for r in result["results"]]
-    result["summary"] = engine.summarize(conditions["conditions"], result["results"])
-    require_shape("check-result", result, "점검 결과")
-    return result
+    held = paid_gate(request, "ai_check")                # AI로 확인하기는 유료 기능이에요
+    try:                                                 # 여기서 무엇이 실패하든(한도, AI, 형식) 올린 횟수를 되돌려요
+        if not limiters["judge"].allow(limit_key(request, held)):
+            log_event("limited", route="judge_ai")
+            raise Problem(429, f"너무 자주 불렀어요. {JUDGE_RETRY}.")
+        started = time.perf_counter()
+        try:
+            judged, info = await _in_thread(ai_judge.judge, conditions, req["draft_text"])
+        except ai_client.AIError as why:
+            log_event("ai_error", route="judge", code=why.code, ai_ms=ms(started))
+            raise Problem(502, f"{JUDGE_RETRY}.") from None
+        log_event("judge", ai_ms=ms(started), **tokens(info.get("usage")), asked=info["asked"], judged=len(judged),
+                  unsupported=info["unsupported"], scope=info["scope"])
+        by_id = {r["condition_id"]: r for r in judged}
+        result["results"] = [by_id.get(r["condition_id"], r) for r in result["results"]]
+        result["summary"] = engine.summarize(conditions["conditions"], result["results"])
+        require_shape("check-result", result, "점검 결과")
+        return result
+    except BaseException:
+        give_back(held)
+        raise
 
 
 @app.post("/api/draft")
@@ -490,30 +532,35 @@ async def api_draft(request: Request):
         raise Problem(422, AI_BANNED)
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 AI 초안을 만들 수 없어요.")       # 저장된 응답 모드에는 AI가 없어요
-    if not limiters["draft"].allow(client_ip(request)):
-        log_event("limited", route="draft")
-        raise Problem(429, f"초안을 너무 자주 만들었어요. {DRAFT_RETRY}.")
     fixing = bool(req.get("fix") and req.get("previous"))
-    started = time.perf_counter()
-    try:
-        made = await _in_thread(ai_draft.make, conditions, req.get("style_card"), req["memo"],
-                                req.get("fix") if fixing else None, req.get("previous") if fixing else None)
-    except ai_client.AIError as why:
-        log_event("ai_error", route="draft", code=why.code, ai_ms=ms(started))
-        raise Problem(502, f"{DRAFT_RETRY}.") from None
-    except ValueError:
-        raise Problem(422, "경험 메모를 적어 주세요.") from None
-    result = engine.check(conditions, ai_draft.to_request(made))
-    # "글 X자 더"는 빈칸(○○…)을 뺀 글로 세요. 빈칸은 블로거가 채울 자리라 쓴 글자가 아니에요
-    made["progress"] = ai_draft.progress(made, result, engine.check(conditions, ai_draft.to_request(made, blanks=False)))
-    made["fix"] = [] if fixing else ai_draft.fixable(result)       # 고치기는 한 번만 해요
-    cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
-    # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 조건 뽑기 모델의 값으로 계산해요)
-    log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing,
-              blocks=len(made["blocks"]), blanks=made["blanks"], unsure=made["unsure"],
-              items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]))
-    require_shape("draft-result", made, "초안 결과")
-    return made
+    held = paid_gate(request, "ai_polish" if fixing else "ai_draft")     # 로그인·체험·플랜은 서버가 정해요
+    try:                                                 # 여기서 무엇이 실패하든(한도, AI, 형식) 올린 횟수를 되돌려요
+        if not limiters["draft"].allow(limit_key(request, held)):
+            log_event("limited", route="draft")
+            raise Problem(429, f"초안을 너무 자주 만들었어요. {DRAFT_RETRY}.")
+        started = time.perf_counter()
+        try:
+            made = await _in_thread(ai_draft.make, conditions, req.get("style_card"), req["memo"],
+                                    req.get("fix") if fixing else None, req.get("previous") if fixing else None)
+        except ai_client.AIError as why:
+            log_event("ai_error", route="draft", code=why.code, ai_ms=ms(started))
+            raise Problem(502, f"{DRAFT_RETRY}.") from None
+        except ValueError:
+            raise Problem(422, "경험 메모를 적어 주세요.") from None
+        result = engine.check(conditions, ai_draft.to_request(made))
+        # "글 X자 더"는 빈칸(○○…)을 뺀 글로 세요. 빈칸은 블로거가 채울 자리라 쓴 글자가 아니에요
+        made["progress"] = ai_draft.progress(made, result, engine.check(conditions, ai_draft.to_request(made, blanks=False)))
+        made["fix"] = [] if fixing else ai_draft.fixable(result)       # 고치기는 한 번만 해요
+        cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
+        # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 조건 뽑기 모델의 값으로 계산해요)
+        log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing,
+                  blocks=len(made["blocks"]), blanks=made["blanks"], unsure=made["unsure"],
+                  items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]))
+        require_shape("draft-result", made, "초안 결과")
+        return made
+    except BaseException:
+        give_back(held)
+        raise
 
 
 @app.post("/api/event")

@@ -31,7 +31,7 @@ from ai import client as ai_client
 from ai import extract as ai_extract
 from ai import judge as ai_judge
 from ai.test_extract import as_llm_output, said
-from be import engine, events
+from be import db, engine, events
 
 server = None
 if TestClient is not None:
@@ -94,6 +94,7 @@ class ServerCase(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.feedback = Path(self.tmp.name) / "data" / "feedback.jsonl"
         fake_llm.calls = fake_judge.calls = 0
+        db.reset(":memory:")                  # 계정·지표 DB는 시험마다 새로 (파일을 만들지 않아요)
         for target, value in ((ai_extract, ("call_llm", fake_llm)), (ai_judge, ("call_llm", fake_judge)),
                               (server, ("FEEDBACK_FILE", self.feedback)),
                               (server, ("limiters", server.new_limiters()))):

@@ -20,6 +20,12 @@
 | `server.py` | 서버. 조건 뽑기(`/api/extract`)와 점검(`/api/check`)을 이어 줘요 |
 | `recorded.py` | API 키 없이 도는 저장된 응답 모드. 지어낸 예시 가이드면 `contracts/`의 조건 목록 예시를 돌려줘요 |
 | `events.py` | 서버 기록. 숫자와 정해진 코드만 남기고 받은 글은 남기지 않아요 |
+| `auth.py` | 로그인(카카오·구글, openid만), 세션, 가입 동의, 로그아웃, 탈퇴. 회원 번호는 HMAC 값으로만 둬요 |
+| `db.py` | 계정 DB. 운영은 Postgres(`PROMPATCH_DATABASE_URL`), 내 PC와 시험은 같은 SQL을 sqlite로 |
+| `plan.py` | 무료·유료 판정과 사용량. 숫자는 저장소 밖 설정 파일(`PROMPATCH_PLAN_FILE`), 잠금은 `PROMPATCH_ENFORCE`. AI 부르기 전에 세고 실패하면 되돌려요. 탈퇴한 사람의 체험 흔적(1년) |
+| `stats.py` | 관리자 지표: 날마다 정해진 이름의 개수만 (`POST /api/admin/stats`, 관리자 계정만) |
+| `test_plan.py` | 세기만/잠그기, 실패하면 되돌리기, 점검 패스, 탈퇴 뒤 다시 가입, 지표 |
+| `test_auth.py` | 가입→동의→로그아웃→다시 로그인→탈퇴, state·Origin·JSON 확인, id_token 확인. 카카오·구글에 나가지 않아요 |
 | `__main__.py` | 명령줄에서 엔진 한 번 돌리기 |
 | `test_engine.py`, `test_recorded.py` | 엔진·서버 시험. API를 부르지 않아요. fastapi가 없으면 서버 시험만 건너뛰어요 |
 | `counter.py`, `run_check.py`, `tests/` | 감자님 PR #14. 형식 0.1 기준이고 지금도 그대로 돌아요(테스트 9개). 엔진과 같은 일을 해서, 지울지는 감자님이 정해 주세요 |
@@ -39,11 +45,18 @@
 | `POST /api/judge` | `{"conditions", "request"}` | 점검 결과. 셀 수 없는 조건만 AI가 채워요 (저장된 응답 모드에서는 `/api/check`와 같아요) |
 | `POST /api/feedback` | `{"consent": true, "kind", "id", "label", "status"}` | 동의했을 때만 조건 이름과 판정을 `be/data/`에 저장 |
 | `POST /api/timing` | `{"first_ms", "full_ms", "ai"}` | 화면이 잰 시간(숫자만) |
-| `POST /api/draft` | `{"conditions", "request"}` (초안 요청 0.5) | 초안 결과 0.5. AI 말투 초안. 가이드에 생성형 AI 금지 항목이 있으면 422. 저장하지 않아요. 한도는 `PROMPATCH_DRAFT_PER_IP`, `PROMPATCH_DRAFT_PER_DAY`, `PROMPATCH_DRAFT_MAX_MEMO` |
+| `POST /api/draft` | `{"conditions", "request"}` (초안 요청 0.5) | 초안 결과 0.5. AI 말투 초안. 로그인했으면 계정으로 세고, `PROMPATCH_ENFORCE=1`이면 로그인 필요·체험을 넘으면 402. 가이드에 생성형 AI 금지 항목이 있으면 422. 저장하지 않아요. 한도는 `PROMPATCH_DRAFT_PER_IP`, `PROMPATCH_DRAFT_PER_DAY`, `PROMPATCH_DRAFT_MAX_MEMO` |
 | `POST /api/event` | `{"name"}` (정해진 이름만) | 화면 일을 개수로만 기록해요 (점검 패스 안내를 본 수, "유료 출시 알림 받기"를 누른 수 등) |
 | `GET /api/health` | - | `{"ok": true}` |
+| `GET /auth/{kakao,google}/start` · `/callback` | - | 로그인 화면으로 보내고, 돌아오면 세션 쿠키(처음이면 `signup.html`) |
+| `POST /api/consent` | `{"terms", "privacy", "age14"}` 모두 true | 계정을 만들고 세션 쿠키 |
+| `POST /api/me` | `{}` | 내 계정 (`contracts/account-me`, 0.1) |
+| `POST /api/logout`, `POST /api/account/delete` (`{"confirm": true}`) | | 로그아웃, 탈퇴(바로 지워요) |
+| `POST /api/admin/stats` | `{}` | 최근 30일 개수와 발표용 비율 (관리자만) |
 
-- 서버가 밖으로 보내는 요청은 AI API 하나뿐이에요. 네이버나 체험단 플랫폼에 접속하지 않아요.
+- 서버가 밖으로 보내는 요청은 허락한 곳뿐이에요: AI API, 카카오·구글 토큰 주소(로그인), 나중에 토스(결제)·메일. 네이버나 체험단 플랫폼에 접속하지 않아요.
+- 계정 주소(`/api/me`, `consent`, `logout`, `account/delete`)는 JSON만 받고 `Origin`이 우리 주소나 우리 확장일 때만 받아요. 화면은 이 주소에만 쿠키를 실어요. 점검 요청에는 싣지 않아요.
+- 내 PC에서 키 없이 로그인 화면을 보려면 `.env`에 `PROMPATCH_FAKE_LOGIN=1` (배포 주소에서는 켜지지 않아요).
 - 받은 가이드·원고 글은 파일, DB, 로그에 남기지 않아요. 오류가 나면 오류 종류와 주소만 남겨요.
 - 한도: 가이드 20,000자, 원고 60,000자, 요청 본문 400KB, 조건 80개. AI를 부르는 주소는 IP 하나가 10분에 10번, 서버 전체가 하루 500번 (`.env`로 바꿔요, `.env.example`).
 - IP별 한도는 `X-Forwarded-For`를 그대로 믿지 않아요. 프록시 뒤에 두면 `PROMPATCH_PROXY_HOPS`에 믿는 프록시 수를 적어요.
