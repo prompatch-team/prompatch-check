@@ -50,6 +50,12 @@ ADMIN_IDS = {x.strip() for x in os.environ.get("PROMPATCH_ADMIN_IDS", "").split(
 # 가입 때 동의하는 문서와 판. 문서를 고치면 판을 올려요
 DOCS = {"terms": "2026-11-29-draft", "privacy": "2026-11-29-draft", "age14": "1"}
 
+
+def required_docs() -> list[str]:
+    """꼭 동의해야 하는 것. 이용약관은 법률 검토 전 초안이라, 유료 기능을 잠그기(PROMPATCH_ENFORCE) 전에는 묻지 않고 화면에서도 숨겨요.
+    TODO(카티): 법률 검토가 끝나면 늘 묻게 바꿔요 (kartee-todo 12번)"""
+    return ["privacy", "age14"] + (["terms"] if plan.enforce() else [])
+
 PROVIDERS = {
     "kakao": {"auth": "https://kauth.kakao.com/oauth/authorize", "token": "https://kauth.kakao.com/oauth/token",
               "iss": ("https://kauth.kakao.com",), "env": "KAKAO", "pkce": False},
@@ -296,7 +302,7 @@ async def consent(request: Request):
     pending = unsign(request.cookies.get(SIGNUP))
     if not pending:
         return refuse(401, "로그인부터 다시 해 주세요.")
-    if not all(data.get(doc) is True for doc in DOCS):
+    if not all(data.get(doc) is True for doc in required_docs()):
         return refuse(400, "필수 항목에 모두 동의해 주세요.")
     with db.get().tx() as q:
         rows = q("SELECT account_id FROM identities WHERE provider = ? AND subject_hmac = ?", (pending["p"], pending["h"]))
@@ -307,7 +313,8 @@ async def consent(request: Request):
             q("INSERT INTO accounts (id, plan, created_at) VALUES (?, 'free', ?)", (account, stamp(now())))
             q("INSERT INTO identities (provider, subject_hmac, account_id) VALUES (?, ?, ?)", (pending["p"], pending["h"], account))
             for doc, version in DOCS.items():
-                q("INSERT INTO consents (account_id, doc, version, agreed_at) VALUES (?, ?, ?, ?)", (account, doc, version, stamp(now())))
+                if data.get(doc) is True:                   # 동의한 것만 적어요 (약관은 잠금 전에는 묻지 않아요)
+                    q("INSERT INTO consents (account_id, doc, version, agreed_at) VALUES (?, ?, ?, ?)", (account, doc, version, stamp(now())))
             plan.restore_trial(q, account, pending["h"], stamp(now()))      # 탈퇴했다 다시 오면 체험 횟수를 이어서 세요
         token = new_session(q, account)
     response = JSONResponse({"ok": True, "next": pending["n"]})

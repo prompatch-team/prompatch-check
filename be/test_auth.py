@@ -78,6 +78,17 @@ class Login(unittest.TestCase):
         self.assertEqual(self.rows(), {"accounts": [], "identities": [], "sessions": [], "consents": [], "usage": []})
         self.assertEqual(self.post("/api/me").json()["logged_in"], False)
 
+    def test_terms_are_asked_only_when_paid_features_are_locked(self):
+        """이용약관은 법률 검토 전 초안이라, 잠금(PROMPATCH_ENFORCE)이 꺼져 있으면 묻지 않아요. 켜면 꼭 동의해야 해요."""
+        self.login()
+        self.assertEqual(self.post("/api/consent", {"privacy": True, "age14": True}).json()["ok"], True)
+        self.assertEqual(sorted(r[1] for r in self.rows()["consents"]), ["age14", "privacy"])
+        self.post("/api/account/delete", {"confirm": True})
+        with mock.patch.dict("os.environ", {"PROMPATCH_ENFORCE": "1"}):
+            self.login()
+            self.assertEqual(self.post("/api/consent", {"privacy": True, "age14": True}).status_code, 400)
+            self.assertEqual(self.post("/api/consent", {"terms": True, "privacy": True, "age14": True}).json()["ok"], True)
+
     def test_same_person_on_two_providers_is_two_accounts_and_nothing_else_is_shared(self):
         self.login("kakao")
         self.post("/api/consent", {"terms": True, "privacy": True, "age14": True})
