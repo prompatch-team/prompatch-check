@@ -552,6 +552,14 @@ def fixable(result: dict, draft: dict | None = None, conditions: dict | None = N
     return found + (too_many(draft, conditions) if draft and conditions else [])
 
 
+def left(result: dict, draft: dict | None = None, conditions: dict | None = None) -> list[dict]:
+    """초안을 코드로 점검한 결과에서 화면에 같이 보여 줄 것: 잘 지킨 것이 아닌 항목의 이름·상태·설명 (초안 결과의 left).
+    키워드를 정한 횟수보다 많이 쓴 것(too_many)은 우리 기준이라 "직접 볼 것"(hold)으로 붙여요."""
+    out = [{"label": r["label"], "status": r["status"], "note": r["note"]} for r in result["results"] + result["principles"]
+           if r["status"] in ("missing", "hold")]
+    return out + [{"label": f["label"], "status": "hold", "note": f["note"]} for f in (too_many(draft, conditions) if draft and conditions else [])]
+
+
 def make(conditions: dict, card: dict | None, memo, fix: list[dict] | None = None, previous: dict | None = None,
          model: str | None = None) -> dict:
     """초안 하나. AI를 한 번 불러요 (거절하면 FALLBACK_MODEL로 한 번 더). 메모가 비면 부르지 않고 ValueError."""

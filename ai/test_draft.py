@@ -432,6 +432,19 @@ class ResearchRules(unittest.TestCase):
         self.assertEqual(draft.too_many(made, doc), [])                                  # 본문 횟수가 정해진 키워드는 그 횟수로만 봐요
         self.assertEqual(draft.KEYWORD_LOOSE_MAX, 3)
 
+    def test_check_result_goes_along_with_the_draft(self):
+        """초안을 점검기로 본 결과를 같이 보여 줘요: 잘 지킨 것이 아닌 항목만, 이름·상태·설명으로."""
+        say = [block("text", part(f"하늘계단카페 {i}번째 이야기예요.", "m1")) for i in range(3)]
+        doc, made = self.made([cond("k", "keyword_count", keywords=["하늘계단카페"], min=2, pick="any", scope="body"), cond("n", "length", min=300, count_spaces=False),
+                               cond("o", "outside_draft", countable=False, what="기간")], say)
+        _, result = self.verdict(doc, made)
+        got = draft.left(result, made, doc)
+        # 글자 수(고칠 것), 글 밖에서 볼 것(직접 볼 것), 키워드를 정한 횟수보다 많이 쓴 것(직접 볼 것). 이어진 문장의 키워드 반복(p3)도 함께 나와요
+        self.assertEqual({(x["label"], x["status"]) for x in got},
+                         {("항목 n", "missing"), ("항목 o", "hold"), ("항목 k", "hold"), ("같은 키워드 반복 없음", "missing")})
+        self.assertTrue(all(sorted(x) == ["label", "note", "status"] and x["note"] for x in got))
+        self.assertNotIn("kept", [x["status"] for x in draft.left(result)])
+
     def test_same_emoji_never_runs_more_than_three_times(self):
         """2026-12-01 카티 결정: 같은 이모지는 말투 카드에 있어도 연달아 세 번 넘게 쓰지 않아요. 넘는 이모지만 빼고 말은 그대로 둬요."""
         doc, made = self.made([], [block("text", part("안녕하세요 모카예요 😊", "style")), block("text", part("라떼가 고소했어요 😊", "m2"), part("창이 컸어요 😊😊", "m2")),
