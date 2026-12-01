@@ -1555,8 +1555,10 @@ class CopiedGuide(unittest.TestCase):
         got, request = self.p8(body)
         self.assertEqual(got["status"], "hold")                                  # 고칠 것이 아니라 직접 볼 것
         self.assertEqual([cut(request["draft_text"], s) for s in got["draft_spans"]], [self.INTRO])
-        self.assertTrue(got["note"].startswith("가이드와 똑같은 구절이 1곳 있어요. 내 말로 바꿔 쓸지 직접 확인해 주세요. "
-                                               "띄어쓰기를 빼고 20자 넘게 같으면 알려요(우리 기준)"), got["note"])
+        # 설명은 공식 방향과 우리 숫자를 나눠 적어요 (2026-12-01)
+        self.assertEqual(got["note"], "가이드와 똑같은 구절이 1곳 있어요. 내 말로 바꿔 쓸지 직접 확인해 주세요. "
+                                      "네이버는 업체가 전달한 원고를 올리지 말라고 안내해요. 띄어쓰기를 빼고 20자 넘게 같으면 알려요. "
+                                      "이 숫자는 우리 기준이에요. 가이드가 넣으라고 한 문구와 키워드는 뺐어요")
         self.assertIn("우리 기준", got["basis"])
         self.assertEqual(got["basis"], "네이버 검색 공식블로그(2020-10-14) \"업체가 전달한 원고를 올리지 않습니다.\" "
                                        "몇 자부터 알릴지는 우리 기준이에요(공식 숫자 없음)")
@@ -1618,3 +1620,24 @@ class CopiedGuide(unittest.TestCase):
     def test_example_in_contracts(self):
         got = engine.check({"version": "0.4", "conditions": []}, load("check-request.example-2.json"))
         self.assertEqual([(p["rule_id"], p["status"], len(p["draft_spans"])) for p in got["principles"] if p["rule_id"] == "p8"], [("p8", "hold", 1)])
+
+
+class OursNumberNotes(unittest.TestCase):
+    """숫자만 우리가 정한 원칙 점검(키워드 반복, 바깥 링크, 사진 대비 글)의 설명: 공식 방향과 우리 숫자를 나눠 적어요 (2026-12-01).
+    판정은 그대로예요. 화면은 이 항목들을 "참고 (우리 기준)" 묶음에 보여 줘요. 모두 지어낸 글이에요."""
+
+    def test_repeat_links_and_photo_text_say_both(self):
+        kw = cond("keyword_count", {"keywords": ["달빛정원"], "min": 1, "pick": "any", "scope": "body"})
+        p3 = rule(run(kw, req("달빛정원 좋아요. 달빛정원 또 가요.\n\n맛있어요.")), "p3")
+        self.assertEqual(p3["status"], "missing")
+        self.assertTrue(p3["note"].startswith('이어진 두 문장에 "달빛정원"이 반복돼요. 네이버는 관련 없는 키워드를 억지로 넣지 말라고 안내해요. '
+                                              "확인해 보세요. 횟수 기준은 우리 기준이에요"), p3["note"])
+        links = [{"url": f"https://example.invalid/{i}", "start": None} for i in range(5)]
+        p4 = rule(run([], req("다녀왔어요.", links=links)), "p4")
+        self.assertEqual((p4["status"], p4["note"]), ("missing", "바깥 링크가 5개예요. 네이버는 바깥으로 나가는 링크를 지나치게 많이 넣지 말라고 안내해요. "
+                                                               "가이드에 없는 링크가 3개를 넘으면 알려요. 이 숫자는 우리 기준이에요"))
+        p5 = rule(run([], req("짧은 글이에요.", photo_count=10)), "p5")
+        self.assertEqual((p5["status"], p5["note"]), ("missing", "사진 1장당 글이 약 1자예요. 네이버는 핵심 내용을 글로도 적으라고 안내해요. "
+                                                               "사진 1장당 30자보다 적으면 알려요. 이 숫자는 우리 기준이에요"))
+        for item in (p3, p4, p5):
+            self.assertNotIn("불리하다고 밝힌 패턴", item["note"])

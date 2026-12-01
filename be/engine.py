@@ -82,7 +82,11 @@ BASIS = {
 }
 PATTERN_NOTE = "네이버·공정위가 불리하다고 밝힌 패턴이에요"     # p1 (근거가 둘 다)
 FTC_NOTE = "공정위가 부적절하다고 밝힌 표현이에요"               # p2
-NAVER_NOTE = "네이버가 불리하다고 밝힌 패턴이에요"               # p4, p5
+# 숫자만 우리가 정한 원칙 점검(p3, p4, p5, p8)의 설명: 공식 방향과 우리 숫자를 나눠 적어요 (2026-12-01)
+LINK_NOTE = "네이버는 바깥으로 나가는 링크를 지나치게 많이 넣지 말라고 안내해요"      # p4
+TEXT_NOTE = "네이버는 핵심 내용을 글로도 적으라고 안내해요"                          # p5
+OURS_NUMBER = "이 숫자는 우리 기준이에요"
+OURS_COUNT = "횟수 기준은 우리 기준이에요"                                           # p3
 # p3: 공식 숫자 기준이 없어서 공식 안내 문장만 옮기고 "확인해 보세요"까지만 말해요
 KEYWORD_NOTE = "네이버는 관련 없는 키워드를 억지로 넣지 말라고 안내해요. 확인해 보세요"
 # p3 제목: 네이버 검색 공식블로그(2016) "제목은 글의 내용을 대표할 수 있는, 명확하고 간결한 것이 좋습니다". 횟수 기준은 우리가 정했어요
@@ -1293,7 +1297,7 @@ def p3(conds, d):
             spans += twice
             notes.append(f'이어진 두 문장에 "{k}"{josa(k, "ga")} 반복돼요')
     if notes:
-        note = f"{'. '.join(notes)}(우리 기준). {KEYWORD_NOTE}" + (f". {title_note}" if title_note else "")
+        note = f"{'. '.join(notes)}. {KEYWORD_NOTE}. {OURS_COUNT}" + (f". {title_note}" if title_note else "")
         return principle("p3", label, "missing", note, title_spans + spans)
     if title_note:
         return principle("p3", label, "hold", title_note, title_spans)
@@ -1313,7 +1317,8 @@ def p4(conds, d):
     extra = max(0, len(d.links) - required)
     rule = f"가이드에 없는 링크가 {EXTRA_LINK_LIMIT}개를 넘으면 알려요(우리 기준)"
     if extra > EXTRA_LINK_LIMIT:
-        return principle("p4", label, "missing", f"바깥 링크가 {extra}개예요. {rule}. {NAVER_NOTE}",
+        return principle("p4", label, "missing",
+                         f"바깥 링크가 {extra}개예요. {LINK_NOTE}. 가이드에 없는 링크가 {EXTRA_LINK_LIMIT}개를 넘으면 알려요. {OURS_NUMBER}",
                          [l["span"] for l in d.links if l["span"]])
     return principle("p4", label, "kept", f"바깥 링크가 {extra}개예요. {rule}")
 
@@ -1328,7 +1333,8 @@ def p5(d):
         return principle("p5", label, "kept", f"사진이 없어요. 사진 1장당 글자 수가 {rule}")
     per = d.chars / photos
     if per < CHARS_PER_PHOTO:
-        return principle("p5", label, "missing", f"사진 1장당 글이 약 {round(per)}자예요. {rule}. {NAVER_NOTE}")
+        return principle("p5", label, "missing", f"사진 1장당 글이 약 {round(per)}자예요. {TEXT_NOTE}. "
+                         f"사진 1장당 {CHARS_PER_PHOTO}자보다 적으면 알려요. {OURS_NUMBER}")
     return principle("p5", label, "kept", f"사진 1장당 글이 약 {round(per)}자예요. {rule}")
 
 
@@ -1422,8 +1428,8 @@ def p8(conds, d, guide: str):
     if not found:
         return principle("p8", label, "kept", f"가이드와 똑같은 긴 구절이 없어요. {rule}")
     return principle("p8", label, "hold",
-                     f"가이드와 똑같은 구절이 {len(found)}곳 있어요. 내 말로 바꿔 쓸지 직접 확인해 주세요. {rule}. "
-                     f"가이드가 넣으라고 한 문구와 키워드는 뺐어요. {COPY_NOTE}",
+                     f"가이드와 똑같은 구절이 {len(found)}곳 있어요. 내 말로 바꿔 쓸지 직접 확인해 주세요. {COPY_NOTE}. "
+                     f"띄어쓰기를 빼고 {COPY_CHARS}자 넘게 같으면 알려요. {OURS_NUMBER}. 가이드가 넣으라고 한 문구와 키워드는 뺐어요",
                      [body_span(s, e) for s, e in found])
 
 
