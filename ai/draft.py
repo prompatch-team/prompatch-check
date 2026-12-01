@@ -535,8 +535,11 @@ def too_many(draft: dict, conditions: dict) -> list[dict]:
             used = [max(((w, body.count(w)) for w in words), key=lambda x: x[1])]
         for word, have in used:
             if have > cap:
-                why = f"가이드가 정한 {need}번만 남기고 줄여 주세요" if need else f"가이드에 횟수가 없어서 {KEYWORD_LOOSE_MAX}번까지만 넣어요"
-                out.append({"label": c.get("label") or "키워드 횟수", "note": f'"{word}"가 본문에 {have}번 나와요. {why}. 이 횟수는 우리 기준이에요'})
+                # 화면에 보이는 설명이에요 (docs/plain-words.md: 짧은 문장, 숫자는 "(지금 N · 가이드 M 이상)")
+                said = f"(지금 {have}번 · 가이드 {need}번 이상). 가이드가 정한 {need}번만 남기고 줄여 주세요" if need else \
+                    f"(지금 {have}번 · 가이드에 횟수 없음). {KEYWORD_LOOSE_MAX}번까지만 넣어 주세요"
+                out.append({"label": c.get("label") or "키워드 횟수",
+                            "note": f'"{word}"{rules.josa(word, "ga")} 본문에 많이 나와요 {said}. 이 횟수는 우리 기준이에요'})
     return out
 
 
@@ -555,8 +558,8 @@ def fixable(result: dict, draft: dict | None = None, conditions: dict | None = N
 def left(result: dict, draft: dict | None = None, conditions: dict | None = None) -> list[dict]:
     """초안을 코드로 점검한 결과에서 화면에 같이 보여 줄 것: 잘 지킨 것이 아닌 항목의 이름·상태·설명 (초안 결과의 left).
     키워드를 정한 횟수보다 많이 쓴 것(too_many)은 우리 기준이라 "직접 볼 것"(hold)으로 붙여요."""
-    out = [{"label": r["label"], "status": r["status"], "note": r["note"]} for r in result["results"] + result["principles"]
-           if r["status"] in ("missing", "hold")]
+    out = [{"label": r["label"], "status": r["status"], "note": r["note"], **({"rule_id": r["rule_id"]} if r.get("rule_id") else {})}
+           for r in result["results"] + result["principles"] if r["status"] in ("missing", "hold")]
     return out + [{"label": f["label"], "status": "hold", "note": f["note"]} for f in (too_many(draft, conditions) if draft and conditions else [])]
 
 

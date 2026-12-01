@@ -416,8 +416,8 @@ class ResearchRules(unittest.TestCase):
         say = lambda n: [block("text", part(f"하늘계단카페 {i}번째 이야기예요.", "m1")) for i in range(n)] + [block("text", part("#하늘계단카페", "guide"))]
         counted = [cond("k", "keyword_count", keywords=["하늘계단카페", "전포카페"], min=2, pick="any", scope="body")]
         loose = [cond("t", "title_keyword", keywords=["하늘계단카페"], pick="any")]
-        for conds, blocks, want in ((counted, say(2), None), (counted, say(3), "가이드가 정한 2번만 남기고 줄여 주세요"),
-                                    (loose, say(3), None), (loose, say(4), "가이드에 횟수가 없어서 3번까지만 넣어요")):
+        for conds, blocks, want in ((counted, say(2), None), (counted, say(3), '"하늘계단카페"가 본문에 많이 나와요 (지금 3번 · 가이드 2번 이상). 가이드가 정한 2번만 남기고 줄여 주세요.'),
+                                    (loose, say(3), None), (loose, say(4), '"하늘계단카페"가 본문에 많이 나와요 (지금 4번 · 가이드에 횟수 없음). 3번까지만 넣어 주세요.')):
             doc, made = self.made(conds, blocks)
             got = draft.too_many(made, doc)
             self.assertEqual(len(got), 1 if want else 0, (conds[0]["id"], len(blocks)))
@@ -442,7 +442,12 @@ class ResearchRules(unittest.TestCase):
         # 글자 수(고칠 것), 글 밖에서 볼 것(직접 볼 것), 키워드를 정한 횟수보다 많이 쓴 것(직접 볼 것). 이어진 문장의 키워드 반복(p3)도 함께 나와요
         self.assertEqual({(x["label"], x["status"]) for x in got},
                          {("항목 n", "missing"), ("항목 o", "hold"), ("항목 k", "hold"), ("같은 키워드 반복 없음", "missing")})
-        self.assertTrue(all(sorted(x) == ["label", "note", "status"] and x["note"] for x in got))
+        self.assertTrue(all(set(x) - {"rule_id"} == {"label", "note", "status"} and x["note"] for x in got))
+        self.assertEqual({x["label"]: x.get("rule_id") for x in got}["같은 키워드 반복 없음"], "p3")      # 원칙 점검에서 온 항목은 번호를 달아요
+        self.assertEqual([x.get("rule_id") for x in got if x["label"].startswith("항목")], [None, None, None])
+        made_doc = self.made([cond("k", "keyword_count", keywords=["하늘계단"], min=1, pick="any", scope="body")],
+                             [block("text", part("하늘계단이에요. 하늘계단 좋아요.", "m1"))])
+        self.assertTrue(draft.too_many(made_doc[1], made_doc[0])[0]["note"].startswith('"하늘계단"이 본문에 많이 나와요 (지금 2번 · 가이드 1번 이상).'))      # 받침에 맞는 조사
         self.assertNotIn("kept", [x["status"] for x in draft.left(result)])
 
     def test_same_emoji_never_runs_more_than_three_times(self):
