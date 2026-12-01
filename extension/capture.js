@@ -7,6 +7,7 @@
 // - 화면을 움직이기 전에 한 번 찍어 봐요. 권한(activeTab)이 없으면 화면을 움직이지 않고 그만둬요.
 // - 블로거가 글을 치거나 화면을 움직이면, 또는 탭이 바뀌면 바로 멈춰요. 찍기 직전마다 같은 탭인지 다시 봐요.
 // - 네이버 서버에 따로 요청하지 않아요. 사진 주소는 읽기만 하고 불러오지 않아요 (종류를 알아보고, 같은 사진인지 보는 데만 써요).
+// - 찍어 둔 사진은 자리가 아니라 사진 주소로 기억해요. 주소가 새로 생겼거나 바뀐 사진만 다시 찍고, 글에서 사라진 사진은 버려요.
 // - 찍은 전체 화면은 자르자마자 버려요. 잘라 둔 사진은 패널이 열려 있는 동안 메모리에만 있고, 어디에도 저장하지 않아요.
 'use strict';
 
@@ -22,9 +23,20 @@ function ppList() {
   const outer = el => { let found = null; for (let p = el; p && p !== body; p = p.parentElement) if (isBlock(p)) found = p; return found; };
   const blocks = [...body.querySelectorAll('*')].filter(el => isBlock(el) && outer(el) === el);
   const firstPhoto = blocks.find(b => b.querySelector('img.se-image-resource'));
+  // 같은 사진인지 알아보는 표시: 주소를 통째로 섞어 만든 짧은 글자예요 (앞부분만 같고 뒤가 다른 긴 주소를 같은 사진으로 보지 않게).
+  // 주소가 들어가는 속성을 모두 봐요. 사진을 불러오지는 않아요
+  const mark = text => {
+    let a = 0xdeadbeef, b = 0x41c6ce57;
+    for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  };
+  const WHERE = ['src', 'srcset', 'data-lazy-src', 'data-src', 'data-gif-url', 'poster'];
   return els.map((el, i) => {
     const block = outer(el), box = el.getBoundingClientRect();
     return {
+      id: mark(WHERE.map(name => el.getAttribute(name) || '').join('|')),
       src: String(el.getAttribute('src') || el.getAttribute('data-gif-url') || '').slice(0, 300),
       sticker: /sticker/i.test(el.getAttribute('class') || ''),
       w: Math.round(box.width), h: Math.round(box.height),
@@ -113,7 +125,10 @@ function ppMove(i, block) {
 const PromPatchPhotos = (() => {
   const LIMITS = { pictures: 40, total: 60000, step: 8000, gap: 550 };   // 사진 수, 전체 시간, 한 단계 시간, 찍는 사이 (크롬은 1초에 2번까지)
   const MASTER = 1024;                    // 잘라 둔 사진의 긴 쪽 (이보다 크게는 두지 않아요)
-  const cache = new Map();                // 같은 사진은 다시 찍지 않아요: 열쇠 → 잘라 둔 사진(JPEG Blob). 패널을 닫으면 사라져요
+  // 같은 사진은 다시 찍지 않아요: 사진 주소로 만든 표시 → { blob: 잘라 둔 사진(JPEG), edge: 찍을 때 화면에 보이던 긴 쪽 }. 패널을 닫으면 사라져요
+  const cache = new Map();
+  const GROWN = 1.5;                      // 주소가 같으면 크기가 달라도 같은 사진이에요. 화면에서 이만큼 넘게 커졌을 때만 다시 찍어요 (작게 찍어 둔 것이 흐릴까 봐)
+  const have = t => { const kept = cache.get(t.key); return !!kept && t.edge <= kept.edge * GROWN; };
   const STOP = new Error('stop');         // 블로거가 글을 치거나 화면을 움직였어요 (되돌리지 않아요)
   const AWAY = new Error('away');         // 탭이 바뀌었어요 (찍지 않고, 스크롤은 되돌려요)
   const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -140,7 +155,7 @@ const PromPatchPhotos = (() => {
   }
   // 잘라 둔 사진을 긴 쪽 px 안으로 줄여 base64로. 바이트가 maxBytes를 넘으면 화질을 낮춰요
   async function image(key, px, maxBytes) {
-    const bmp = await createImageBitmap(cache.get(key));
+    const bmp = await createImageBitmap(cache.get(key).blob);
     const k = Math.min(1, px / Math.max(bmp.width, bmp.height));
     const canvas = new OffscreenCanvas(Math.max(1, Math.round(bmp.width * k)), Math.max(1, Math.round(bmp.height * k)));
     canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
@@ -179,11 +194,11 @@ const PromPatchPhotos = (() => {
       const scale = bmp.width / got.vw;                           // 화면 배율과 브라우저 확대·축소가 여기에 다 들어 있어요
       const fit = b => Math.min(1, MASTER / (Math.max(b.w, b.h) * scale));
       for (const [j, o] of got.rects.entries()) {                 // 다 보이는 다른 자리
-        const key = at.targets[j] && at.targets[j].key;
-        if (j === i || !key || cache.has(key) || o.from > 1 || o.to < o.h - 1) continue;
+        const other = at.targets[j];
+        if (j === i || !other || have(other) || o.from > 1 || o.to < o.h - 1) continue;
         const kj = fit(o), c = new OffscreenCanvas(Math.max(1, Math.round(o.w * scale * kj)), Math.max(1, Math.round(o.h * scale * kj)));
         c.getContext('2d').drawImage(bmp, o.x * scale, o.y * scale, o.w * scale, o.h * scale, 0, 0, c.width, c.height);
-        cache.set(key, await toBlob(c, 0.9));
+        cache.set(other.key, { blob: await toBlob(c, 0.9), edge: Math.max(o.w, o.h) });
       }
       if (!canvas) {
         k = fit(r); height = r.h;
@@ -199,13 +214,14 @@ const PromPatchPhotos = (() => {
       if (covered(parts) >= height - 2) break;                    // 다 찍었어요 (보통 한 번에)
     }
     if (!canvas || covered(parts) < height * 0.6) return false;   // 너무 조금 보였으면 못 본 것으로 해요
-    cache.set(at.targets[i].key, await toBlob(canvas, 0.9));
+    cache.set(at.targets[i].key, { blob: await toBlob(canvas, 0.9), edge: at.targets[i].edge });
     return true;
   }
 
   const api = {
     LIMITS,
     onIcon: null,           // fe/app.js가 넣어요: 블로거가 확장 아이콘을 눌렀을 때 (권한이 없어 건너뛴 사진 확인을 이어서 하게)
+    kept: () => cache.size, // 찍어 둔 사진 수 (숫자만)
 
     // 지금 탭의 사진·스티커·배너 자리. 찍지 않고 읽기만 해요. → { status: 'ok' | 'none' | 'failed', ... }
     async list() {
@@ -218,8 +234,10 @@ const PromPatchPhotos = (() => {
       }
       const hit = frames.find(f => f.result);
       if (!hit) return { status: 'failed' };
+      const now = new Set(hit.result.map(t => t.id));
+      for (const key of [...cache.keys()]) if (!now.has(key)) cache.delete(key);      // 글에서 사라진 사진은 버려요
       const targets = hit.result.slice(0, LIMITS.pictures).map((t, i) => ({
-        n: i + 1, kind: t.sticker ? 'sticker' : isBanner(t.src) ? 'banner' : 'photo', top: t.top, key: `${t.src}|${t.w}x${t.h}` }));
+        n: i + 1, kind: t.sticker ? 'sticker' : isBanner(t.src) ? 'banner' : 'photo', top: t.top, key: t.id, edge: Math.max(t.w, t.h) }));
       if (!targets.length) return { status: 'none' };
       // cut: 사진이 정한 수(40장)를 넘어서 앞의 것만 볼 때 그 수. 넘지 않으면 0
       return { status: 'ok', tab, frameId: hit.frameId, targets, cut: hit.result.length > LIMITS.pictures ? LIMITS.pictures : 0,
@@ -230,6 +248,9 @@ const PromPatchPhotos = (() => {
     // pictures: [{ n, kind, top, image(px, maxBytes) → base64 }]. skipped: 못 찍은 번호
     async capture(at) {
       const tabId = at.tab.id;
+      const packed = () => at.targets.filter(t => cache.has(t.key)).map(t => ({ n: t.n, kind: t.kind, top: t.top, image: (px, maxBytes) => image(t.key, px, maxBytes) }));
+      // 모두 찍어 둔 사진이면 찍지 않아요 (화면도 움직이지 않고, 권한도 필요 없어요)
+      if (at.targets.every(have)) return { status: 'ok', pictures: packed(), skipped: [], tabId };
       // 0. 화면을 움직이기 전에 한 번 찍어 봐요. 권한이 없으면 여기서 그만둬요 (이때 찍힌 것은 없어요)
       try {
         (await shot(at.tab.windowId)).close();
@@ -241,7 +262,7 @@ const PromPatchPhotos = (() => {
       try {
         began = !!(await inFrame(at, ppBegin));
         for (let i = 0; i < at.targets.length; i++) {
-          if (cache.has(at.targets[i].key)) continue;             // 이미 찍어 둔 사진은 다시 찍지 않아요
+          if (have(at.targets[i])) continue;                      // 이미 찍어 둔 사진은 다시 찍지 않아요
           if (Date.now() > until) throw new Error('timeout');
           await grab(at, i);
         }
@@ -252,7 +273,7 @@ const PromPatchPhotos = (() => {
         if (began) await inFrame(at, ppEnd, [back]).catch(() => {});
       }
       if (status !== 'ok') return { status, tabId };
-      const pictures = at.targets.filter(t => cache.has(t.key)).map(t => ({ n: t.n, kind: t.kind, top: t.top, image: (px, maxBytes) => image(t.key, px, maxBytes) }));
+      const pictures = packed();
       const skipped = at.targets.filter(t => !cache.has(t.key)).map(t => t.n);
       return pictures.length ? { status: 'ok', pictures, skipped, tabId } : { status: 'failed', tabId };
     },

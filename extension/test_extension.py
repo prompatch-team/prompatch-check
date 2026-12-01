@@ -489,7 +489,10 @@ PHOTO_HARNESS = r"""
   const inPage = async (func, args = []) => (await realExec({ target: { tabId: tab.id }, func, args }))[0].result;
   const page = () => inPage(() => ({ y: scrollY, left: Object.keys(window).filter(k => k.startsWith('__pp')),
     hash: [...document.documentElement.outerHTML].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0) }));
-  const goTo = async v => { await chrome.tabs.update(tab.id, { url: PROMPATCH_SERVER + '/harness/editor?v=' + v, active: true }); await sleep(300); await loaded(); await inPage(() => scrollTo(0, 180)); };
+  // 블로거가 글을 고친 뒤의 화면을 기준으로 삼아요 (스크롤 180에서 시작). 사진 확인 뒤에 화면이 이 기준과 같아야 해요
+  let base = null;
+  const setBase = async () => { await inPage(() => scrollTo(0, 180)); base = await page(); };
+  const goTo = async v => { await chrome.tabs.update(tab.id, { url: PROMPATCH_SERVER + '/harness/editor?v=' + v, active: true }); await sleep(300); await loaded(); await setBase(); };
   // 세는 것: 찍은 횟수, 사진 자리를 읽은 횟수, 화면을 움직인 횟수. 찍기는 시험 단계에 따라 진짜로 하거나 일부러 실패시켜요
   const n = { shots: 0, lists: 0, moves: 0 };
   const realShot = chrome.tabs.captureVisibleTab.bind(chrome.tabs);
@@ -507,15 +510,18 @@ PHOTO_HARNESS = r"""
   const settled = what => until(() => S.view === 'result' && S.aiState === 'done' && !S.judging && !S.checking && !S.photoBusy && S.photo.state !== 'running', what);
   // "다시 확인"을 누르고 새 결과가 나올 때까지 (누른 직후에는 지난 결과가 아직 화면에 있어요)
   const recheck = async what => { const prev = S.res; $('edit').click(); await until(() => S.res !== prev, what + ' (새 결과)'); await settled(what); };
-  const snap = async () => ({ photo: S.photo.state, skipped: S.photo.skipped || [], base: p1(S.res.result).status, shown: p1(shownResult()).status,
-    note: p1(shownResult()).note, hint: $('photo-hint') ? $('photo-hint').textContent : null, msg: $('photo-msg') ? $('photo-msg').textContent : null,
-    running: !!$('photo-status'), cut: $('photo-cut') ? $('photo-cut').textContent : null, summary: $('summary').textContent, n: { ...n }, page: await page(), server: await counts() });
+  const snap = async () => {
+    const now = await page();
+    return { photo: S.photo.state, skipped: S.photo.skipped || [], base: p1(S.res.result).status, shown: p1(shownResult()).status,
+      note: p1(shownResult()).note, hint: $('photo-hint') ? $('photo-hint').textContent : null, msg: $('photo-msg') ? $('photo-msg').textContent : null,
+      cut: $('photo-cut') ? $('photo-cut').textContent : null, summary: $('summary').textContent, n: { ...n }, kept: PromPatchPhotos.kept(),
+      y: now.y, left: now.left, same: now.y === 180 && now.hash === base.hash && !now.left.length, server: await counts() };
+  };
   await PromPatchVault.load();
   render();
   out.onboardPhoto = $('onboard-photo') ? $('onboard-photo').textContent : null;
   out.switchText = $('use-ai').closest('label').textContent;
-  await inPage(() => scrollTo(0, 180));
-  out.before = await page();
+  await setBase();
 
   // 1. AI 확인을 끈 채로 점검: 찍기 0번, 사진 자리도 읽지 않아요
   out.steps.push('off');
@@ -540,52 +546,87 @@ PHOTO_HARNESS = r"""
   await recheck('같은 글 다시');
   out.again = await snap();
 
-  // 4. AI 확인을 끄면 지금과 같아요: 찍기 0번, 사진 결과는 붙이지 않아요
+  // 4. 같은 자리의 사진을 다른 사진으로 바꾸고 다시 확인: 바꾼 사진만 다시 찍어요 (블로거가 글을 고친 것을 흉내 내요)
+  out.steps.push('replace');
+  await inPage(() => { const img = document.querySelectorAll('img.se-image-resource')[0]; img.setAttribute('src', '/harness/photo/photo-plate.jpg?v=1'); img.setAttribute('height', '400'); });
+  await setBase();
+  await recheck('사진 교체');
+  out.replaced = await snap();
+  // 5. 사진을 하나 더 넣고 다시 확인: 새 사진만 찍어요
+  out.steps.push('add');
+  await inPage(() => {
+    const last = [...document.querySelectorAll('.se-main-container .se-component.se-image')].pop(), more = last.cloneNode(true), img = more.querySelector('img');
+    img.setAttribute('src', '/harness/photo/photo-plain.jpg?v=more'); img.setAttribute('width', '640'); img.setAttribute('height', '480');
+    last.after(more);
+  });
+  await sleep(300);
+  await setBase();
+  await recheck('사진 추가');
+  out.added = await snap();
+  // 6. 사진을 하나 빼고 다시 확인: 찍지 않고, 뺀 사진은 버려요
+  out.steps.push('remove');
+  await inPage(() => [...document.querySelectorAll('img.se-image-resource')].find(i => i.getAttribute('src').includes('photo-face')).closest('.se-component').remove());
+  await setBase();
+  await recheck('사진 삭제');
+  out.removed = await snap();
+  // 7. 가이드만 바꾸고 점검: 찍지 않고, 1차(사진만 보는 답)는 다시 묻지 않아요
+  out.steps.push('guide');
+  show('input', 'guide');
+  $('guide').value = DATA.guide2; $('guide').dispatchEvent(new Event('input'));
+  const guide2 = DATA.guide2.replace(/\r\n?/g, '\n');
+  $('check').click();
+  await until(() => S.view === 'result' && S.readGuide === guide2 && S.aiState === 'done', '새 가이드로 점검');
+  await settled('가이드만 변경');
+  out.guide = await snap();
+  out.guideAi = S.ai;
+
+  // 8. AI 확인을 끄면 지금과 같아요: 찍기 0번, 사진 결과는 붙이지 않아요
   out.steps.push('off-again');
   S.ai = false;
   await recheck('다시 끔');
   await sleep(300);
-  out.offAgain = { ...(await snap()), same: JSON.stringify(shownResult()) === JSON.stringify(S.res.result) };
+  out.offAgain = { ...(await snap()), identical: JSON.stringify(shownResult()) === JSON.stringify(S.res.result) };
 
-  // 5. 권한이 없을 때: 화면을 움직이지 않고 안내 한 줄만. 코드 결과는 그대로
+  // 9. 권한이 없을 때 (새 사진이 있어서 찍어야 할 때): 화면을 움직이지 않고 안내 한 줄만. 코드 결과는 그대로
   out.steps.push('no-permission');
-  S.ai = true; S.photoDone = null; shotMode = 'no-permission';
+  await goTo(2);
+  S.ai = true; shotMode = 'no-permission';
   await recheck('권한 없음');
   out.noPermission = await snap();
   PromPatchPhotos.onIcon(tab.id + 999);                     // 다른 탭에서 누른 아이콘은 상관없어요
   await sleep(300);
   out.wrongTab = S.photo.state;
-  // 6. 아이콘을 누르면 사진 확인만 이어서 돌아요 (background.js가 보내는 알림을 그대로 흉내 내요)
+  // 10. 아이콘을 누르면 사진 확인만 이어서 돌아요 (background.js가 보내는 신호를 그대로 흉내 내요)
   out.steps.push('icon');
   shotMode = 'real';
   PromPatchPhotos.onIcon(tab.id);
   await settled('아이콘 뒤');
   out.icon = await snap();
 
-  // 6-2. 사진이 정한 수를 넘으면 앞의 것만 보고, 그렇다고 한 줄로 알려요 (시험에서는 한도를 3장으로 낮춰요. 평소에는 40장)
+  // 11. 사진이 정한 수를 넘으면 앞의 것만 보고, 그렇다고 한 줄로 알려요 (시험에서는 한도를 3장으로 낮춰요. 평소에는 40장)
   out.steps.push('cut');
   PromPatchPhotos.LIMITS.pictures = 3;
   await recheck('한도를 넘음');
   out.cut = await snap();
   PromPatchPhotos.LIMITS.pictures = 40;
 
-  // 7. 찍다가 오류가 나면: 한 줄만 보이고, 스크롤은 제자리로, 코드 결과는 그대로
+  // 12. 찍다가 오류가 나면: 한 줄만 보이고, 스크롤은 제자리로, 코드 결과는 그대로
   out.steps.push('throw');
-  await goTo(2);
+  await goTo(3);
   shotMode = 'throw-second'; shotsAtStart = n.shots;
   await recheck('찍다가 오류');
   out.thrown = await snap();
-  // 8. 찍기가 멈춰 버리면: 정한 시간 뒤에 그만두고 제자리로
+  // 13. 찍기가 멈춰 버리면: 정한 시간 뒤에 그만두고 제자리로
   out.steps.push('hang');
-  await goTo(3);
+  await goTo(4);
   PromPatchPhotos.LIMITS.step = 1500;
   shotMode = 'hang-second'; shotsAtStart = n.shots;
   await recheck('찍기가 멈춤');
   out.hung = await snap();
   PromPatchPhotos.LIMITS.step = 8000;
-  // 9. 찍는 동안 블로거가 글을 치면 바로 멈춰요 (되돌리지 않아요)
+  // 14. 찍는 동안 블로거가 글을 치면 바로 멈춰요 (되돌리지 않아요)
   out.steps.push('typing');
-  await goTo(4);
+  await goTo(5);
   shotMode = 'real';
   let moves = n.moves;
   $('edit').click();
@@ -593,9 +634,9 @@ PHOTO_HARNESS = r"""
   await inPage(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' })));
   await settled('글을 침');
   out.typed = await snap();
-  // 10. 찍는 동안 탭이 바뀌면 멈춰요 (다른 탭을 찍지 않아요)
+  // 15. 찍는 동안 탭이 바뀌면 멈춰요 (다른 탭을 찍지 않아요)
   out.steps.push('tab');
-  await goTo(5);
+  await goTo(6);
   moves = n.moves;
   $('edit').click();
   await until(() => n.moves > moves, '움직이기 시작');
@@ -673,7 +714,7 @@ class InBrowserPhotos(unittest.TestCase):
             # 자동 시험은 확장 아이콘을 누를 수 없어서 activeTab을 받을 수 없어요. 이 시험 안에서만 모든 사이트 권한을 더해요
             (out / "manifest.json").write_text(json.dumps({**shipped, "key": TEST_KEY, "host_permissions": shipped["host_permissions"] + ["<all_urls>"]}),
                                                encoding="utf-8")
-            (out / "harness-data.js").write_text("const DATA = " + json.dumps({"guide": text("samples", "guide-sample.md")}, ensure_ascii=False) + ";",
+            (out / "harness-data.js").write_text("const DATA = " + json.dumps({"guide": text("samples", "guide-sample.md"), "guide2": text("samples", "guide-sample-2.md")}, ensure_ascii=False) + ";",
                                                  encoding="utf-8")
             (out / "harness.js").write_text(PHOTO_HARNESS, encoding="utf-8")
             page = (out / "panel.html").read_text(encoding="utf-8")
@@ -727,30 +768,31 @@ class InBrowserPhotos(unittest.TestCase):
         # 확장에서는 스위치와 첫 사용 안내에 사진이 간다고 적혀 있어요
         self.assertIn("켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요. 사진 속 협찬 표시도 함께 확인해요.", got["switchText"])
         self.assertEqual(got["onboardPhoto"], '"AI로 확인하기"를 켜면 글 속 사진도 찍어 AI 서비스(Anthropic)로 보내 확인해요. 저장하지 않아요.')
-        before = got["before"]
-        self.assertEqual((before["y"], before["left"]), (180, []))
-        same_page = lambda step: (step["page"]["y"], step["page"]["hash"], step["page"]["left"]) == (180, before["hash"], [])
+        calls = lambda a, b: asked[a["server"]["photos"]:b["server"]["photos"]]      # 두 단계 사이에 AI에 물은 것
+        stages = lambda a, b: [c["stage"] for c in calls(a, b)]
+        shots = lambda a, b: b["n"]["shots"] - a["n"]["shots"]
+        moves = lambda a, b: b["n"]["moves"] - a["n"]["moves"]
 
         # 1. AI 확인을 끄면: 찍기 0번, 사진 자리도 읽지 않고, 사진 요청도 0번. 코드 결과는 그대로 나와요
         off = got["off"]
         self.assertEqual((off["photo"], off["n"], off["server"]["photos"], off["server"]["photo_posts"]), ("idle", {"shots": 0, "lists": 0, "moves": 0}, 0, 0))
-        self.assertEqual((got["request"]["photo_count"], off["base"], off["shown"]), (4, "missing", "missing"))
-        self.assertTrue(same_page(off))
+        self.assertEqual((got["request"]["photo_count"], off["base"], off["shown"], off["same"]), (4, "missing", "missing", True))
 
         # 2. 켜면: 사진 다섯(스티커 1 + 사진 4)을 찍어 묻고, 협찬 카드는 "직접 볼 것"까지만 바뀌어요. 코드 결과(base)는 그대로예요
         on = got["on"]
-        self.assertEqual((on["photo"], on["skipped"], on["base"], on["shown"]), ("done", [], "missing", "hold"), on)
+        self.assertEqual((on["photo"], on["skipped"], on["base"], on["shown"], on["kept"]), ("done", [], "missing", "hold", 5), on)
         self.assertTrue(on["note"].startswith("AI 참고: 1번째 그림에 협찬 표시가 보여요. 또렷하게 보이는지 직접 확인해 주세요"), on["note"])
-        self.assertTrue(same_page(on), (on["page"], before))                   # 화면은 제자리로, 요소는 그대로, 남긴 것 없음
-        self.assertGreaterEqual(on["n"]["moves"], 5)
-        self.assertEqual([c["stage"] for c in asked[:3]], ["find", "read", "show"])
-        find, read_again, show = asked[:3]
+        self.assertTrue(on["same"])                                             # 화면은 제자리로, 요소는 그대로, 남긴 것 없음
+        self.assertGreaterEqual(moves(off, on), 5)
+        self.assertEqual(stages(off, on), ["find", "read", "show"])
+        find, read_again, show = calls(off, on)
         self.assertEqual(find["labels"], ["그림 1 (스티커)", "그림 2 (사진)", "그림 3 (사진)", "그림 4 (사진)", "그림 5 (사진)"])
         self.assertEqual(read_again["labels"], ["그림 1 (스티커)", "그림 3 (사진)", "그림 5 (사진)"])      # 걸린 것만 다시 봐요
         self.assertEqual(show["labels"], ["그림 2 (사진)", "그림 3 (사진)", "그림 4 (사진)", "그림 5 (사진)"])   # 사진 내용 항목은 사진만
         for call, edge in ((find, 256), (read_again, 1024), (show, 512)):
             for w, h in call["sizes"]:
                 self.assertTrue(0 < max(w, h) <= edge, (call["stage"], w, h))
+        self.assertEqual(find["sizes"][1], (256, 192))
         tall_w, tall_h = find["sizes"][2]
         self.assertAlmostEqual(tall_h / tall_w, 2.5, delta=0.15)                # 창보다 긴 사진도 나눠 찍어 통째로 보내요
         self.assertEqual(len(got["subject"]), 1)
@@ -764,48 +806,81 @@ class InBrowserPhotos(unittest.TestCase):
 
         # 3. 같은 글로 다시 확인: 다시 찍지도, AI에 다시 묻지도 않아요
         again = got["again"]
-        self.assertEqual((again["photo"], again["shown"], again["n"]["shots"], again["n"]["moves"], again["server"]["photos"]),
-                         ("done", "hold", on["n"]["shots"], on["n"]["moves"], 3))
-        # 4. 끄면 지금과 같아요: 사진 결과를 붙이지 않고, 찍지도 읽지도 묻지도 않아요
-        off_again = got["offAgain"]
-        self.assertEqual((off_again["photo"], off_again["shown"], off_again["same"]), ("idle", "missing", True))
-        self.assertEqual((off_again["n"], off_again["server"]["photos"]), (again["n"], 3))
+        self.assertEqual((again["photo"], again["shown"], shots(on, again), moves(on, again), stages(on, again)), ("done", "hold", 0, 0, []))
 
-        # 5. 권한이 없으면: 한 번 찍어 보기만 하고(실패), 화면을 움직이지 않고, 안내 한 줄. 코드 결과는 그대로
+        # 4. 같은 자리의 사진을 다른 사진으로 바꾸면: 그 사진만 다시 찍고(나머지는 찍어 둔 것), AI에는 새 사진으로 다시 물어요
+        replaced = got["replaced"]
+        self.assertEqual((replaced["photo"], replaced["shown"], replaced["same"], replaced["kept"]), ("done", "hold", True, 5), replaced)
+        self.assertTrue(1 <= moves(again, replaced) <= 3, moves(again, replaced))                # 한 장만 (가려지면 세 번까지)
+        self.assertEqual(shots(again, replaced), moves(again, replaced) + 1)                     # 권한을 보려고 찍는 한 번 + 그 사진
+        self.assertEqual(stages(again, replaced), ["find", "read", "show"])
+        refound = calls(again, replaced)[0]
+        self.assertEqual(len(refound["labels"]), 5)
+        self.assertEqual(refound["sizes"][1], (256, 160))                                        # 2번째 자리에 바꾼 사진이 갔어요 (예전 사진은 256x192)
+        self.assertEqual([refound["sizes"][i] for i in (0, 2, 3, 4)], [find["sizes"][i] for i in (0, 2, 3, 4)])
+
+        # 5. 사진을 하나 더 넣으면: 새 사진만 찍어요
+        added = got["added"]
+        self.assertEqual((added["photo"], added["same"], added["kept"]), ("done", True, 6), added)
+        self.assertTrue(1 <= moves(replaced, added) <= 3, moves(replaced, added))
+        self.assertEqual(stages(replaced, added), ["find", "read", "show"])
+        self.assertEqual(len(calls(replaced, added)[0]["labels"]), 6)
+        self.assertEqual(calls(replaced, added)[0]["sizes"][5], (256, 192))
+
+        # 6. 사진을 하나 빼면: 찍지 않고(화면도 안 움직여요), 뺀 사진은 버리고, 남은 사진으로 다시 물어요
+        removed = got["removed"]
+        self.assertEqual((removed["photo"], removed["same"], removed["kept"]), ("done", True, 5), removed)
+        self.assertEqual((shots(added, removed), moves(added, removed)), (0, 0))
+        self.assertEqual(stages(added, removed), ["find", "read", "show"])
+        self.assertEqual(len(calls(added, removed)[0]["labels"]), 5)
+
+        # 7. 가이드만 바꾸면: 찍지 않고, 사진만 보는 1차는 다시 묻지 않아요. 사진 내용 항목은 새 가이드로 다시 물어요
+        guide = got["guide"]
+        self.assertTrue(got["guideAi"])
+        self.assertEqual((guide["photo"], guide["same"], shots(removed, guide), moves(removed, guide)), ("done", True, 0, 0), guide)
+        self.assertIn("show", stages(removed, guide))
+        self.assertNotIn("find", stages(removed, guide))
+        self.assertEqual(guide["server"]["extract"], removed["server"]["extract"] + 1)           # 가이드는 새로 읽었어요
+
+        # 8. 끄면 지금과 같아요: 사진 결과를 붙이지 않고, 찍지도 읽지도 묻지도 않아요
+        off_again = got["offAgain"]
+        self.assertEqual((off_again["photo"], off_again["shown"], off_again["identical"]), ("idle", "missing", True))
+        self.assertEqual((off_again["n"], stages(guide, off_again)), (guide["n"], []))
+
+        # 9. 권한이 없으면(새 사진이 있어 찍어야 할 때): 한 번 찍어 보기만 하고(실패), 화면을 움직이지 않고, 안내 한 줄. 코드 결과는 그대로
         no = got["noPermission"]
         self.assertEqual((no["photo"], no["hint"], no["msg"]), ("need-icon", "사진까지 확인하려면 주소창 옆 PromPatch 아이콘을 한 번 눌러 주세요.", None))
-        self.assertEqual((no["n"]["shots"], no["n"]["moves"]), (off_again["n"]["shots"] + 1, off_again["n"]["moves"]))
-        self.assertEqual((no["base"], no["shown"], no["server"]["photos"]), ("missing", "missing", 3))
-        self.assertTrue(same_page(no))
+        self.assertEqual((shots(off_again, no), moves(off_again, no), stages(off_again, no)), (1, 0, []))
+        self.assertEqual((no["base"], no["shown"], no["same"]), ("missing", "missing", True))
         self.assertEqual(got["wrongTab"], "need-icon")
-        # 6. 아이콘을 누르면 사진 확인만 이어서: 가이드 읽기·글의 AI 확인·점검은 다시 돌지 않아요
+        # 10. 아이콘을 누르면 사진 확인만 이어서: 가이드 읽기·글의 AI 확인·점검은 다시 돌지 않아요
         icon = got["icon"]
-        self.assertEqual((icon["photo"], icon["shown"], icon["hint"]), ("done", "hold", None))
+        self.assertEqual((icon["photo"], icon["shown"], icon["hint"], icon["same"]), ("done", "hold", None, True))
         for key in ("extract", "judge", "check"):
             self.assertEqual(icon["server"][key], no["server"][key], key)
-        self.assertEqual(icon["server"]["photos"], 6)
-        self.assertEqual(icon["n"]["moves"], no["n"]["moves"])                   # 찍어 둔 사진이 있어서 화면도 움직이지 않아요
-        # 6-2. 사진이 한도를 넘으면 앞의 것만 묻고, 한 줄로 알려요 (시험에서는 한도 3장)
+        self.assertEqual(stages(no, icon)[0], "find")
+        self.assertGreaterEqual(moves(no, icon), 5)                              # 새 사진 다섯을 이제 찍어요
+
+        # 11. 사진이 한도를 넘으면 앞의 것만 묻고, 한 줄로 알려요 (시험에서는 한도 3장)
         cut = got["cut"]
         self.assertEqual((cut["photo"], cut["cut"]), ("done", "앞의 사진 3장만 확인했어요."))
-        self.assertEqual(asked[6]["labels"], ["그림 1 (스티커)", "그림 2 (사진)", "그림 3 (사진)"])
-        after_cut = len(asked)
+        self.assertEqual(calls(icon, cut)[0]["labels"], ["그림 1 (스티커)", "그림 2 (사진)", "그림 3 (사진)"])
 
-        # 7·8. 찍다가 오류가 나거나 멈춰 버려도: 한 줄만 보이고, 스크롤은 제자리로, 코드 결과는 그대로
+        # 12·13. 찍다가 오류가 나거나 멈춰 버려도: 한 줄만 보이고, 스크롤은 제자리로, 코드 결과는 그대로
         for step in (got["thrown"], got["hung"]):
             self.assertEqual((step["photo"], step["msg"], step["hint"]), ("failed", "사진은 확인하지 못했어요", None), step)
             self.assertEqual((step["base"], step["shown"]), ("missing", "missing"))
             self.assertRegex(step["summary"], r"^고칠 것 \d+개 · 직접 볼 것 \d+개 · 잘 지킨 것 \d+개")
-            self.assertEqual((step["page"]["y"], step["page"]["left"]), (180, []))
-            self.assertEqual(step["server"]["photos"], after_cut)                # 사진을 못 찍었으면 AI에 묻지 않아요
-        # 9. 찍는 동안 글을 치면 멈춰요. 블로거가 움직인 화면은 되돌리지 않고, 남긴 것은 없어요
+            self.assertTrue(step["same"])
+            self.assertEqual(step["server"]["photos"], cut["server"]["photos"])     # 사진을 못 찍었으면 AI에 묻지 않아요
+        # 14. 찍는 동안 글을 치면 멈춰요. 블로거가 움직인 화면은 되돌리지 않고, 남긴 것은 없어요
         typed = got["typed"]
-        self.assertEqual((typed["photo"], typed["msg"], typed["page"]["left"], typed["server"]["photos"]), ("failed", "사진은 확인하지 못했어요", [], after_cut))
-        self.assertNotEqual(typed["page"]["y"], 180)
-        # 10. 찍는 동안 탭이 바뀌면 멈춰요 (다른 탭을 찍어 보내지 않아요)
+        self.assertEqual((typed["photo"], typed["msg"], typed["left"], typed["server"]["photos"]),
+                         ("failed", "사진은 확인하지 못했어요", [], cut["server"]["photos"]))
+        self.assertNotEqual(typed["y"], 180)
+        # 15. 찍는 동안 탭이 바뀌면 멈춰요 (다른 탭을 찍어 보내지 않아요). 블로거가 움직인 것이 아니라서 스크롤은 되돌려요
         switched = got["switched"]
-        self.assertEqual((switched["photo"], switched["page"]["left"], switched["server"]["photos"]), ("failed", [], after_cut))
-        self.assertEqual(switched["page"]["y"], 180)                          # 블로거가 움직인 것이 아니라서 스크롤은 되돌려요
+        self.assertEqual((switched["photo"], switched["same"], switched["server"]["photos"]), ("failed", True, cut["server"]["photos"]))
 
 
 if __name__ == "__main__":
