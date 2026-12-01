@@ -516,8 +516,44 @@ class BannerFilter(unittest.TestCase):
         with_banner = dict(self.read(photo(self.REVIEWNOTE) + text("교재를 한 달 써 봤어요.")), title="교재 후기")
         self.assertEqual(p1(with_banner)["status"], "kept")
         self.assertIn("협찬 표시가 있어요(맨 위 배너)", p1(with_banner)["note"])
-        nothing = dict(self.read(photo("https://example.com/a.png") + text("교재를 한 달 써 봤어요.")), title="교재 후기")
+        nothing = dict(self.read(photo(self.NAVER + "a.png") + text("교재를 한 달 써 봤어요.")), title="교재 후기")
         self.assertEqual(p1(nothing)["status"], "missing")
+
+    NAVER = "https://postfiles.pstatic.net/example/"          # 블로거가 올린 사진의 주소 모양 (지어낸 경로)
+    OTHER = "https://img.banner-example.invalid/campaign/apply-1234567/banner.png?applyId=1234567"
+
+    def test_outside_picture_at_the_top_is_sent_as_a_site_name_only(self):
+        """배너 후보 (2026-12-01): 글 맨 위에 네이버 밖 주소의 사진이 있으면 그 사이트 이름만 점검 요청에 넣어요. 경로와 번호는 넣지 않아요."""
+        req = self.read(photo(self.OTHER) + text("오늘 다녀온 곳이에요.") + photo(self.NAVER + "a.png"))
+        self.assertEqual((req["banner_candidate_host"], req["banner_top"], req["banner_count"], req["photo_count"]),
+                         ("img.banner-example.invalid", False, 0, 2))             # 사진 수에는 그대로 넣어요 (배너인지 모르니까요)
+        for secret in ("1234567", "applyId", "campaign", "banner.png"):
+            self.assertNotIn(secret, json.dumps(req), secret)
+        # 엔진은 협찬 표시가 없다고 하지 않고 직접 볼 것으로 알려요
+        p1 = next(p for p in engine.check({"version": "0.4", "conditions": []}, dict(req, title="다녀온 곳"))["principles"] if p["rule_id"] == "p1")
+        self.assertEqual(p1["status"], "hold")
+        self.assertIn("네이버 밖 주소(img.banner-example.invalid)의 사진이 있어요", p1["note"])
+
+    def test_no_candidate_for_naver_pictures_far_down_ones_or_known_banners(self):
+        only_naver = self.read(photo(self.NAVER + "a.png") + text("글이에요.") + photo("https://blogfiles.naver.net/example/b.png"))
+        self.assertIsNone(only_naver["banner_candidate_host"])
+        far = self.read(photo(self.NAVER + "a.png") + "".join(text(f"{n}번째 문단이에요.") for n in range(4)) + photo(self.OTHER))
+        self.assertIsNone(far["banner_candidate_host"])                             # 글 맨 위가 아니면 후보가 아니에요
+        known = self.read(photo(self.GANGNAM) + photo(self.OTHER) + text("글이에요."))
+        self.assertEqual((known["banner_top"], known["banner_candidate_host"]), (True, None))      # 목록에 있는 배너를 찾았으면 후보는 없어요
+        for local in ("http://127.0.0.1:8000/a.png", "http://localhost/a.png", "blob:https://editor.example.invalid/abcd-efgh", "data:image/png;base64,AAAA"):
+            self.assertIsNone(self.read(photo(local) + text("글이에요."))["banner_candidate_host"], local)
+
+    def test_gif_count_goes_into_the_request(self):
+        """움짤 수 (2026-12-01): 사진 칸의 GIF(video 태그로 와요)를 세서 점검 요청의 gif_count에 넣어요. 사진 수에도 1장씩 들어가요."""
+        gif = se_block("image", '<div class="se-module se-module-image"><video class="_gifmp4" data-gif-url="https://postfiles.pstatic.net/example/c.gif"></video></div>')
+        req = self.read(photo(self.NAVER + "a.png") + gif + gif + text("글이에요."))
+        self.assertEqual((req["photo_count"], req["gif_count"], req["video_count"]), (3, 2, 0))
+        self.assertEqual(self.read(photo(self.NAVER + "a.png") + text("글이에요."))["gif_count"], 0)
+        rule = {"id": "c1", "type": "photo_count", "label": "움짤 2개 이상", "countable": True, "params": {"min": 2, "gif": True},
+                "guide_quote": {"text": "움짤 2개 이상", "start": 0, "end": 8}}
+        got = engine.check({"version": "0.4", "conditions": [rule]}, req)["results"][0]
+        self.assertEqual((got["status"], got["actual"]), ("kept", 2))
 
 
 VIEWER_SAMPLE = ROOT / "samples" / "viewer" / "viewer-test.html"
@@ -561,7 +597,8 @@ class ViewerCopy(unittest.TestCase):
         self.assertEqual((self.got["cardCount"], self.got["cardHosts"]), (2, ["shop.example.com", "books.example.com"]))
 
     def test_gif_is_one_photo_and_counted_apart(self):
-        """GIF는 사진 1장으로 세고, GIF 수는 따로 알려요. 움짤 개수 조건은 판단 보류, 사진 수 조건은 GIF를 넣은 값으로 판정 (2026-11-29)."""
+        """GIF는 사진 1장으로 세고, GIF 수는 따로 알려요. 사진 수 조건은 GIF를 넣은 값으로 판정 (2026-11-29).
+        움짤 개수 조건은 점검 요청의 움짤 수로 판정해요 (2026-12-01. 전에는 판단 보류였어요)."""
         self.assertEqual(self.got["gifCount"], 1)
         quote = {"text": "움짤 1개 이상", "start": 0, "end": 8}
         conds = {"version": "0.4", "guide_id": "viewer-gif", "platform": None, "campaign_type": None, "conditions": [
@@ -570,7 +607,7 @@ class ViewerCopy(unittest.TestCase):
              "guide_quote": quote}]}
         res = {r["condition_id"]: r for r in engine.check(conds, self.req)["results"]}
         self.assertEqual((res["c1"]["status"], res["c1"]["actual"]), ("kept", 5))
-        self.assertEqual(res["c2"]["status"], "hold")
+        self.assertEqual((self.req["gif_count"], res["c2"]["status"], res["c2"]["actual"]), (1, "kept", 1))
 
     def test_bottom_tags_are_read_and_folding_is_noticed(self):
         self.assertEqual(self.req["tag_area"], ["#솔바람녹차", "#녹차스틱", "#아침차"])
@@ -869,6 +906,23 @@ class ResultGroups(unittest.TestCase):
             self.assertNotIn("guide_text", s["request"])                            # 예시의 점검 요청에는 가이드 글이 없어요
             for result in (s["result"], s["rules"]["result"]):
                 self.assertEqual([p["status"] for p in result["principles"] if p["rule_id"] == "p8"], ["kept"], s["id"])
+
+
+class Notices(unittest.TestCase):
+    """점검 결과의 안내(notices, 2026-12-01): 서버가 준 문장을 결과 위에 그대로 보여 줘요. 화면이 따로 판단하지 않아요."""
+
+    def test_notices_are_shown_as_text_above_the_results(self):
+        app = read("app.js")
+        view = app[app.index("function viewResult()"):]
+        line = "(shownResult().notices || []).map(n => h('p', { class: 'banner notice', 'data-notice': n.kind, role: 'status', text: n.note })),"
+        self.assertIn(line, view)
+        self.assertLess(view.index(line), view.index("h('div', { class: 'proof' },"))          # 결과(교정지와 목록)보다 위에
+        self.assertEqual(app.count(".notices"), 1)                                             # 보여 주기만 해요
+        schema = json.loads((ROOT / "contracts" / "check-result.schema.json").read_text(encoding="utf-8"))
+        self.assertNotIn("notices", schema["required"])
+        self.assertEqual(schema["properties"]["notices"]["items"]["properties"]["kind"]["enum"], ["flat_paste"])
+        self.assertIn('FLAT_NOTICE = "줄바꿈과 사진 정보가 빠진 채로 붙여 넣어졌어요. 글쓰기 화면에서 다시 복사하거나 확장으로 점검해 주세요."',
+                      (ROOT / "be" / "engine.py").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

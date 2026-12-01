@@ -95,6 +95,10 @@ const isBanner = src => {
 const TOP_BLOCKS = 3;
 const PROFILE = /blogpfthumb|profile/i;               // 보기 화면의 블로거 프로필 사진
 const hostOf = src => ((/^(?:https?:)?\/\/([^\/?#:]+)/i.exec(src) || [])[1] || '').toLowerCase();
+// 네이버 밖 주소인지 (사이트 이름이 있고, 네이버 것이 아닐 때). 올리는 중인 사진(blob:, data:)은 사이트 이름이 없어서 아니에요
+const NAVER_HOST = /(^|\.)(pstatic\.net|naver\.com|naver\.net|navercorp\.com)$/;
+// 숫자 주소(127.0.0.1 같은 것)와 점이 없는 이름(localhost)은 사이트가 아니라서 빼요
+const isOutside = src => { const host = hostOf(src); return /\.[a-z][a-z0-9-]*$/.test(host) && !NAVER_HOST.test(host); };
 const MARK = { photo: '[사진]', video: '[동영상]', map: '[지도]' };
 // button: 슬라이드의 "Previous image / Next image" 같은 단추 글자는 본문이 아니에요
 const SKIP = new Set(['script', 'style', 'noscript', 'template', 'head', 'meta', 'link', 'title', 'svg', 'button']);
@@ -147,6 +151,7 @@ function analyze(html) {
   let inText = 0, inCaption = 0;
   const outside = [];               // 글 블록 밖 글자 (해시태그만 찾아요. 맨 아래 태그 칸의 태그도 해시태그 조건에는 써요)
   const banners = [];               // 걸러 낸 배너 그림 (맨 위인지 보려고 요소를 기억해요)
+  const outsiders = [];             // 네이버 밖 주소의 본문 사진 (목록에 없는 체험단 배너 후보. 사이트 이름만 써요)
   let tagsCut = false;              // 아래 태그 칸이 "+10"처럼 접혀서 태그가 일부만 왔는지
   const hasBlock = el => [...el.querySelectorAll('[class]')].some(e => isComponent(classWords(e)));
   const textOf = el => [...el.childNodes].map(n => n.nodeType === 3 ? n.nodeValue
@@ -208,6 +213,7 @@ function analyze(html) {
         const kind = special || imgKind(child);
         imgs.push({ kind, comp: compLabel(child) });
         if (kind === 'banner') banners.push(child);
+        if (kind === 'photo' && isOutside(child.getAttribute('src') || '')) outsiders.push(child);
         if (kind === 'photo') { flush(); push(MARK.photo, 'photo'); }
         continue;
       }
@@ -316,18 +322,23 @@ function analyze(html) {
   const outer = el => { let c = null; for (let p = el; p && p !== body; p = p.parentElement) if (isComponent(classWords(p))) c = p; return c; };
   const blocks = [...body.querySelectorAll('*')].filter(el => isComponent(classWords(el)) && outer(el) === el);
   const firstPhoto = blocks.find(b => [...b.querySelectorAll('img')].some(i => imgKind(i) === 'photo' || imgKind(i) === 'banner'));
-  const bannerTop = banners.some(img => {
+  const atTop = img => {
     const block = outer(img);
     if (!block) return body.querySelector('img') === img;
     const at = blocks.indexOf(block);
     return at >= 0 && (at < TOP_BLOCKS || block === firstPhoto);
-  });
+  };
+  const bannerTop = banners.some(atTop);
+  // 배너 후보 (2026-12-01): 글 맨 위에 네이버 밖 주소의 사진이 있으면 그 사이트 이름만 (경로와 번호는 쓰지 않아요).
+  // 블로거가 올린 사진은 네이버 주소라서, 맨 위의 바깥 주소 사진은 목록에 없는 체험단 배너일 수 있어요. 사진 수에는 그대로 넣어요
+  const guess = bannerTop ? null : outsiders.find(atTop);
+  const bannerGuess = guess ? hostOf(guess.getAttribute('src') || '').replace(/^www\./, '') : null;
 
   return {
     draft, bodyOnly, media, captions, links, imgs, units, excluded, titles, seText,
     title: (titles.find(t => t.strong) || {}).text || null,
     photoCount: imgs.filter(i => i.kind === 'photo').length,
-    bannerCount: banners.length, bannerTop,
+    bannerCount: banners.length, bannerTop, bannerGuess,
     videoCount: units.filter(u => u.kind === 'video').length,
     hasMap: units.some(u => u.kind === 'map'),
     hashtags: hashtagsIn(bodyOnly + '\n' + outside.join('\n')),
@@ -378,7 +389,7 @@ function toRequest(r) {
     photo_count: r.photoCount, video_count: r.videoCount, has_map: r.hasMap,
     links: r.links.filter(l => l.where === 'body' || l.where === 'oglink').map(l => ({ url: l.url, start: l.start })),
     hashtags: r.hashtags, tag_area: r.tagArea, media: r.media, captions: r.captions,
-    banner_count: r.bannerCount, banner_top: r.bannerTop,
+    banner_count: r.bannerCount, banner_top: r.bannerTop, banner_candidate_host: r.bannerGuess, gif_count: r.gifCount,
   };
 }
 function toTextRequest(plain) {
@@ -386,7 +397,7 @@ function toTextRequest(plain) {
     version: VERSION, input_mode: 'text', counts_source: 'user', title: null, draft_text: plain,
     photo_count: null, video_count: null, has_map: null,
     links: [], hashtags: hashtagsIn(plain), tag_area: [], media: [], captions: [],   // 글만이면 태그 칸은 엔진이 글에서 찾아요
-    banner_count: null, banner_top: null,                // 글만 붙여 넣으면 그림을 못 봐요
+    banner_count: null, banner_top: null, banner_candidate_host: null, gif_count: null,     // 글만 붙여 넣으면 그림을 못 봐요
   };
 }
 // <<분석 코드 끝>>

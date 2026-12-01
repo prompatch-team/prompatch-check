@@ -250,6 +250,31 @@
         },
         "additionalProperties": false
       }
+    },
+    "notices": {
+      "type": "array",
+      "description": "없어도 됨. 결과 전체에 대한 안내. 화면이 결과 위에 보여 줘요. 안내가 없으면 이 칸도 없어요",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "note"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "flat_paste"
+            ],
+            "description": "flat_paste: 줄바꿈과 사진 정보가 빠진 채 붙여 넣은 글"
+          },
+          "note": {
+            "type": "string",
+            "description": "화면에 그대로 보여 줄 안내 문장"
+          }
+        }
+      }
     }
   },
   "additionalProperties": false

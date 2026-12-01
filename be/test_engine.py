@@ -1719,6 +1719,115 @@ class HunCheck(unittest.TestCase):
         self.assertTrue(few["note"].startswith("바깥 링크가 0개예요 (가이드가 넣으라고 한 링크 1개는 뺐어요). "), few["note"])
 
 
+class DeployCheck(unittest.TestCase):
+    """2026-12-01 감자님 배포 시험 결과에서 고친 것. 모두 지어낸 글이에요."""
+    PHRASE = "본 포스팅은 달빛정원으로부터 식사를 제공받아 작성했습니다"
+    BODY = "주말 아침에 다녀왔어요.\n\n프렌치토스트가 겉은 바삭하고 속은 촉촉했어요.\n\n창가 자리가 넓어서 좋았어요."
+
+    def bottom(self, kind="disclosure", quote=None, **params):
+        c = cond(kind, params or ({"phrase": self.PHRASE, "position": None} if kind == "disclosure" else {"phrase": self.PHRASE, "scope": "body"}))
+        c["guide_quote"] = {"text": quote or f"글 맨 아래에 아래 문구를 넣어 주세요: {self.PHRASE}", "start": 0, "end": 10}
+        return c
+
+    def test_guide_says_bottom_and_the_ftc_says_top(self):
+        """가이드가 협찬 문구를 글 맨 아래에 넣으라고 했을 때: 가이드 항목은 가이드대로, 원칙 점검은 고칠 것이 아니라 직접 볼 것."""
+        for kind in ("disclosure", "required_phrase"):
+            out = run(self.bottom(kind), req(self.BODY + "\n\n" + self.PHRASE + "\n\n#달빛정원 #브런치", photo_count=10))
+            item, p1 = out["results"][0], rule(out, "p1")
+            self.assertEqual((item["status"], p1["status"]), ("kept", "hold"), kind)
+            self.assertIn("글 맨 아래에 있어요", item["note"])                      # 뒤에 #태그 줄만 있으면 맨 아래예요
+            self.assertTrue(p1["note"].startswith("가이드는 맨 아래, 공정위 지침은 제목이나 첫 부분이에요. "
+                                                  "첫 부분에도 한 줄 더 넣으면 둘 다 지킬 수 있어요."), p1["note"])
+            self.assertEqual(out["summary"]["missing"], 0)
+            # 첫 부분에도 한 줄 넣으면 둘 다 잘 지킨 것이에요
+            both = run(self.bottom(kind), req(self.PHRASE + "\n\n" + self.BODY + "\n\n" + self.PHRASE, photo_count=10))
+            self.assertEqual((both["results"][0]["status"], rule(both, "p1")["status"]), ("kept", "kept"), kind)
+            # 문구가 맨 아래가 아닌 곳에만 있으면 가이드 항목은 직접 볼 것 (가이드와 다르지만 고칠 것이라고 하지는 않아요)
+            top = run(self.bottom(kind), req(self.PHRASE + "\n\n" + self.BODY, photo_count=10))
+            self.assertEqual((top["results"][0]["status"], rule(top, "p1")["status"]), ("hold", "kept"), kind)
+            self.assertIn("가이드는 글 맨 아래에 넣으라고 했어요. 직접 확인해 주세요", top["results"][0]["note"])
+            # 협찬 표시가 아예 없으면 지금처럼 고칠 것이에요
+            none = run(self.bottom(kind), req(self.BODY, title="주말 브런치 후기", photo_count=10, banner_top=False))
+            self.assertEqual((none["results"][0]["status"], rule(none, "p1")["status"]), ("missing", "missing"), kind)
+
+    def test_only_when_the_guide_sentence_says_bottom(self):
+        """가이드가 자리를 정하지 않았거나 맨 위라고 했으면 지금과 같아요. "맨 아래"는 가이드 문장의 낱말로 읽어요 (우리 기준)."""
+        text = self.BODY + "\n\n" + self.PHRASE
+        plain = run(self.bottom(quote=f"아래 문구를 넣어 주세요: {self.PHRASE}"), req(text, photo_count=10))
+        self.assertEqual((plain["results"][0]["status"], rule(plain, "p1")["status"]), ("kept", "missing"))
+        self.assertIn("협찬 표시를 글 앞으로 옮겨 주세요", rule(plain, "p1")["note"])
+        for quote, want in (("마지막으로, 아래 문구를 넣어 주세요", False), ("글 맨 아래에 문구를 넣어 주세요", True), ("본문 하단에 문구 기재", True), ("포스팅 마지막에 문구를 넣어 주세요", True),
+                            ("원고 끝에 공정위 문구 삽입", True), ("맨 위에 문구를 넣어 주세요", False), ("문구를 넣어 주세요", False),
+                            ("맨 위 또는 맨 아래에 문구를 넣어 주세요", False)):
+            self.assertEqual(engine.wants_bottom(self.bottom(quote=quote)), want, quote)
+        self.assertFalse(engine.wants_bottom(self.bottom(quote="글 맨 아래에", phrase=self.PHRASE, position="top")))
+        # 협찬 표현이 없는 꼭 넣을 문구("맨 아래에 가게 주소")는 협찬 문구가 아니에요
+        self.assertFalse(engine.wants_bottom(self.bottom("required_phrase", quote="글 맨 아래에 주소를 넣어 주세요", phrase="서울 성수동 1번지", scope="body")))
+        # 셀 수 없는 조건이나 다른 종류는 보지 않아요
+        other = cond("judgment", {"question": "글 맨 아래에 문구가 있는가"}, countable=False)
+        self.assertFalse(engine.wants_bottom(other))
+
+    PARAS = ["주말 아침에 달빛정원에 다녀왔어요.", "[사진]", "프렌치토스트가 겉은 바삭하고 속은 촉촉했어요.", "[사진]", "창가 자리가 넓어서 좋았어요.", "[사진]",
+             "달빛정원으로부터 식사를 제공받아 작성했어요."]
+    CONDS = [cond("length", {"min": 100, "count_spaces": False}, cid="c1"), cond("photo_count", {"min": 3}, cid="c2"),
+             cond("disclosure", {"phrase": None, "position": "top"}, cid="c3")]
+
+    def test_paste_without_line_breaks_is_noticed(self):
+        """줄바꿈이 빠진 붙여넣기: 안내를 띄우고, 글자 수·사진 수·첫 문단 판정은 직접 볼 것. "[사진]" 글자는 글자 수에서 빼요."""
+        normal, flat = "\n\n".join(self.PARAS), " ".join(self.PARAS)
+        text = dict(input_mode="text", counts_source="user")
+        good = run(self.CONDS, req(normal, **text))
+        self.assertNotIn("notices", good)                                           # 줄바꿈이 있으면 지금과 같아요
+        self.assertEqual([r["status"] for r in good["results"]], ["missing", "hold", "missing"])
+        out = run(self.CONDS, req(flat, **text))
+        self.assertEqual(out["notices"], [{"kind": "flat_paste", "note": "줄바꿈과 사진 정보가 빠진 채로 붙여 넣어졌어요. "
+                                                                         "글쓰기 화면에서 다시 복사하거나 확장으로 점검해 주세요."}])
+        length, photo, top = out["results"]
+        self.assertEqual((length["status"], length["actual"]), ("hold", good["results"][0]["actual"]))     # 글자 수가 줄바꿈 있을 때와 같아요
+        self.assertIn('"[사진]" 같은 자리 글자는 뺐어요', length["note"])
+        self.assertEqual((photo["status"], top["status"], rule(out, "p1")["status"], rule(out, "p5")["status"]), ("hold",) * 4)
+        self.assertIn("글 앞에 있는지는 못 봤어요", top["note"])
+        self.assertEqual(out["summary"], {"kept": 0, "missing": 0, "hold": 3})
+        # 서식째 읽었는데 사진이 0장으로 온 경우도 같아요 (자리 글자가 줄 가운데에 있어요)
+        html = run(self.CONDS, req(flat, photo_count=0, video_count=0))
+        self.assertEqual(([r["status"] for r in html["results"]], rule(html, "p5")["status"], "notices" in html), (["hold"] * 3, "hold", True))
+        self.assertIn("사진 수를 못 봤어요", html["results"][1]["note"])
+        # 블로거가 직접 적은 사진 수는 그대로 써요
+        typed = run(self.CONDS, req(flat, photo_count=3, **text))
+        self.assertEqual(typed["results"][1]["status"], "kept")
+        # 가이드가 맨 아래라고 한 문구도 줄바꿈이 없으면 자리를 알 수 없어요 (어디에 있든 맨 아래로 보여서요)
+        low = run(self.bottom(), req(self.PHRASE + " " + " ".join(self.PARAS), **text))
+        self.assertEqual(low["results"][0]["status"], "hold")
+        self.assertIn("글 맨 아래에 있는지는 못 봤어요", low["results"][0]["note"])
+        # 협찬 표시가 아예 없으면 지금처럼 고칠 것이에요 (줄바꿈과 상관없어요)
+        none = run(self.CONDS, req(" ".join(self.PARAS[:-1]), title="달빛정원 후기", banner_top=False, photo_count=0))
+        self.assertEqual((none["results"][2]["status"], rule(none, "p1")["status"]), ("missing", "missing"))
+
+    def test_long_text_with_almost_no_lines_is_noticed_only_without_format(self):
+        """자리 글자가 없어도, 서식 없이 긴 글(띄어쓰기 빼고 300자 이상)이 두 줄 이하면 줄바꿈이 빠진 것으로 봐요 (우리 기준)."""
+        long = "창가 자리가 넓어서 좋았어요. " * 30                                      # 한 줄, 300자 넘음
+        self.assertGreaterEqual(len(long.replace(" ", "")), engine.FLAT_MIN_CHARS)
+        length = [cond("length", {"min": 100, "count_spaces": False})]
+        self.assertIn("notices", run(length, req(long, input_mode="text", counts_source="user")))
+        # 서식째 읽은 글(확장, 글쓰기 화면 복사)은 줄 수로 보지 않아요: 사진을 아직 안 넣은 쓰는 중인 긴 글도 지금처럼 판정해요
+        draft = run(length + [cond("photo_count", {"min": 3}, cid="c2")], req(long, photo_count=0, video_count=0))
+        self.assertNotIn("notices", draft)
+        self.assertEqual([r["status"] for r in draft["results"]], ["kept", "missing"])
+        short = "창가 자리가 넓어서 좋았어요. " * 10
+        self.assertNotIn("notices", run(length, req(short, input_mode="text", counts_source="user")))     # 짧은 글
+        lines = "\n\n".join(["창가 자리가 넓어서 좋았어요. " * 10] * 3)
+        self.assertNotIn("notices", run(length, req(lines, input_mode="text", counts_source="user")))     # 줄이 셋
+        photos = run(length, req("[사진]\n" + long, photo_count=1, media=[{"kind": "photo", "start": 0}]))
+        self.assertNotIn("notices", photos)                                          # 서식에 사진이 있으면 구조가 있는 글이에요
+        self.assertEqual(photos["results"][0]["status"], "kept")
+
+    def test_examples_and_existing_results_have_no_notice(self):
+        for conditions, request in ((load("conditions.example.json"), load("check-request.example.json")), (load("conditions.example-2.json"), GOOD2)):
+            self.assertNotIn("notices", engine.check(conditions, request))
+        flat = load("check-result.example-2.json")
+        self.assertEqual([n["kind"] for n in flat["notices"]], ["flat_paste"])
+
+
 class OursNumberNotes(unittest.TestCase):
     """숫자만 우리가 정한 원칙 점검(키워드 반복, 바깥 링크, 사진 대비 글)의 설명: 공식 방향과 우리 숫자를 나눠 적어요 (2026-12-01).
     판정은 그대로예요. 화면은 이 항목들을 "참고 (우리 기준)" 묶음에 보여 줘요. 모두 지어낸 글이에요."""
@@ -1731,10 +1840,66 @@ class OursNumberNotes(unittest.TestCase):
                                               "확인해 보세요. 횟수 기준은 우리 기준이에요"), p3["note"])
         links = [{"url": f"https://example.invalid/{i}", "start": None} for i in range(5)]
         p4 = rule(run([], req("다녀왔어요.", links=links)), "p4")
-        self.assertEqual((p4["status"], p4["note"]), ("missing", "바깥 링크가 5개예요. 네이버는 바깥으로 나가는 링크를 지나치게 많이 넣지 말라고 안내해요. "
+        self.assertEqual((p4["status"], p4["note"]), ("missing", "바깥 링크가 5개예요. 네이버는 홍보만을 위한 바깥 링크를 지나치게 넣지 말라고 안내해요. "
                                                                "가이드에 없는 링크가 3개를 넘으면 알려요. 이 숫자는 우리 기준이에요"))
         p5 = rule(run([], req("짧은 글이에요.", photo_count=10)), "p5")
         self.assertEqual((p5["status"], p5["note"]), ("missing", "사진 1장당 글이 약 1자예요. 네이버는 핵심 내용을 글로도 적으라고 안내해요. "
                                                                "사진 1장당 30자보다 적으면 알려요. 이 숫자는 우리 기준이에요"))
         for item in (p3, p4, p5):
             self.assertNotIn("불리하다고 밝힌 패턴", item["note"])
+
+
+class BannerGuessAndGifCount(unittest.TestCase):
+    """2026-12-01: 배너 후보(글 맨 위의 네이버 밖 주소 사진)와 움짤 개수 칸. 모두 지어낸 글이에요."""
+    BODY = "[사진]\n\n주말에 다녀왔어요.\n\n창가 자리가 넓었어요."
+
+    def test_outside_picture_at_the_top_is_a_banner_candidate(self):
+        """목록에 없는 체험단 배너일 수 있어요. 협찬 표시가 없다고(고칠 것) 하지 않고 직접 볼 것으로 알려요. 사이트 이름만 보여 줘요."""
+        base = dict(title="주말 브런치 후기", photo_count=3, banner_count=0, banner_top=False)
+        none = run([], req(self.BODY, **base))
+        self.assertEqual(rule(none, "p1")["status"], "missing")                    # 후보가 없으면 지금처럼 고칠 것
+        out = run([], req(self.BODY, banner_candidate_host="banner.example.invalid", **base))
+        p1 = rule(out, "p1")
+        self.assertEqual(p1["status"], "hold")
+        self.assertTrue(p1["note"].startswith("글 맨 위에 네이버 밖 주소(banner.example.invalid)의 사진이 있어요. 체험단 배너라면 협찬 표시로 볼 수 있어요. "
+                                              "배너가 맞는지, 글자가 또렷한지 직접 확인해 주세요."), p1["note"])
+        # 글자 협찬 문구가 글 앞에 있으면 후보와 상관없이 잘 지킨 것이에요
+        text = "달빛정원으로부터 식사를 제공받아 작성했어요.\n\n" + self.BODY
+        self.assertEqual(rule(run([], req(text, banner_candidate_host="banner.example.invalid", **base)), "p1")["status"], "kept")
+        # 목록에 있는 배너를 찾았으면 후보는 쓰지 않아요. 글만 붙여 넣으면 그림을 못 봐서 후보도 없어요
+        found = run([], req(self.BODY, banner_candidate_host="banner.example.invalid", **dict(base, banner_count=1, banner_top=True)))
+        self.assertEqual(rule(found, "p1")["status"], "kept")
+        self.assertNotIn("네이버 밖 주소", rule(found, "p1")["note"])
+        pasted = run([], req(self.BODY, input_mode="text", counts_source="user", title="주말 브런치 후기", banner_candidate_host="banner.example.invalid"))
+        self.assertNotIn("네이버 밖 주소", rule(pasted, "p1")["note"])
+        # 가이드의 협찬 항목(문구를 정하지 않음)과 스폰서 배너 항목도 같은 안내예요
+        loose = cond("disclosure", {"phrase": None, "position": "top"}, cid="c1")
+        banner = {"id": "c2", "type": "judgment", "label": "스폰서 배너를 본문 최상단에", "countable": False, "source": "rule",
+                  "params": {"question": "본문 맨 위에 스폰서 배너를 넣었는가", "banner": "top"}, "guide_quote": {"text": "스폰서 배너는 본문 최상단에", "start": 0, "end": 14}}
+        both = run([loose, banner], req(self.BODY, banner_candidate_host="banner.example.invalid", **base))
+        self.assertEqual([r["status"] for r in both["results"]], ["hold", "hold"])
+        for r in both["results"]:
+            self.assertIn("네이버 밖 주소(banner.example.invalid)", r["note"])
+        # 이상한 값은 쓰지 않아요 (글자가 아니거나 비어 있음)
+        for bad in (None, "", "   ", 3, ["a"]):
+            self.assertEqual(rule(run([], req(self.BODY, banner_candidate_host=bad, **base)), "p1")["status"], "missing", bad)
+
+    def test_gif_count_is_judged_when_the_screen_counted_it(self):
+        gif = cond("photo_count", {"min": 2, "gif": True})
+        base = dict(photo_count=5, video_count=0)
+        self.assertEqual(one("photo_count", {"min": 2, "gif": True}, req(self.BODY, **base))["status"], "hold")      # 움짤 수를 모르면 지금처럼 직접 볼 것
+        kept = run(gif, req(self.BODY, gif_count=2, **base))["results"][0]
+        self.assertEqual((kept["status"], kept["actual"], kept["expected"], kept["unit"]), ("kept", 2, 2, "개"))
+        self.assertIn("움짤(GIF) 2개예요 (가이드 2개 이상)", kept["note"])
+        less = run(gif, req(self.BODY, gif_count=1, **base))["results"][0]
+        self.assertEqual((less["status"], less["actual"]), ("missing", 1))
+        self.assertIn("움짤(GIF)을 1개 더 넣어 주세요 (지금 1개 · 가이드 2개 이상)", less["note"])
+        zero = run(gif, req(self.BODY, gif_count=0, **base))["results"][0]
+        self.assertEqual((zero["status"], zero["actual"]), ("missing", 0))
+        # 글만 붙여 넣으면 움짤을 못 봐요. 이상한 값도 쓰지 않아요
+        self.assertEqual(run(gif, req(self.BODY, input_mode="text", counts_source="user", gif_count=3))["results"][0]["status"], "hold")
+        for bad in (None, True, "2", 1.5):
+            self.assertEqual(run(gif, req(self.BODY, gif_count=bad, **base))["results"][0]["status"], "hold", bad)
+        # 보통 사진 수 조건은 그대로예요 (GIF도 사진 1장으로 들어 있어요)
+        plain = one("photo_count", {"min": 5}, req(self.BODY, gif_count=2, **base))
+        self.assertEqual((plain["status"], plain["actual"]), ("kept", 5))

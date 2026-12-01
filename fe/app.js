@@ -958,6 +958,8 @@ function viewResult() {
       h('p', { text: `가이드의 나머지를 읽지 못했어요. ${S.aiMsg} 먼저 읽은 결과는 그대로예요.` }),
       button('다시 시도', 'quiet', () => readRest(), { id: 'retry-ai' })),
     S.aiState === 'done' && S.aiMsg && h('p', { class: 'banner', id: 'ai-msg', role: 'status', text: S.aiMsg }),
+    // 결과 전체에 대한 서버의 안내 (점검 결과의 notices. 예: 줄바꿈과 사진 정보가 빠진 붙여넣기). 안내가 없으면 아무것도 안 보여요
+    (shownResult().notices || []).map(n => h('p', { class: 'banner notice', 'data-notice': n.kind, role: 'status', text: n.note })),
     S.judging && h('p', { class: 'banner', id: 'judge-status', role: 'status',
       text: `세기 어려운 항목 ${asked}개를 AI로 확인하는 중이에요. 지금은 자동으로 센 결과예요.` }),
     S.judgeMsg && h('p', { class: 'banner', id: 'judge-msg', role: 'status', text: `${S.judgeMsg} 자동으로 센 결과는 그대로예요.` }),

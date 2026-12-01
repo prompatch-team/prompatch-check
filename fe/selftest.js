@@ -407,6 +407,16 @@
     boxes()[2].click();
     // 체크는 그 글의 것이에요: 새 가이드를 읽거나 다른 캠페인을 열면 비워요 (코드의 약속은 fe/test_fe.py가 봐요)
     ok('확인 목록의 체크를 풀면 남은 체크가 없음', boxes().every(b => !b.checked) && S.exp.size === 0);
+    // 서버의 안내(notices)는 결과 위에 한 줄로 보여요. 안내가 없으면 줄도 없어요
+    const noNotice = !q('[data-notice]');
+    S.res.result.notices = [{ kind: 'flat_paste', note: '줄바꿈과 사진 정보가 빠진 채로 붙여 넣어졌어요. 글쓰기 화면에서 다시 복사하거나 확장으로 점검해 주세요.' }];
+    render();
+    const shown = q('[data-notice="flat_paste"]');
+    ok('줄바꿈이 빠진 붙여넣기 안내가 결과 위에 보이고, 안내가 없으면 줄도 없음', noNotice && !!shown
+      && shown.textContent.startsWith('줄바꿈과 사진 정보가 빠진 채로 붙여 넣어졌어요.')
+      && !!(shown.compareDocumentPosition($('side')) & Node.DOCUMENT_POSITION_FOLLOWING));
+    delete S.res.result.notices;
+    render();
   }
   ok('기준 숫자를 확인하지 못한 조건은 "점검에 필요한 것"에서만 물어봄', !!$('needs') && !!$('need-min-c12') && !$('need-title'));
   ok('화면 글자에 개발 용어가 없음', !/\b(hold|missing|kept|countable)\b|정적 분석/.test($('main').textContent));
