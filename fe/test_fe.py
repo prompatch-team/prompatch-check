@@ -753,5 +753,34 @@ class GetExtension(unittest.TestCase):
         self.assertIn("PROMPATCH_PUBLIC_URL=\n", (ROOT / ".env.example").read_text(encoding="utf-8"))     # 이름만 (값은 서버에만)
 
 
+class AiReference(unittest.TestCase):
+    """글 AI와 사진 AI의 결과는 참고예요 (2026-12-01): 화면은 서버가 준 상태(늘 직접 볼 것)를 그대로 보여 주고, AI가 본 문장만 덧붙여요."""
+
+    def test_judgments_about_photos_go_to_the_photo_check(self):
+        app = read("app.js")
+        self.assertIn("const aboutPhoto = c => c.type === 'judgment' && (c.params || {}).about === 'photo';", app)
+        ask = app[app.index("const qualitative = doc =>"):app.index("function statuses(")]
+        self.assertIn("&& !aboutPhoto(c)", ask)                                 # 글 AI에는 묻지 않아요
+        subject = app[app.index("const isSubject = c =>"):app.index("function photoNeeds(")]
+        self.assertIn("aboutPhoto(c) && !!(c.params || {}).question", subject)   # 사진 확인의 show가 봐요
+        self.assertIn("c.params.subject, c.params.question]", app)               # 물음이 바뀌면 사진 내용 항목만 다시 물어요
+        # 같은 규칙이 서버에도 있어요 (ai/judge.py, ai/photos.py)
+        judge = (ROOT / "ai" / "judge.py").read_text(encoding="utf-8")
+        self.assertIn('params.get("about") == "photo"', judge)
+        self.assertIn('params.get("about") == "photo" and not is_penalty(c)', (ROOT / "ai" / "photos.py").read_text(encoding="utf-8"))
+
+    def test_screen_does_not_turn_ai_answers_into_kept_or_missing(self):
+        """화면 코드는 AI 결과의 상태를 바꾸지 않아요. 서버가 늘 직접 볼 것으로 줘요 (be/server.py의 as_reference)."""
+        app, results = read("app.js"), read("results.js")
+        judge = app[app.index("async function runJudge()"):app.index("// ── 사진 확인")]
+        for word in ("status =", "'kept'", "'missing'"):
+            self.assertNotIn(word, judge, word)
+        self.assertIn("evidence ? h('p', { class: 'note evidence' }, 'AI가 본 문장: ', h('q', { text: evidence })) : null,", results)
+        self.assertIn("evidence: cond && qualitative({ conditions: [cond] }).length ? evidenceOf(r, S.res && S.res.request) : '',", app)
+        server = (ROOT / "be" / "server.py").read_text(encoding="utf-8")
+        self.assertIn('AI_LEANS = {"kept": "지킨 것 같아요", "missing": "빠진 것 같아요"}', server)
+        self.assertIn('by_id = {r["condition_id"]: as_reference(r) for r in judged}', server)
+
+
 if __name__ == "__main__":
     unittest.main()

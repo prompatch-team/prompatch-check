@@ -132,6 +132,8 @@
     ok('처음 화면에서 AI로 살펴보기를 켜고 점검하면 판단 요청이 가고 AI 결과를 이어 붙임', await until(() => S.view === 'result' && !S.checking
       && !S.judging && judgeCalls() > noJudge && row('c99') && row('c99').querySelector('.say').textContent.startsWith('AI 참고'))
       && !!row('c99').querySelector('.tag') && !row('c99').textContent.includes('켜면 같이 볼게요'));
+    ok('AI 참고는 늘 직접 볼 것이고, AI가 어떻게 봤는지가 첫 줄에 보임', row('c99').classList.contains('hold')
+      && row('c99').querySelector('.say').textContent === 'AI 참고: 지킨 것 같아요' && row('c99').textContent.includes('글을 보고 직접 확인해 주세요'));
     const before = judgeCalls();
     check();
     ok('조건과 원고가 그대로면 AI를 다시 부르지 않음', await until(() => S.view === 'result' && !S.judging)
@@ -232,6 +234,20 @@
   ok('설정은 접혀 있고 기본값으로 바로 쓸 수 있음 (사진 설명 넣기 켬, AI 끔)',
     !$('settings').open && $('opt-captions').checked && !$('use-ai').checked);
   ok('예시 모드에서는 AI 설정을 켤 수 없음', $('use-ai').disabled);
+  {
+    // 사진을 봐야 아는 항목(about: photo)은 글 AI에 묻지 않고 사진 확인이 봐요. 글로 보는 항목은 그 반대예요
+    const mood = { id: 'm1', type: 'judgment', countable: false, params: { question: '사진이 밝은 분위기인가', about: 'photo' } };
+    const words = { id: 'm2', type: 'judgment', countable: false, params: { question: '매장 분위기를 글로 소개했는가' } };
+    const front = { id: 'm3', type: 'photo_count', countable: false, params: { min: 1, subject: '외관' } };
+    ok('사진을 봐야 아는 항목은 글 AI에 묻지 않고 사진 확인으로 감', qualitative({ conditions: [mood, words, front] }).map(c => c.id).join() === 'm2'
+      && [mood, words, front].filter(isSubject).map(c => c.id).join() === 'm1,m3');
+    const seen = { note: 'AI 참고: 빠진 것 같아요. 글을 보고 직접 확인해 주세요', draft_spans: [{ start: 3, end: 9 }] };
+    const card = noteCard('condition', { condition_id: 'm2', label: '분위기', status: 'hold', ...seen },
+      { evidence: evidenceOf(seen, { draft_text: '가나다 라마바사아 자차' }) });
+    ok('AI 참고 카드의 "자세히"에 AI가 본 문장이 보임', card.querySelector('.evidence q').textContent === '라마바사아'
+      && evidenceOf({ ...seen, note: '직접 확인해 주세요' }, { draft_text: '가나다 라마바사아 자차' }) === ''
+      && evidenceOf({ ...seen, draft_spans: [] }, { draft_text: '가나다' }) === '');
+  }
   ok('예시 모드에서는 "확장 프로그램 받기"가 보이지 않음 (받을 서버가 없어요)', !$('get-ext'));
   ok('AI로 살펴보기 체크와 안내는 설정 밖, 점검하기 옆에 보임', !$('use-ai').closest('details') && !!$('use-ai').closest('.go')
     && $('use-ai').closest('label').textContent.includes('켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.'));

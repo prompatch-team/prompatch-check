@@ -56,9 +56,11 @@ const S = {
 
 // ── 공통 ─────────────────────────────────────────────────────────────────
 
+// 사진을 봐야 아는 항목 (judgment의 about: "photo". 사진의 분위기·느낌, 장수 없는 장면. 2026-12-01). 글 AI에 묻지 않고 사진 확인이 봐요
+const aboutPhoto = c => c.type === 'judgment' && (c.params || {}).about === 'photo';
 // AI에게 물을 조건: 셀 수 없는 조건 중 원고로 판단할 수 있는 것 (ai/judge.py의 qualitative와 같아요)
 const qualitative = doc => doc.conditions.filter(c => !c.countable && c.type !== 'outside_draft'
-  && c.type !== 'photo_count' && !(c.params || {}).unverified);
+  && c.type !== 'photo_count' && !aboutPhoto(c) && !(c.params || {}).unverified);
 function statuses(result) {
   const m = {};
   for (const r of result.results) m[keyOf('condition', r)] = r.status;
@@ -500,7 +502,9 @@ const PHOTO_PX = { find: 256, read: 1024, show: 512 };     // 긴 쪽 크기. 1�
 const PHOTO_BYTES = { find: 45000, read: 280000, show: 45000 };   // 한 장의 바이트 (서버 한도보다 조금 작게)
 const PHOTO_MAX = 40;                                       // 한 번에 보내는 사진 수 (contracts/photo-request)
 const PHOTO_HINT = '사진까지 확인하려면 주소창 옆 PromPatch 아이콘을 한 번 눌러 주세요.';
-const isSubject = c => c.type === 'photo_count' && !c.countable && !!(c.params || {}).subject && !(c.params || {}).unverified && !(c.params || {}).gif;
+// 사진 내용 항목: 사진 수 조건에 대상이 있는 것, 사진을 봐야 아는 항목 (ai/photos.py의 subjects와 같아요)
+const isSubject = c => !c.countable && !(c.params || {}).unverified
+  && (c.type === 'photo_count' ? !!(c.params || {}).subject && !(c.params || {}).gif : aboutPhoto(c) && !!(c.params || {}).question);
 
 // 사진을 볼 일이 있는지: 글자 협찬 문구가 제목이나 글 앞에 있으면 협찬 표시는 보지 않아요. 가이드에 사진 내용 항목이 있으면 그것만 봐요.
 function photoNeeds(res) {
@@ -518,7 +522,7 @@ function readBasis(res) {
   return JSON.stringify([p1 && [p1.status, p1.draft_spans.length], guide.map(c => [c.id, (c.params || {}).phrase, (c.params || {}).position]),
     res.result.results.filter(r => loose.has(r.condition_id)).map(r => [r.condition_id, r.status, r.draft_spans.length])]);
 }
-const showBasis = res => JSON.stringify(res.doc.conditions.filter(isSubject).map(c => [c.id, c.params.min, c.params.subject]));
+const showBasis = res => JSON.stringify(res.doc.conditions.filter(isSubject).map(c => [c.id, c.type, c.params.min, c.params.subject, c.params.question]));
 // 지금 코드 결과에 붙여도 되는 조각만 골라요
 function photoParts(res) {
   const done = S.photoDone, need = photoNeeds(res);
@@ -629,6 +633,8 @@ function card(kind, r, opts = {}) {
   return noteCard(kind, r, { ...opts, quote, tips: cardTips(cond && cond.id), changed: !!(S.changed && S.changed.has(key)),
     onPick: () => pick(key), foot: feedback(kind, id, r.label, r.status), edit: cond ? editor(cond) : null,
     edited: !!(cond && S.edits[sig(cond)]),
+    // 글 AI가 본 항목이면, AI가 내 글에서 짚은 문장을 "자세히"에 보여 줘요 (상태는 늘 직접 볼 것이에요)
+    evidence: cond && qualitative({ conditions: [cond] }).length ? evidenceOf(r, S.res && S.res.request) : '',
     // 세기 어려운 항목을 직접 볼 것으로 뒀는데 AI가 꺼져 있으면 켤 수 있다고 작게 알려요 (예시 모드는 켤 수 없어서 빼요)
     hint: cond && r.status === 'hold' && !S.ai && !Api.mock && qualitative({ conditions: [cond] }).length ? 'AI로 확인하기를 켜면 같이 볼게요' : null });
 }
