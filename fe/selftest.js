@@ -380,12 +380,16 @@
       return items.every(li => {
         if (li.classList.contains('basis-head')) { const at = order.indexOf(li.dataset.basis); const up = at > last; last = at; now = li.dataset.basis; return up; }
         const keys = [li.dataset.key, ...[...li.querySelectorAll('[data-key]')].map(e => e.dataset.key)].filter(Boolean);
-        return !!now && keys.every(k => (k.startsWith('condition:') ? 'guide' : k === 'principle:p7' ? 'ours' : 'official') === now);
+        const ours = ['p3', 'p4', 'p5', 'p7', 'p8'];      // 숫자를 우리가 정한 것은 "참고 (우리 기준)" 묶음
+        return !!now && keys.every(k => (k.startsWith('condition:') ? 'guide' : ours.includes(k.split(':')[1]) ? 'ours' : 'official') === now);
       });
     });
     const names = all('#kept .basis-head h3').map(e => e.textContent);
     ok('결과가 근거 종류 묶음으로 나뉨 (가이드 항목 → 네이버·공정위가 밝힌 것 → 참고)', tidyOrder
-      && names.join() === '가이드 항목,네이버·공정위가 밝힌 것' && q('#notes > li').classList.contains('basis-head'));
+      && names.join() === '가이드 항목,네이버·공정위가 밝힌 것,참고 (우리 기준)' && q('#notes > li').classList.contains('basis-head')
+      && key('principle:p8').closest('li').previousElementSibling !== null
+      && all('#kept > li.basis-head[data-basis="ours"] ~ li [data-key], #kept > li.basis-head[data-basis="ours"] ~ li[data-key]')
+        .some(e => e.dataset.key === 'principle:p8'));
     const copied = key('principle:p8');
     ok('가이드 문장을 그대로 옮긴 곳은 근거 이름표가 "네이버 안내"와 "우리 기준(20자)"로 나뉨', !!copied
       && [...copied.querySelectorAll('.tag')].map(t => t.textContent).join() === '네이버 안내,우리 기준(20자)'

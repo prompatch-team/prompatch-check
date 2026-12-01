@@ -38,7 +38,10 @@ const BASIS_TAGS = {
 };
 // 이름표들은 한 줄에 나란히 (없으면 줄도 없어요)
 const tagRow = (...tags) => { const list = tidy(tags); return list.length ? h('span', { class: 'tags' }, list) : null; };
-const basisGroup = (kind, r) => kind === 'condition' ? 'guide' : r.rule_id === 'p7' ? 'ours' : 'official';
+// 숫자를 우리가 정한 원칙 점검(이름표에 "우리 기준"이 있는 것: 키워드 반복, 바깥 링크, 사진 대비 글, 옮긴 곳, AI 활용 표시)은
+// "참고 (우리 기준)" 묶음이에요 (2026-12-01 카티 결정). 판정은 그대로예요. 공식 안내는 이름표와 설명에 따로 적어요
+const basisGroup = (kind, r) => kind === 'condition' ? 'guide'
+  : (BASIS_TAGS[r.rule_id] || []).some(t => t.startsWith('우리 기준')) ? 'ours' : 'official';
 const basisTags = (kind, r) => kind === 'principle' ? (BASIS_TAGS[r.rule_id] || ['네이버·공정위']) : [];
 // 한 칸(고칠 것, 직접 볼 것, 잘 지킨 것) 안에서 묶음마다: 묶음 이름 한 줄 + 그 묶음의 카드들. entries: [{ kind, r }], cards: 항목들 → 카드 목록
 // first: 가이드 항목 묶음 맨 앞에 둘 카드 (가이드에서 읽지 못한 부분)
