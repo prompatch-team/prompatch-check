@@ -236,6 +236,23 @@ class Subjects(PhotoCase):
         none = self.show([{"id": "c1", "pictures": []}])["results"][0]
         self.assertEqual((none["status"], "0장이에요. 가이드 2장 이상" in none["note"]), ("hold", True))
 
+    def test_judgment_about_photos_gets_picture_numbers_and_no_count(self):
+        """사진을 봐야 아는 조건(about: photo): 늘 직접 볼 것, 그렇게 보이는 그림 번호만. 가이드에 없는 장수를 지어내지 않아요."""
+        mood = cond("c3", "judgment", countable=False, question="사진이 밝고 따뜻한 분위기인가", about="photo")
+        conditions = doc(cond("c1", "photo_count", countable=False, min=2, subject="매장 외관"), cond("c2", "photo_count", min=3), mood)
+        got = {r["condition_id"]: r for r in self.show([{"id": "c1", "pictures": [2, 4]}, {"id": "c3", "pictures": [3, 4]}], conditions)["results"]}
+        self.assertEqual(sorted(got), ["c1", "c3"])
+        self.assertEqual((got["c3"]["status"], got["c3"]["note"]),
+                         ("hold", "AI 참고: 가이드가 말한 사진으로 보이는 것이 있어요 (3·4번째 그림). 맞는지 사진을 보고 직접 확인해 주세요"))
+        none = self.show([{"id": "c3", "pictures": []}], conditions)["results"][0]
+        self.assertEqual((none["status"], none["note"]),
+                         ("hold", "AI 참고: 가이드가 말한 사진으로 보이는 것을 못 찾았어요. 사진을 보고 직접 확인해 주세요"))
+        for note in (got["c3"]["note"], none["note"]):
+            self.assertNotIn("장 이상", note)
+        # 코드로 센 결과에서는 "사진을 보고" 직접 확인하라고 알려요 (글 AI에도 묻지 않아요)
+        static = engine.check(conditions, request())["results"][2]
+        self.assertEqual((static["status"], static["note"]), ("hold", "사진을 봐야 알 수 있어요. 사진을 보고 직접 확인해 주세요"))
+
     def test_ai_alone_never_makes_a_photo_item_kept_or_missing(self):
         """AI가 사진을 몇 장 고르든, 사진 내용 항목은 직접 볼 것이에요 (잘 지킨 것도, 고칠 것도 되지 않아요)."""
         asked = [cond("c1", "photo_count", countable=False, min=2, subject="매장 외관")]

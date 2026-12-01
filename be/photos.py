@@ -1,6 +1,7 @@
 """사진 확인 결과를 점검 결과에 덧붙일 조각으로 만들어요 (2026-12-01). 규칙은 여기 코드가 정하고, AI는 재료만 줘요.
 
 - AI가 준 것: 번호 목록(find), 사진마다 읽은 글자와 또렷한지(read), 사진 내용 항목마다 그 내용이 보이는 사진 번호(show).
+  사진 내용 항목은 두 가지예요: 사진 수 조건에 대상이 있는 것(subject), 사진을 봐야 아는 조건(judgment의 about: "photo". 분위기·느낌).
 - 코드가 정하는 것: 맨 위인지(요청의 top), 읽은 글자가 협찬 문구인지(be/phrases.py의 표현 목록과 가이드 문구), 장수 세기, 상태.
 - AI만으로 "고칠 것"(missing)을 만들지 않아요. AI만으로 "잘 지킨 것"(kept)도 만들지 않아요 (2026-12-01 카티 결정. 협찬 표시도, 사진 내용 항목도).
   바뀌는 것은 셋뿐이에요:
@@ -111,6 +112,14 @@ def subject_patch(asked: list[dict], found: dict[str, list[int]]) -> list[dict]:
     for c in asked:
         if c["id"] not in found:
             continue                                      # AI가 답하지 않은 항목은 그대로 둬요
+        if c["type"] != "photo_count":
+            # 사진을 봐야 아는 조건(분위기·느낌, 장수 없는 장면): 가이드에 장수가 없어서 장수를 견주지 않아요. 그렇게 보이는 그림 번호만 알려요
+            numbers = found[c["id"]]
+            note = (f"{AI_NOTE}: 가이드가 말한 사진으로 보이는 것이 있어요 ({nth(numbers)}). 맞는지 사진을 보고 직접 확인해 주세요" if numbers
+                    else f"{AI_NOTE}: 가이드가 말한 사진으로 보이는 것을 못 찾았어요. 사진을 보고 직접 확인해 주세요")
+            out.append({"condition_id": c["id"], "label": c["label"], "status": "hold", "expected": None, "actual": None,
+                        "unit": None, "note": note, "draft_spans": []})
+            continue
         numbers, need = found[c["id"]], c["params"].get("min")
         need = need if isinstance(need, int) and not isinstance(need, bool) and need > 0 else 1
         if len(numbers) >= need:

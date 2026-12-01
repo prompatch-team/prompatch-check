@@ -6,7 +6,7 @@ API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. a
 주소
 - POST /api/extract   {"guide": "..."}                        → {"conditions": 조건 목록, "dropped": 버린 목록}
 - POST /api/check     {"conditions": 조건 목록, "request": 점검 요청} → 점검 결과 (정적 분석만, AI 안 부름)
-- POST /api/judge     {"conditions": 조건 목록, "request": 점검 요청} → 점검 결과 (정성 조건만 AI로 채움)
+- POST /api/judge     {"conditions": 조건 목록, "request": 점검 요청} → 점검 결과 (정성 조건만 AI 참고를 붙임. 상태는 늘 직접 볼 것)
 - POST /api/photos    사진 확인 요청(contracts/photo-request) → 점검 결과에 덧붙일 조각(photo-result). 확장에서 AI 확인을 켰을 때만 와요
 - POST /api/feedback  {"consent": true, "kind", "id", "label", "status"} → {"saved": true}
 - GET  /api/health
@@ -121,6 +121,10 @@ PROXY_HOPS = env_number("PROMPATCH_PROXY_HOPS", 0, allow_zero=True)
 AI_MAX_GUIDE = min(env_number("PROMPATCH_AI_MAX_GUIDE", MAX_GUIDE), MAX_GUIDE)
 AI_MAX_DRAFT = min(env_number("PROMPATCH_AI_MAX_DRAFT", 20_000), MAX_DRAFT)
 JUDGE_RETRY = "AI 확인은 잠시 뒤 다시 해 주세요"
+# 글 AI의 판단은 참고예요 (2026-12-01 카티 결정. 사진 확인과 같은 원칙): AI 답만으로 잘 지킨 것(kept)·고칠 것(missing)이 되지 않아요.
+# 늘 직접 볼 것(hold)으로 두고, AI가 어떻게 봤는지는 설명에만 남겨요. 근거 문장의 자리(draft_spans)는 그대로 둬요
+AI_LEANS = {"kept": "지킨 것 같아요", "missing": "빠진 것 같아요"}
+LOOK_YOURSELF = "글을 보고 직접 확인해 주세요"
 PHOTO_FAILED = "사진은 확인하지 못했어요"
 # 서버에 AI 키가 없을 때 블로거에게 보여 주는 말. 키 이야기는 서버 기록의 이유 코드(AI_NO_KEY)에만 남겨요
 # 화면이 이 말 뒤에 "먼저 읽은 결과는 그대로예요"를 붙여서, 코드로 센 결과 이야기는 여기서 하지 않아요
@@ -466,13 +470,25 @@ async def api_judge(request: Request):
     except ai_client.AIError as why:
         log_event("ai_error", route="judge", code=why.code, ai_ms=ms(started))
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{JUDGE_RETRY}.") from None
+    # AI가 어느 쪽으로 봤는지는 숫자로만 남겨요 (화면에는 모두 직접 볼 것으로 나가요)
     log_event("judge", ai_ms=ms(started), **tokens(info.get("usage")), asked=info["asked"], judged=len(judged),
-              unsupported=info["unsupported"], scope=info["scope"])
-    by_id = {r["condition_id"]: r for r in judged}
+              unsupported=info["unsupported"], scope=info["scope"],
+              lean_kept=sum(r["status"] == "kept" for r in judged), lean_missing=sum(r["status"] == "missing" for r in judged))
+    by_id = {r["condition_id"]: as_reference(r) for r in judged}
     result["results"] = [by_id.get(r["condition_id"], r) for r in result["results"]]
     result["summary"] = engine.summarize(conditions["conditions"], result["results"])
     require_shape("check-result", result, "점검 결과")
     return result
+
+
+def as_reference(item: dict) -> dict:
+    """글 AI가 낸 결과 하나를 화면에 나갈 모양으로: 상태는 늘 hold, 설명은 "AI 참고: 지킨 것 같아요. (이유). 글을 보고 직접 확인해 주세요"."""
+    lean = AI_LEANS.get(item["status"])
+    if not lean:
+        return item                                     # AI도 알 수 없다고 한 것, 근거 문장을 글에서 못 찾은 것은 그대로예요
+    reason = item["note"].removeprefix(ai_judge.AI_NOTE).lstrip(": ").rstrip(". ")
+    note = ". ".join(part for part in (f"{ai_judge.AI_NOTE}: {lean}", reason, LOOK_YOURSELF) if part)
+    return {**item, "status": "hold", "note": note}
 
 
 def photo_refused(stage, count, code: str, status: int, message: str = PHOTO_FAILED) -> Problem:
