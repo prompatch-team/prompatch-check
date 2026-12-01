@@ -29,6 +29,8 @@ const fresh = () => ({ title: '', photo: null, video: null, map: null, tags: '' 
 const SOURCE = typeof PromPatchSource === 'function' ? PromPatchSource : null;
 // 캠페인 보관함(vault.js): 가이드와 읽은 항목을 이 기기 안(store.js)에 둬요. 내 글은 넣지 않아요. 웹과 확장 같이 써요
 const VAULT = typeof PromPatchVault === 'object' ? PromPatchVault : null;
+// 크롬 확장(extension/capture.js)에서만 있어요: 글쓰기 화면의 사진·스티커·배너 자리를 찍어 오는 것. 웹에서는 null이라 사진 확인이 없어요
+const PHOTOS = typeof PromPatchPhotos === 'object' ? PromPatchPhotos : null;
 
 const S = {
   view: 'input',                    // input(처음 화면) → busy(점검 중) → result(교정지)
@@ -44,6 +46,8 @@ const S = {
   tips: true, tipsOpen: false,      // 도움이 될 팁: 보기(설정에서 끌 수 있어요), 펼쳐 둠(펼쳤을 때만 원고에 표시)
   extra: fresh(),                   // 결과 화면의 "점검에 필요한 것"에서 받은 값
   judging: false, judgeMsg: '', judged: null, last: null, changed: null,
+  // 사진 확인(확장에서만): idle → running → done | need-icon(권한이 없어 건너뜀) | failed. photoDone: 지난 사진 결과(패널이 열려 있는 동안만)
+  photo: { state: 'idle' }, photoDone: null,
   selected: null,
   campaign: null,                   // 보관함에서 고른(또는 방금 넣은) 캠페인
   onboarded: true,                  // 첫 사용 안내를 닫았는지. 저장소에서 읽기 전에는 보이지 않게 true로 시작해요
@@ -87,11 +91,13 @@ function dueNow() {
 }
 // 첫 사용 안내 (처음 온 사람에게 한 번). "알겠어요"를 누르면 이 기기 안(store.js)에 기억해요. 차례가 있는 일이라 번호를 붙여요
 const ONBOARD_KEY = 'pp.onboarded';
+const PHOTO_NOTICE_KEY = 'pp.photoNotice';      // 사진 확인 안내를 본 적이 있는지 (확장에서만. 이미 안내를 닫은 사람에게도 한 번 다시 보여 줘요)
+const PHOTO_NOTICE = '"AI로 확인하기"를 켜면 글 속 사진도 찍어 AI 서비스(Anthropic)로 보내 확인해요. 저장하지 않아요.';
 function onboard() {
   if (S.onboarded) return null;
   const close = async () => {
     S.onboarded = true;
-    if (typeof Store === 'object') await Store.set({ [ONBOARD_KEY]: true });
+    if (typeof Store === 'object') await Store.set({ [ONBOARD_KEY]: true, ...(PHOTOS ? { [PHOTO_NOTICE_KEY]: true } : {}) });
     render();
   };
   return h('section', { class: 'onboard', id: 'onboard', 'aria-labelledby': 'onboard-title' },
@@ -100,6 +106,7 @@ function onboard() {
       h('li', { text: '체험단 가이드를 붙여 넣고 "보관함에 넣기"를 눌러요. 마감일과 주요 항목을 읽어 둬요.' }),
       h('li', { text: SOURCE ? '네이버 블로그 글쓰기 화면을 연 채로 "점검하기"를 눌러요.' : '블로그 글쓰기 화면에서 글을 모두 복사해 "내 글" 칸에 붙여 넣어요.' }),
       h('li', { text: '고칠 것과 그 자리를 보고 고친 뒤 "다시 확인"을 눌러요.' })),
+    PHOTOS ? h('p', { class: 'hint', id: 'onboard-photo', text: PHOTO_NOTICE }) : null,
     button('알겠어요', 'quiet', close, { id: 'onboard-close' }));
 }
 
@@ -262,7 +269,9 @@ function viewInput() {
       button('점검하기', 'primary', () => start(), { id: 'check' }),
       // 원고가 AI 서비스로 가는지는 블로거가 보고 골라야 해서 설정에 접지 않고 버튼 옆에 둬요
       h('label', { class: 'opt use-ai', for: 'use-ai' }, useAi, h('span', {},
-        '세기 어려운 항목도 AI로 확인하기. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.',
+        // 확장에서는 사진 확인도 이 스위치를 따라가요 (새 스위치·새 동의 없이). 그래서 사진도 간다고 여기에 적어요
+        PHOTOS ? '세기 어려운 항목도 AI로 확인하기. 켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요. 사진 속 협찬 표시도 함께 확인해요. 결과는 참고용이에요.'
+          : '세기 어려운 항목도 AI로 확인하기. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.',
         Api.mock ? h('em', { text: ' 예시 모드에서는 쓸 수 없어요.' }) : null)),
       h('details', { class: 'settings', id: 'settings' },
         h('summary', { text: '점검 설정' }),
@@ -358,6 +367,7 @@ async function readRest(clock = null) {
     S.aiState = 'failed';
     S.aiMsg = why.message;
     if (S.view === 'result') render();
+    runPhotos();                                        // 가이드의 나머지를 못 읽어도 사진 확인은 해요 (확장에서 AI 확인을 켰을 때만)
     if (clock) Api.timing({ first_ms: clock.first, full_ms: null, ai: 'failed' });
     return;
   }
@@ -424,8 +434,10 @@ async function check({ quiet = false } = {}) {
   }
   S.checking = false;
   S.judging = false;
+  if (!quiet && !S.photoBusy) S.photo = { state: 'idle' };   // 지난 사진 확인 안내 줄은 지우고 시작해요
   if (quiet) render(); else { S.selected = null; show('result', 'summary'); }   // 코드로 센 결과를 먼저 보여 줘요
   if (S.aiState === 'done') runJudge();                 // 셀 수 없는 조건 판단은 조건을 다 읽은 뒤에
+  if (S.aiState !== 'reading') runPhotos();             // 사진 확인도 조건을 다 읽은 뒤에 한 번 (확장에서 AI 확인을 켰을 때만)
 }
 
 // 정적 결과를 보여 준 뒤에 불러요. 셀 수 없는 조건만 AI로 판단해 결과를 이어 붙여요.
@@ -461,6 +473,98 @@ async function runJudge() {
     if (S.res === mine) { S.judging = false; render(); }
   }
 }
+
+// ── 사진 확인 (크롬 확장에서만, "AI로 확인하기"를 켰을 때만. 2026-12-01) ─────────────────────
+// 코드로 센 결과를 먼저 보여 준 뒤에 돌아요. 글쓰기 화면의 사진·스티커·배너 자리를 찍어(extension/capture.js) 서버로 보내고,
+// 받은 조각은 그릴 때만 덧붙여요. 코드로 센 결과(S.res.result)는 바꾸지 않아요. 실패해도 코드 결과는 그대로예요.
+const PHOTO_PX = { find: 256, read: 1024, show: 512 };     // 긴 쪽 크기. 1차는 작게, 다시 볼 것만 크게
+const PHOTO_BYTES = { find: 45000, read: 280000, show: 45000 };   // 한 장의 바이트 (서버 한도보다 조금 작게)
+const PHOTO_MAX = 40;                                       // 한 번에 보내는 사진 수 (contracts/photo-request)
+const PHOTO_HINT = '사진까지 확인하려면 주소창 옆 PromPatch 아이콘을 한 번 눌러 주세요.';
+const isSubject = c => c.type === 'photo_count' && !c.countable && !!(c.params || {}).subject && !(c.params || {}).unverified && !(c.params || {}).gif;
+
+// 사진을 볼 일이 있는지: 글자 협찬 문구가 제목이나 글 앞에 있으면 협찬 표시는 보지 않아요. 가이드에 사진 내용 항목이 있으면 그것만 봐요.
+function photoNeeds(res) {
+  const p1 = res.result.principles.find(p => p.rule_id === 'p1');
+  return { find: !(p1 && p1.status === 'kept' && p1.draft_spans.length), show: res.doc.conditions.some(isSubject) };
+}
+// 사진 결과가 어느 코드 결과에 붙는 것인지 (이것이 달라지면 지난 사진 결과를 쓰지 않아요)
+function photoBasis(res) {
+  const p1 = res.result.principles.find(p => p.rule_id === 'p1');
+  const loose = new Set(res.doc.conditions.filter(c => c.type === 'disclosure' && c.countable && !(c.params || {}).phrase).map(c => c.id));
+  return JSON.stringify([p1 && [p1.status, p1.draft_spans.length],
+    res.result.results.filter(r => loose.has(r.condition_id)).map(r => [r.condition_id, r.status, r.draft_spans.length]),
+    res.doc.conditions.filter(isSubject).map(c => [c.id, c.params.min, c.params.subject])]);
+}
+// 화면에 그릴 결과: 코드로 센 결과에 사진 확인 조각을 덧붙인 것
+function shownResult() {
+  const { result } = S.res, done = S.photoDone;
+  if (!done || !S.ai || done.basis !== photoBasis(S.res)) return result;
+  const swap = (items, key, patch) => items.map(item => patch.find(p => p[key] === item[key]) || item);
+  return { ...result, principles: swap(result.principles, 'rule_id', done.patch.principles),
+    results: swap(result.results, 'condition_id', done.patch.results), tips: [...(result.tips || []), ...done.patch.tips] };
+}
+function setPhoto(state, more = {}) {
+  S.photo = { state, ...more };
+  if (S.view === 'result') render();
+}
+// 서버에 물어 조각을 받아요. 보내는 것은 번호, 종류, 맨 위인지, 잘라 줄인 사진뿐이에요 (사진 주소는 보내지 않아요)
+async function askPhotos(res, need, pictures) {
+  const patch = { principles: [], results: [], tips: [] };
+  const pack = (list, stage) => Promise.all(list.slice(0, PHOTO_MAX).map(async p =>
+    ({ n: p.n, kind: p.kind, top: p.top, image: await p.image(PHOTO_PX[stage], PHOTO_BYTES[stage]) })));
+  const base = { version: res.request.version };
+  if (need.find) {
+    const found = await Api.photos({ ...base, stage: 'find', pictures: await pack(pictures, 'find') });
+    patch.tips = found.tips;
+    const again = pictures.filter(p => found.flagged.includes(p.n));
+    if (again.length) {
+      const read = await Api.photos({ ...base, stage: 'read', pictures: await pack(again, 'read'), conditions: res.doc, request: res.request });
+      patch.principles = read.principles;
+      patch.results.push(...read.results);
+    }
+  }
+  const photos = pictures.filter(p => p.kind === 'photo');
+  if (need.show && photos.length) {
+    const shown = await Api.photos({ ...base, stage: 'show', pictures: await pack(photos, 'show'), conditions: res.doc, request: res.request });
+    patch.results.push(...shown.results);
+  }
+  return patch;
+}
+// 코드 결과(와 가이드의 나머지)가 다 나온 뒤에 한 번 불러요. 같은 사진·같은 코드 결과면 다시 찍지도 묻지도 않아요.
+async function runPhotos() {
+  const mine = S.res;
+  if (!PHOTOS || !S.ai || Api.mock || !mine) {             // 꺼져 있으면 찍지도 묻지도 않아요
+    if (S.photo.state !== 'idle') setPhoto('idle');
+    return;
+  }
+  const need = photoNeeds(mine);
+  if (!need.find && !need.show) return setPhoto('idle');
+  if (S.photoBusy) { S.photoAgain = true; return; }      // 도는 중이면 끝난 뒤에 한 번 더 맞춰 봐요
+  S.photoBusy = true;
+  try {
+    const listed = await PHOTOS.list();                  // 사진 자리만 읽어요 (찍지 않아요)
+    if (S.res !== mine) return;
+    if (listed.status !== 'ok') return setPhoto(listed.status === 'none' ? 'idle' : 'failed');
+    const basis = photoBasis(mine);
+    if (S.photoDone && S.photoDone.signature === listed.signature && S.photoDone.basis === basis) return setPhoto('done', { skipped: S.photoDone.skipped });
+    S.photoDone = null;
+    setPhoto('running');
+    const shot = await PHOTOS.capture(listed);           // 권한을 먼저 보고, 움직이며 찍고, 제자리로 되돌려요
+    if (shot.status === 'no-permission') return setPhoto('need-icon', { tabId: shot.tabId });
+    if (shot.status !== 'ok') return setPhoto('failed');
+    const patch = await askPhotos(mine, need, shot.pictures);
+    S.photoDone = { signature: listed.signature, basis, patch, skipped: shot.skipped };
+    setPhoto('done', { skipped: shot.skipped });
+  } catch {
+    setPhoto('failed');                                  // 코드로 센 결과는 그대로 둬요
+  } finally {
+    S.photoBusy = false;
+    if (S.photoAgain) { S.photoAgain = false; runPhotos(); }
+  }
+}
+// 권한이 없어 건너뛴 탭에서 블로거가 확장 아이콘을 누르면, 사진 확인만 이어서 돌려요 (코드 결과와 글의 AI 확인은 다시 돌리지 않아요)
+if (PHOTOS) PHOTOS.onIcon = tabId => { if (S.view === 'result' && S.photo.state === 'need-icon' && S.photo.tabId === tabId) runPhotos(); };
 
 // ── 결과: 교정지 ─────────────────────────────────────────────────────────
 
@@ -566,7 +670,7 @@ function editor(c) {
 }
 
 function allItems() {
-  const { result, doc } = S.res;
+  const { doc } = S.res, result = shownResult();
   const outside = new Set(doc.conditions.filter(c => c.type === 'outside_draft').map(c => c.id));
   // 지금 조건에 있는 것만 (예시 모드의 미리 계산한 결과에는 지운 조건이 남아 있을 수 있어요)
   const now = new Set(S.doc.conditions.map(c => c.id));
@@ -582,7 +686,7 @@ function allItems() {
 function shownTips() {
   if (!S.tips) return [];
   const now = new Set(S.doc.conditions.map(c => c.id));
-  return (S.res.result.tips || []).filter(t => !t.condition_id || now.has(t.condition_id));
+  return (shownResult().tips || []).filter(t => !t.condition_id || now.has(t.condition_id));
 }
 const openTips = () => (S.tipsOpen ? shownTips() : []);      // 펼쳐 둔 동안만 원고에 표시해요
 
@@ -806,6 +910,11 @@ function viewResult() {
     S.judging && h('p', { class: 'banner', id: 'judge-status', role: 'status',
       text: `세기 어려운 항목 ${asked}개를 AI로 확인하는 중이에요. 지금은 자동으로 센 결과예요.` }),
     S.judgeMsg && h('p', { class: 'banner', id: 'judge-msg', role: 'status', text: `${S.judgeMsg} 자동으로 센 결과는 그대로예요.` }),
+    S.photo.state === 'running' && h('p', { class: 'banner reading', id: 'photo-status', role: 'status', text: '사진 확인 중… 화면이 잠깐 움직여요' }),
+    S.photo.state === 'need-icon' && h('p', { class: 'banner', id: 'photo-hint', role: 'status', text: PHOTO_HINT }),
+    S.photo.state === 'failed' && h('p', { class: 'banner', id: 'photo-msg', role: 'status', text: '사진은 확인하지 못했어요' }),
+    S.photo.state === 'done' && (S.photo.skipped || []).length ? h('p', { class: 'banner', id: 'photo-skipped', role: 'status',
+      text: `${S.photo.skipped.join('·')}번째 그림은 못 봤어요. 나머지 사진만 확인했어요.` }) : null,
     needs(),
     h('div', { class: 'proof' },
       proofSheet(request, notes, picked && picked[1], openTips()),
@@ -844,7 +953,8 @@ function viewResult() {
         Object.assign(S, { guide: '', draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, doc: null, res: null,
           error: null, readGuide: null, campaign: null,
           aiState: 'idle', aiMsg: '', edits: {}, gone: new Set(), formPick: null,
-          extra: fresh(), last: null, changed: null, judged: null, selected: null, tipsOpen: false });
+          extra: fresh(), last: null, changed: null, judged: null, selected: null, tipsOpen: false,
+          photo: { state: 'idle' }, photoDone: null });
         show('input', 'page-title');
       }, { id: 'reset' })),
   ];
@@ -852,7 +962,11 @@ function viewResult() {
 
 render();
 if (VAULT) VAULT.load().then(render);                  // 보관함은 저장소에서 읽어 온 뒤에 한 번 더 그려요
-if (typeof Store === 'object') Store.get(ONBOARD_KEY).then(got => { S.onboarded = !!got[ONBOARD_KEY]; render(); });   // 첫 사용 안내를 닫은 적이 있는지
+// 첫 사용 안내를 닫은 적이 있는지. 확장에서는 사진 확인 안내를 본 적이 없으면 한 번 다시 보여 줘요
+if (typeof Store === 'object') Store.get([ONBOARD_KEY, PHOTO_NOTICE_KEY]).then(got => {
+  S.onboarded = !!got[ONBOARD_KEY] && (!PHOTOS || !!got[PHOTO_NOTICE_KEY]);
+  render();
+});
 
 // 자체 시험과 화면 확인용 (평소에는 불러오지 않아요)
 if (/^#(selftest|selftest-server|shot-\d)$/.test(location.hash)) document.body.append(h('script', { src: 'selftest.js' }));
