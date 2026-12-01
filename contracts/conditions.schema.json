@@ -88,6 +88,11 @@
                 "enum": ["photo"],
                 "description": "judgment에서만. photo: 사진을 봐야 알 수 있는 조건 (사진의 분위기·느낌, 장수 없이 어떤 장면의 사진을 넣으라는 것). 글 AI에 묻지 않고 사진 확인에서만 봐요. 없으면 글로 판단하는 조건"
               },
+              "banner": {
+                "type": "string",
+                "enum": ["top"],
+                "description": "judgment에서만. top: 스폰서(체험단) 배너를 글 맨 위에 넣으라는 항목. 코드가 가이드의 고정 문장에서 읽어 붙여요(AI 답에서는 받지 않아요). 엔진이 맨 위 배너를 찾았으면 kept, 아니면 hold"
+              },
               "unverified": {
                 "type": "boolean",
                 "description": "true: AI가 낸 조건을 코드가 확인하지 못해 버렸고, 그 자리에 \"직접 봐 주세요\" 안내로 남긴 조건. type은 judgment라서 점검에서는 판단 보류로 세요. guide_quote는 코드가 가이드에서 찾은 줄이고, 줄을 찾지 못했으면 빈 글자(start = end = 0)"
