@@ -719,5 +719,39 @@ class PhotoCheck(unittest.TestCase):
             self.assertNotIn(word, photos, word)
 
 
+class GetExtension(unittest.TestCase):
+    """웹 화면의 "확장 프로그램 받기" (2026-12-01): 서버가 만들어 둔 zip(/extension.zip)으로 가는 보통 링크예요."""
+
+    def test_link_is_shown_on_the_web_only(self):
+        app = read("app.js")
+        block = app[app.index("function getExtension()"):app.index("// 고른 캠페인의 머리")]
+        self.assertIn("if (SOURCE || Api.mock) return null;", block)             # 확장 패널 안과 예시 모드에서는 보이지 않아요
+        self.assertIn("h('a', { class: 'quiet', id: 'get-ext-link', href: 'extension.zip', text: '확장 프로그램 받기' })", block)
+        # 화면 코드는 파일을 만들거나 받아 오지 않아요. 링크 하나뿐이에요 (서버가 내려줘요)
+        for word in ("fetch(", "Blob", "createObjectURL", "download", "Api."):
+            self.assertNotIn(word, block.replace("if (SOURCE || Api.mock) return null;", ""), word)
+        self.assertEqual(app.count("extension.zip"), 2)                           # 설명 한 줄과 링크 한 곳
+        view = app[app.index("function viewInput()"):app.index("// ── 점검 중")]
+        self.assertLess(view.index("button('점검하기', 'primary'"), view.index("getExtension(),"))     # 점검하기 아래
+
+    def test_install_steps_and_how_to_close(self):
+        app = read("app.js")
+        steps = app[app.index("const EXT_STEPS = ["):app.index("function getExtension()")]
+        order = ["zip 파일을 풀어요", "chrome://extensions", "\"개발자 모드\"를 켜요", "\"압축해제된 확장 프로그램을 로드합니다\"", "푼 폴더를 골라요",
+                 "핀으로 고정", "글쓰기 화면에서 PromPatch 아이콘을 눌러요"]
+        at = [steps.index(word) for word in order]
+        self.assertEqual(at, sorted(at))
+        self.assertEqual(steps.count("',"), 5)                                     # 여섯 줄
+        self.assertIn("패널은 오른쪽 위 X로 닫아요. PromPatch 아이콘을 다시 눌러도 닫히지 않아요.", app)
+        doc = (ROOT / "docs" / "extension-install.md").read_text(encoding="utf-8")
+        self.assertIn('웹 화면의 "확장 프로그램 받기"로 받은 `prompatch-extension.zip`', doc)
+
+    def test_server_gives_the_zip_at_that_address(self):
+        server = (ROOT / "be" / "server.py").read_text(encoding="utf-8")
+        self.assertLess(server.index('@app.get("/extension.zip")'), server.index('@app.get("/{name:path}")'))
+        self.assertIn('PUBLIC_URL_ENV = "PROMPATCH_PUBLIC_URL"', server)
+        self.assertIn("PROMPATCH_PUBLIC_URL=\n", (ROOT / ".env.example").read_text(encoding="utf-8"))     # 이름만 (값은 서버에만)
+
+
 if __name__ == "__main__":
     unittest.main()

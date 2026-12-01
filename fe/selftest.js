@@ -74,6 +74,9 @@
   if (location.hash === '#selftest-server') {
     const two = MOCK.scenarios.find(s => s.id === 'sample-2');
     ok('서버 모드에서는 예시 모드 안내와 예시 버튼이 없고, AI 설정을 켤 수 있음', !Api.mock && $('mode').hidden && !q('[data-sample]') && !$('use-ai').disabled);
+    ok('웹에서는 "확장 프로그램 받기" 링크와 설치하는 법 여섯 줄이 점검하기 아래에 보임', !!$('get-ext-link') && $('get-ext-link').getAttribute('href') === 'extension.zip'
+      && all('#get-ext-steps li').length === 6 && !$('get-ext-steps').open
+      && !!($('check').compareDocumentPosition($('get-ext')) & Node.DOCUMENT_POSITION_FOLLOWING));
     type($('guide'), two.guide);
     // 글쓰기 화면 복사처럼 제목 없이 온 원고 + 처음 화면 제목 칸에 적은 제목
     const noTitle = JSON.parse(JSON.stringify(two.request));
@@ -229,6 +232,7 @@
   ok('설정은 접혀 있고 기본값으로 바로 쓸 수 있음 (사진 설명 넣기 켬, AI 끔)',
     !$('settings').open && $('opt-captions').checked && !$('use-ai').checked);
   ok('예시 모드에서는 AI 설정을 켤 수 없음', $('use-ai').disabled);
+  ok('예시 모드에서는 "확장 프로그램 받기"가 보이지 않음 (받을 서버가 없어요)', !$('get-ext'));
   ok('AI로 살펴보기 체크와 안내는 설정 밖, 점검하기 옆에 보임', !$('use-ai').closest('details') && !!$('use-ai').closest('.go')
     && $('use-ai').closest('label').textContent.includes('켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.'));
   ok('주소(URL) 입력칸이 없음', !q('input[type="url"]'));
