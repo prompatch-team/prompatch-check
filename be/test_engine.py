@@ -1461,16 +1461,11 @@ class GangnamTagScope(unittest.TestCase):
 
     def test_title_body_and_tag_area_exact_words(self):
         r = self.gn(req(self.TEXT, title="솔바람찻집 후기", tag_area=self.TAGS))
-        # 제목 1, 본문 2("솔바람찻집에서", "#솔바람찻집"). 태그 칸의 "#솔바람찻집"은 본문 해시태그와 같은 태그라 다시 세지 않아요
-        # (2026-12-01 카티 결정. 전에는 4였어요). "#솔바람찻집추천"은 다른 낱말이에요
-        self.assertEqual((r["status"], r["actual"]), ("kept", 3))
-        self.assertIn("제목 1 + 본문 2 + 태그 칸 0", r["note"])
-        self.assertIn("본문 #태그와 같은 태그 1개는 태그 칸에서 다시 세지 않았어요", r["note"])
-        # 본문에 없는 태그는 태그 칸에서 세요
-        only = self.gn(req(self.TEXT.replace("\n\n#솔바람찻집", ""), title="솔바람찻집 후기", tag_area=self.TAGS))
-        self.assertEqual((only["status"], only["actual"]), ("kept", 3))
-        self.assertIn("제목 1 + 본문 1 + 태그 칸 1", only["note"])
-        self.assertNotIn("다시 세지 않았어요", only["note"])
+        # 제목 1, 본문 2("솔바람찻집에서", "#솔바람찻집"), 태그 칸 1("#솔바람찻집추천"은 다른 낱말)
+        # 본문 #태그와 태그 칸에 같은 태그가 있어도 따로 세요 (강남맛집 기준. 검수를 통과한 실제 글의 정답과 같아요, 2026-12-01 다시 확인)
+        self.assertEqual((r["status"], r["actual"]), ("kept", 4))
+        self.assertIn("제목 1 + 본문 2 + 태그 칸 1", r["note"])
+        self.assertNotIn("다시 세지", r["note"])
         body = [cut(self.TEXT, s) for s in r["draft_spans"] if s.get("field") != "title"]
         self.assertEqual(body, [self.K, self.K])
 

@@ -784,18 +784,13 @@ def attached_note(found: tuple[str, str]) -> str:
     return f"'{found[0]}'처럼 붙여 쓴 말은 강남맛집 기준에서 세지 않아요. '{found[1]}'처럼 띄어 써 주세요"
 
 
-def body_tags(d: Draft) -> set[str]:
-    """본문에 직접 쓴 #해시태그들 (소문자로)."""
-    return {m.group().lower() for m in TAG_LINE.finditer(d.text)}
-
-
 def tag_scope_where(d: Draft, k: str) -> tuple[list[dict], list[dict], int]:
     """(제목 위치, 본문 위치, 태그 칸 횟수). 태그 칸은 원고 밖이라 위치 없이 횟수만이에요.
-    본문 #해시태그와 같은 태그는 태그 칸에서 다시 세지 않아요 (2026-12-01. 네이버가 본문 해시태그를 태그 칸에도 넣어서 같은 것이 두 번 보여요)."""
-    in_body = body_tags(d)
+    본문 #해시태그와 태그 칸에 같은 태그가 있어도 따로 세요. 강남맛집 기준이 그래요 (검수를 통과한 실제 글의 정답과 같아요.
+    2026-12-01에 한 번만 세게 바꿨다가 실제 사례 비교가 어긋나서 되돌렸어요)."""
     return ([span("title", s, s + len(k)) for s in word_hits(d.title or "", k)],
             [body_span(s, s + len(k)) for s in word_hits(d.text, k)],
-            sum(len(word_hits("#" + t, k)) for t in d.tag_area if ("#" + t).lower() not in in_body))
+            sum(len(word_hits("#" + t, k)) for t in d.tag_area))
 
 
 def tag_scope_count(c, p, d, need: int, keywords: list[str]):
@@ -812,10 +807,6 @@ def tag_scope_count(c, p, d, need: int, keywords: list[str]):
         head = f"{need}번 이상 쓴 키워드가 있어요" if ok else f"{need}번 이상 쓴 키워드가 없어요"
     spans = [s for k in keywords for part in where[k][:2] for s in part]
     note = f"{head}: " + ", ".join(told(k) for k in shown) + f". {TAG_SCOPE_RULE}"
-    in_body = body_tags(d)
-    twice = sum(1 for t in d.tag_area if ("#" + t).lower() in in_body and any(word_hits("#" + t, k) for k in keywords))
-    if twice:
-        note += f". 본문 #태그와 같은 태그 {twice}개는 태그 칸에서 다시 세지 않았어요"
     stuck = None if ok else next((a for k in keywords for text in (d.title, d.text) for a in [attached(d, text, k)] if a), None)
     if stuck:
         note += f". {attached_note(stuck)}"
