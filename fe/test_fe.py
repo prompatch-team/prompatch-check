@@ -1028,9 +1028,7 @@ class Skeleton(unittest.TestCase):
                 " empty: Draft.skeleton({ conditions: [] }, null, []), request: Draft.requestOf(null, memo.slice(0, 3)),"
                 " lines: [Draft.progressLine({ items: 9, kept: 7, blanks: 3, chars_short: 1240, photos: 12, unsure: 1 }),"
                 " Draft.progressLine({ items: 4, kept: 4, blanks: 0, chars_short: 0, photos: 0, unsure: 0 })],"
-                " mark: Draft.AI_MARK, aiCopy: Draft.aiTextOf(doc, made),"
-                " aiCopyPlain: Draft.aiTextOf({ conditions: [] }, { blocks: [{ text: '첫 문단' }, { text: '둘째 문단' }] }),"
-                " aiCopyLate: Draft.aiTextOf({ conditions: [] }, { blocks: [{ text: '첫 문단' }, { text: '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.' }] }) }; })()")
+                " mark: Draft.AI_MARK, copied: Draft.AI_COPIED }; })()")
         cls.got = run_js(("style.js", "draft.js"), expr)
 
     def setUp(self):
@@ -1066,17 +1064,18 @@ class Skeleton(unittest.TestCase):
         # 가이드 항목이 하나도 없어도 첫 줄은 분명한 협찬 문구예요 (체험단 글이라서요. 2026-12-01)
         self.assertEqual([b["text"] for b in self.got["empty"]["blocks"]], ["본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.", "○○(직접 적어 주세요)"])
 
-    def test_ai_copy_says_it_is_ai_right_below_the_disclosure(self):
-        """AI 기본법 제31조: 복사한 AI 초안에도 "AI로 만든 초안이에요" 줄. 협찬 문구가 맨 위면 그 바로 아래, 아니면 맨 위예요."""
+    def test_ai_mark_stays_on_the_screen_and_out_of_the_copied_text(self):
+        """2026-12-01 카티 결정: "AI로 만든 초안이에요"는 화면의 초안 위에만 보여 주고, 복사하는 글에는 넣지 않아요 (그대로 올리면 발행 글에 남아요).
+        대신 AI 초안을 복사할 때 안내를 띄워요. 근거와 남은 확인은 solo의 근거 문서에 있어요 (원문 확인 전)."""
         mark = self.got["mark"]
         self.assertEqual(mark, "AI로 만든 초안이에요.")
-        first = self.got["made"]["blocks"][0]["text"]
-        self.assertTrue(first.startswith("본 포스팅은") or "제공" in first, first)          # 예시 가이드에는 협찬 문구가 있어요
-        self.assertEqual(self.got["aiCopy"].split("\n\n")[:2], [first, mark])
-        self.assertEqual(self.got["aiCopy"].count(mark), 1)
-        self.assertEqual(self.got["aiCopyPlain"], f"{mark}\n\n첫 문단\n\n둘째 문단")              # 협찬 문구가 없으면 맨 위
-        self.assertTrue(self.got["aiCopyLate"].startswith(mark))                               # 협찬 문구가 맨 위가 아니어도 맨 위
-        self.assertNotIn(mark, self.got["text"])                                               # 뼈대(코드로만)에는 붙이지 않아요
+        self.assertEqual(self.got["copied"], "AI로 만든 초안을 복사했어요. 내 경험으로 고쳐 쓴 뒤 올려 주세요.")
+        self.assertNotIn(mark, self.got["text"])
+        shown = read("draft.js")
+        self.assertNotIn("aiTextOf", shown)                                                    # 표시 줄을 끼워 넣던 코드는 없어요
+        self.assertIn("tools.copy(textOf(d), btn, '복사했어요');", shown)                      # 뼈대도 AI 초안도 초안 글 그대로 복사해요
+        self.assertIn("if (made.kind === 'ai') said.textContent = AI_COPIED;", shown)          # 안내는 AI 초안에만
+        self.assertIn("made.kind === 'ai' ? h('p', { class: 'banner', id: 'draft-ai-mark', text: AI_MARK }) : null,", shown)      # 화면의 표시는 그대로
         code = read("draft.js")
         self.assertIn("이 기능은 생성형 AI(Claude)로 초안을 만들어요.", code)                 # 처음 누를 때 먼저 알리는 문구
         for words in ("생성형 AI(Anthropic의 Claude)", "가이드 항목 읽기", "AI로 확인하기", "AI 말투 초안", "AI로 만든 초안이에요"):

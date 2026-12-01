@@ -566,7 +566,7 @@ sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-heig
 .voice { margin-bottom: var(--s-4); }
 .voice-add { margin-top: var(--s-3); display: grid; gap: var(--s-2); justify-items: start; }
 .voice-paste { min-height: 72px; width: 100%; }
-.voice .hint:empty { display: none; }
+.voice .hint:empty, #draft-copied:empty { display: none; }
 /* 초안 틀 잡기 */
 .draft-box { margin-bottom: var(--s-4); }
 .memo-input { min-height: 64px; width: 100%; }

@@ -7,8 +7,8 @@
 // - 초안과 메모는 저장하지 않아요. 이 화면이 열려 있는 동안만 기억해요.
 // - 네이버 화면에 자동으로 넣지 않아요. 블로거가 복사해서 직접 붙여 넣어요.
 // - AI 기본법 제31조(투명성): AI 말투 초안 단추를 처음 누르면 생성형 AI로 만든다고 먼저 알려요(한 번 보면 기억).
-//   AI가 만든 초안에는 화면에 늘 "AI로 만든 초안이에요"를 붙이고, 복사한 글에도 그 줄을 넣어요(블로거가 지울 수 있어요).
-//   복사한 글의 줄은 협찬 문구가 맨 위면 그 바로 아래, 아니면 맨 위예요(협찬 문구는 첫 부분에 있어야 해서요). 뼈대는 AI가 아니라 붙이지 않아요.
+//   AI가 만든 초안에는 화면에 늘 "AI로 만든 초안이에요"를 붙여요. 복사한 글에는 그 줄을 넣지 않고(2026-12-01 카티 결정: 그대로 올리면
+//   발행 글에 남아요), 복사 단추를 누를 때 "AI로 만든 초안을 복사했어요. 내 경험으로 고쳐 쓴 뒤 올려 주세요."라고 알려요. 뼈대는 AI가 아니라 알리지 않아요.
 // 상태(S)와 서버를 몰라요. 서버에 보내는 일과 복사, 생성형 AI 안내를 봤는지 기억하는 일은 받은 도구(tools)로만 해요.
 // 로그인·유료 틀은 없어요 (2026-12-01에 되살리면서 뺐어요. 사용량은 서버가 IP 한도로 막아요).
 'use strict';
@@ -21,6 +21,7 @@ const Draft = (() => {
   const UNSURE = '메모에 없는 내용이에요. 맞는지 확인해 주세요';
   const AI_NOTICE = '이 기능은 생성형 AI(Claude)로 초안을 만들어요.';
   const AI_MARK = 'AI로 만든 초안이에요.';
+  const AI_COPIED = 'AI로 만든 초안을 복사했어요. 내 경험으로 고쳐 쓴 뒤 올려 주세요.';       // AI 초안을 복사할 때 띄우는 안내
   const MEMO = [['what', '써 본 것 · 먹은 것', '한 줄에 하나씩 적어 주세요. 예: 라떼와 당근케이크를 먹음'],
     ['good', '좋았던 점', '예: 라떼가 고소했음'], ['bad', '아쉬운 점', '예: 케이크는 조금 달았음'],
     ['photo', '사진 차례와 한 줄 설명', '올릴 차례대로, 한 줄에 사진 하나. 예: 창가 자리']];
@@ -118,13 +119,6 @@ const Draft = (() => {
     return draft;
   }
   const textOf = draft => draft.blocks.map(b => b.text).join('\n\n');
-  // AI 초안을 복사할 글: "AI로 만든 초안이에요" 줄을 협찬 문구가 맨 위면 그 바로 아래, 아니면 맨 위에 넣어요
-  function aiTextOf(doc, draft) {
-    const phrases = [FIXED_DISCLOSURE, ...doc.conditions.filter(c => c.type === 'disclosure').map(c => (params(c).phrase || '').trim()).filter(Boolean)];
-    const first = draft.blocks[0];
-    const at = first && phrases.some(p => first.text.includes(p)) ? 1 : 0;
-    return [...draft.blocks.slice(0, at).map(b => b.text), AI_MARK, ...draft.blocks.slice(at).map(b => b.text)].join('\n\n');
-  }
   const count = draft => (`${draft.title}\n${textOf(draft)}`.match(/○○/g) || []).length;
 
   // "가이드 항목 N개 중 M개 반영 · 남은 일: 빈칸 K개, 글 X자 더, 사진 올린 뒤 다시 점검" (초안 결과의 progress로)
@@ -215,8 +209,14 @@ const Draft = (() => {
       h('p', { class: 'draft-title', id: 'draft-title' }, '제목: ', d.title_unsure ? h('mark', { class: 'unsure', title: UNSURE, text: d.title }) : d.title),
       body(d),
       (() => {
-        const btn = button(d.blanks ? `복사 (빈칸 ${d.blanks}개)` : '복사', 'quiet', () => { tools.event('draft_copy'); tools.copy(made.kind === 'ai' ? aiTextOf(doc, d) : textOf(d), btn, '복사했어요'); }, { id: 'draft-copy' });
-        return btn;
+        // 복사하는 글은 초안 그대로예요 (AI 표시 줄을 넣지 않아요). AI 초안이면 복사한 뒤 안내 한 줄을 단추 아래에 띄워요
+        const said = h('p', { class: 'hint', id: 'draft-copied', role: 'status' });
+        const btn = button(d.blanks ? `복사 (빈칸 ${d.blanks}개)` : '복사', 'quiet', () => {
+          tools.event('draft_copy');
+          tools.copy(textOf(d), btn, '복사했어요');
+          if (made.kind === 'ai') said.textContent = AI_COPIED;
+        }, { id: 'draft-copy' });
+        return [btn, said];
       })(),
       checked,
       made.kind === 'skeleton' ? h('p', { class: 'hint', id: 'draft-shape', text: '소제목 자리와 짧은 문단으로 나눠 뒀어요. 소제목은 직접 지어 주세요.' }) : null,
@@ -242,5 +242,5 @@ const Draft = (() => {
       out);
   }
 
-  return { BLANK, AI_MARK, SUBHEAD, banned, memoOf, skeleton, disclosureLines, textOf, aiTextOf, progressLine, requestOf, view, forget() { made = null; error = ''; busy = ''; aiAsk = false; ticks = new Set(); } };
+  return { BLANK, AI_MARK, AI_COPIED, SUBHEAD, banned, memoOf, skeleton, disclosureLines, textOf, progressLine, requestOf, view, forget() { made = null; error = ''; busy = ''; aiAsk = false; ticks = new Set(); } };
 })();

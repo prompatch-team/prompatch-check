@@ -269,6 +269,14 @@
         && all('#draft-check .draft-left li')[2].textContent.startsWith('고칠 것 · 같은 키워드 반복 없음 · 참고 (우리 기준)')
         && !all('#draft-check .draft-left li')[0].textContent.includes('우리 기준')
         && !!$('draft-polish') && !$('draft-shape') && all('#draft-out #experience input[type="checkbox"]').length === 6);
+      let copied = '';
+      const realClip = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { copied = t; } } }); } catch { /* 바꿀 수 없는 브라우저 */ }
+      $('draft-copy').click();
+      ok('AI 초안을 복사하면 안내가 뜨고, 복사한 글에는 "AI로 만든 초안이에요" 줄이 없음 (화면의 초안 위 표시는 그대로)',
+        await until(() => $('draft-copied').textContent === 'AI로 만든 초안을 복사했어요. 내 경험으로 고쳐 쓴 뒤 올려 주세요.')
+        && !!$('draft-ai-mark') && (!copied || (copied.startsWith(top) && !copied.includes('AI로 만든'))));
+      if (realClip) Object.defineProperty(navigator, 'clipboard', realClip); else delete navigator.clipboard;
       Api.draft = realDraft;
     }
     localStorage.removeItem('pp.aiNotice');
