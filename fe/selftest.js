@@ -399,6 +399,8 @@
       && JSON.stringify(Object.keys(localStorage).sort()) === stored
       && $('experience').textContent.includes('점검 결과가 아니에요') && !q('#experience [data-key]'));
     boxes()[2].click();
+    // 체크는 그 글의 것이에요: 새 가이드를 읽거나 다른 캠페인을 열면 비워요 (코드의 약속은 fe/test_fe.py가 봐요)
+    ok('확인 목록의 체크를 풀면 남은 체크가 없음', boxes().every(b => !b.checked) && S.exp.size === 0);
   }
   ok('기준 숫자를 확인하지 못한 조건은 "점검에 필요한 것"에서만 물어봄', !!$('needs') && !!$('need-min-c12') && !$('need-title'));
   ok('화면 글자에 개발 용어가 없음', !/\b(hold|missing|kept|countable)\b|정적 분석/.test($('main').textContent));

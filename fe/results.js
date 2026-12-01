@@ -183,7 +183,7 @@ function looseTips(items, onShow) {
 }
 
 // "내 경험이 들어갔나요" 확인 목록 (2026-12-01). 점검 결과가 아니에요: 정해진 문구이고, 글을 읽어 판정하지 않고, 개수에 넣지 않아요.
-// 앞의 네 줄은 네이버 서치어드바이저(웹사이트용 안내)와 구글의 리뷰 글 안내에 있는 내용, 사진 두 줄은 경험칙이에요.
+// 앞의 세 줄은 네이버 서치어드바이저(웹사이트용 안내)와 구글의 리뷰 글 안내에, 넷째 줄은 구글의 안내에만 있어요. 사진 두 줄은 경험칙이에요.
 const EXPERIENCE = [
   ['proof', '직접 써 본(가 본) 것이 드러나나요?', '언제, 어디서, 어떻게'],
   ['numbers', '숫자를 적었나요?', '가격, 시간, 크기, 기간'],
@@ -201,7 +201,7 @@ function experienceList(done, onToggle) {
       h('label', { class: 'opt', for: `exp-${id}` },
         h('input', { type: 'checkbox', id: `exp-${id}`, checked: done.has(id), onchange: () => onToggle(id) }),
         h('span', { text: more ? `${text} (${more})` : text }))))),
-    h('p', { class: 'hint basis-line', text: '참고: 네이버 서치어드바이저(웹사이트용 안내)와 구글의 리뷰 글 안내에 있는 내용이에요. 사진 두 줄은 블로거들의 경험칙이에요.' }));
+    h('p', { class: 'hint basis-line', text: '참고: 앞의 세 줄은 네이버 서치어드바이저(웹사이트용 안내)와 구글의 리뷰 글 안내에, 넷째 줄은 구글의 안내에 있는 내용이에요. 사진 두 줄은 블로거들의 경험칙이에요.' }));
 }
 
 // 팁의 자리로 움직여요 (자리 표시를 켠 뒤)

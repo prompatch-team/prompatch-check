@@ -147,7 +147,8 @@ function openSaved(c) {
   Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), gone: new Set(c.gone || []), formPick: null, error: null });
   Object.assign(S, { original: clone(c.doc), doc: withEdits(c.doc), dropped: [], form: shownForm(c.form), readGuide: c.guide,
     aiState: c.full ? 'done' : 'failed', aiMsg: '', removed: c.doc.conditions.filter(x => S.gone.has(sig(x))).map(clone),
-    last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false, picking: false });
+    last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false, picking: false,
+    exp: new Set() });                                // 다른 캠페인의 글이라 "내 경험이 들어갔나요" 체크는 비워요
   show('input', 'check');
 }
 // 지운 캠페인이 지금 올려 둔 것이면 처음 화면을 비워요
@@ -371,7 +372,8 @@ async function start() {
   if (!got) return fail('예시 모드에서는 예시 가이드만 점검할 수 있어요. 아래 "예시로 해 보기"를 눌러 주세요.');
   Object.assign(S, { doc: got.doc, original: clone(got.doc), dropped: got.dropped, form: shownForm(got.form), picking: false,
     scenario: got.scenario || S.scenario, removed: [], extra: { ...fresh(), title: S.extra.title }, last: null, changed: null, judged: null,
-    request: base.request || base, readGuide: guide, aiState: 'reading', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false });
+    request: base.request || base, readGuide: guide, aiState: 'reading', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false,
+    exp: new Set() });                                // 새 가이드를 읽었으면 "내 경험이 들어갔나요" 체크도 비워요
   await check();
   readRest({ t0, first: Math.round(performance.now() - t0) });   // 2단계: 가이드의 나머지는 AI가 읽고, 오면 이어 붙여요
 }

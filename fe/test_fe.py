@@ -851,6 +851,10 @@ class ResultGroups(unittest.TestCase):
             self.assertNotIn(word, block, word)                                    # 서버로 보내지 않고, 저장하지 않고, 판정하지 않고, 노출을 약속하지 않아요
         self.assertIn("experienceList(S.exp, id => { if (S.exp.has(id)) S.exp.delete(id); else S.exp.add(id); }),", app)
         self.assertEqual(app.count("S.exp"), 4)                                    # 그릴 때 한 줄에서만 써요 (어디에도 보내거나 저장하지 않아요)
+        # 체크는 그 글의 것이에요: 새로 확인하기, 다른 캠페인 열기, 새 가이드 읽기에서 비워요
+        self.assertEqual(app.count("exp: new Set()"), 4)                           # 처음 값 + 비우는 세 곳
+        # 출처는 줄마다 맞게 적어요 ("누구에게 맞는지"는 구글의 안내에만 있어요)
+        self.assertIn("앞의 세 줄은 네이버 서치어드바이저(웹사이트용 안내)와 구글의 리뷰 글 안내에, 넷째 줄은 구글의 안내에 있는 내용이에요. 사진 두 줄은 블로거들의 경험칙이에요.", block)
 
     def test_example_results_include_the_copied_guide_check(self):
         for s in make_mock.scenarios():
