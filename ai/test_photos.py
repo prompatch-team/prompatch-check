@@ -119,5 +119,29 @@ class Answers(unittest.TestCase):
         self.assertEqual(tail.count("</subjects>"), 1)
 
 
+class AboutPhoto(unittest.TestCase):
+    """사진을 봐야 아는 조건(judgment의 about: photo. 2026-12-01)도 show에서 같이 물어요."""
+
+    def test_show_also_asks_judgments_about_photos(self):
+        penalty = cond("c4", kind="judgment", question="사진이 어두우면 불이익이 있는가", about="photo")
+        penalty["guide_quote"] = {"text": "어두운 사진은 재작성 요청이 있을 수 있어요", "start": 0, "end": 23}
+        doc = {"version": "0.4", "conditions": [
+            cond("c1", min=2, subject="매장 외관"),
+            cond("c2", kind="judgment", question="사진이 밝고 따뜻한 분위기인가", about="photo"),
+            cond("c3", kind="judgment", question="매장 분위기를 글로 소개했는가"),          # 글로 판단하는 조건은 글 AI가 봐요
+            penalty,                                                                       # 벌칙 문장은 늘 직접 볼 것이에요
+            cond("c5", kind="judgment", question="사진이 선명한가", about="photo", unverified=True),
+        ]}
+        self.assertEqual([c["id"] for c in photos.subjects(doc)], ["c1", "c2"])
+        llm = fake({"items": [{"id": "c2", "pictures": [2, 9]}, {"id": "c3", "pictures": [1]}]})
+        got, info = photos.show(PICTURES, doc, llm=llm)
+        self.assertEqual((got, info["asked"]), ({"c2": [2]}, 2))
+        tail = llm.calls[0]["messages"][0]["content"][-1]["text"]
+        self.assertEqual(json.loads(tail.split(chr(10))[1]),
+                         [{"id": "c1", "subject": "매장 외관"}, {"id": "c2", "subject": "사진이 밝고 따뜻한 분위기인가"}])
+        self.assertIn("분위기나 느낌", photos.SHOW_PROMPT)
+        self.assertIn("개수를 세지 마. 지켰는지도 판단하지 마.", photos.SHOW_PROMPT)
+
+
 if __name__ == "__main__":
     unittest.main()

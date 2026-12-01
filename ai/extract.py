@@ -325,6 +325,36 @@ def _literals(params: dict) -> list[str]:
     return out
 
 
+# 사진을 봐야 아는 조건(judgment의 about: "photo")은 가이드 문장에 사진을 가리키는 말이 있을 때만 받아요 (2026-12-01).
+# 없으면 표시를 떼요. 그러면 지금처럼 글로 판단하는 조건이에요
+PHOTO_WORD = re.compile(r"사진|컷|샷|이미지|촬영|찍")
+
+# 사진 수 조건의 가이드 문장이 무엇이 찍힌 사진인지 말하는데 AI가 subject를 비운 경우 (2026-12-01).
+# 그대로 두면 글 전체의 사진 수로 세서, 그런 사진이 없어도 "잘 지킨 것"이 돼요. 가이드 문장의 낱말을 subject로 옮기고 셀 수 없는 조건으로 둬요.
+# ponytail: 낱말 목록과 "낱말 + 사진" 모양으로만 봐요. 전체 장수 조건이 따로 있는 가이드에서만 해요
+# ("제품 사진 10장 이상" 하나뿐이면 전체 장수로 읽는 것이 맞을 수 있어서요). 실제 가이드로 재 본 뒤 넓혀요
+PHOTO_SUBJECT = re.compile(
+    r"(외관|외부|내부|실내|인테리어|입구|간판|메뉴판|메뉴|음식|요리|제품|상품|패키지|포장|박스|구성품|착용|전후|영수증|주차장|매장|가게|건물|테이블|좌석)"
+    r"(?:[이가]\s*(?:잘\s*)?(?:보이|나오|드러나)\S*)?\s*(?:사진|컷|샷|이미지)")
+
+
+def photo_subject(quote: str) -> str | None:
+    """가이드 문장이 말한 사진 대상 낱말. "음식 사진 포함 15장"처럼 전체 장수에 넣어 말한 문장은 대상으로 보지 않아요."""
+    found = None if "포함" in quote else PHOTO_SUBJECT.search(quote)
+    return found.group(1) if found else None
+
+
+def apply_photo_subject(kept: list[dict]) -> None:
+    plain = [c for c in kept if c["type"] == "photo_count" and c["countable"]
+             and not c["params"].get("subject") and not c["params"].get("gif")]
+    named = [(c, photo_subject(c["guide_quote"]["text"])) for c in plain if c.get("source") != "rule"]
+    named = [(c, subject) for c, subject in named if subject]
+    if len(named) == len(plain):
+        return                       # 전체 장수 조건이 따로 없으면 그대로 둬요
+    for c, subject in named:
+        c["params"]["subject"], c["countable"] = subject, False
+
+
 # 움짤(GIF) 개수 조건: "움짤 2개 이상", "GIF 1장" 처럼 숫자가 움짤에 붙은 문장. "움짤 포함 15장"은 사진 수 조건이에요 (2026-11-29)
 # ponytail: 낱말과 숫자 거리로만 봐요. 다른 말투가 나오면 여기에 더해요
 GIF_COUNT = re.compile(r"(움짤|gif|움직이는\s*(사진|이미지))[^\d\n]{0,6}\d+\s*(개|장)|\d+\s*(개|장)\s*(의\s*)?(움짤|gif)", re.I)
@@ -345,6 +375,8 @@ def make_condition(guide: str, rc: dict) -> dict:
         # "#태그"만 든 필수 문구("#가 #나")는 해시태그 조건이에요
         kind, rc = "hashtag", {**rc, "tags": _text(rc, "phrase").split(), "pick": "each"}
     params = PARAMS[kind](rc)
+    if kind == "judgment" and rc.get("about") == "photo" and PHOTO_WORD.search(quote):
+        params["about"] = "photo"
     if kind in ("photo_count", "video_count") and GIF_COUNT.search(quote) and "포함" not in quote:
         # GIF는 사진 1장으로 세지만, 움짤 개수 조건은 따로예요. 0.4 형식에는 움짤 수 칸이 없어서 점검은 판단 보류예요
         kind, params = "photo_count", {"min": params.get("min", 1), "gif": True}
@@ -1071,6 +1103,7 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
     apply_photo_range(guide, kept)
     shape = None if form == GENERAL else form if form in FORM_READERS else detect_form(guide)
     tidy_overlaps(kept, dropped)
+    apply_photo_subject(kept)
     if DROP_SAME_LINE_JUDGMENT:
         drop_same_line_judgments(guide, kept, dropped)
     drop_noise_judgments(kept, dropped)

@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BLANK = {
     "keywords": [], "tags": [], "terms": [], "forbidden": [], "min": 0, "pick": "", "scope": "",
     "count_spaces": "unspecified", "position": "", "url": "", "phrase": "", "allowed": "", "after": "",
-    "category": "", "subject": "", "what": "", "question": "",
+    "category": "", "subject": "", "what": "", "question": "", "about": "",
 }
 
 
@@ -1219,6 +1219,69 @@ class NoiseRules(unittest.TestCase):
         guide = "가이드라인\n사진을 정성껏 찍어 주세요.\n"
         doc, _ = self.build(guide, self.judgment("사진을 정성껏 찍어 주세요.", "사진을 정성껏"))
         self.assertEqual([c["type"] for c in doc["conditions"]], ["judgment"])
+
+
+class PhotoSubjectAndAbout(unittest.TestCase):
+    """사진 대상(subject)과 사진을 봐야 아는 조건(about: photo). 2026-12-01. 가이드는 지어낸 것이에요."""
+    GUIDE = ("음식이 잘 보이는 사진 3장 이상 넣어 주세요.\n외관 사진 1장 필수\n사진은 15장 이상 올려 주세요.\n"
+             "밝고 따뜻한 분위기의 사진으로 올려 주세요.\n매장 분위기를 글로 언급해 주세요.\n음식 사진 포함 20장 이내로 올려 주세요.\n")
+
+    def build(self, *conditions, guide=None):
+        doc, _ = ex.extract(guide or self.GUIDE, llm=fake(list(conditions)))
+        return {c["guide_quote"]["text"]: c for c in checked(doc)}
+
+    def test_subject_left_empty_by_ai_is_filled_from_the_guide_sentence(self):
+        got = self.build(said("photo_count", "음식이 잘 보이는 사진 3장 이상 넣어 주세요.", min=3),
+                         said("photo_count", "외관 사진 1장 필수", min=1),
+                         said("photo_count", "사진은 15장 이상 올려 주세요.", min=15))
+        food, front, total = got["음식이 잘 보이는 사진 3장 이상 넣어 주세요."], got["외관 사진 1장 필수"], got["사진은 15장 이상 올려 주세요."]
+        self.assertEqual((food["countable"], food["params"]["subject"], food["params"]["min"]), (False, "음식", 3))
+        self.assertEqual((front["countable"], front["params"]["subject"]), (False, "외관"))
+        self.assertEqual((total["countable"], total["params"]), (True, {"min": 15}))        # 전체 장수는 그대로 코드가 세요
+
+    def test_subject_given_by_ai_is_kept_as_it_is(self):
+        got = self.build(said("photo_count", "외관 사진 1장 필수", min=1, subject="매장 외관"),
+                         said("photo_count", "사진은 15장 이상 올려 주세요.", min=15))
+        self.assertEqual(got["외관 사진 1장 필수"]["params"]["subject"], "매장 외관")
+
+    def test_a_single_photo_count_is_left_alone(self):
+        """전체 장수 조건이 따로 없으면 건드리지 않아요 ("제품 사진 10장 이상" 하나뿐이면 전체 장수로 읽는 것이 맞을 수 있어요)."""
+        guide = "제품 사진 10장 이상 올려 주세요.\n"
+        got = self.build(said("photo_count", "제품 사진 10장 이상 올려 주세요.", min=10), guide=guide)
+        only = got["제품 사진 10장 이상 올려 주세요."]
+        self.assertEqual((only["countable"], only["params"]), (True, {"min": 10}))
+
+    def test_totals_are_not_mistaken_for_subjects(self):
+        for quote in ("사진은 15장 이상 올려 주세요.", "음식 사진 포함 20장 이내로 올려 주세요.", "직접 찍은 고화질 사진 15장", "동영상 포함 15장"):
+            self.assertIsNone(ex.photo_subject(quote), quote)
+        for quote, word in (("외관 사진 1장 필수", "외관"), ("메뉴판 컷 2장", "메뉴판"), ("제품이 잘 나오는 사진 3장", "제품")):
+            self.assertEqual(ex.photo_subject(quote), word)
+
+    def test_conditions_made_by_code_rules_are_never_changed(self):
+        plain = {"id": "", "type": "photo_count", "label": "사진", "countable": True, "params": {"min": 15},
+                 "guide_quote": {"text": "사진 15장 이상", "start": 0, "end": 9}}
+        rule = {**plain, "source": "rule", "params": {"min": 3}, "guide_quote": {"text": "음식 사진 3장 이상", "start": 0, "end": 11}}
+        ex.apply_photo_subject([plain, rule])
+        self.assertEqual((rule["countable"], rule["params"]), (True, {"min": 3}))
+
+    def test_about_photo_needs_a_photo_word_in_the_guide_sentence(self):
+        got = self.build(said("judgment", "밝고 따뜻한 분위기의 사진으로 올려 주세요.", question="사진이 밝고 따뜻한 분위기인가", about="photo"),
+                         said("judgment", "매장 분위기를 글로 언급해 주세요.", question="글에 매장 분위기가 언급되어 있는가", about="photo"))
+        self.assertEqual(got["밝고 따뜻한 분위기의 사진으로 올려 주세요."]["params"], {"question": "사진이 밝고 따뜻한 분위기인가", "about": "photo"})
+        self.assertEqual(got["매장 분위기를 글로 언급해 주세요."]["params"], {"question": "글에 매장 분위기가 언급되어 있는가"})   # 사진 말이 없으면 표시를 떼요
+
+    def test_about_is_only_for_judgments_and_only_photo(self):
+        got = self.build(said("judgment", "밝고 따뜻한 분위기의 사진으로 올려 주세요.", question="사진이 밝은가", about="video"),
+                         said("photo_count", "사진은 15장 이상 올려 주세요.", min=15, about="photo"))
+        self.assertNotIn("about", got["밝고 따뜻한 분위기의 사진으로 올려 주세요."]["params"])
+        self.assertNotIn("about", got["사진은 15장 이상 올려 주세요."]["params"])
+
+    def test_prompt_and_answer_shape_know_about(self):
+        from ai import prompt
+        self.assertEqual(OUTPUT_SCHEMA["properties"]["conditions"]["items"]["properties"]["about"], {"type": "string", "enum": ["photo", ""]})
+        self.assertIn("about", OUTPUT_SCHEMA["properties"]["conditions"]["items"]["required"])
+        self.assertIn("photo_count의 subject를 꼭 채워요", prompt.SYSTEM_PROMPT)
+        self.assertIn('about을 "photo"로 해요', prompt.SYSTEM_PROMPT)
 
 
 if __name__ == "__main__":

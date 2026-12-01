@@ -133,7 +133,7 @@ BE와 화면으로 가는 값이에요. `contracts/conditions.schema.json` 0.4�
 | `title_keyword` | 제목에 키워드 | `keywords`(목록), `pick` | 제목에 넣을 키워드가 여러 개일 수 있어요. `pick`은 하나만 넣으면 되는지(`any`) 전부 넣어야 하는지(`each`)예요 |
 | `keyword_count` | 키워드 N회 | `keywords`(목록), `min`, `pick`, `scope` | `min`은 몇 번 이상인지, `scope`는 제목·본문 중 어디서 셀지예요 (`title`, `body`, `title_and_body`) |
 | `length` | 글자 수 | `min`, `count_spaces` | `min`은 몇 자 이상인지예요. `count_spaces`는 공백을 셀지인데(`true`/`false`), 가이드가 안 정했으면 `null`이에요. 공백 포함과 제외는 숫자가 크게 달라서 꼭 있어야 해요 |
-| `photo_count` | 사진 수 | `min`, 있으면 `subject` | `subject`는 "매장 외관 사진"처럼 사진 내용이 정해진 경우예요. 내용은 코드가 볼 수 없어서 이때는 `countable: false`예요 |
+| `photo_count` | 사진 수 | `min`, 있으면 `subject` | `subject`는 "매장 외관 사진"처럼 사진 내용이 정해진 경우예요. 내용은 코드가 볼 수 없어서 이때는 `countable: false`예요. AI가 `subject`를 비웠는데 가이드 문장에 사진 대상 낱말이 있으면("음식 사진 3장 이상"), 전체 장수 조건이 따로 있는 가이드에서는 코드가 그 낱말을 `subject`로 옮겨요 (`extract.apply_photo_subject`, 2026-12-01. 낱말 목록은 우리 기준) |
 | `video_count` | 동영상 수 | `min` | 몇 개 이상인지예요 |
 | `link` | 링크 | `min`, `url` | `url`은 가이드가 정한 주소예요. 주소가 없으면(`null`) 개수만 봐요 |
 | `map` | 지도 | `position` | `"bottom"`이면 글 하단에 있어야 하고, `null`이면 위치는 상관없어요 |
@@ -143,7 +143,7 @@ BE와 화면으로 가는 값이에요. `contracts/conditions.schema.json` 0.4�
 | `required_phrase` | 필수 문구 | `phrase`, `scope`, 있으면 `after` | `phrase`는 꼭 넣을 문구예요. `after`는 "어느 문장 아래에"처럼 자리가 정해진 경우인데, 자리는 판단 보류예요 |
 | `disclosure` | 대가성 문구 | `phrase`, `position` | `phrase`는 가이드가 정한 문구이고, 안 정했으면 `null`이에요. `position`이 `"top"`이면 글 첫 부분에 있어야 해요 |
 | `outside_draft` | 원고 밖 조건 | `what` | 제출 기한처럼 원고만 봐서는 알 수 없는 조건이에요. 점검하지 않고 "원고 밖에서 확인할 것"으로 보여 주려고 따로 둬요 |
-| `judgment` | 셀 수 없는 조건 | `question` | "다른 카페와 비교하지 않았는가"처럼 사람이 읽어야 아는 조건이에요. 블로거에게 물을 말을 담아요 |
+| `judgment` | 셀 수 없는 조건 | `question` | "다른 카페와 비교하지 않았는가"처럼 사람이 읽어야 아는 조건이에요. 블로거에게 물을 말을 담아요. 사진을 봐야 알 수 있는 조건(사진의 분위기·느낌, 장수 없는 장면)은 `about: "photo"`예요 (2026-12-01). 가이드 문장에 사진을 가리키는 말이 있을 때만 코드가 남기고, 글 AI(`judge.py`)에는 묻지 않고 사진 확인(`photos.py`의 show)이 봐요 |
 
 - `min`은 `length`에서는 꼭 있어야 해요. 숫자가 없는 글자 수 조건은 버려요. 다른 종류에서는 AI가 숫자를 안 주면 1로 둬요.
 - 키워드나 태그가 하나뿐이면 `pick`은 기본값으로 맞춰요 (키워드 `any`, 태그 `each`). 하나일 때는 뜻이 같아요.

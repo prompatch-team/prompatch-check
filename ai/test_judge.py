@@ -28,6 +28,7 @@ DOC = {"version": "0.4", "conditions": [
     cond("p1", kind="photo_count", min=1, subject="매장 외관"),
     cond("k1", kind="keyword_count", countable=True, keywords=["녹차"], min=1),
     cond("u1", unverified=True),
+    cond("m1", question="사진이 밝고 따뜻한 분위기인가", about="photo"),
 ]}
 
 
@@ -57,6 +58,7 @@ class Judge(unittest.TestCase):
         self.assertEqual(flat.cache_info().currsize, 0)
 
     def test_only_draft_judgeable_conditions_are_asked(self):
+        """사진을 봐야 아는 조건(m1, about: photo)은 글 AI에 묻지 않아요. 사진 확인이 봐요."""
         self.assertEqual([c["id"] for c in judge.qualitative(DOC)], ["q1", "q2"])
 
     def test_results_are_check_result_items_and_quotes_are_checked(self):

@@ -17,7 +17,7 @@ import json
 import re
 
 from . import client
-from .extract import model_name
+from .extract import is_penalty, model_name
 
 KINDS = {"photo": "사진", "banner": "배너", "sticker": "스티커"}
 LEGIBLE = ("clear", "faint", "unreadable", "none")
@@ -52,6 +52,7 @@ SHOW_PROMPT = f"""너는 블로그 글의 사진에 가이드가 말한 내용�
 
 - 사진마다 바로 앞에 "그림 N (종류)"라고 적혀 있어.
 - <subjects> 안의 항목마다, 그 내용이 보이는 사진의 번호만 골라. 받은 항목 id만 그대로 써.
+- 항목이 사진의 분위기나 느낌을 말하면(밝은, 따뜻한, 깔끔한 등) 그렇게 보이는 사진의 번호를 골라.
 - 확실히 보이는 사진만 넣어. 애매하면 넣지 마. 없으면 빈 목록이야.
 - 개수를 세지 마. 지켰는지도 판단하지 마. 번호 목록만 내.
 - {NOT_WHO}
@@ -89,13 +90,24 @@ SHOW_SCHEMA = {
 }
 
 
+def subject_text(c: dict) -> str:
+    """AI에게 보여 줄 항목 글: 사진 수 조건은 대상(subject), 사진을 봐야 아는 조건은 물음(question)."""
+    params = c.get("params") or {}
+    return str((params.get("subject") if c.get("type") == "photo_count" else params.get("question")) or "").strip()
+
+
 def subjects(conditions: dict) -> list[dict]:
-    """가이드의 사진 내용 항목: 무엇이 찍힌 사진을 몇 장 넣으라는 조건 (photo_count에 subject가 있고 코드로 못 세는 것)."""
+    """가이드의 사진 내용 항목 두 가지.
+    - 무엇이 찍힌 사진을 몇 장 넣으라는 조건 (photo_count에 subject가 있고 코드로 못 세는 것)
+    - 사진을 봐야 아는 조건 (judgment에 about: "photo". 사진의 분위기·느낌, 장수 없는 장면. 2026-12-01). 벌칙 문장은 빼요"""
     out = []
     for c in conditions.get("conditions") or []:
         params = c.get("params") or {}
-        if c.get("type") == "photo_count" and not c.get("countable") and str(params.get("subject") or "").strip() \
-                and not params.get("unverified") and not params.get("gif"):
+        if c.get("countable") or params.get("unverified") or not subject_text(c):
+            continue
+        if c.get("type") == "photo_count" and not params.get("gif"):
+            out.append(c)
+        elif c.get("type") == "judgment" and params.get("about") == "photo" and not is_penalty(c):
             out.append(c)
     return out
 
@@ -165,7 +177,7 @@ def show(pictures: list[dict], conditions: dict, *, llm=None) -> tuple[dict[str,
     info = {"usage": None, "asked": len(asked)}
     if not asked or not pictures:
         return {}, info
-    items = [{"id": c["id"], "subject": str(c["params"]["subject"])[:MAX_SUBJECT]} for c in asked]
+    items = [{"id": c["id"], "subject": subject_text(c)[:MAX_SUBJECT]} for c in asked]
     tail = f"<subjects>\n{as_data(json.dumps(items, ensure_ascii=False))}\n</subjects>"
     raw, info["usage"] = (llm or call_llm)(build_request(SHOW_PROMPT, SHOW_SCHEMA, pictures, tail))
     sent, ids, out = {p["n"] for p in pictures}, {c["id"] for c in asked}, {}
