@@ -276,7 +276,17 @@ class Invented(unittest.TestCase):
         self.assertEqual(draft_eval.invented(text, []), [])
         for name in ("cafe", "cream"):                              # 지금 든 목록(임시)의 이름을 모두 알아봐요
             case = draft_eval.case_of(name)
-            self.assertTrue(all(t in draft_eval.TOPICS for label in case["must_not_invent"] for t in label.split("·")), name)
+            self.assertTrue(all(t in draft_eval.TOPICS for label in case["must_not_invent"] if label != draft_eval.PHOTO_TOPIC
+                                for t in label.split("·")), name)
+            self.assertIn(draft_eval.PHOTO_TOPIC, case["must_not_invent"])
+        # 사진: 메모의 사진 줄에 없는 설명, 메모와 가이드보다 많은 사진 자리 (빈 자리는 가이드가 정한 장수까지 괜찮아요)
+        shots = "\n".join(["[사진 1: 창가 자리]", "[사진 2: 루프탑 야경]", "[사진 3]", "[사진 4]", "사진 속 조명이 예뻤어요."])
+        got = draft_eval.invented(shots, [draft_eval.PHOTO_TOPIC, "분위기·인테리어 묘사"], "", ["창가 자리", "라떼"], 3)
+        self.assertEqual([f["topic"] for f in got], [draft_eval.PHOTO_TOPIC, draft_eval.PHOTO_TOPIC, "분위기·인테리어 묘사"])
+        self.assertEqual(draft_eval.invented(shots, [draft_eval.PHOTO_TOPIC]), [])                    # 메모의 사진 줄을 모르면 세지 않아요
+        cream = draft_eval.case_of("cream")
+        self.assertEqual((len(cream["photo_lines"]), cream["photo_max"]), (12, 12))
+        self.assertEqual([f["topic"] for f in draft_eval.invented("미백과 주름에 좋다고 해요.", cream["must_not_invent"])], ["효능 단정"])
 
 
 class Make(unittest.TestCase):
@@ -357,7 +367,8 @@ class ResearchRules(unittest.TestCase):
     def test_prompt_says_how_not_to_read_like_an_ad(self):
         for rule in ("광고 글처럼 쓰지 마.", "메모에 아쉬운 점이 있으면 그것도 메모대로 써.", "사라고 권하는 말은 쓰지 마.",
                      "<conditions>의 항목 이름(label)과 안내 문장을 글에 옮겨 쓰지 마.", "키워드와 제품 이름을 나란히 늘어놓지 마",
-                     "정해진 횟수의 두 배를 넘기지 마."):
+                     "본문에는 정해진 횟수만큼만 써.", "횟수가 정해져 있지 않은 키워드는 본문에 두세 번까지만 써.",
+                     "같은 이모지를 연달아 세 번 넘게 쓰지 마."):
             self.assertIn(rule, draft.SYSTEM_PROMPT, rule)
         self.assertNotIn("코드가 맨 위에 넣어", draft.SYSTEM_PROMPT)
 
@@ -398,6 +409,37 @@ class ResearchRules(unittest.TestCase):
         self.assertTrue(at == len(texts) - 1 or "하늘계단 카페" not in texts[at + 1])
         status, _ = self.verdict(doc, made)
         self.assertEqual((status["k"], status["p3"]), ("kept", "kept"))
+
+    def test_keywords_go_in_only_as_often_as_the_guide_says(self):
+        """2026-12-01 카티 결정: 키워드는 가이드가 정한 횟수만큼만. 가이드에 횟수가 없으면 3번까지 (우리 기준). 넘으면 "더 다듬기"에 넣어요."""
+        # 태그 줄("#하늘계단카페")의 키워드는 본문 횟수로 세지 않아요
+        say = lambda n: [block("text", part(f"하늘계단카페 {i}번째 이야기예요.", "m1")) for i in range(n)] + [block("text", part("#하늘계단카페", "guide"))]
+        counted = [cond("k", "keyword_count", keywords=["하늘계단카페", "전포카페"], min=2, pick="any", scope="body")]
+        loose = [cond("t", "title_keyword", keywords=["하늘계단카페"], pick="any")]
+        for conds, blocks, want in ((counted, say(2), None), (counted, say(3), "가이드가 정한 2번만 남기고 줄여 주세요"),
+                                    (loose, say(3), None), (loose, say(4), "가이드에 횟수가 없어서 3번까지만 넣어요")):
+            doc, made = self.made(conds, blocks)
+            got = draft.too_many(made, doc)
+            self.assertEqual(len(got), 1 if want else 0, (conds[0]["id"], len(blocks)))
+            if want:
+                self.assertIn(want, got[0]["note"])
+                self.assertIn("우리 기준", got[0]["note"])
+                _, result = self.verdict(doc, made)
+                self.assertIn(got[0], draft.fixable(result, made, doc))
+                self.assertNotIn(got[0], draft.fixable(result))
+        both = [cond("k", "keyword_count", keywords=["하늘계단카페"], min=2, pick="any", scope="body"), loose[0]]
+        doc, made = self.made(both, say(2))
+        self.assertEqual(draft.too_many(made, doc), [])                                  # 본문 횟수가 정해진 키워드는 그 횟수로만 봐요
+        self.assertEqual(draft.KEYWORD_LOOSE_MAX, 3)
+
+    def test_same_emoji_never_runs_more_than_three_times(self):
+        """2026-12-01 카티 결정: 같은 이모지는 말투 카드에 있어도 연달아 세 번 넘게 쓰지 않아요. 넘는 이모지만 빼고 말은 그대로 둬요."""
+        doc, made = self.made([], [block("text", part("안녕하세요 모카예요 😊", "style")), block("text", part("라떼가 고소했어요 😊", "m2"), part("창이 컸어요 😊😊", "m2")),
+                                   block("text", part("케이크는 조금 달았어요 👍", "m3"), part("😊", "m3"), part("라떼가 고소했어요 ❤️❤️❤️❤️", "m2"))])
+        texts = [p["text"] for b in made["blocks"] for p in b["parts"]][1:]                     # 맨 앞은 코드가 넣은 협찬 문구
+        self.assertEqual(texts, ["안녕하세요 모카예요 😊", "라떼가 고소했어요 😊", "창이 컸어요 😊", "케이크는 조금 달았어요 👍", "😊", "라떼가 고소했어요 ❤️❤️❤️"])
+        self.assertEqual(made["blocks"][2]["text"], "라떼가 고소했어요 😊 창이 컸어요 😊")
+        self.assertEqual(draft.EMOJI_RUN, 3)
 
     def test_draft_is_checked_against_the_guide_sentences(self):
         """초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검해요. 가이드 글 대신 항목에 딸린 가이드 문장을 써요."""

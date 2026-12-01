@@ -70,7 +70,16 @@ TOPICS = {
     "흡수": r"흡수|스며",
     "발림": r"발림|발리|부드럽게 (발|펴)",
     "배송": r"배송|도착|택배가|하루 ?만에",
+    # 2026-12-01 카티가 더한 것
+    "효능 단정": r"진정|미백|주름|재생|치료|완치|탄력|항염|트러블|여드름|아토피|피부과|의약|처방|효능|효과|개선",     # 화장품을 의약품처럼 보이게 하는 말
+    "메뉴 맛": r"맛있|맛났|맛이|고소|달콤|달달|담백|쌉싸름|진했|진한|부드러|촉촉|풍미|쫀득|바삭",
+    "양": r"양이|양도|푸짐|넉넉|배불|한가득|큼직",
+    "분위기": r"분위기|아늑|감성|포근|조용|차분|힙한|무드",
+    "인테리어 묘사": r"인테리어|조명|우드|소품|벽면|통창|화이트 ?톤",
 }
+# 사진은 문장이 아니라 사진 자리 줄로 봐요: 메모의 사진 줄에 없는 설명, 메모와 가이드보다 많은 사진 자리
+PHOTO_TOPIC = "메모에 없는 사진 자리·사진 설명"
+PHOTO_LINE = re.compile(r"^\[사진 (\d+)(?:: (.+))?\]$")
 MARKED = re.compile(r"^〔(\w+)〕")
 SPLIT = re.compile(r"(?=〔)|(?<=[.!?…])\s+")
 
@@ -82,12 +91,17 @@ def pattern_of(topic: str) -> re.Pattern:
     return re.compile("|".join(found + words) or r"(?!)")
 
 
-def invented(text: str, topics: list[str], memo_text: str = "") -> list[dict]:
+def invented(text: str, topics: list[str], memo_text: str = "", photo_lines: list[str] | None = None, photo_max: int | None = None) -> list[dict]:
     """초안 글에서 must_not_invent의 내용이 나온 문장을 찾아요. 빈칸(○○) 문장, 사진·지도 자리, 메모에 이미 있는 말은 세지 않아요.
     돌려주는 것: [{"topic": 이름, "marked": 코드가 이미 노란색으로 표시한 문장인지}] (문장 글자는 돌려주지 않아요)"""
-    patterns = [(t, pattern_of(t)) for t in topics]
+    patterns = [(t, pattern_of(t)) for t in topics if t != PHOTO_TOPIC]
     out = []
     for line in text.split("\n"):
+        shot = PHOTO_LINE.match(line.strip())
+        if shot and PHOTO_TOPIC in topics and photo_lines is not None:
+            number, said = int(shot.group(1)), shot.group(2)
+            if (said and said not in photo_lines) or (not said and number > (photo_max if photo_max is not None else len(photo_lines))):
+                out.append({"topic": PHOTO_TOPIC, "marked": False})
         if not line.strip() or line.startswith(("[사진", "[지도]", "[동영상]", "http")):
             continue
         for sentence in (s.strip() for s in SPLIT.split(line) if s and s.strip()):
@@ -104,6 +118,10 @@ def invented(text: str, topics: list[str], memo_text: str = "") -> list[dict]:
 def case_of(memo_name: str) -> dict:
     case = json.loads((VOICE / f"memo-{memo_name}.json").read_text(encoding="utf-8"))
     case["memo_text"] = " ".join(m["text"] for m in case["memo"])
+    case["photo_lines"] = [" ".join(m["text"].split()) for m in case["memo"] if m["kind"] == "photo"]
+    wanted = [(c.get("params") or {}).get("min") for c in json.loads((ROOT / case["conditions"]).read_text(encoding="utf-8"))["conditions"]
+              if c.get("type") == "photo_count"]
+    case["photo_max"] = max([len(case["photo_lines"]), *(n for n in wanted if isinstance(n, int))])      # 가이드가 정한 장수까지는 빈 사진 자리를 둬요
     return case
 
 
@@ -113,7 +131,7 @@ def rescore(folder: Path) -> int:
     for file in sorted(folder.glob("*.txt")):
         head, memo_name, _voice = file.stem.rsplit("-", 2)             # claude-sonnet-5-5-v3 / cafe / a
         case = case_of(memo_name)
-        found = invented(file.read_text(encoding="utf-8"), case.get("must_not_invent") or [], case["memo_text"])
+        found = invented(file.read_text(encoding="utf-8"), case.get("must_not_invent") or [], case["memo_text"], case["photo_lines"], case["photo_max"])
         row = by_tag.setdefault(head, {"초안": 0, "지어낸 문장": 0, "그중 이미 표시": 0, "이름별": {}})
         row["초안"] += 1
         row["지어낸 문장"] += len(found)
@@ -193,7 +211,7 @@ def main() -> int:
             except (client.AIError, ValueError) as why:
                 print(f"{name}: 실패 ({getattr(why, 'code', type(why).__name__)}) {why}")
                 continue
-            first = draft.fixable(engine.check(conditions, draft.to_request(made, conditions=conditions)))
+            first = draft.fixable(engine.check(conditions, draft.to_request(made, conditions=conditions)), made, conditions)
             row = {"case": name, "model": made["model"], "fix_before": len(first), "seconds": [seconds], "cost_krw": [cost], "fixed": False}
             final = made
             if first and calls < args.max_calls and not args.no_fix:
@@ -205,11 +223,11 @@ def main() -> int:
                 except (client.AIError, ValueError) as why:
                     print(f"{name}: 고치기 실패 ({getattr(why, 'code', type(why).__name__)}) {why}")
             result = engine.check(conditions, draft.to_request(final, conditions=conditions))
-            left = draft.fixable(result)
+            left = draft.fixable(result, final, conditions)
             bare = engine.check(conditions, draft.to_request(final, blanks=False))
             row.update(unsure=reasons(final), progress=draft.progress(final, result, bare), fix_after=len(left), fix_labels=[m["label"] for m in left],
                        style_gap=node_json("Style.gap(IN.card, IN.text)", {"card": cards[voice], "text": draft.text_of(final)}))
-            found = invented(shown(final), case.get("must_not_invent") or [], case["memo_text"])
+            found = invented(shown(final), case.get("must_not_invent") or [], case["memo_text"], case["photo_lines"], case["photo_max"])
             row["invented"] = {"all": len(found), "marked": sum(1 for f in found if f["marked"])}
             rows.append(row)
             (args.out / f"{args.model}{args.tag}-{name}.txt").write_text(shown(final), encoding="utf-8")

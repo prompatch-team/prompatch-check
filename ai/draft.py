@@ -36,6 +36,11 @@ PLACE = {"photo": "[사진]", "video": "[동영상]", "map": "[지도]"}       #
 SOURCES = ("guide", "style", "blank")               # 메모 번호(m1…) 말고 from에 올 수 있는 값
 UNSURE = ("no_memo", "claim", "advice", "number")   # 표시한 까닭: 메모 번호 없음, 메모에 없는 평가, 권유, 메모에 없는 숫자
 EFFORT = "medium"
+KEYWORD_LOOSE_MAX = 3        # 가이드에 키워드 횟수가 없을 때 본문에 넣는 횟수의 위 (우리 기준. 공식 숫자는 없어요. 2026-12-01 카티 결정)
+EMOJI_RUN = 3                # 같은 이모지를 연달아 쓰는 횟수의 위. 말투 카드에 있어도 넘기지 않아요 (우리 기준. 2026-12-01 카티 결정)
+# 이모지 한 글자 (뒤에 붙는 모양 바꿈 글자까지). fe/style.js는 \p{Extended_Pictographic}으로 세요. 여기는 범위로 봐요
+# ponytail: 여러 글자를 이어 만든 이모지(가족, 깃발)는 한 글자씩 봐요. 문제가 되면 regex 모듈의 \X로 바꿔요
+EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF][\uFE0F\U0001F3FB-\U0001F3FF]?")
 
 SYSTEM_PROMPT = f"""너는 체험단 블로거가 직접 겪은 일을 블로그 글 초안으로 정리해 주는 도우미야. 글의 주인은 블로거야.
 
@@ -65,7 +70,8 @@ SYSTEM_PROMPT = f"""너는 체험단 블로거가 직접 겪은 일을 블로그
 [가이드]
 - <conditions>의 항목을 처음부터 지켜. 항목마다 "how"에 지키는 법을 적어 뒀어.
 - 키워드: "how"가 "하나를 골라"면 키워드 하나를 정해서 그 하나만 정해진 횟수 이상 써. 같은 키워드를 이어진 두 문장에 연달아 쓰지 말고,
-  한 문단에 한 번쯤, 글 전체에 고르게 나눠. 정해진 횟수의 두 배를 넘기지 마. 키워드는 메모 번호가 있는 문장이나 빈칸 문장에 넣어.
+  한 문단에 한 번쯤, 글 전체에 고르게 나눠. 본문에는 정해진 횟수만큼만 써. 그보다 더 넣지 마 (제목과 태그는 따로 세).
+  횟수가 정해져 있지 않은 키워드는 본문에 두세 번까지만 써. 키워드는 메모 번호가 있는 문장이나 빈칸 문장에 넣어.
   메모 문장만으로 횟수가 모자라면 모자란 채로 둬. 모자란 만큼은 코드가 빈칸 문단으로 채워. 키워드를 넣으려고
   "…추천 글을 쓰기 전", "…을 말씀드리자면" 같은 어색한 말을 만들지 마.
 - 제목: 제목 키워드 항목의 "how"가 "하나를 골라"면 키워드 하나를 한 번만 넣어. 키워드와 제품 이름을 나란히 늘어놓지 마
@@ -79,6 +85,7 @@ SYSTEM_PROMPT = f"""너는 체험단 블로거가 직접 겪은 일을 블로그
   카드가 "음", "함"으로 끝난다고 하면 "~했음", "~함"으로 끝내고 "~어요", "~습니다"로 끝내지 마.
 - 문장 길이, 이모지·ㅋㅋ·느낌표를 쓰는 정도(문장 100개에 몇 번), 자주 쓰는 표현, 인사와 마무리, 사진 사이 글 길이도 카드를 따라.
   이모지 숫자가 46이면 문장 둘에 하나쯤이야. 0이면 쓰지 마.
+- 같은 이모지를 연달아 세 번 넘게 쓰지 마. 카드에 자주 쓰는 이모지가 하나뿐이어도 그래. 이모지를 빼거나 카드의 다른 이모지와 섞어.
 - 카드에 없는 버릇을 더하지 마. 카드가 "없음"이면 짧은 해요체로 써.
 
 [자리]
@@ -294,6 +301,17 @@ def tidy(data: dict, memo: list[dict], conditions: dict, card: dict | None) -> d
             return None
         return "no_memo"
 
+    run = {"last": None, "n": 0}
+
+    def calm(sentence: str) -> str:
+        """같은 이모지가 글 전체에서 연달아 EMOJI_RUN번을 넘으면 넘는 것을 빼요 (말은 그대로 두고 이모지만 빼요. 셀 수 있는 것이라 코드가 해요)."""
+        def keep(m: re.Match) -> str:
+            mark = m.group(0)[0]
+            run["n"] = run["n"] + 1 if mark == run["last"] else 1
+            run["last"] = mark
+            return m.group(0) if run["n"] <= EMOJI_RUN else ""
+        return " ".join(EMOJI.sub(keep, sentence).split())
+
     blocks, photos = [], 0
     photo_lines = [m for m in memo if m["kind"] == "photo"]
     photo_max = max([len(photo_lines)] + [c["params"].get("min") or 0 for c in brief(conditions)
@@ -321,7 +339,9 @@ def tidy(data: dict, memo: list[dict], conditions: dict, card: dict | None) -> d
             continue
         out = []
         for p in parts:
-            sentence = LOOSE_BLANK.sub(BLANK, " ".join(p["text"].split()))     # "○○(재구매 의사 등 직접 적어 주세요)" 같은 변형은 정해진 빈칸으로
+            sentence = calm(LOOSE_BLANK.sub(BLANK, " ".join(p["text"].split())))     # "○○(재구매 의사 등 직접 적어 주세요)" 같은 변형은 정해진 빈칸으로
+            if not sentence:
+                continue                              # 이모지뿐이던 문장
             source = [s for s in p.get("from") or [] if isinstance(s, str) and (s in by_id or s in SOURCES)]
             if BLANK_MARK in sentence and "blank" not in source:
                 source.append("blank")
@@ -490,13 +510,46 @@ def progress(draft: dict, result: dict, without_blanks: dict | None = None) -> d
             "chars_short": max(short, default=0), "photos": sum(1 for b in draft["blocks"] if b["kind"] == "photo"), "unsure": draft["unsure"]}
 
 
-def fixable(result: dict) -> list[dict]:
+def too_many(draft: dict, conditions: dict) -> list[dict]:
+    """본문에 키워드를 가이드가 정한 횟수보다 많이 쓴 항목 (2026-12-01 카티 결정: 정한 만큼만. 가이드에 횟수가 없으면 KEYWORD_LOOSE_MAX번까지).
+    가이드는 "N번 이상"이라서 점검에서는 고칠 것이 아니에요. 초안에서만 "더 다듬기"로 줄여 달라고 해요. 제목과 태그 줄은 세지 않아요.
+    ponytail: 글자 그대로 세요. 키워드가 제품 이름이나 꼭 넣을 문구 안에 들어 있으면 그것도 세요"""
+    body = "\n\n".join(b["text"] for b in draft["blocks"] if not TAG.sub("", b["text"]).strip() == "")
+    conds = [c for c in conditions.get("conditions") or [] if c.get("type") in ("keyword_count", "title_keyword")]
+    counted = {w for c in conds if c["type"] == "keyword_count" for w in (c.get("params") or {}).get("keywords") or []}
+    out = []
+    for c in conds:
+        p = c.get("params") or {}
+        words = [w for w in p.get("keywords") or [] if isinstance(w, str) and w.strip()]
+        if c["type"] == "title_keyword":             # 제목 키워드만 있고 본문 횟수가 없는 키워드
+            words = [w for w in words if w not in counted]
+        if not words:
+            continue
+        need = p.get("min") if c["type"] == "keyword_count" and isinstance(p.get("min"), int) and p["min"] > 0 else None
+        cap = need or KEYWORD_LOOSE_MAX
+        if p.get("pick") == "sum" and c["type"] == "keyword_count":
+            used = [(", ".join(words), sum(body.count(w) for w in words))]
+        elif p.get("pick") in ("each", "both"):
+            used = [(w, body.count(w)) for w in words]
+        else:                                           # 하나를 골라: 가장 많이 쓴 키워드로 봐요
+            used = [max(((w, body.count(w)) for w in words), key=lambda x: x[1])]
+        for word, have in used:
+            if have > cap:
+                why = f"가이드가 정한 {need}번만 남기고 줄여 주세요" if need else f"가이드에 횟수가 없어서 {KEYWORD_LOOSE_MAX}번까지만 넣어요"
+                out.append({"label": c.get("label") or "키워드 횟수", "note": f'"{word}"가 본문에 {have}번 나와요. {why}. 이 횟수는 우리 기준이에요'})
+    return out
+
+
+def fixable(result: dict, draft: dict | None = None, conditions: dict | None = None) -> list[dict]:
     """AI에게 고쳐 달라고 할 것: 코드 점검에서 "고칠 것"으로 나온 항목의 이름과 설명.
     글자 수와 "사진에 비해 글이 충분함"은 빼요 (메모가 짧으면 지어내지 않고는 못 채워요. 블로거가 채울 몫이에요).
+    draft와 conditions를 주면 too_many(키워드를 정한 횟수보다 많이 쓴 항목)도 붙여요.
     "가이드 문장을 그대로 옮긴 곳"(p8)은 점검에서는 "직접 볼 것"이지만, 초안에서는 AI가 내 말로 바꿔 쓸 수 있어서 넣어요."""
-    return [{"label": r["label"], "note": r["note"]} for r in result["results"] + result["principles"]
-            if (r["status"] == "missing" and r.get("unit") != "자" and r.get("rule_id") != "p5")      # p5: 사진에 비해 글이 충분함
-            or (r.get("rule_id") == "p8" and r["status"] == "hold")]
+    found = [{"label": r["label"], "note": r["note"]} for r in result["results"] + result["principles"]
+             if (r["status"] == "missing" and r.get("unit") != "자" and r.get("rule_id") != "p5")      # p5: 사진에 비해 글이 충분함
+             or (r.get("rule_id") == "p8" and r["status"] == "hold")]
+    # 초안과 가이드 항목을 함께 주면, 키워드를 정한 횟수보다 많이 쓴 것도 넣어요 (점검에서는 고칠 것이 아니라서 따로 세요)
+    return found + (too_many(draft, conditions) if draft and conditions else [])
 
 
 def make(conditions: dict, card: dict | None, memo, fix: list[dict] | None = None, previous: dict | None = None,
