@@ -38,14 +38,16 @@ const Panel = {
 
   // 지금 보고 있는 탭의 편집 중인 글. 못 읽으면 { error: 블로거에게 보여 줄 말 }
   async read() {
-    let frames;
+    let frames, tab;
     try {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       frames = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: grabEditor });
     } catch {
       return { error: Panel.NOT_EDITOR };            // 네이버 블로그가 아닌 탭은 권한이 없어서 읽지 못해요
     }
     const found = frames.map(f => f.result).find(Boolean);
+    // 글쓰기 화면은 주인만 열 수 있어요. 그 탭의 주소에서 내 블로그 아이디를 기억해 둬요 (말투 등록에서 본인 글인지 볼 때 써요. 기기 안에만 둬요)
+    if (found && typeof PromPatchVoice === 'object') PromPatchVoice.rememberMe(tab.url || '');
     return found ? Panel.clean(found) : { error: Panel.NOT_EDITOR };
   },
 };
