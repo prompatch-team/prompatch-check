@@ -1114,6 +1114,25 @@ class Skeleton(unittest.TestCase):
         self.assertIn("experience: experienceList", read("app.js"))
         self.assertIn("ban ? '초안 틀 잡기 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안 틀 잡기'", code)      # 펼치기 전에 미리 알려요
 
+    def test_skeleton_never_puts_a_keyword_place_next_to_itself(self):
+        """메모와 사진이 없어도, 뼈대의 키워드 자리끼리 이어지지 않아요 (점검의 \"같은 키워드 반복\"에 걸리지 않게 빈칸 문단을 사이에 둬요)."""
+        try:
+            from ai import draft as ai_draft
+        except ImportError:
+            self.skipTest("ai/ 코드가 없어요")
+        doc = {"version": "0.4", "platform": None, "campaign_type": "체험", "conditions": [
+            {"id": "k", "type": "keyword_count", "label": "본문 키워드 4번", "countable": True,
+             "params": {"keywords": ["전포동 카페"], "min": 4, "pick": "any", "scope": "body"}, "guide_quote": {"text": "키워드를 4번 넣어주세요", "start": 0, "end": 12}}]}
+        made = run_js(("style.js", "draft.js"), "Draft.skeleton(" + json.dumps(doc, ensure_ascii=False) + ", null, [])")
+        if made is None:
+            self.skipTest("node가 없어요")
+        texts = [b["text"] for b in made["blocks"]]
+        self.assertEqual(texts.count("전포동 카페 ○○(직접 적어 주세요)"), 4)
+        self.assertFalse([i for i in range(1, len(texts)) if "전포동 카페" in texts[i] and "전포동 카페" in texts[i - 1]])
+        result = engine.check(doc, ai_draft.to_request(made))
+        self.assertEqual({r["condition_id"]: r["status"] for r in result["results"]}["k"], "kept")
+        self.assertNotEqual({p["rule_id"]: p["status"] for p in result["principles"]}["p3"], "missing")
+
     def test_skeleton_puts_the_disclosure_where_the_ai_draft_does(self):
         """협찬 문구 자리는 뼈대(fe/draft.js)와 AI 초안(ai/draft.py)이 같아요: 첫 부분에 분명한 표현, 가이드가 맨 아래라고 했으면 맨 아래에도."""
         try:
@@ -1153,7 +1172,8 @@ class Skeleton(unittest.TestCase):
     def test_check_result_is_shown_with_the_ai_draft(self):
         """초안을 점검기로 본 결과(초안 결과의 left)를 초안 아래에 같이 보여 줘요. 고칠 것과 직접 볼 것만, 쉬운 말로."""
         code = read("draft.js")
-        self.assertIn("`점검기로 본 결과 · 고칠 것 ${n('missing')} · 직접 볼 것 ${n('hold')}`", code)
+        self.assertIn("`초안을 점검한 결과 · 고칠 것 ${n('missing')} · 직접 볼 것 ${n('hold')}`", code)
+        self.assertIn("basisGroup('principle', x) === 'ours' ? h('span', { class: 'hint', text: ' · 참고 (우리 기준)' })", code)     # 결과 화면과 같은 묶음 이름표
         self.assertIn("x.status === 'missing' ? '고칠 것' : '직접 볼 것'", code)
         self.assertIn("made.kind === 'ai' && Array.isArray(d.left)", code)               # 뼈대에는 없어요 (서버를 부르지 않아요)
         shown = code[code.index("const checked ="):code.index("const out =")]

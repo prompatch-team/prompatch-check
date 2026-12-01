@@ -238,7 +238,7 @@
     await wait();
     ok('가이드 뼈대는 AI 없이 바로 만들어지고, 적은 메모 줄이 그대로 들어가며 AI 표시는 없음',
       !!$('draft-out') && $('draft-out').dataset.kind === 'skeleton' && $('draft-out').textContent.includes('라떼를 마심') && !$('draft-ai-mark'));
-    ok('뼈대의 첫 줄은 분명한 협찬 문구이고, 아래에 경험 확인 목록 여섯 줄이 있음 (점검기 결과 칸은 AI 초안에만)',
+    ok('뼈대의 첫 줄은 분명한 협찬 문구이고, 아래에 경험 확인 목록 여섯 줄이 있음 (초안을 점검한 결과 칸은 AI 초안에만)',
       $('draft-text').firstChild.textContent === '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.'
       && all('#draft-out #experience input[type="checkbox"]').length === 6 && !!$('draft-shape') && !$('draft-check'));
     $('draft-ai').click();
@@ -257,13 +257,17 @@
             parts: [{ text: '라떼를 마셨어요.', from: ['m1'], unsure: null }, { text: '직원분이 친절했어요.', from: ['m1'], unsure: 'claim' }] }],
         progress: { items: 3, kept: 2, blanks: 0, chars_short: 120, photos: 0, unsure: 1 },
         fix: [{ label: '사진 10장 이상', note: '사진을 10장 더 넣어 주세요' }],
-        left: [{ label: '사진 10장 이상', status: 'missing', note: '사진을 10장 더 넣어 주세요' }, { label: '리뷰 등록기간', status: 'hold', note: '글 밖에서 확인할 것이에요' }] });
+        left: [{ label: '사진 10장 이상', status: 'missing', note: '사진을 10장 더 넣어 주세요' }, { label: '리뷰 등록기간', status: 'hold', note: '글 밖에서 확인할 것이에요' },
+          { label: '같은 키워드 반복 없음', status: 'missing', rule_id: 'p3', note: '이어진 두 문장에 같은 키워드가 반복돼요' },
+          ] });
       $('draft-ai').click();
-      ok('AI 초안 화면: "AI로 만든 초안이에요", 반영 한 줄, 노란 표시 하나, 점검기로 본 결과(고칠 것 1 · 직접 볼 것 1), 더 다듬기, 경험 확인 목록',
+      ok('AI 초안 화면: "AI로 만든 초안이에요", 반영 한 줄, 노란 표시 하나, 초안을 점검한 결과(고칠 것 2 · 직접 볼 것 1, 우리 기준 이름표), 더 다듬기, 경험 확인 목록',
         await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.'
         && $('draft-progress').textContent.startsWith('가이드 항목 3개 중 2개 반영') && all('#draft-text mark.unsure').length === 1
-        && $('draft-check').querySelector('summary').textContent === '점검기로 본 결과 · 고칠 것 1 · 직접 볼 것 1'
-        && all('#draft-check .draft-left li').length === 2 && all('#draft-check .draft-left li')[0].textContent.startsWith('고칠 것 · 사진 10장 이상')
+        && $('draft-check').querySelector('summary').textContent === '초안을 점검한 결과 · 고칠 것 2 · 직접 볼 것 1'
+        && all('#draft-check .draft-left li').length === 3 && all('#draft-check .draft-left li')[0].textContent.startsWith('고칠 것 · 사진 10장 이상')
+        && all('#draft-check .draft-left li')[2].textContent.startsWith('고칠 것 · 같은 키워드 반복 없음 · 참고 (우리 기준)')
+        && !all('#draft-check .draft-left li')[0].textContent.includes('우리 기준')
         && !!$('draft-polish') && !$('draft-shape') && all('#draft-out #experience input[type="checkbox"]').length === 6);
       Api.draft = realDraft;
     }

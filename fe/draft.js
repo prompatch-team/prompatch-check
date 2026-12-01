@@ -79,6 +79,14 @@ const Draft = (() => {
       for (const w of p.pick === 'each' ? words : words.slice(0, 1)) for (let i = 0; i < n; i++) slots.push(w);
     }
     const slot = () => (slots.length ? text(`${slots.shift()} ${BLANK}`, 'blank') : null);
+    // 키워드 자리를 넣을 때: 바로 앞 글 문단에 같은 키워드가 있으면 빈칸 문단을 하나 사이에 둬요 (점검의 "같은 키워드 반복"에 걸리지 않게)
+    // ponytail: 뒤에 오는 메모 줄에 그 키워드가 있는 경우는 보지 않아요
+    const put = b => {
+      const isSlot = b.text !== BLANK && b.text.endsWith(` ${BLANK}`) && !b.text.startsWith(SUBHEAD);
+      const prev = [...blocks].reverse().find(x => x.kind === 'text');
+      if (isSlot && prev && prev.text.includes(b.text.slice(0, -BLANK.length - 1))) blocks.push(text(BLANK, 'blank'));
+      blocks.push(b);
+    };
     blocks.push(slot() || text(BLANK, 'blank'));                       // 첫 문단: 무엇을, 왜
     for (const m of lines('what')) blocks.push(text(m.text, m.id));
     const photos = lines('photo'), want = Math.max(photos.length, ...of(doc, 'photo_count').map(c => params(c).min || 0), 0);
@@ -88,13 +96,13 @@ const Draft = (() => {
       blocks.push(place('photo', photos[i] ? `[사진 ${i + 1}: ${photos[i].text}]` : `[사진 ${i + 1}]`));
       if (i % 2 === 1 || i === want - 1) {                             // 사진 두 장마다 글 한 덩어리
         const m = good.shift();
-        blocks.push(m ? text(m.text, m.id) : slot() || text(BLANK, 'blank'));
+        put(m ? text(m.text, m.id) : slot() || text(BLANK, 'blank'));
       }
     }
     for (const m of good) blocks.push(text(m.text, m.id));
     if (bad.length) blocks.push(head());                                // 아쉬운 점은 따로 한 덩어리로
     for (const m of bad) blocks.push(text(m.text, m.id));
-    for (let s = slot(); s; s = slot()) blocks.push(s);
+    for (let s = slot(); s; s = slot()) put(s);
     for (const c of of(doc, 'required_phrase')) if (params(c).phrase) blocks.push(text(params(c).phrase, 'guide'));
     if (of(doc, 'video_count').length) blocks.push(place('video', '[동영상]'));
     for (const c of of(doc, 'link')) blocks.push(params(c).url ? place('link', params(c).url) : text(`링크 ${BLANK}`, 'blank'));
@@ -191,9 +199,12 @@ const Draft = (() => {
     // 초안을 점검기로 본 결과 (초안 결과의 left): 잘 지킨 것이 아닌 항목만 보여 줘요. 다 됐다는 표시는 쓰지 않아요
     const left = (d && d.left) || [], n = status => left.filter(x => x.status === status).length;
     const checked = made && made.kind === 'ai' && Array.isArray(d.left) ? h('details', { class: 'fold draft-check', id: 'draft-check' },
-      h('summary', { text: `점검기로 본 결과 · 고칠 것 ${n('missing')} · 직접 볼 것 ${n('hold')}` }),
+      h('summary', { text: `초안을 점검한 결과 · 고칠 것 ${n('missing')} · 직접 볼 것 ${n('hold')}` }),
+      // 숫자를 우리가 정한 항목에는 결과 화면과 같은 이름표를 붙여요 (results.js의 묶음 규칙. 개수는 결과 화면처럼 상태로 세요)
       left.length ? h('ul', { class: 'draft-left' }, left.map(x => h('li', { 'data-status': x.status },
-        h('strong', { text: `${x.status === 'missing' ? '고칠 것' : '직접 볼 것'} · ${x.label}` }), h('br'), x.note)))
+        h('strong', { text: `${x.status === 'missing' ? '고칠 것' : '직접 볼 것'} · ${x.label}` }),
+        x.rule_id && typeof basisGroup === 'function' && basisGroup('principle', x) === 'ours' ? h('span', { class: 'hint', text: ' · 참고 (우리 기준)' }) : null,
+        h('br'), x.note)))
         : h('p', { class: 'hint', text: '고칠 것과 직접 볼 것이 없어요.' }),
       h('p', { class: 'hint', text: '초안을 그대로 점검한 결과예요. 글을 채운 뒤 "점검하기"로 한 번 더 확인해 주세요.' })) : null;
     const out = d && h('div', { class: 'draft-out', id: 'draft-out', 'data-kind': made.kind },
