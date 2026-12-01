@@ -865,5 +865,22 @@ class ResultGroups(unittest.TestCase):
                 self.assertEqual([p["status"] for p in result["principles"] if p["rule_id"] == "p8"], ["kept"], s["id"])
 
 
+class Notices(unittest.TestCase):
+    """점검 결과의 안내(notices, 2026-12-01): 서버가 준 문장을 결과 위에 그대로 보여 줘요. 화면이 따로 판단하지 않아요."""
+
+    def test_notices_are_shown_as_text_above_the_results(self):
+        app = read("app.js")
+        view = app[app.index("function viewResult()"):]
+        line = "(shownResult().notices || []).map(n => h('p', { class: 'banner notice', 'data-notice': n.kind, role: 'status', text: n.note })),"
+        self.assertIn(line, view)
+        self.assertLess(view.index(line), view.index("h('div', { class: 'proof' },"))          # 결과(교정지와 목록)보다 위에
+        self.assertEqual(app.count(".notices"), 1)                                             # 보여 주기만 해요
+        schema = json.loads((ROOT / "contracts" / "check-result.schema.json").read_text(encoding="utf-8"))
+        self.assertNotIn("notices", schema["required"])
+        self.assertEqual(schema["properties"]["notices"]["items"]["properties"]["kind"]["enum"], ["flat_paste"])
+        self.assertIn('FLAT_NOTICE = "줄바꿈과 사진 정보가 빠진 채로 붙여 넣어졌어요. 글쓰기 화면에서 다시 복사하거나 확장으로 점검해 주세요."',
+                      (ROOT / "be" / "engine.py").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
