@@ -253,6 +253,20 @@ class Subjects(PhotoCase):
         static = engine.check(conditions, request())["results"][2]
         self.assertEqual((static["status"], static["note"]), ("hold", "사진을 봐야 알 수 있어요. 사진을 보고 직접 확인해 주세요"))
 
+    def test_banner_item_follows_the_same_reading_as_the_principle(self):
+        """스폰서 배너 항목(params.banner)은 p1과 같은 배너를 보는 것이라, 사진 확인에서도 같이 바뀌어요 (2026-12-01)."""
+        banner = cond("c1", "judgment", countable=False, question="본문 맨 위에 스폰서 배너를 넣었는가", banner="top")
+        pictures = [picture(1, "banner", top=True, name="banner-faint.jpg")]
+        static = engine.check(doc(banner), request(banner=True))
+        self.assertEqual((static["results"][0]["status"], p1_of(static)["status"]), ("kept", "kept"))
+        faint = [{"n": 1, "text": "협찬", "legible": "faint"}]
+        principles, results = photos.disclosure_patch(doc(banner), request(banner=True), pictures, faint)
+        self.assertEqual(([p["status"] for p in principles], [(r["condition_id"], r["status"]) for r in results]), (["hold"], [("c1", "hold")]))
+        self.assertEqual(results[0]["note"], principles[0]["note"])
+        clear = [{"n": 1, "text": DISCLOSURE, "legible": "clear"}]
+        principles, results = photos.disclosure_patch(doc(banner), request(banner=True), pictures, clear)
+        self.assertEqual(([p["status"] for p in principles], [r["status"] for r in results]), (["kept"], ["kept"]))
+
     def test_ai_alone_never_makes_a_photo_item_kept_or_missing(self):
         """AI가 사진을 몇 장 고르든, 사진 내용 항목은 직접 볼 것이에요 (잘 지킨 것도, 고칠 것도 되지 않아요)."""
         asked = [cond("c1", "photo_count", countable=False, min=2, subject="매장 외관")]
