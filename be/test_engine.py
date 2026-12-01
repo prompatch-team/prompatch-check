@@ -1840,10 +1840,66 @@ class OursNumberNotes(unittest.TestCase):
                                               "확인해 보세요. 횟수 기준은 우리 기준이에요"), p3["note"])
         links = [{"url": f"https://example.invalid/{i}", "start": None} for i in range(5)]
         p4 = rule(run([], req("다녀왔어요.", links=links)), "p4")
-        self.assertEqual((p4["status"], p4["note"]), ("missing", "바깥 링크가 5개예요. 네이버는 바깥으로 나가는 링크를 지나치게 많이 넣지 말라고 안내해요. "
+        self.assertEqual((p4["status"], p4["note"]), ("missing", "바깥 링크가 5개예요. 네이버는 홍보만을 위한 바깥 링크를 지나치게 넣지 말라고 안내해요. "
                                                                "가이드에 없는 링크가 3개를 넘으면 알려요. 이 숫자는 우리 기준이에요"))
         p5 = rule(run([], req("짧은 글이에요.", photo_count=10)), "p5")
         self.assertEqual((p5["status"], p5["note"]), ("missing", "사진 1장당 글이 약 1자예요. 네이버는 핵심 내용을 글로도 적으라고 안내해요. "
                                                                "사진 1장당 30자보다 적으면 알려요. 이 숫자는 우리 기준이에요"))
         for item in (p3, p4, p5):
             self.assertNotIn("불리하다고 밝힌 패턴", item["note"])
+
+
+class BannerGuessAndGifCount(unittest.TestCase):
+    """2026-12-01: 배너 후보(글 맨 위의 네이버 밖 주소 사진)와 움짤 개수 칸. 모두 지어낸 글이에요."""
+    BODY = "[사진]\n\n주말에 다녀왔어요.\n\n창가 자리가 넓었어요."
+
+    def test_outside_picture_at_the_top_is_a_banner_candidate(self):
+        """목록에 없는 체험단 배너일 수 있어요. 협찬 표시가 없다고(고칠 것) 하지 않고 직접 볼 것으로 알려요. 사이트 이름만 보여 줘요."""
+        base = dict(title="주말 브런치 후기", photo_count=3, banner_count=0, banner_top=False)
+        none = run([], req(self.BODY, **base))
+        self.assertEqual(rule(none, "p1")["status"], "missing")                    # 후보가 없으면 지금처럼 고칠 것
+        out = run([], req(self.BODY, banner_candidate_host="banner.example.invalid", **base))
+        p1 = rule(out, "p1")
+        self.assertEqual(p1["status"], "hold")
+        self.assertTrue(p1["note"].startswith("글 맨 위에 네이버 밖 주소(banner.example.invalid)의 사진이 있어요. 체험단 배너라면 협찬 표시로 볼 수 있어요. "
+                                              "배너가 맞는지, 글자가 또렷한지 직접 확인해 주세요."), p1["note"])
+        # 글자 협찬 문구가 글 앞에 있으면 후보와 상관없이 잘 지킨 것이에요
+        text = "달빛정원으로부터 식사를 제공받아 작성했어요.\n\n" + self.BODY
+        self.assertEqual(rule(run([], req(text, banner_candidate_host="banner.example.invalid", **base)), "p1")["status"], "kept")
+        # 목록에 있는 배너를 찾았으면 후보는 쓰지 않아요. 글만 붙여 넣으면 그림을 못 봐서 후보도 없어요
+        found = run([], req(self.BODY, banner_candidate_host="banner.example.invalid", **dict(base, banner_count=1, banner_top=True)))
+        self.assertEqual(rule(found, "p1")["status"], "kept")
+        self.assertNotIn("네이버 밖 주소", rule(found, "p1")["note"])
+        pasted = run([], req(self.BODY, input_mode="text", counts_source="user", title="주말 브런치 후기", banner_candidate_host="banner.example.invalid"))
+        self.assertNotIn("네이버 밖 주소", rule(pasted, "p1")["note"])
+        # 가이드의 협찬 항목(문구를 정하지 않음)과 스폰서 배너 항목도 같은 안내예요
+        loose = cond("disclosure", {"phrase": None, "position": "top"}, cid="c1")
+        banner = {"id": "c2", "type": "judgment", "label": "스폰서 배너를 본문 최상단에", "countable": False, "source": "rule",
+                  "params": {"question": "본문 맨 위에 스폰서 배너를 넣었는가", "banner": "top"}, "guide_quote": {"text": "스폰서 배너는 본문 최상단에", "start": 0, "end": 14}}
+        both = run([loose, banner], req(self.BODY, banner_candidate_host="banner.example.invalid", **base))
+        self.assertEqual([r["status"] for r in both["results"]], ["hold", "hold"])
+        for r in both["results"]:
+            self.assertIn("네이버 밖 주소(banner.example.invalid)", r["note"])
+        # 이상한 값은 쓰지 않아요 (글자가 아니거나 비어 있음)
+        for bad in (None, "", "   ", 3, ["a"]):
+            self.assertEqual(rule(run([], req(self.BODY, banner_candidate_host=bad, **base)), "p1")["status"], "missing", bad)
+
+    def test_gif_count_is_judged_when_the_screen_counted_it(self):
+        gif = cond("photo_count", {"min": 2, "gif": True})
+        base = dict(photo_count=5, video_count=0)
+        self.assertEqual(one("photo_count", {"min": 2, "gif": True}, req(self.BODY, **base))["status"], "hold")      # 움짤 수를 모르면 지금처럼 직접 볼 것
+        kept = run(gif, req(self.BODY, gif_count=2, **base))["results"][0]
+        self.assertEqual((kept["status"], kept["actual"], kept["expected"], kept["unit"]), ("kept", 2, 2, "개"))
+        self.assertIn("움짤(GIF) 2개예요 (가이드 2개 이상)", kept["note"])
+        less = run(gif, req(self.BODY, gif_count=1, **base))["results"][0]
+        self.assertEqual((less["status"], less["actual"]), ("missing", 1))
+        self.assertIn("움짤(GIF)을 1개 더 넣어 주세요 (지금 1개 · 가이드 2개 이상)", less["note"])
+        zero = run(gif, req(self.BODY, gif_count=0, **base))["results"][0]
+        self.assertEqual((zero["status"], zero["actual"]), ("missing", 0))
+        # 글만 붙여 넣으면 움짤을 못 봐요. 이상한 값도 쓰지 않아요
+        self.assertEqual(run(gif, req(self.BODY, input_mode="text", counts_source="user", gif_count=3))["results"][0]["status"], "hold")
+        for bad in (None, True, "2", 1.5):
+            self.assertEqual(run(gif, req(self.BODY, gif_count=bad, **base))["results"][0]["status"], "hold", bad)
+        # 보통 사진 수 조건은 그대로예요 (GIF도 사진 1장으로 들어 있어요)
+        plain = one("photo_count", {"min": 5}, req(self.BODY, gif_count=2, **base))
+        self.assertEqual((plain["status"], plain["actual"]), ("kept", 5))

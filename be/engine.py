@@ -86,7 +86,7 @@ BASIS = {
 PATTERN_NOTE = "네이버·공정위가 불리하다고 밝힌 패턴이에요"     # p1 (근거가 둘 다)
 FTC_NOTE = "공정위가 부적절하다고 밝힌 표현이에요"               # p2
 # 숫자만 우리가 정한 원칙 점검(p3, p4, p5, p8)의 설명: 공식 방향과 우리 숫자를 나눠 적어요 (2026-12-01)
-LINK_NOTE = "네이버는 바깥으로 나가는 링크를 지나치게 많이 넣지 말라고 안내해요"      # p4
+LINK_NOTE = "네이버는 홍보만을 위한 바깥 링크를 지나치게 넣지 말라고 안내해요"        # p4 (2026-12-01 카티가 정한 문구)
 TEXT_NOTE = "네이버는 핵심 내용을 글로도 적으라고 안내해요"                          # p5
 OURS_NUMBER = "이 숫자는 우리 기준이에요"
 OURS_COUNT = "횟수 기준은 우리 기준이에요"                                           # p3
@@ -128,6 +128,9 @@ class Draft:
         # 체험단 배너가 글 맨 위에 있는지 (화면이 서식에서 찾아요). 글만 붙여 넣으면 그림을 못 봐서 None(모름)
         banner = request.get("banner_top")
         self.banner_top = banner if isinstance(banner, bool) and not self.text_mode else (None if self.text_mode else False)
+        # 배너 후보 (2026-12-01): 글 맨 위에 있는 네이버 밖 주소 사진의 사이트 이름 (화면이 서식에서 찾아요). 목록에 없는 체험단 배너일 수 있어요
+        guess = request.get("banner_candidate_host")
+        self.banner_guess = guess.strip()[:80] if isinstance(guess, str) and guess.strip() and not self.text_mode and not self.banner_top else None
 
         # 원고를 줄마다 한 번 훑어서 두 가지를 만들어요.
         # - self.text: 찾을 때 쓰는 사본. 편집 화면 줄과 숨은 문자만 있는 줄을 같은 길이의 빈칸으로 바꿔요.
@@ -864,14 +867,20 @@ def rule_length(c, p, d):
     return result(c, "kept" if actual >= need else "missing", note, (), need, actual, "자")
 
 
-GIF_HOLD = "움짤(GIF) 수는 자동으로 세지 않아요. 내 글의 움짤 수를 직접 확인해 주세요"
+GIF_HOLD = "움짤(GIF) 수를 몰라서 아직 못 봤어요. 내 글의 움짤 수를 직접 확인해 주세요"
 
 
 def count_rule(key: str, name: str, unit: str):
     def rule(c, p, d):
         need = number(p["min"])
         if key == "photo_count" and p.get("gif") is True:     # 움짤 개수 조건 (사진 수에는 GIF를 1장으로 넣어요, 2026-11-29)
-            return result(c, "hold", GIF_HOLD, (), need, None, "개")
+            gifs = d.req.get("gif_count")                     # 화면이 서식에서 센 움짤 수 (2026-12-01). 모르면 직접 볼 것
+            if not isinstance(gifs, int) or isinstance(gifs, bool) or d.text_mode:
+                return result(c, "hold", GIF_HOLD, (), need, None, "개")
+            if gifs >= need:
+                return result(c, "kept", f"움짤(GIF) {gifs}개예요 (가이드 {need}개 이상). 자동으로 센 수예요", (), need, gifs, "개")
+            return result(c, "missing", f"움짤(GIF)을 {need - gifs}개 더 넣어 주세요 {now(gifs, need, '개')}. 자동으로 센 수예요",
+                          (), need, gifs, "개")
         actual = d.req.get(key)
         seen = d.editor_photos if key == "photo_count" else 0       # 편집 화면 줄로 센 사진 수 (확실하지 않은 값)
         if actual is None and not seen:
@@ -1135,6 +1144,12 @@ BANNER_HINT_NOTE = "협찬 표시가 있어요(맨 위 배너). 배너 글자가
 BANNER_UNSEEN = "협찬 문구를 못 찾았어요. 배너 그림을 넣었다면 괜찮아요"
 
 
+def banner_guess_note(d: Draft) -> str:
+    """글 맨 위에 네이버 밖 주소의 사진이 있을 때의 안내. 체험단 배너일 수 있어서 고칠 것으로 하지 않고 직접 보게 해요 (사이트 이름만 써요)."""
+    return (f"글 맨 위에 네이버 밖 주소({d.banner_guess})의 사진이 있어요. 체험단 배너라면 협찬 표시로 볼 수 있어요. "
+            f"배너가 맞는지, 글자가 또렷한지 직접 확인해 주세요. {BANNER_RULE}")
+
+
 def banner_unseen(d: Draft, phrase) -> str:
     """글만 붙여 넣어서 배너 그림을 못 볼 때 붙이는 안내 (가이드가 문구를 정했으면 배너로 대신할 수 없어요)."""
     return ". 맨 위에 체험단 배너 그림을 넣었다면 괜찮아요" if d.banner_top is None and not phrase else ""
@@ -1159,6 +1174,8 @@ def rule_disclosure(c, p, d):
         return result(c, "kept", f"{where_top(top[0])}{by_list}{said}", top[:1])
     if d.banner_top and not phrase:        # 가이드가 문구를 정하지 않았으면 맨 위 체험단 배너도 대가성 표시예요
         return result(c, "kept", BANNER_TOP_NOTE)
+    if d.banner_guess and not phrase:      # 목록에 없는 배너일 수 있어요
+        return result(c, "hold", banner_guess_note(d), hits[:1])
     if hits:
         return result(c, "missing", f"협찬 문구를 글 맨 앞으로 옮겨 주세요. 지금은 뒤쪽에 있어요{by_list}" + banner_unseen(d, phrase), hits)
     if not phrase and d.banner_top is None:
@@ -1216,6 +1233,8 @@ def rule_banner(c, d):
         return result(c, "kept", f"글 맨 위에 체험단 배너가 있어요. 배너 글자가 또렷하게 보이는지 확인해 주세요. {BANNER_RULE}")
     if d.banner_top is None:
         return result(c, "hold", "배너는 사진이라 글만 붙여 넣으면 못 봐요. 글 맨 위에 넣었는지 직접 확인해 주세요")
+    if d.banner_guess:
+        return result(c, "hold", banner_guess_note(d))
     return result(c, "hold", "글 맨 위에서 체험단 배너를 못 찾았어요. 넣었는지 직접 확인해 주세요. "
                   f"주소로 알아보는 배너만 찾아요(우리 기준). {BANNER_RULE}")
 
@@ -1285,6 +1304,8 @@ def p1(conds, d):
         return principle("p1", label, "kept", f"{where_top(top[0])}. {hint}. {rule}", top[:1])
     if d.banner_top:
         return principle("p1", label, "kept", f"{BANNER_HINT_NOTE}. {BANNER_RULE}")
+    if d.banner_guess:                  # 목록에 없는 체험단 배너일 수 있어요. 협찬 표시가 없다고 하지 않아요
+        return principle("p1", label, "hold", banner_guess_note(d), hits[:1])
     if hits and any(wants_bottom(c) for c in conds):
         # 가이드와 공정위 지침이 부딪쳐요 (2026-12-01): 가이드대로 맨 아래에 쓴 글을 고칠 것으로 하지 않고, 둘 다 지키는 길을 알려요
         return principle("p1", label, "hold", f"{GUIDE_BOTTOM}. {rule}", hits)
