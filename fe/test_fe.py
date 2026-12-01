@@ -139,8 +139,8 @@ class DeviceStorage(unittest.TestCase):
         for word in ("draft", "request", "fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "innerHTML"):
             self.assertNotIn(word, code, word)
         self.assertIsNone(re.search(r"S\.", code))
-        # 내보낸 파일에 들어가는 것: 보관함뿐이에요
-        self.assertIn("campaigns: got[KEY] || {} }", code)
+        # 내보낸 파일에 들어가는 것: 보관함과 말투 카드뿐이에요
+        self.assertIn("campaigns: got[KEY] || {}, style: got[STYLE_KEY] || null }", code)
         self.assertIn("Store.web ? button('이 브라우저에서 모두 지우기'", code)      # 모두 지우기는 웹에서만
         app = read("app.js")
         saved = app[app.index("const savedNow"):app.index("function keepLast")]            # 보관함에 넘기는 것: 가이드 쪽 값뿐이에요
@@ -923,6 +923,261 @@ class Notices(unittest.TestCase):
         self.assertEqual(schema["properties"]["notices"]["items"]["properties"]["kind"]["enum"], ["flat_paste"])
         self.assertIn('FLAT_NOTICE = "줄바꿈과 사진 정보가 빠진 채로 붙여 넣어졌어요. 글쓰기 화면에서 다시 복사하거나 확장으로 점검해 주세요."',
                       (ROOT / "be" / "engine.py").read_text(encoding="utf-8"))
+
+
+class Voice(unittest.TestCase):
+    """말투 카드: 지어낸 말투 3종(samples/voice)에서 말투 특징만 코드로 세요 (fe/style.js). AI를 부르지 않아요."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.texts = {k: [(ROOT / "samples" / "voice" / f"{k}-{i}.txt").read_text(encoding="utf-8") for i in (1, 2, 3)] for k in "abc"}
+        expr = ("(() => { const T = " + json.dumps(cls.texts, ensure_ascii=False) + "; return {"
+                " a: Style.card(T.a), b: Style.card(T.b), c: Style.card(T.c), one: Style.card([T.a[0]]), none: Style.card(['', '[사진]']),"
+                " gap: { same: Style.gap(Style.card(T.a), T.a[0]), other: Style.gap(Style.card(T.c), T.a[0]),"
+                " blankOnly: Style.gap(Style.card(T.a), '○○(직접 적어 주세요)'), skipsBlank: Style.gap(Style.card(T.a), T.a[0] + '\\n○○(직접 적어 주세요) 합니다') },"
+                " clean: Style.clean({ phrases: ['가'.repeat(20), ...Array.from({ length: 14 }, (_, i) => '표현' + i)], opening: '나'.repeat(50),"
+                " marks: { emoji_per_100: -3, favorite_emoji: ['😊', '👍', '💛', '✨'] }, endings: [{ form: '했어요요요', share: 7 }] }) }; })()")
+        cls.got = run_js(("style.js",), expr)
+
+    def setUp(self):
+        if self.got is None:
+            self.skipTest("node가 없어요")
+
+    def test_three_made_up_voices_give_three_different_cards(self):
+        a, b, c = self.got["a"], self.got["b"], self.got["c"]
+        # a: 해요체, 짧은 문장, 이모지 많음, 인사와 마무리가 늘 같음
+        self.assertEqual((a["endings"][0]["form"], a["tails"]), ("어요", [{"form": "요", "share": 1}]))
+        self.assertGreaterEqual(a["marks"]["emoji_per_100"], 30)
+        self.assertEqual(a["marks"]["favorite_emoji"][0], "😊")
+        self.assertEqual((a["opening"], a["closing"]), ("안녕하세요 모카예요 😊", "오늘도 읽어 주셔서 감사해요 💛"))
+        self.assertTrue({"진짜", "완전"} <= set(a["phrases"]))
+        self.assertFalse({"안녕하세요", "모카예요", "감사해요", "좋았어요"} & set(a["phrases"]))       # 인사말과 문장 끝 낱말은 "자주 쓰는 표현"이 아니에요
+        # b: 음슴체, 아주 짧은 문장, ㅋㅋ, 인사 없음
+        self.assertEqual(b["tails"][0]["form"], "음")
+        self.assertGreater(b["marks"]["laugh_per_100"], 0)
+        self.assertEqual((b["marks"]["emoji_per_100"], b["opening"], b["closing"]), (0, "", ""))
+        self.assertLess(b["sentence_length"]["median"], 12)
+        # c: 합쇼체, 긴 문장, 이모지 없음
+        self.assertEqual(c["endings"][0], {"form": "니다", "share": 0.9})
+        self.assertGreater(c["sentence_length"]["median"], 25)
+        self.assertEqual(c["marks"]["emoji_per_100"], 0)
+        self.assertGreater(c["between_photos"]["chars_median"], a["between_photos"]["chars_median"])
+        for card in (a, b, c):
+            self.assertEqual((card["version"], card["made_from"]), ("0.5", 3))
+
+    def test_card_keeps_numbers_and_short_pieces_only(self):
+        """원문 문장은 카드에 없어요: 30자를 넘는 줄은 하나도 들어가지 않고, 글자 값은 모두 한도 안이에요."""
+        for key in "abc":
+            card = json.dumps(self.got[key], ensure_ascii=False)
+            long_lines = [line.strip() for text in self.texts[key] for line in text.split("\n") if len(line.strip()) > 30]
+            self.assertTrue(long_lines or key != "c")
+            self.assertFalse([line for line in long_lines if line in card], key)
+            strings = [v for v in self.got[key]["phrases"]] + [self.got[key]["opening"], self.got[key]["closing"]]
+            self.assertTrue(all(len(v) <= 30 for v in strings))
+        self.assertTrue(all(len(p) <= 12 for card in (self.got["a"], self.got["b"], self.got["c"]) for p in card["phrases"]))
+
+    def test_one_post_makes_a_thinner_card_and_no_text_makes_none(self):
+        one = self.got["one"]
+        self.assertEqual((one["made_from"], one["phrases"], one["opening"], one["closing"]), (1, [], "", ""))    # 글 하나로는 버릇인지 알 수 없어요
+        self.assertEqual(one["endings"][0]["form"], "어요")
+        self.assertIsNone(self.got["none"])
+
+    def test_edited_card_is_cut_to_the_limits(self):
+        clean = self.got["clean"]
+        self.assertEqual(len(clean["phrases"]), 10)
+        self.assertEqual(clean["phrases"][0], "가" * 12)
+        self.assertEqual(clean["opening"], "나" * 30)
+        self.assertEqual(clean["marks"]["emoji_per_100"], 0)
+        self.assertEqual(len(clean["marks"]["favorite_emoji"]), 3)
+        self.assertEqual(clean["endings"], [{"form": "했어요요", "share": 1}])
+
+    def test_gap_says_how_far_a_text_is_from_the_card(self):
+        """말투 수치 차이: 같은 말투의 글은 0에 가깝고, 다른 말투의 카드와는 멀어요. 빈칸(○○) 줄은 빼고 봐요."""
+        gap = self.got["gap"]
+        self.assertLess(gap["same"]["total"], 0.15)
+        self.assertLess(gap["same"]["ending"], 0.1)
+        self.assertGreater(gap["other"]["total"], gap["same"]["total"] + 0.3)
+        self.assertGreater(gap["other"]["ending"], 0.7)              # 해요체 글과 합쇼체 카드
+        self.assertGreater(gap["other"]["emoji"], 0.3)
+        self.assertIsNone(gap["blankOnly"])
+        self.assertEqual(gap["skipsBlank"], gap["same"])
+
+    def test_style_code_never_leaves_the_device(self):
+        """말투를 세는 코드에는 서버·저장·화면 코드가 없어요. 받은 글자만 봐요."""
+        code = read("style.js")
+        for word in ("fetch(", "Api.", "XMLHttpRequest", "sendBeacon", "WebSocket", "chrome.", "localStorage", "document", "window"):
+            self.assertNotIn(word, code, word)
+        self.assertIsNone(re.search(r"\bS\.", code))
+
+
+class Skeleton(unittest.TestCase):
+    """가이드 뼈대: 가이드 항목 + 말투 카드 + 메모로 코드가 만드는 틀 (fe/draft.js). AI를 부르지 않아요."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = json.loads((ROOT / "contracts" / "conditions.example-3.json").read_text(encoding="utf-8"))
+        case = json.loads((ROOT / "samples" / "voice" / "memo-cream.json").read_text(encoding="utf-8"))
+        notes = {k: "\n".join(m["text"] for m in case["memo"] if m["kind"] == k) for k in ("what", "good", "bad", "photo")}
+        texts = [(ROOT / "samples" / "voice" / f"a-{i}.txt").read_text(encoding="utf-8") for i in (1, 2, 3)]
+        banned = {"conditions": [{"id": "x", "type": "outside_draft", "label": "추가 안내사항 (생성형 AI 금지)", "countable": False, "params": {},
+                                  "guide_quote": {"text": "", "start": 0, "end": 0}}]}
+        expr = ("(() => { const doc = " + json.dumps(cls.doc, ensure_ascii=False) + ", memo = Draft.memoOf(" + json.dumps(notes, ensure_ascii=False) + ");"
+                " const made = Draft.skeleton(doc, Style.card(" + json.dumps(texts, ensure_ascii=False) + "), memo);"
+                " return { memo, made, text: Draft.textOf(made), ban: [Draft.banned(doc), Draft.banned(" + json.dumps(banned, ensure_ascii=False) + "),"
+                " Draft.banned({ conditions: [] }, '리뷰 안내\\n- 생성형 AI 이용 불가\\n- 사진 10장'), Draft.banned({ conditions: [] }, 'AI 스피커 체험단 가이드')],"
+                " empty: Draft.skeleton({ conditions: [] }, null, []), request: Draft.requestOf(null, memo.slice(0, 3)),"
+                " lines: [Draft.progressLine({ items: 9, kept: 7, blanks: 3, chars_short: 1240, photos: 12, unsure: 1 }),"
+                " Draft.progressLine({ items: 4, kept: 4, blanks: 0, chars_short: 0, photos: 0, unsure: 0 })],"
+                " mark: Draft.AI_MARK, aiCopy: Draft.aiTextOf(doc, made),"
+                " aiCopyPlain: Draft.aiTextOf({ conditions: [] }, { blocks: [{ text: '첫 문단' }, { text: '둘째 문단' }] }),"
+                " aiCopyLate: Draft.aiTextOf({ conditions: [] }, { blocks: [{ text: '첫 문단' }, { text: '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.' }] }) }; })()")
+        cls.got = run_js(("style.js", "draft.js"), expr)
+
+    def setUp(self):
+        if self.got is None:
+            self.skipTest("node가 없어요")
+
+    def test_skeleton_holds_only_memo_lines_guide_phrases_places_and_blanks(self):
+        made, memo = self.got["made"], self.got["memo"]
+        self.assertEqual([m["id"] for m in memo][:3], ["m1", "m2", "m3"])
+        memo_text = {m["text"] for m in memo}
+        guide = json.dumps(self.doc, ensure_ascii=False)
+        for b in made["blocks"]:
+            source = b["parts"][0]["from"] if b["parts"] else None
+            if b["kind"] == "photo":
+                self.assertRegex(b["text"], r"^\[사진 \d+(: .+)?\]$")
+            elif b["kind"] != "text":
+                self.assertTrue(b["text"] in guide or b["text"] in ("[동영상]", "[지도]"), b["text"])
+            elif source == ["blank"]:
+                self.assertIn("○○(직접 적어 주세요)", b["text"])
+            elif source == ["style"]:
+                self.assertIn(b["text"], ("안녕하세요 모카예요 😊", "오늘도 읽어 주셔서 감사해요 💛"))
+            elif source == ["guide"]:
+                self.assertTrue(b["text"] in guide or b["text"].startswith(("본 포스팅은", "#")), b["text"])
+            else:
+                self.assertIn(b["text"], memo_text)                                  # 블로거가 적은 줄 그대로. 문장을 지어 붙이지 않아요
+            self.assertFalse([p for p in b["parts"] if p["unsure"]])                 # 뼈대에는 표시할 문장이 없어요
+        self.assertEqual(made["blanks"], self.got["text"].count("○○") + made["title"].count("○○"))
+        self.assertGreater(made["blanks"], 0)
+        # 생성형 AI 금지를 알아봐요 (엔진과 같은 규칙). 항목이 덜 뽑혔어도 가이드 글의 금지 문장으로 알아봐요
+        self.assertEqual(self.got["ban"], [False, True, True, False])
+        self.assertIn("(생성형\\s*)?AI.{0,25}(금지|불가|사용하지|쓰지|이용하지)", read("draft.js"))
+        self.assertIn('AI_BAN = re.compile(r"(생성형\\s*)?AI.{0,25}(금지|불가|사용하지|쓰지|이용하지)", re.I)', (ROOT / "be" / "engine.py").read_text(encoding="utf-8"))
+        self.assertEqual(self.got["empty"]["blocks"], [{"kind": "text", "text": "○○(직접 적어 주세요)",
+                                                         "parts": [{"text": "○○(직접 적어 주세요)", "from": ["blank"], "unsure": None}]}])
+
+    def test_ai_copy_says_it_is_ai_right_below_the_disclosure(self):
+        """AI 기본법 제31조: 복사한 AI 초안에도 "AI로 만든 초안이에요" 줄. 협찬 문구가 맨 위면 그 바로 아래, 아니면 맨 위예요."""
+        mark = self.got["mark"]
+        self.assertEqual(mark, "AI로 만든 초안이에요.")
+        first = self.got["made"]["blocks"][0]["text"]
+        self.assertTrue(first.startswith("본 포스팅은") or "제공" in first, first)          # 예시 가이드에는 협찬 문구가 있어요
+        self.assertEqual(self.got["aiCopy"].split("\n\n")[:2], [first, mark])
+        self.assertEqual(self.got["aiCopy"].count(mark), 1)
+        self.assertEqual(self.got["aiCopyPlain"], f"{mark}\n\n첫 문단\n\n둘째 문단")              # 협찬 문구가 없으면 맨 위
+        self.assertTrue(self.got["aiCopyLate"].startswith(mark))                               # 협찬 문구가 맨 위가 아니어도 맨 위
+        self.assertNotIn(mark, self.got["text"])                                               # 뼈대(코드로만)에는 붙이지 않아요
+        code = read("draft.js")
+        self.assertIn("이 기능은 생성형 AI(Claude)로 초안을 만들어요.", code)                 # 처음 누를 때 먼저 알리는 문구
+        for words in ("생성형 AI(Anthropic의 Claude)", "가이드 항목 읽기", "AI로 확인하기", "AI 말투 초안", "AI로 만든 초안이에요"):
+            self.assertIn(words, read("privacy.html"), words)                                  # 사전 고지: 생성형 AI를 쓰는 세 곳
+
+    def test_skeleton_already_has_the_places_the_guide_asks_for(self):
+        """뼈대를 그대로 점검하면, 자리로 채울 수 있는 항목(협찬 문구, 키워드 횟수, 꼭 넣을 문구, 태그, 링크, 사진 수)은 이미 맞아요."""
+        try:
+            from ai import draft as ai_draft
+        except ImportError:
+            self.skipTest("ai/ 코드가 없어요")
+        result = engine.check(self.doc, ai_draft.to_request(self.got["made"]))
+        status = {r["label"]: r["status"] for r in result["results"]}
+        kept = [label for label, s in status.items() if s == "kept"]
+        for word in ("제목", "#태그", "본문 키워드", "링크", "사진 12장"):
+            self.assertTrue(any(word in label for label in kept), (word, status))
+        self.assertEqual([p["status"] for p in result["principles"] if p["rule_id"] == "p1"], ["kept"])      # 협찬 표시가 맨 위에
+        self.assertEqual(next(s for label, s in status.items() if "800자" in label), "missing")              # 글자 수는 블로거가 채워요
+
+    def test_progress_line_and_draft_request(self):
+        """"가이드 점검 통과" 표시 대신 한 줄: 가이드 항목 N개 중 M개 반영 · 남은 일 (2026-11-29 카티 결정)."""
+        self.assertEqual(self.got["lines"], ["가이드 항목 9개 중 7개 반영 · 남은 일: 빈칸 3개, 글 1,240자 더, 사진 올린 뒤 다시 점검",
+                                             "가이드 항목 4개 중 4개 반영 · 남은 일: 없음"])
+        self.assertNotIn("통과", read("draft.js"))
+        request = self.got["request"]
+        self.assertEqual((request["version"], request["style_card"], len(request["memo"])), ("0.5", None, 3))
+        self.assertEqual(sorted(request["memo"][0]), ["kind", "text"])               # 번호(m1…)는 서버가 붙여요
+        try:
+            from jsonschema import Draft202012Validator
+        except ImportError:
+            self.skipTest("jsonschema가 없어요")
+        schema = json.loads((ROOT / "contracts" / "draft-request.schema.json").read_text(encoding="utf-8"))
+        self.assertEqual(list(Draft202012Validator(schema).iter_errors(request)), [])
+
+    def test_draft_code_never_sends_or_stores(self):
+        code = read("draft.js")
+        for word in ("fetch(", "Api.", "XMLHttpRequest", "chrome.", "localStorage", "sessionStorage", "innerHTML"):
+            self.assertNotIn(word, code, word)
+        self.assertIsNone(re.search(r"\bS\.", code))
+
+
+class VoiceAndDraftOnTheScreen(unittest.TestCase):
+    """2026-12-01에 되살린 말투 카드·초안 틀이 화면에 붙는 모양. 로그인·결제·플랜은 되살리지 않았어요."""
+
+    def test_voice_card_reads_own_posts_only_and_keeps_the_card_only(self):
+        """말투 카드: 원문을 서버로 보내거나 저장하지 않아요. 저장하는 것은 카드와 내 블로그 아이디뿐이에요.
+        본인 글 화면 읽기는 확장(chrome.tabs가 있을 때)에서만, 누를 때만, 본인 글일 때만이에요."""
+        code = re.sub(r"//.*", "", read("voice.js"))
+        self.assertEqual(sorted(set(re.findall(r"chrome\.[\w.]+", code))), [
+            "chrome.scripting", "chrome.scripting.executeScript", "chrome.tabs", "chrome.tabs.onActivated.addListener",
+            "chrome.tabs.onUpdated.addListener", "chrome.tabs.query"])
+        for word in ("fetch(", "Api.", "XMLHttpRequest", "sendBeacon", "WebSocket", "innerHTML"):
+            self.assertNotIn(word, code, word)
+        self.assertEqual(sorted(re.findall(r"Store\.set\(\{ \[(\w+)\]: ([^}]+?) \}", code)),
+                         [("KEY", "card"), ("KEY", "card"), ("KEY", "null"), ("ME", "{ blogId: id")])
+        grab = code[code.index("function grabPost("):code.index("const PromPatchVoice")]
+        self.assertEqual(sorted(set(re.findall(r"\.(\w+)\(", grab))), ["querySelector"])               # 찾기만 해요
+        self.assertIn("'.se-viewer .se-main-container'", grab)
+        self.assertEqual(code.count("executeScript"), 1)
+        read_here = code[code.index("async function readHere"):code.index("async function make")]
+        self.assertLess(read_here.index("if (!here.can)"), read_here.index("executeScript"))
+        self.assertIn("texts = [];", code[code.index("async function make"):code.index("async function drop")])   # 카드를 만들면 원문을 버려요
+        self.assertIn("if (!TABS) return;", code)                                  # 웹에서는 탭을 보지 않아요
+        self.assertIn("if (!agreed)", code)                                        # 붙여 넣기는 "내가 쓴 글만 넣었어요" 뒤에만
+
+    def test_screens_load_the_shared_files_and_nothing_for_login_or_plans(self):
+        for page in (read("index.html"), (ROOT / "extension" / "panel.html").read_text(encoding="utf-8")):
+            order = re.findall(r'<script src="([^"]+)"', page)
+            for name in ("style.js", "draft.js", "store.js", "vault.js", "voice.js"):
+                self.assertLess(order.index(name), order.index("app.js"), name)
+            self.assertLess(order.index("store.js"), order.index("voice.js"))
+            self.assertFalse({"plan.js", "account.js", "billing.js"} & set(order))
+        for name in ("plan.js", "account.js", "billing.js"):
+            self.assertFalse((ROOT / "fe" / name).exists(), name)
+
+    def test_draft_box_has_no_paid_or_login_parts_and_asks_before_the_first_ai_draft(self):
+        code = re.sub(r"//.*", "", read("draft.js"))                     # 설명 줄은 빼고 봐요
+        for word in ("plan", "login", "로그인", "유료", "무료", "점검 패스", "pass_"):
+            self.assertNotIn(word, code, word)
+        make = code[code.index("const makeAi = async"):code.index("const polish = async")]
+        self.assertLess(make.index("if (remembers && !notice.seen())"), make.index("tools.draft("))      # 안내를 보기 전에는 AI를 부르지 않아요
+        self.assertIn("메모와 말투 카드가 AI 서비스(Anthropic)로 가요.", code)
+        self.assertIn("AI 말투 초안을 만들면 메모와 말투 카드가 AI 서비스(Anthropic)로 전송돼요. 내 글은 보내지 않아요.", code)
+        app = read("app.js")
+        self.assertIn("notice: { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } },", app)
+        self.assertIn("if (typeof Draft === 'object') Draft.forget();", app)                            # 다른 캠페인을 열면 초안을 잊어요
+        self.assertNotIn("PLAN", app)
+        api = read("api.js")
+        self.assertIn("return post('draft', { conditions: doc, request }, 60000);", api)
+        self.assertIn("credentials: 'omit'", api)                                                       # 쿠키를 싣지 않아요 (로그인이 없어요)
+
+    def test_file_and_wipe_carry_the_voice_card_too(self):
+        code = read("vault.js")
+        self.assertIn("await Store.set({ [STYLE_KEY]: Style.clean(data.style) });", code)               # 가져온 카드는 한도에 맞게 잘라요
+        self.assertIn("await Store.set({ [KEY]: null, [STYLE_KEY]: null });", code)
+        self.assertIn("const KEY = 'pp.style', ME = 'pp.me';", read("voice.js"))
+        self.assertIn("STYLE_KEY = 'pp.style'", code)
+        page = read("privacy.html")
+        for line in ("읽은 글과 붙여 넣은 글은 이 기기 밖으로 나가지 않아요.", "경험 메모와 만든 초안은 저장하지 않아요.",
+                     "그 브라우저에 둔 보관함과 말투 카드를 모두 지워요.", "\"가이드 뼈대 만들기\"는 AI 없이 이 기기에서 만들어요."):
+            self.assertIn(line, page, line)
 
 
 if __name__ == "__main__":
