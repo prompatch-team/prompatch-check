@@ -46,6 +46,7 @@ const S = {
   tips: true, tipsOpen: false,      // 도움이 될 팁: 보기(설정에서 끌 수 있어요), 펼쳐 둠(펼쳤을 때만 원고에 표시)
   extra: fresh(),                   // 결과 화면의 "점검에 필요한 것"에서 받은 값
   judging: false, judgeMsg: '', judged: null, last: null, changed: null,
+  exp: new Set(),                                     // "내 경험이 들어갔나요"에서 체크한 줄 (이 화면이 열려 있는 동안만. 저장하지 않아요)
   // 사진 확인(확장에서만): idle → running → done | need-icon(권한이 없어 건너뜀) | failed.
   // photoDone: 지난 사진 결과(패널이 열려 있는 동안만). 글의 사진이 그대로일 때만 써요 (사진을 넣거나 빼거나 바꾸면 버려요)
   photo: { state: 'idle' }, photoDone: null,
@@ -146,7 +147,8 @@ function openSaved(c) {
   Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), gone: new Set(c.gone || []), formPick: null, error: null });
   Object.assign(S, { original: clone(c.doc), doc: withEdits(c.doc), dropped: [], form: shownForm(c.form), readGuide: c.guide,
     aiState: c.full ? 'done' : 'failed', aiMsg: '', removed: c.doc.conditions.filter(x => S.gone.has(sig(x))).map(clone),
-    last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false, picking: false });
+    last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false, picking: false,
+    exp: new Set() });                                // 다른 캠페인의 글이라 "내 경험이 들어갔나요" 체크는 비워요
   show('input', 'check');
 }
 // 지운 캠페인이 지금 올려 둔 것이면 처음 화면을 비워요
@@ -370,7 +372,8 @@ async function start() {
   if (!got) return fail('예시 모드에서는 예시 가이드만 점검할 수 있어요. 아래 "예시로 해 보기"를 눌러 주세요.');
   Object.assign(S, { doc: got.doc, original: clone(got.doc), dropped: got.dropped, form: shownForm(got.form), picking: false,
     scenario: got.scenario || S.scenario, removed: [], extra: { ...fresh(), title: S.extra.title }, last: null, changed: null, judged: null,
-    request: base.request || base, readGuide: guide, aiState: 'reading', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false });
+    request: base.request || base, readGuide: guide, aiState: 'reading', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false,
+    exp: new Set() });                                // 새 가이드를 읽었으면 "내 경험이 들어갔나요" 체크도 비워요
   await check();
   readRest({ t0, first: Math.round(performance.now() - t0) });   // 2단계: 가이드의 나머지는 AI가 읽고, 오면 이어 붙여요
 }
@@ -969,18 +972,20 @@ function viewResult() {
       h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },
         h('section', { class: 'side-group', 'aria-labelledby': 'fix-title' },
           h('h2', { id: 'fix-title', text: `고칠 것 ${notes.length}개` }),
-          notes.length ? h('ol', { class: 'notes', id: 'notes' }, grouped(notes, 'fix'))
+          notes.length ? h('ol', { class: 'notes', id: 'notes' }, byBasis(notes, list => grouped(list, 'fix')))
             : h('p', { class: 'clean', id: 'notes-empty', text: '고칠 것이 없어요. 직접 볼 것만 확인해 주세요.' })),
         lookCount ? h('section', { class: 'side-group', 'aria-labelledby': 'look-title' },
           h('h2', { id: 'look-title', text: `직접 볼 것 ${lookCount}개` }),
           h('p', { class: 'hint', text: '사진 내용처럼 자동으로 세기 어려운 것이에요.' }),
-          h('ol', { class: 'notes', id: 'look' }, unread.length ? unreadCard(unread, doc) : null,
-            grouped(look.map(([kind, r]) => ({ kind, r, n: null })), 'look'))) : null,
+          h('ol', { class: 'notes', id: 'look' }, byBasis(look.map(([kind, r]) => ({ kind, r, n: null })), list => grouped(list, 'look'),
+            unread.length ? unreadCard(unread, doc) : null))) : null,
         kept.length ? h('details', { class: 'fold side-fold', id: 'kept-list' },
           h('summary', { text: `잘 지킨 것 ${kept.length}개` }),
-          h('ol', { class: 'rows', id: 'kept' }, kept.map(([kind, r]) => card(kind, r, { cls: 'row' })))) : null)),
+          h('ol', { class: 'rows', id: 'kept' }, byBasis(kept.map(([kind, r]) => ({ kind, r })),
+            list => list.map(e => card(e.kind, e.r, { cls: 'row' }))))) : null)),
     h('div', { class: 'lists' },
       looseTips(loose, openTip),
+      experienceList(S.exp, id => { if (S.exp.has(id)) S.exp.delete(id); else S.exp.add(id); }),
       outside.length ? h('details', { class: 'fold', id: 'outside-list' },
         h('summary', { text: `글 밖에서 확인할 것 ${outside.length}개` }),
         h('p', { class: 'hint', text: '등록 기간처럼 글만 봐서는 알 수 없는 것이에요. 위 개수에는 넣지 않았어요.' }),
@@ -1001,7 +1006,7 @@ function viewResult() {
           error: null, readGuide: null, campaign: null,
           aiState: 'idle', aiMsg: '', edits: {}, gone: new Set(), formPick: null,
           extra: fresh(), last: null, changed: null, judged: null, selected: null, tipsOpen: false,
-          photo: { state: 'idle' }, photoDone: null });
+          photo: { state: 'idle' }, photoDone: null, exp: new Set() });
         show('input', 'page-title');
       }, { id: 'reset' })),
   ];

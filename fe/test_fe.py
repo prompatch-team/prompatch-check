@@ -809,5 +809,65 @@ class GuideTextInTheRequest(unittest.TestCase):
         self.assertNotIn("guide_text", schema["required"])
 
 
+class ResultGroups(unittest.TestCase):
+    """결과를 근거 종류 세 묶음으로 (2026-12-01): 가이드 항목 / 네이버·공정위가 밝힌 것 / 참고(우리 기준). 화면만 바꿔요. 판정과 개수는 그대로예요."""
+
+    def test_three_groups_in_every_result_list(self):
+        results, app = read("results.js"), read("app.js")
+        self.assertIn("const BASIS_GROUPS = [['guide', '가이드 항목'], ['official', '네이버·공정위가 밝힌 것'], ['ours', '참고 (우리 기준)']];", results)
+        # 숫자를 우리가 정한 원칙 점검은 "참고 (우리 기준)" 묶음이에요 (이름표에 "우리 기준"이 있는 것). 판정은 서버가 준 그대로예요
+        self.assertIn("(BASIS_TAGS[r.rule_id] || []).some(t => t.startsWith('우리 기준')) ? 'ours' : 'official';", results)
+        tags = results[results.index("const BASIS_TAGS = {"):results.index("const tagRow")]
+        ours = sorted(m.group(1) for m in re.finditer(r"\b(p\d): \[[^\]]*우리 기준", tags))
+        self.assertEqual(ours, ["p3", "p4", "p5", "p7", "p8"])
+        for rule in ours:                                                          # 서버의 설명도 우리 기준이라고 말해요
+            self.assertIn("우리 기준", engine.BASIS[rule] + (ROOT / "be" / "engine.py").read_text(encoding="utf-8"), rule)
+        view = app[app.index("function viewResult()"):]
+        self.assertEqual(view.count("byBasis("), 3)                               # 고칠 것, 직접 볼 것, 잘 지킨 것
+        # 묶음은 보여 주는 차례만 바꿔요. 내 글의 번호는 지금처럼 글 앞에서부터예요 (fixNotes는 그대로)
+        notes = app[app.index("function fixNotes()"):app.index("// \"점검에 필요한 것\"")]
+        self.assertNotIn("basis", notes)
+        self.assertIn(".sort((a, b) => firstAt(a[1]) - firstAt(b[1]))", notes)
+
+    def test_basis_tags_match_the_engine_numbers(self):
+        """카드의 "우리 기준(숫자)" 이름표는 엔진의 기준 숫자와 같아요. 공식 근거와 우리가 정한 숫자를 따로 보여 줘요."""
+        results = read("results.js")
+        self.assertIn(f"p4: ['네이버 안내', '우리 기준({engine.EXTRA_LINK_LIMIT}개)']", results)
+        self.assertIn(f"p5: ['네이버 안내', '우리 기준({engine.CHARS_PER_PHOTO}자)']", results)
+        self.assertIn(f"p8: ['네이버 안내', '우리 기준({engine.COPY_CHARS}자)']", results)
+        self.assertIn("p3: ['네이버 안내', '우리 기준(반복 횟수)']", results)          # 배수는 서버 설정으로 바뀔 수 있어서 숫자를 적지 않아요
+        self.assertIn("p7: ['참고', '우리 기준']", results)
+        tags = results[results.index("const BASIS_TAGS = {"):results.index("const basisGroup")]
+        self.assertEqual(sorted(re.findall(r"\bp\d\b", tags)), sorted(engine.BASIS))    # 엔진의 원칙 점검마다 이름표가 있어요
+        for rule, basis in engine.BASIS.items():                                  # 우리 기준이라고 적은 근거에는 우리 기준 이름표가 붙어요
+            line = re.search(rf"\b{rule}: \[([^\]]*)\]", tags).group(1)
+            if "우리 기준" in basis:
+                self.assertIn("우리 기준", line, rule)
+        self.assertNotIn("text: '네이버·공정위'", results)                          # 한데 묶은 예전 이름표는 쓰지 않아요
+
+    def test_experience_checklist_is_fixed_text_and_not_a_result(self):
+        results, app = read("results.js"), read("app.js")
+        block = results[results.index("const EXPERIENCE = ["):results.index("// 팁의 자리로 움직여요")]
+        self.assertEqual(block.count("  ['"), 6)                                   # 경험 네 줄 + 사진 두 줄
+        for line in ("직접 써 본(가 본) 것이 드러나나요?", "숫자를 적었나요?", "좋은 점과 아쉬운 점을 함께 적었나요?", "누구에게 맞는지 적었나요?",
+                     "직접 찍었거나 써도 되는 사진인가요?", "사진 속 얼굴, 주소, 차 번호를 가렸나요?"):
+            self.assertIn(line, block)
+        self.assertIn("점검 결과가 아니에요. 스스로 확인하는 목록이에요. 위 개수에는 넣지 않았어요.", block)
+        for word in ("Api.", "fetch(", "localStorage", "PromPatchStore", "status", "노출", "보장", "상위"):
+            self.assertNotIn(word, block, word)                                    # 서버로 보내지 않고, 저장하지 않고, 판정하지 않고, 노출을 약속하지 않아요
+        self.assertIn("experienceList(S.exp, id => { if (S.exp.has(id)) S.exp.delete(id); else S.exp.add(id); }),", app)
+        self.assertEqual(app.count("S.exp"), 4)                                    # 그릴 때 한 줄에서만 써요 (어디에도 보내거나 저장하지 않아요)
+        # 체크는 그 글의 것이에요: 새로 확인하기, 다른 캠페인 열기, 새 가이드 읽기에서 비워요
+        self.assertEqual(app.count("exp: new Set()"), 4)                           # 처음 값 + 비우는 세 곳
+        # 출처는 줄마다 맞게 적어요 ("누구에게 맞는지"는 구글의 안내에만 있어요)
+        self.assertIn("앞의 세 줄은 네이버 서치어드바이저(웹사이트용 안내)와 구글의 리뷰 글 안내에, 넷째 줄은 구글의 안내에 있는 내용이에요. 사진 두 줄은 블로거들의 경험칙이에요.", block)
+
+    def test_example_results_include_the_copied_guide_check(self):
+        for s in make_mock.scenarios():
+            self.assertNotIn("guide_text", s["request"])                            # 예시의 점검 요청에는 가이드 글이 없어요
+            for result in (s["result"], s["rules"]["result"]):
+                self.assertEqual([p["status"] for p in result["principles"] if p["rule_id"] == "p8"], ["kept"], s["id"])
+
+
 if __name__ == "__main__":
     unittest.main()

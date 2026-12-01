@@ -364,10 +364,48 @@
     + S.res.result.principles.filter(p => p.status === 'kept').length);
   ok('원고 밖 조건은 따로 접어 두고 개수에서 뺌', $('outside-list') && !$('outside-list').open
     && q('#outside-list summary').textContent === '글 밖에서 확인할 것 1개' && !key('condition:c14'));
-  const lookNotes = all('#look > li').map(n => n.textContent);
+  const lookNotes = all('#look > li:not(.basis-head)').map(n => n.textContent);
   ok('직접 볼 것마다 "직접 확인해 주세요"가 카드에 보임', lookNotes.length >= 2 && lookNotes.every(t => t.includes('직접 확인해 주세요')));
-  ok('네이버·공정위 점검은 표시와 근거가 있음', all('[data-key^="principle:"] .tag').some(t => t.textContent === '네이버·공정위')
-    && all('[data-key^="principle:"] .basis').length === 5);
+  ok('네이버·공정위 점검은 근거 이름표와 근거가 있음', all('[data-key^="principle:"] .tag').some(t => t.textContent === '공정위')
+    && all('[data-key^="principle:"] .tag').some(t => t.textContent === '네이버 안내')
+    && all('[data-key^="principle:"] .basis').length === S.res.result.principles.length && S.res.result.principles.length === 6);
+  {
+    // 결과의 세 묶음 (2026-12-01): 칸마다 가이드 항목 → 네이버·공정위가 밝힌 것 → 참고 차례, 묶음 이름 줄 아래에는 그 묶음의 카드만
+    const lists = ['notes', 'look', 'kept'].map(id => all(`#${id} > li`));
+    const order = ['guide', 'official', 'ours'];
+    const tidyOrder = lists.every(items => {
+      let now = null, last = -1;
+      return items.every(li => {
+        if (li.classList.contains('basis-head')) { const at = order.indexOf(li.dataset.basis); const up = at > last; last = at; now = li.dataset.basis; return up; }
+        const keys = [li.dataset.key, ...[...li.querySelectorAll('[data-key]')].map(e => e.dataset.key)].filter(Boolean);
+        const ours = ['p3', 'p4', 'p5', 'p7', 'p8'];      // 숫자를 우리가 정한 것은 "참고 (우리 기준)" 묶음
+        return !!now && keys.every(k => (k.startsWith('condition:') ? 'guide' : ours.includes(k.split(':')[1]) ? 'ours' : 'official') === now);
+      });
+    });
+    const names = all('#kept .basis-head h3').map(e => e.textContent);
+    ok('결과가 근거 종류 묶음으로 나뉨 (가이드 항목 → 네이버·공정위가 밝힌 것 → 참고)', tidyOrder
+      && names.join() === '가이드 항목,네이버·공정위가 밝힌 것,참고 (우리 기준)' && q('#notes > li').classList.contains('basis-head')
+      && key('principle:p8').closest('li').previousElementSibling !== null
+      && all('#kept > li.basis-head[data-basis="ours"] ~ li [data-key], #kept > li.basis-head[data-basis="ours"] ~ li[data-key]')
+        .some(e => e.dataset.key === 'principle:p8'));
+    const copied = key('principle:p8');
+    ok('가이드 문장을 그대로 옮긴 곳은 근거 이름표가 "네이버 안내"와 "우리 기준(20자)"로 나뉨', !!copied
+      && [...copied.querySelectorAll('.tag')].map(t => t.textContent).join() === '네이버 안내,우리 기준(20자)'
+      && copied.querySelector('.tag.ours').textContent === '우리 기준(20자)' && !all('.tag').some(t => t.textContent === '네이버·공정위'));
+    // "내 경험이 들어갔나요": 정해진 여섯 줄. 체크해도 결과 개수는 그대로이고, 화면을 다시 그려도 체크가 남아요 (저장하지는 않아요)
+    const before = $('summary').textContent, stored = JSON.stringify(Object.keys(localStorage).sort());
+    const boxes = () => all('#experience input[type="checkbox"]');
+    const six = boxes().length === 6 && boxes().every(b => !b.checked);
+    boxes()[2].click();
+    render();
+    ok('"내 경험이 들어갔나요" 확인 목록은 여섯 줄이고, 체크해도 결과 개수가 그대로이며 저장하지 않음', six && boxes()[2].checked
+      && boxes().filter(b => b.checked).length === 1 && $('summary').textContent === before
+      && JSON.stringify(Object.keys(localStorage).sort()) === stored
+      && $('experience').textContent.includes('점검 결과가 아니에요') && !q('#experience [data-key]'));
+    boxes()[2].click();
+    // 체크는 그 글의 것이에요: 새 가이드를 읽거나 다른 캠페인을 열면 비워요 (코드의 약속은 fe/test_fe.py가 봐요)
+    ok('확인 목록의 체크를 풀면 남은 체크가 없음', boxes().every(b => !b.checked) && S.exp.size === 0);
+  }
   ok('기준 숫자를 확인하지 못한 조건은 "점검에 필요한 것"에서만 물어봄', !!$('needs') && !!$('need-min-c12') && !$('need-title'));
   ok('화면 글자에 개발 용어가 없음', !/\b(hold|missing|kept|countable)\b|정적 분석/.test($('main').textContent));
   $('kept-list').open = true;
@@ -489,7 +527,7 @@
   ok('예시 4: 자동으로 확인하기 어려운 부분이 가이드 항목 목록에 안내로 보임', lost.length === 1
     && lost[0].querySelector('strong').textContent === '자동으로 확인하기 어려운 부분. 가이드의 이 부분을 직접 봐 주세요');
   // 확인하지 못한 조건은 한 카드로 묶어요 (2026-11-29 실제 글 1건에서 8장 넘게 반복됐어요)
-  const lostItem = all('#look > li').find(li => li.textContent.includes('가이드에서 읽지 못한 부분 1개'));
+  const lostItem = all('#look > li:not(.basis-head)').find(li => li.textContent.includes('가이드에서 읽지 못한 부분 1개'));
   ok('읽지 못한 부분은 "가이드에서 읽지 못한 부분 N개" 한 카드로, "결과가 이상해요" 없이 가이드 문장과 함께',
     !!lostItem && !lostItem.querySelector('[data-wrong]') && !!lostItem.querySelector('#unread-quotes q')
     && lostItem.querySelector('.say').textContent === '이건 자동으로 확인하기 어려워요'
@@ -502,12 +540,12 @@
     for (const d of new Set([S.doc, S.res.doc])) d.conditions.push(...clone(more));      // 화면은 지금 조건(S.doc)에 있는 것만 보여 줘요
     S.res.result.results.push(...more.map(c => ({ ...clone(baseRow), condition_id: c.id })));
     render();
-    const group = all('#look > li').filter(li => li.textContent.includes('가이드에서 읽지 못한 부분'));
+    const group = all('#look > li:not(.basis-head)').filter(li => li.textContent.includes('가이드에서 읽지 못한 부분'));
     const quotes = all('#unread-quotes li').map(li => li.textContent);
     ok('읽지 못한 부분 3개도 한 카드, 자세히에 가이드 문장 1개와 "가이드에서 위치를 찾지 못했어요" 1번', group.length === 1
       && group[0].querySelector('.label').textContent === '가이드에서 읽지 못한 부분 3개'
       && quotes.length === 2 && quotes.filter(t => t === '가이드에서 위치를 찾지 못했어요').length === 1
-      && $('summary').textContent.includes(`직접 볼 것 ${all('#look > li').length}개`));
+      && $('summary').textContent.includes(`직접 볼 것 ${all('#look > li:not(.basis-head)').length}개`));
     for (const d of new Set([S.doc, S.res.doc])) d.conditions = d.conditions.filter(c => !['u2', 'u3'].includes(c.id));
     render();
   }
