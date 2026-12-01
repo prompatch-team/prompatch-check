@@ -1454,22 +1454,32 @@ def p3(conds, d):
                      f'"{k}" {n}번이에요. 가이드 숫자({need}번)의 {KEYWORD_REPEAT_FACTOR}배를 넘으면 알려요(우리 기준)')
 
 
+# 네이버 안의 주소 (지도·플레이스·블로그·스마트스토어 등). 근거 문장이 "외부로 이동하는" 링크라서 바깥 링크로 세지 않아요 (2026-12-01 카티 결정)
+NAVER_LINK = re.compile(r"^(?:https?:)?(?://)?(?:[^/?#@]*@)?(?:[a-z0-9-]+\.)*(?:naver\.com|naver\.me|naver\.net|pstatic\.net)(?:[:/?#]|$)", re.I)
+
+
 def p4(conds, d):
+    """가이드에 없는 바깥 링크가 많은지. 넘어도 고칠 것이 아니라 직접 볼 것이에요 (숫자가 우리 기준이고, 검수를 통과한 실제 글도 넘었어요. 2026-12-01)."""
     label = "바깥 링크가 많지 않음"
-    required = 0
+    inside = [l for l in d.links if NAVER_LINK.match(l["url"].strip())]
+    outside = [l for l in d.links if l not in inside]
+    required = 0                                      # 가이드가 넣으라고 한 링크 가운데 바깥 것 (주소 없이 개수만 정한 것은 바깥으로 쳐요)
     for c in countable(conds, "link"):
         try:
-            required += 1 if c["params"].get("url") else number(c["params"].get("min", 1))
+            url = c["params"].get("url")
+            required += (0 if NAVER_LINK.match(url.strip()) else 1) if isinstance(url, str) and url.strip() else number(c["params"].get("min", 1))
         except ValueError:
             continue
-    extra = max(0, len(d.links) - required)
-    taken = len(d.links) - extra                      # 가이드가 넣으라고 한 링크로 보고 뺀 수
-    said = f"바깥 링크가 {extra}개예요" + (f" (가이드가 넣으라고 한 링크 {taken}개는 뺐어요)" if taken else "")
+    extra = max(0, len(outside) - required)
+    taken = len(outside) - extra                      # 가이드가 넣으라고 한 링크로 보고 뺀 수
+    left = [f"가이드가 넣으라고 한 링크 {taken}개는 뺐" if taken else "", f"네이버 안 링크 {len(inside)}개는 세지 않았" if inside else ""]
+    left = [part for part in left if part]
+    said = f"바깥 링크가 {extra}개예요" + (f" ({'고, '.join(left)}어요)" if left else "")
     rule = f"가이드에 없는 링크가 {EXTRA_LINK_LIMIT}개를 넘으면 알려요(우리 기준)"
     if extra > EXTRA_LINK_LIMIT:
-        return principle("p4", label, "missing",
-                         f"{said}. {LINK_NOTE}. 가이드에 없는 링크가 {EXTRA_LINK_LIMIT}개를 넘으면 알려요. {OURS_NUMBER}",
-                         [l["span"] for l in d.links if l["span"]])
+        return principle("p4", label, "hold",
+                         f"{said}. 줄일지 직접 확인해 주세요. {LINK_NOTE}. 가이드에 없는 링크가 {EXTRA_LINK_LIMIT}개를 넘으면 알려요. {OURS_NUMBER}",
+                         [l["span"] for l in outside if l["span"]])
     return principle("p4", label, "kept", f"{said}. {rule}")
 
 

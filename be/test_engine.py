@@ -723,9 +723,37 @@ class Principles(unittest.TestCase):
             return [{"url": f"https://example.invalid/{i}", "start": None} for i in range(n)]
         need1 = cond("link", {"min": 1, "url": None})
         self.assertEqual(rule(run(need1, req("글", links=links(4))), "p4")["status"], "kept")       # 필수 1 + 밖 3
-        self.assertEqual(rule(run(need1, req("글", links=links(5))), "p4")["status"], "missing")    # 필수 1 + 밖 4
+        # 넘어도 고칠 것이 아니라 직접 볼 것이에요 (2026-12-01 카티 결정. 전에는 고칠 것이었어요)
+        self.assertEqual(rule(run(need1, req("글", links=links(5))), "p4")["status"], "hold")       # 필수 1 + 밖 4
         self.assertEqual(rule(run(need1, req("글", links=links(4) + links(4))), "p4")["status"], "kept")   # 같은 주소
-        self.assertEqual(rule(run([], req("글", links=links(4))), "p4")["status"], "missing")
+        self.assertEqual(rule(run([], req("글", links=links(4))), "p4")["status"], "hold")
+
+    def test_p4_does_not_count_links_inside_naver(self):
+        """네이버 안 링크(지도·플레이스·블로그·스마트스토어 등)는 바깥 링크로 세지 않고, 몇 개를 안 셌는지 알려요 (2026-12-01)."""
+        naver = ["https://naver.me/abcd", "https://map.naver.com/p/entry/place/1", "https://m.place.naver.com/restaurant/1",
+                 "https://smartstore.naver.com/example", "http://cafe.naver.com/example"]
+        out = [f"https://shop.example.invalid/{i}" for i in range(3)]
+        as_links = lambda urls: [{"url": u, "start": None} for u in urls]
+        p4 = rule(run([], req("글", links=as_links(naver + out))), "p4")
+        self.assertEqual(p4["status"], "kept")                                    # 바깥은 3개뿐이에요
+        self.assertTrue(p4["note"].startswith("바깥 링크가 3개예요 (네이버 안 링크 5개는 세지 않았어요). "), p4["note"])
+        over = rule(run([], req("글", links=as_links(naver[:1] + out + ["https://other.example.invalid/x"]))), "p4")
+        self.assertEqual(over["status"], "hold")
+        self.assertEqual(over["note"], "바깥 링크가 4개예요 (네이버 안 링크 1개는 세지 않았어요). 줄일지 직접 확인해 주세요. "
+                                       "네이버는 홍보만을 위한 바깥 링크를 지나치게 넣지 말라고 안내해요. "
+                                       "가이드에 없는 링크가 3개를 넘으면 알려요. 이 숫자는 우리 기준이에요")
+        # 가이드가 넣으라고 한 링크가 네이버 안 주소면 바깥 링크에서 빼지 않아요 (처음부터 세지 않았으니까요)
+        store = cond("link", {"min": 1, "url": "https://smartstore.naver.com/example"})
+        both = rule(run(store, req("글", links=as_links(["https://smartstore.naver.com/example"] + out + ["https://other.example.invalid/x"]))), "p4")
+        self.assertEqual(both["status"], "hold")
+        self.assertTrue(both["note"].startswith("바깥 링크가 4개예요 (네이버 안 링크 1개는 세지 않았어요). "), both["note"])
+        # 둘 다 있으면 한 괄호에 같이 적어요
+        outer = cond("link", {"min": 1, "url": out[0]})
+        mixed = rule(run(outer, req("글", links=as_links(naver[:2] + out))), "p4")
+        self.assertTrue(mixed["note"].startswith("바깥 링크가 2개예요 (가이드가 넣으라고 한 링크 1개는 뺐고, 네이버 안 링크 2개는 세지 않았어요). "), mixed["note"])
+        # 이름이 비슷할 뿐인 다른 사이트는 바깥이에요
+        fake = ["https://naver.com.example.invalid/a", "https://notnaver.com/a", "https://example.invalid/naver.com", "https://example.invalid/?u=naver.me"]
+        self.assertTrue(rule(run([], req("글", links=as_links(fake))), "p4")["note"].startswith("바깥 링크가 4개예요. "))
 
     def test_p5(self):
         self.assertEqual(rule(run([], req("가" * 59, photo_count=2)), "p5")["status"], "missing")
@@ -1840,8 +1868,8 @@ class OursNumberNotes(unittest.TestCase):
                                               "확인해 보세요. 횟수 기준은 우리 기준이에요"), p3["note"])
         links = [{"url": f"https://example.invalid/{i}", "start": None} for i in range(5)]
         p4 = rule(run([], req("다녀왔어요.", links=links)), "p4")
-        self.assertEqual((p4["status"], p4["note"]), ("missing", "바깥 링크가 5개예요. 네이버는 홍보만을 위한 바깥 링크를 지나치게 넣지 말라고 안내해요. "
-                                                               "가이드에 없는 링크가 3개를 넘으면 알려요. 이 숫자는 우리 기준이에요"))
+        self.assertEqual((p4["status"], p4["note"]), ("hold", "바깥 링크가 5개예요. 줄일지 직접 확인해 주세요. 네이버는 홍보만을 위한 바깥 링크를 지나치게 넣지 말라고 안내해요. "
+                                                            "가이드에 없는 링크가 3개를 넘으면 알려요. 이 숫자는 우리 기준이에요"))
         p5 = rule(run([], req("짧은 글이에요.", photo_count=10)), "p5")
         self.assertEqual((p5["status"], p5["note"]), ("missing", "사진 1장당 글이 약 1자예요. 네이버는 핵심 내용을 글로도 적으라고 안내해요. "
                                                                "사진 1장당 30자보다 적으면 알려요. 이 숫자는 우리 기준이에요"))
