@@ -817,7 +817,13 @@ class ResultGroups(unittest.TestCase):
     def test_three_groups_in_every_result_list(self):
         results, app = read("results.js"), read("app.js")
         self.assertIn("const BASIS_GROUPS = [['guide', '가이드 항목'], ['official', '네이버·공정위가 밝힌 것'], ['ours', '참고 (우리 기준)']];", results)
-        self.assertIn("const basisGroup = (kind, r) => kind === 'condition' ? 'guide' : r.rule_id === 'p7' ? 'ours' : 'official';", results)
+        # 숫자를 우리가 정한 원칙 점검은 "참고 (우리 기준)" 묶음이에요 (이름표에 "우리 기준"이 있는 것). 판정은 서버가 준 그대로예요
+        self.assertIn("(BASIS_TAGS[r.rule_id] || []).some(t => t.startsWith('우리 기준')) ? 'ours' : 'official';", results)
+        tags = results[results.index("const BASIS_TAGS = {"):results.index("const tagRow")]
+        ours = sorted(m.group(1) for m in re.finditer(r"\b(p\d): \[[^\]]*우리 기준", tags))
+        self.assertEqual(ours, ["p3", "p4", "p5", "p7", "p8"])
+        for rule in ours:                                                          # 서버의 설명도 우리 기준이라고 말해요
+            self.assertIn("우리 기준", engine.BASIS[rule] + (ROOT / "be" / "engine.py").read_text(encoding="utf-8"), rule)
         view = app[app.index("function viewResult()"):]
         self.assertEqual(view.count("byBasis("), 3)                               # 고칠 것, 직접 볼 것, 잘 지킨 것
         # 묶음은 보여 주는 차례만 바꿔요. 내 글의 번호는 지금처럼 글 앞에서부터예요 (fixNotes는 그대로)
