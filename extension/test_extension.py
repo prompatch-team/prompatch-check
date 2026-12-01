@@ -956,5 +956,23 @@ class PhotoMarks(unittest.TestCase):
         self.assertIn("id: mark(same(i) ? `${address[i]}|${around(el)}|${i}` : address[i]),", code)
 
 
+class PanelLooks(unittest.TestCase):
+    """2026-12-02 카티 결정: 확장 패널도 웹의 새 디자인(짙은 초록 계열, 흰 둥근 카드)으로. 기능·차례·문구는 그대로예요."""
+
+    def test_panel_has_the_web_colours_without_the_web_shell(self):
+        css, web = read("panel.css"), (HERE.parent / "fe" / "web.css").read_text(encoding="utf-8")
+        value = lambda text, name: re.search(rf"--{name}: ([^;]+);", text).group(1)
+        for name in ("c-bg", "c-surface", "c-field", "c-sunken", "c-line", "c-line-strong", "c-text", "c-text-2", "c-text-3",
+                     "c-brand", "c-brand-hover", "c-brand-press", "c-brand-wash", "r-sm", "r-md", "shadow-1"):
+            self.assertEqual(value(css, name), value(web, name), name)            # 웹과 같은 값
+        page = read("panel.html")
+        self.assertEqual(re.findall(r'<link rel="stylesheet" href="([^"]+)">', page), ["style.css", "panel.css"])
+        for name in ("web.js", "web.css"):                                         # 웹 화면 틀은 패널에 없어요 (.side 같은 이름이 결과 칸과 겹쳐요)
+            self.assertNotIn(name, page)
+            self.assertNotIn(name, read("make.py"))
+        self.assertNotIn("url(", css)
+        self.assertNotIn("display: none", css)                                     # 모양만 바꾸고 아무것도 숨기지 않아요
+
+
 if __name__ == "__main__":
     unittest.main()

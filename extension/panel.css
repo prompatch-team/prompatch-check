@@ -1,5 +1,82 @@
-/* 옆 패널은 폭이 좁아서(약 360px) 여백만 줄여요. 나머지 모양은 fe/style.css 그대로예요. */
-:root { --gutter: 12px; }
-.panel-brand { font-weight: 700; font-size: var(--t-md); }
-.top-in { display: flex; align-items: baseline; gap: var(--s-2); }
-/* 보관함의 모양은 fe/style.css에 있어요 (웹과 같이 써요) */
+/* 확장 옆 패널 (폭 약 360px). 2026-12-02: 웹의 새 디자인(fe/web.css)과 같은 색·카드·글꼴로 맞췄어요 (카티 결정).
+   기능과 차례, 문구는 그대로예요. 스타일만 바꿔요. 화면 구조와 공통 모양은 fe/style.css에 있어요.
+   웹의 web.css는 부르지 않아요: 웹 화면 틀(왼쪽 메뉴 .side 등)의 규칙이 패널의 결과 칸(.side)에 걸려서요.
+   그래서 색 값만 여기에 같은 값으로 적어요 (fe/test_fe.py가 web.css의 값과 같은지 봐요). */
+:root {
+  --c-bg: #F5F6F9;
+  --c-surface: #FFFFFF;
+  --c-field: #FAFBFD;
+  --c-sunken: #F0F3F6;
+  --c-line: #DFE3EA;
+  --c-line-strong: #8992A0;
+  --c-text: #1B2333;
+  --c-text-2: #4A5363;
+  --c-text-3: #5F6877;
+  --c-brand: #12444B;
+  --c-brand-hover: #1B5A62;
+  --c-brand-press: #0C3238;
+  --c-brand-wash: #D9E7EA;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --shadow-1: 0 1px 2px rgba(27, 35, 51, .06);
+  --gutter: 12px;
+}
+
+/* 머리 */
+.top { background: var(--c-bg); }
+.top-in { display: flex; align-items: center; gap: var(--s-2); min-height: 52px; }
+.panel-brand { font-weight: 700; font-size: var(--t-lg); color: var(--c-brand); letter-spacing: -0.02em; }
+main { padding-top: var(--s-3); }
+
+/* 카드: 보관함, 종이(처음 화면), 내 글(결과), 결과 칸의 카드 */
+.vault, .page, #manuscript, .note-card, .needs, .page > .fold, .page > .onboard {
+  background: var(--c-surface); background-image: none; border: 1px solid var(--c-line); border-radius: var(--r-md); box-shadow: var(--shadow-1);
+}
+.page { padding: var(--s-4); }
+#manuscript { padding: var(--s-4); }
+
+/* 보관함: 한 줄로 넘겨 보는 캠페인 카드 (색 탭 대신). 고른 캠페인은 옅은 초록 */
+.vault { padding: var(--s-3); margin-bottom: var(--s-3); }
+.vault .sheet-label { font-size: var(--t-md); color: var(--c-text); }
+.vault-row, .vault-row.t0, .vault-row.t1, .vault-row.t2, .vault-row.t3 {
+  --tab: var(--c-surface); --tab-ink: var(--c-text);
+  background: var(--c-surface); color: var(--c-text); border: 1px solid var(--c-line); border-radius: var(--r-sm); padding: var(--s-2) var(--s-3);
+}
+.vault-row.on { background: var(--c-brand-wash); border-color: var(--c-brand); color: var(--c-brand); }
+.vault-row.on .vault-name { text-decoration: none; }
+.vault-row .tab-dday { color: var(--c-text-2); }
+.vault-row.on .tab-dday { color: var(--c-brand); }
+.vault-files button.link { color: var(--c-brand); }
+
+/* 고른 캠페인의 머리와 D-day: 웹과 같이 얇은 선, 초록 D-day */
+.camp-head { border-bottom: 1px solid var(--c-line); padding-bottom: var(--s-3); margin-bottom: var(--s-4); }
+.dday { font-size: 40px; color: var(--c-brand); }
+
+/* 입력칸: 테두리가 보이는 둥근 칸 */
+.page .paper-input, .page input.title-input, .page .memo-input, .page .voice-paste {
+  background: var(--c-field); border: 1px solid var(--c-line-strong); border-radius: var(--r-sm);
+}
+.page .paper-input:focus, .page input.title-input:focus, .page .memo-input:focus, .page .voice-paste:focus {
+  border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-wash); outline: none;
+}
+.page .paper-input { min-height: 14rem; font-size: var(--t-sm); }
+
+/* 점검하기 줄 */
+.page .go { margin-bottom: var(--s-4); }
+.page .go .primary { width: 100%; min-height: 52px; }
+.page .use-ai { color: var(--c-text-2); }
+
+/* 접는 칸(말투 카드, 초안 틀 잡기, 첫 사용 안내)도 종이 위의 작은 카드로 */
+.page > .fold { margin: var(--s-3) 0 0; padding: 0 var(--s-3); border-top: 1px solid var(--c-line); }
+.page > .fold:last-child { border-bottom: 1px solid var(--c-line); }
+.page > .fold > summary { min-height: 48px; }
+.page > .fold[open] { padding-bottom: var(--s-3); }
+.page > .onboard { box-shadow: var(--shadow-1); }
+.page .draft-text { background: var(--c-field); border-radius: var(--r-sm); }
+
+/* 결과 화면: 둥근 카드와 초록 단추 (빨강은 고칠 것에만 그대로) */
+.note-card, .note-card::before { border-radius: var(--r-md); }
+.note-card::before { border-radius: var(--r-md) 0 0 var(--r-md); }
+.needs { padding: var(--s-3); }
+.result-head h1 { letter-spacing: -0.02em; }
+.foot { font-size: var(--t-xs); }
