@@ -160,6 +160,8 @@ class Build(unittest.TestCase):
                          ["scrollHeight", "scrollIntoView", "scrollLeft", "scrollTo", "scrollTop", "scrollWidth", "scrollX", "scrollY"])
         self.assertIn("body.closest('.se-viewer')", inside)                   # 발행된 글(보기 화면)에서는 하지 않아요
         self.assertIn("delete window.__pp;", inside)                          # 끝나면 기억해 둔 것을 지워요
+        self.assertIn("const LIMITS = { pictures: 40,", code)                 # 한 번에 보는 사진은 40장까지 (넘으면 화면이 한 줄로 알려요)
+        self.assertIn("cut: hit.result.length > LIMITS.pictures ? LIMITS.pictures : 0,", code)
         # 화면을 움직이기 전에 한 번 찍어 봐요: 권한이 없으면 움직이는 코드(ppBegin, ppMove)까지 가지 않아요
         run = code[code.index("async capture(at)"):]
         self.assertLess(run.index("await shot(at.tab.windowId)"), run.index("inFrame(at, ppBegin)"))
@@ -507,7 +509,7 @@ PHOTO_HARNESS = r"""
   const recheck = async what => { const prev = S.res; $('edit').click(); await until(() => S.res !== prev, what + ' (새 결과)'); await settled(what); };
   const snap = async () => ({ photo: S.photo.state, skipped: S.photo.skipped || [], base: p1(S.res.result).status, shown: p1(shownResult()).status,
     note: p1(shownResult()).note, hint: $('photo-hint') ? $('photo-hint').textContent : null, msg: $('photo-msg') ? $('photo-msg').textContent : null,
-    running: !!$('photo-status'), summary: $('summary').textContent, n: { ...n }, page: await page(), server: await counts() });
+    running: !!$('photo-status'), cut: $('photo-cut') ? $('photo-cut').textContent : null, summary: $('summary').textContent, n: { ...n }, page: await page(), server: await counts() });
   await PromPatchVault.load();
   render();
   out.onboardPhoto = $('onboard-photo') ? $('onboard-photo').textContent : null;
@@ -559,6 +561,13 @@ PHOTO_HARNESS = r"""
   PromPatchPhotos.onIcon(tab.id);
   await settled('아이콘 뒤');
   out.icon = await snap();
+
+  // 6-2. 사진이 정한 수를 넘으면 앞의 것만 보고, 그렇다고 한 줄로 알려요 (시험에서는 한도를 3장으로 낮춰요. 평소에는 40장)
+  out.steps.push('cut');
+  PromPatchPhotos.LIMITS.pictures = 3;
+  await recheck('한도를 넘음');
+  out.cut = await snap();
+  PromPatchPhotos.LIMITS.pictures = 40;
 
   // 7. 찍다가 오류가 나면: 한 줄만 보이고, 스크롤은 제자리로, 코드 결과는 그대로
   out.steps.push('throw');
@@ -745,8 +754,9 @@ class InBrowserPhotos(unittest.TestCase):
         tall_w, tall_h = find["sizes"][2]
         self.assertAlmostEqual(tall_h / tall_w, 2.5, delta=0.15)                # 창보다 긴 사진도 나눠 찍어 통째로 보내요
         self.assertEqual(len(got["subject"]), 1)
-        self.assertEqual(got["subject"][0][0], "kept")
-        self.assertIn("1장 있어요 (2번째 그림)", got["subject"][0][1])
+        self.assertEqual(got["subject"][0][0], "hold")                          # 사진 내용 항목도 AI만으로 잘 지킨 것이 되지 않아요
+        self.assertIn("1장 있어요 (2번째 그림). 맞는지 사진을 보고 직접 확인해 주세요", got["subject"][0][1])
+        self.assertIsNone(on["cut"])                                            # 40장을 넘지 않으면 줄이 없어요
         self.assertEqual([t[0] for t in got["tips"]], ["photo_face"])
         self.assertIn("4번째 그림에 얼굴이 보여요", got["tips"][0][1])
         self.assertTrue(got["tipShown"])
@@ -775,6 +785,11 @@ class InBrowserPhotos(unittest.TestCase):
             self.assertEqual(icon["server"][key], no["server"][key], key)
         self.assertEqual(icon["server"]["photos"], 6)
         self.assertEqual(icon["n"]["moves"], no["n"]["moves"])                   # 찍어 둔 사진이 있어서 화면도 움직이지 않아요
+        # 6-2. 사진이 한도를 넘으면 앞의 것만 묻고, 한 줄로 알려요 (시험에서는 한도 3장)
+        cut = got["cut"]
+        self.assertEqual((cut["photo"], cut["cut"]), ("done", "앞의 사진 3장만 확인했어요."))
+        self.assertEqual(asked[6]["labels"], ["그림 1 (스티커)", "그림 2 (사진)", "그림 3 (사진)"])
+        after_cut = len(asked)
 
         # 7·8. 찍다가 오류가 나거나 멈춰 버려도: 한 줄만 보이고, 스크롤은 제자리로, 코드 결과는 그대로
         for step in (got["thrown"], got["hung"]):
@@ -782,14 +797,14 @@ class InBrowserPhotos(unittest.TestCase):
             self.assertEqual((step["base"], step["shown"]), ("missing", "missing"))
             self.assertRegex(step["summary"], r"^고칠 것 \d+개 · 직접 볼 것 \d+개 · 잘 지킨 것 \d+개")
             self.assertEqual((step["page"]["y"], step["page"]["left"]), (180, []))
-            self.assertEqual(step["server"]["photos"], 6)                        # 사진을 못 찍었으면 AI에 묻지 않아요
+            self.assertEqual(step["server"]["photos"], after_cut)                # 사진을 못 찍었으면 AI에 묻지 않아요
         # 9. 찍는 동안 글을 치면 멈춰요. 블로거가 움직인 화면은 되돌리지 않고, 남긴 것은 없어요
         typed = got["typed"]
-        self.assertEqual((typed["photo"], typed["msg"], typed["page"]["left"], typed["server"]["photos"]), ("failed", "사진은 확인하지 못했어요", [], 6))
+        self.assertEqual((typed["photo"], typed["msg"], typed["page"]["left"], typed["server"]["photos"]), ("failed", "사진은 확인하지 못했어요", [], after_cut))
         self.assertNotEqual(typed["page"]["y"], 180)
         # 10. 찍는 동안 탭이 바뀌면 멈춰요 (다른 탭을 찍어 보내지 않아요)
         switched = got["switched"]
-        self.assertEqual((switched["photo"], switched["page"]["left"], switched["server"]["photos"]), ("failed", [], 6))
+        self.assertEqual((switched["photo"], switched["page"]["left"], switched["server"]["photos"]), ("failed", [], after_cut))
         self.assertEqual(switched["page"]["y"], 180)                          # 블로거가 움직인 것이 아니라서 스크롤은 되돌려요
 
 

@@ -221,7 +221,9 @@ const PromPatchPhotos = (() => {
       const targets = hit.result.slice(0, LIMITS.pictures).map((t, i) => ({
         n: i + 1, kind: t.sticker ? 'sticker' : isBanner(t.src) ? 'banner' : 'photo', top: t.top, key: `${t.src}|${t.w}x${t.h}` }));
       if (!targets.length) return { status: 'none' };
-      return { status: 'ok', tab, frameId: hit.frameId, targets, signature: JSON.stringify(targets.map(t => [t.key, t.kind, t.top])) };
+      // cut: 사진이 정한 수(40장)를 넘어서 앞의 것만 볼 때 그 수. 넘지 않으면 0
+      return { status: 'ok', tab, frameId: hit.frameId, targets, cut: hit.result.length > LIMITS.pictures ? LIMITS.pictures : 0,
+        signature: JSON.stringify(targets.map(t => [t.key, t.kind, t.top])) };
     },
 
     // 사진 자리를 찍어 잘라 둬요. → { status: 'ok' | 'no-permission' | 'stopped' | 'failed', pictures, skipped, tabId }
