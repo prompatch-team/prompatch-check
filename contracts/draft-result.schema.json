@@ -71,7 +71,8 @@
         "type": "object",
         "required": ["label", "status", "note"],
         "additionalProperties": false,
-        "properties": {"label": {"type": "string"}, "status": {"enum": ["missing", "hold"]}, "note": {"type": "string"}}
+        "properties": {"label": {"type": "string"}, "status": {"enum": ["missing", "hold"]}, "note": {"type": "string"},
+                       "rule_id": {"type": "string", "description": "원칙 점검에서 온 항목이면 그 번호 (p1…). 화면이 결과 화면과 같은 묶음 이름표를 붙여요. 가이드 항목이면 없어요"}}
       }
     }
   }
