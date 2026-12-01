@@ -581,11 +581,12 @@ async def api_draft(request: Request):
     # "글 X자 더"는 빈칸(○○…)을 뺀 글로 세요. 빈칸은 블로거가 채울 자리라 쓴 글자가 아니에요
     made["progress"] = ai_draft.progress(made, result, engine.check(conditions, ai_draft.to_request(made, blanks=False)))
     made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions)       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
+    made["left"] = ai_draft.left(result, made, conditions)        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
     cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
     # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 조건 뽑기 모델의 값으로 계산해요)
     log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing,
               blocks=len(made["blocks"]), blanks=made["blanks"], unsure=made["unsure"],
-              items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]))
+              items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]), left=len(made["left"]))
     require_shape("draft-result", made, "초안 결과")
     return made
 

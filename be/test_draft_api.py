@@ -62,6 +62,10 @@ class DraftApi(ServerCase):
         self.assertLess(progress["kept"], progress["items"])
         self.assertGreater(progress["chars_short"], 0)
         self.assertTrue(got["fix"])                                   # 사진 10장처럼 AI가 한 번 더 고칠 수 있는 것
+        # 점검기로 본 결과도 같이 와요: 잘 지킨 것이 아닌 항목만. 더 다듬기에 넣는 것은 모두 여기에도 있어요
+        self.assertTrue(all(x["status"] in ("missing", "hold") for x in got["left"]))
+        self.assertTrue({f["label"] for f in got["fix"]} <= {x["label"] for x in got["left"]})
+        self.assertEqual(len(got["left"]), next(e for e in logs.events if e["event"] == "draft")["left"])
         # 기록에는 숫자와 모델 이름만. 메모와 초안 글은 없어요
         event = next(e for e in logs.events if e["event"] == "draft")
         self.assertEqual((event["model"], event["fixing"], event["unsure"], event["blanks"]), ("claude-sonnet-5-5", False, 2, got["blanks"]))
