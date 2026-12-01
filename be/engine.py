@@ -41,6 +41,7 @@ AI_MARK = "AI 활용"           # 보기 화면의 "AI 활용" 표시 줄 (네�
 HEADER_LINES = 5              # 맨 위 몇 줄 안에 "프로파일"이 있으면 그 위(제목·카테고리)는 머리로 봐요 (우리 기준)
 SENTENCE = re.compile(r"[^.!?\n]+")
 URL = re.compile(r"https?://[^\s<>\"'()\[\]]+")
+INLINE_MARK = re.compile("|".join(re.escape(m) for m in MARKS))      # 줄 가운데에 글자로 들어온 "[사진]" 같은 자리 글자
 WORD_CHAR = re.compile(r"[0-9A-Za-z가-힣]")
 
 
@@ -66,6 +67,8 @@ TITLE_FRONT_SHARE = 0.5       # 제목 키워드 위치 안내: 제목 앞 절�
 BODY_FRONT_CHARS = 300        # 본문 키워드 위치 안내: 본문 앞 300자 안에 한 번 나오면 "앞부분" (우리 기준)
 MAX_SPANS = 200               # 항목 하나가 돌려주는 위치 개수의 상한 (응답이 한없이 커지는 것을 막아요)
 CHARS_PER_PHOTO = 30          # p5: 사진 1장당 공백 제외 글자 수가 이보다 적으면 알림 (우리 기준)
+FLAT_MIN_CHARS = 300          # 구조가 빠진 붙여넣기: 서식 없이 띄어쓰기 빼고 이 글자 수 이상인데 (우리 기준)
+FLAT_MAX_LINES = 2            # 글 있는 줄이 이 수 이하면 줄바꿈이 빠진 것으로 봐요 (우리 기준)
 COPY_CHARS = 20               # p8: 가이드와 띄어쓰기를 빼고 이 글자 수를 넘게 똑같은 구절이면 알림 (우리 기준. 공식 숫자는 없어요)
 
 BASIS = {
@@ -127,6 +130,7 @@ class Draft:
         #   길이가 원고와 같아서, 여기서 찾은 위치가 그대로 원고(draft_text)의 위치예요.
         # - body: 글자 수를 세는 본문. [사진] [동영상] [지도] 줄과 편집 화면 줄을 빼고, 숨은 문자와 \r을 지워요.
         search, counted = [], []
+        self.inline_marks = 0          # 줄 가운데에 글자로 들어온 자리 글자 수 (줄바꿈이 빠진 붙여넣기)
         self.editor_lines = self.editor_photos = self.caption_lines = 0
         lines = draft.split("\n")
         skip = viewer_skip(lines)
@@ -162,13 +166,20 @@ class Draft:
             # 사진 설명 줄: 찾는 사본에는 남기고, 설정이 끄면 글자 수에서만 빼요
             self.caption_lines += caption and not drop
             if key not in MARKS and not drop and not (caption and not self.count_captions):
-                counted.append(clean)
+                marks = len(INLINE_MARK.findall(clean))
+                self.inline_marks += marks
+                counted.append(INLINE_MARK.sub("", clean) if marks else clean)      # 자리 글자는 글자 수에 넣지 않아요
         self.text = "\n".join(search)
         body = "\n".join(counted)
         self.chars = len(re.sub(r"\s", "", body))        # 공백 제외
         # 공백 포함 = 문단 안의 글자와 띄어쓰기만 (2026-11-28 카티 결정). 줄바꿈·빈 줄·줄 앞뒤 공백은 세지 않아요.
         # 그래서 보기 화면·글쓰기 화면·글만 붙여넣기 어디서 복사해도 같은 값이에요
         self.chars_with_spaces = sum(len(line.strip()) for line in counted)
+        # 구조가 빠진 붙여넣기 (2026-12-01, 우리 기준): 자리 글자가 줄 가운데에 있거나, 서식이 없는데(글만 붙여 넣음, 또는 서식에 사진·동영상이
+        # 하나도 없음) 글이 긴데도 글 있는 줄이 거의 없을 때. 줄바꿈이 없으면 첫 문단과 사진 자리를 알 수 없어요
+        bare = self.text_mode or not (request.get("media") or request.get("photo_count") or request.get("video_count"))
+        self.flat = bool(self.inline_marks) or (bare and self.chars >= FLAT_MIN_CHARS
+                                                and sum(1 for line in counted if line.strip()) <= FLAT_MAX_LINES)
 
         self.first_para = self._first_paragraph()
         self.sentences = [
@@ -1026,6 +1037,8 @@ def rule_required_phrase(c, p, d):
         if unknown:
             return result(c, "hold", f"본문에는 꼭 넣을 문구가 없어요. {TITLE_UNKNOWN}")
         return result(c, "missing", f'"{phrase}" 문구를 넣어 주세요')
+    if wants_bottom(c):                    # 협찬 문구를 글 맨 아래에 넣으라는 가이드
+        return bottom_result(c, d, spans, "문구가")
     if p.get("after"):
         return result(c, "hold", f'문구는 있어요. "{p["after"]}" 아래에 있는지 직접 확인해 주세요', spans)
     return result(c, "kept", "꼭 넣을 문구가 있어요", spans)
@@ -1056,6 +1069,45 @@ def unclear_only(text: str) -> str | None:
     if any(term in text for term in phrases.DISCLOSURE_TERMS):
         return None
     return next((term for term in phrases.UNCLEAR_TERMS if loose(term).search(text)), None)
+
+
+# 가이드가 협찬 문구의 자리를 글 맨 아래로 정했는지는 가이드 문장의 낱말로 읽어요 (2026-12-01, 낱말 목록은 우리 기준).
+# 조건 형식의 자리 칸에는 "맨 위"만 있어요. 형식은 바꾸지 않아요
+BOTTOM_WORDS = re.compile(r"맨\s*(아래|밑|끝)|최?하단|마지막|말미|끝\s*부분|(글|본문|포스팅|원고)\s*끝")
+TOP_WORDS = re.compile(r"맨\s*(위|앞)|최?상단|첫\s*(부분|문단|줄|머리)|서두|도입")
+GUIDE_BOTTOM = "가이드는 맨 아래, 공정위 지침은 제목이나 첫 부분이에요. 첫 부분에도 한 줄 더 넣으면 둘 다 지킬 수 있어요"
+
+
+def wants_bottom(c: dict) -> bool:
+    """가이드가 협찬 문구를 글 맨 아래에 넣으라고 한 항목인지: 협찬 문구 항목이나 협찬 표현이 든 꼭 넣을 문구 항목의 가이드 문장에
+    "맨 아래" 같은 말이 있고 "맨 위" 같은 말은 없을 때."""
+    p = c.get("params") if isinstance(c.get("params"), dict) else {}
+    kind = c.get("type")
+    if not c.get("countable") or kind not in ("disclosure", "required_phrase") or p.get("position") == "top":
+        return False
+    if kind == "required_phrase":
+        phrase = re.sub(r"\s+", "", p.get("phrase") if isinstance(p.get("phrase"), str) else "")
+        if not any(re.sub(r"\s+", "", term) in phrase for term in phrases.DISCLOSURE_TERMS):
+            return False
+    quotes = [c.get("guide_quote") or {}, *(c.get("extra_quotes") or [])]
+    said = " ".join(str(x) for x in [*(q.get("text") for q in quotes if isinstance(q, dict)), p.get("after")] if isinstance(x, str))
+    return bool(BOTTOM_WORDS.search(said)) and not TOP_WORDS.search(said)
+
+
+def is_bottom(d: Draft, s: dict) -> bool:
+    """그 자리가 글 맨 아래인지: 그 줄 뒤에 빈 줄, 사진 같은 자리 줄, #태그 줄 말고는 글이 없을 때 (지도 "하단"과 같은 생각이에요)."""
+    if s.get("field") == "title":
+        return False
+    after = d.text[s["end"]:].split("\n")[1:]
+    return all(not line.strip() or line.strip() in MARKS or all(w.startswith("#") for w in line.split()) for line in after)
+
+
+def bottom_result(c, d, hits: list[dict], what: str):
+    """가이드가 맨 아래라고 한 문구가 글에 있을 때의 가이드 항목 결과. 맨 아래에 있으면 잘 지킨 것, 다른 곳에만 있으면 직접 볼 것."""
+    low = [s for s in hits if is_bottom(d, s)]
+    if low:
+        return result(c, "kept", f"{what} 글 맨 아래에 있어요", low[-1:])
+    return result(c, "hold", f"{what} 있어요. 가이드는 글 맨 아래에 넣으라고 했어요. 직접 확인해 주세요", hits[:1])
 
 
 def is_top(d: Draft, s: dict) -> bool:
@@ -1094,6 +1146,8 @@ def rule_disclosure(c, p, d):
     vague = unclear_only(phrase) if phrase else None
     said = f". 가이드 문구대로 썼어요. 다만 공정위는 '{vague}'만으로는 분명하지 않다고 봐요" if vague else ""
     top = [s for s in hits if is_top(d, s)]
+    if hits and wants_bottom(c):           # 가이드가 글 맨 아래라고 했어요. 가이드 항목은 가이드대로 봐요
+        return bottom_result(c, d, hits, "협찬 문구가")
     if position is None and hits:
         return result(c, "kept", f"협찬 문구가 있어요{by_list}{said}", hits[:1])
     if top:
@@ -1226,6 +1280,9 @@ def p1(conds, d):
         return principle("p1", label, "kept", f"{where_top(top[0])}. {hint}. {rule}", top[:1])
     if d.banner_top:
         return principle("p1", label, "kept", f"{BANNER_HINT_NOTE}. {BANNER_RULE}")
+    if hits and any(wants_bottom(c) for c in conds):
+        # 가이드와 공정위 지침이 부딪쳐요 (2026-12-01): 가이드대로 맨 아래에 쓴 글을 고칠 것으로 하지 않고, 둘 다 지키는 길을 알려요
+        return principle("p1", label, "hold", f"{GUIDE_BOTTOM}. {rule}", hits)
     if hits:
         return principle("p1", label, "missing",
                          f"협찬 표시를 글 앞으로 옮겨 주세요. 지금은 뒤쪽에 있어요. {PATTERN_NOTE}. {rule}" + banner_unseen(d, None), hits)
@@ -1673,6 +1730,39 @@ def tips(conds: list[dict], results: list[dict], d: Draft) -> list[dict]:
     return out[:TIP_MAX]
 
 
+# ── 구조가 빠진 붙여넣기 (2026-12-01) ─────────────────────────────────────────
+FLAT_NOTICE = "줄바꿈과 사진 정보가 빠진 채로 붙여 넣어졌어요. 글쓰기 화면에서 다시 복사하거나 확장으로 점검해 주세요."
+FLAT_WHY = "줄바꿈이 빠진 채 붙여 넣어져서"
+
+
+def flat_holds(conds: list[dict], results: list[dict], principles: list[dict], d: Draft) -> None:
+    """줄바꿈이 빠지면 첫 문단, 사진 자리, 글자 수를 믿을 수 없어요. 그것에 기대는 판정만 직접 볼 것으로 바꿔요 (그 자리에서 고쳐요).
+    - 글자 수: 줄 가운데의 자리 글자는 뺀 값을 보여 주고 직접 볼 것
+    - 사진·동영상 수: 블로거가 직접 적은 수가 아니면 직접 볼 것
+    - 협찬 문구의 자리(가이드 항목의 "맨 위", 원칙 점검 p1): 본문에서 찾은 문구가 글 앞인지 알 수 없어서 직접 볼 것. 문구가 아예 없으면 그대로예요
+    - 사진 대비 글(p5): 직접 볼 것"""
+    typed = lambda key: d.by_user and d.req.get(key) is not None
+    in_body = lambda item: any(s.get("field") != "title" for s in item["draft_spans"])
+    for c, r in zip(conds, results):
+        kind, p = c.get("type"), c.get("params") if isinstance(c.get("params"), dict) else {}
+        if not c.get("countable") or r["status"] == "hold":
+            continue
+        if kind == "length":
+            r["status"] = "hold"
+            r["note"] = (f"{FLAT_WHY} 글자 수가 정확하지 않을 수 있어요. 직접 확인해 주세요 {now(r['actual'], r['expected'], '자')}. "
+                         "\"[사진]\" 같은 자리 글자는 뺐어요")
+        elif kind in ("photo_count", "video_count") and not typed(kind):
+            name = "사진" if kind == "photo_count" else "동영상"
+            r.update(status="hold", actual=None, note=f"{FLAT_WHY} {name} 수를 못 봤어요. {name} 수를 직접 확인해 주세요")
+        elif kind == "disclosure" and p.get("position") == "top" and in_body(r):
+            r.update(status="hold", note=f"협찬 문구는 있어요. {FLAT_WHY} 글 앞에 있는지는 못 봤어요. 직접 확인해 주세요")
+    for item in principles:
+        if item["rule_id"] == "p1" and item["status"] != "hold" and in_body(item):
+            item.update(status="hold", note=f"협찬 표시는 있어요. {FLAT_WHY} 글 앞에 있는지는 못 봤어요. 직접 확인해 주세요")
+        elif item["rule_id"] == "p5" and item["status"] != "hold" and not typed("photo_count"):
+            item.update(status="hold", note=f"{FLAT_WHY} 사진 수를 못 봤어요. 직접 확인해 주세요")
+
+
 # ── 전체 ─────────────────────────────────────────────────────────────────
 
 def check(conditions: dict, request: dict) -> dict:
@@ -1695,6 +1785,8 @@ def check(conditions: dict, request: dict) -> dict:
     guide = request.get("guide_text")
     if isinstance(guide, str) and guide.strip():      # 가이드 글을 같이 보냈을 때만 (없으면 결과가 지금과 같아요)
         principles.append(p8(conds, d, guide))
+    if d.flat:
+        flat_holds(conds, results, principles, d)
     # 링크 위치처럼 여러 항목이 같은 위치 객체를 나눠 쓰기도 해요. 객체마다 한 번만 바꿔요.
     extra = tips(conds, results, d)          # 판정이 끝난 뒤에 읽기만 해요. 요약(summary)에는 들어가지 않아요
     done: set[int] = set()
@@ -1703,8 +1795,11 @@ def check(conditions: dict, request: dict) -> dict:
             if id(s) not in done:
                 done.add(id(s))
                 d.to_orig(s)
-    return {"version": VERSION, "summary": summarize(conds, results), "results": results, "principles": principles,
-            "tips": extra}
+    out = {"version": VERSION, "summary": summarize(conds, results), "results": results, "principles": principles,
+           "tips": extra}
+    if d.flat:                    # 안내가 있을 때만 칸을 넣어요 (없으면 결과가 지금과 같아요)
+        out["notices"] = [{"kind": "flat_paste", "note": FLAT_NOTICE}]
+    return out
 
 
 def summarize(conds: list[dict], results: list[dict]) -> dict:
