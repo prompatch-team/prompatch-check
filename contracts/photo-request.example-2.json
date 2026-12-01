@@ -134,6 +134,21 @@
           "start": 226,
           "end": 249
         }
+      },
+      {
+        "id": "c9",
+        "type": "judgment",
+        "label": "밝고 따뜻한 분위기의 사진",
+        "countable": false,
+        "params": {
+          "question": "사진이 밝고 따뜻한 분위기인가",
+          "about": "photo"
+        },
+        "guide_quote": {
+          "text": "사진은 밝고 따뜻한 분위기로 올려 주세요.",
+          "start": 250,
+          "end": 273
+        }
       }
     ]
   },
