@@ -313,7 +313,9 @@ PARAMS = {
         "position": _choice(rc, "position", ("top",), None),
     },
     "outside_draft": lambda rc: {"what": _short(rc, "what") or _short(rc, "label") or "원고 밖 조건"},
-    "judgment": lambda rc: {"question": _need(_short(rc, "question") or _short(rc, "label"), "물음")},
+    # banner: 코드가 읽은 스폰서 배너 문장에만 붙어요 (AI 답의 banner는 _build가 떼요)
+    "judgment": lambda rc: {"question": _need(_short(rc, "question") or _short(rc, "label"), "물음"),
+                            **({"banner": "top"} if rc.get("banner") == "top" else {})},
 }
 assert set(PARAMS) == set(TYPES)
 
@@ -600,7 +602,7 @@ RP_MISSIONS = (      # 리뷰어 미션의 한 줄 전체가 이 모양일 때�
 )
 RP_MISSION_LINES = 12            # 리뷰어 미션 칸에서 읽는 줄 수
 # 고정 칸에서 코드가 읽는 기준값. include_video·max도 넣어요 (실제 AI 시험에서 강남맛집 "동영상 포함"이 AI 조건에 안 옮겨져서 찾음)
-FIXED_VALUES = ("keywords", "tags", "min", "pick", "scope", "include_video", "max")
+FIXED_VALUES = ("keywords", "tags", "min", "pick", "scope", "include_video", "max", "banner")
 
 
 def _guide_lines(guide: str) -> list[tuple[int, int, str]]:
@@ -910,7 +912,8 @@ def fixed_sentences(lines: list) -> list:
             if not nxt[2].startswith(("(", "（", "ex.", "예)", "예시")):
                 break
             last = nxt
-        return [({"type": "judgment", "label": BANNER_LABEL, "question": "본문 맨 위에 스폰서 배너를 넣었는가"},
+        # banner: "top" = 엔진이 원칙 점검과 같은 배너 판정으로 보는 항목이에요 (2026-12-01. AI에는 묻지 않아요)
+        return [({"type": "judgment", "label": BANNER_LABEL, "question": "본문 맨 위에 스폰서 배너를 넣었는가", "banner": "top"},
                  lines[i], (start, last[1]))]
     return []
 
@@ -1082,7 +1085,7 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
                 raise Drop(LIMIT_EXCEEDED, "조건이 너무 많아요")
             if FIXED_MARK in str(rc.get("quote")):
                 raise Drop(FIXED_FIELD, "코드가 이미 읽은 칸이에요")
-            cond = make_condition(guide, {k: v for k, v in rc.items() if k != "free"})   # 자율 키워드는 코드가 만들어요
+            cond = make_condition(guide, {k: v for k, v in rc.items() if k not in ("free", "banner")})   # 자율 키워드와 배너 표시는 코드가 만들어요
             if any(cond == k for k in kept):
                 raise Drop(DUPLICATE, "같은 조건이 두 번 나왔어요")
             kept.append(cond)

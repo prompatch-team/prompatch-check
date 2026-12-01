@@ -1094,6 +1094,18 @@ class FixedSentences(unittest.TestCase):
         (r,) = [r for c, r in zip(doc["conditions"], out["results"]) if c["label"] == ex.BANNER_LABEL]
         self.assertEqual(r["status"], "hold")
 
+    def test_banner_condition_carries_the_mark_and_ai_cannot_set_it(self):
+        """스폰서 배너 항목에는 코드가 banner: top을 붙여요. AI 답이 붙인 것은 받지 않아요. 글 AI에도 묻지 않아요."""
+        from ai import judge
+        doc = rule_doc(GANGNAM)
+        (banner,) = [c for c in doc["conditions"] if c["label"] == ex.BANNER_LABEL]
+        self.assertEqual((banner["params"], banner["countable"], banner["source"]),
+                         ({"question": "본문 맨 위에 스폰서 배너를 넣었는가", "banner": "top"}, False, "rule"))
+        self.assertNotIn(banner["id"], [c["id"] for c in judge.qualitative(doc)])
+        guide = "사진은 화사하게 찍어 주세요.\n"
+        got, _ = ex.extract(guide, llm=fake([{**said("judgment", "사진은 화사하게 찍어 주세요.", question="사진이 화사한가"), "banner": "top"}]))
+        self.assertNotIn("banner", checked(got)[0]["params"])
+
     def test_no_banner_line_no_condition(self):
         self.assertFalse(any(c["label"] == ex.BANNER_LABEL for c in rule_doc(REVU)["conditions"]))
 
