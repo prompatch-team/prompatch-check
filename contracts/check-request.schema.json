@@ -159,6 +159,10 @@
         "null"
       ],
       "description": "없어도 됨. 체험단 배너가 글 맨 위(첫 사진 블록이나 첫 3블록 안)에 있는지. 대가성 표시로 봐요. null = 그림을 못 봄. input_mode가 html인데 없으면 false로 봐요"
+    },
+    "guide_text": {
+      "type": "string",
+      "description": "없어도 됨. 가이드 글 그대로. 가이드 문장을 그대로 옮긴 곳(원칙 점검 p8)을 찾는 데만 써요. 없으면 p8이 나오지 않아요. 서버는 저장·기록하지 않고 AI로 보내지 않아요. 20,000자까지(넘으면 서버가 413)"
     }
   },
   "additionalProperties": false,
