@@ -1,4 +1,4 @@
-// 서버와 만나는 곳은 이 파일 하나예요. 화면(app.js)은 Api.extract, Api.check, Api.judge, Api.feedback만 불러요.
+// 서버와 만나는 곳은 이 파일 하나예요. 화면(app.js)은 Api.extract, Api.check, Api.judge, Api.photos, Api.feedback만 불러요.
 //
 // - 서버에서 열었을 때(http, https): 우리 서버의 /api/ 주소만 불러요. 다른 곳으로는 아무것도 보내지 않아요.
 //   가이드와 원고는 점검하려고 우리 서버로 보내고, 서버는 저장하지 않아요.
@@ -73,6 +73,13 @@ const Api = (() => {
     async judge(doc, request) {
       if (!live) return null;
       return post('judge', { conditions: doc, request });
+    },
+
+    // 사진 확인 (크롬 확장에서만, 블로거가 "AI로 확인하기"를 켰을 때만 불러요): 화면에서 찍어 자른 사진 → 점검 결과에 덧붙일 조각.
+    // payload는 contracts/photo-request 모양이에요. 사진 주소는 넣지 않아요. 실패하면 Error. 예시 모드에서는 null이에요.
+    async photos(payload) {
+      if (!live) return null;
+      return post('photos', payload, 60000);
     },
 
     // 걸린 시간(숫자만): 첫 결과까지, 전체 결과까지. 서버 기록에 숫자로만 남아요. 실패해도 화면에는 알리지 않아요

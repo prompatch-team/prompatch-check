@@ -7,8 +7,10 @@
 | ① 조건 목록 | AI → BE | `conditions.schema.json`, `conditions.example.json`, `conditions.example-2.json`, `-3.json`, `-4.json` | 훈 |
 | ② 점검 요청 | FE → BE | `check-request.schema.json`, `check-request.example.json` | 리릭 |
 | ② 점검 결과 | BE → FE | `check-result.schema.json`, `check-result.example.json` | 리릭 |
+| ③ 사진 확인 요청 | 확장 → BE | `photo-request.schema.json`, `photo-request.example.json`, `-2.json` | 카티 |
+| ③ 사진 확인 결과 | BE → 확장 | `photo-result.schema.json`, `photo-result.example.json`, `-2.json` | 카티 |
 
-- 세 형식 모두 `version`은 `"0.4"`이어야 해요. 다른 값이면 형식 오류예요.
+- 형식 모두 `version`은 `"0.4"`이어야 해요. 다른 값이면 형식 오류예요. 연결 ③(2026-12-01)은 새 파일로만 더해서, ①②의 형식과 판은 그대로예요.
 - `*.example.json`(번호 없는 것 셋)은 `samples/guide-sample.md` + `samples/draft-sample.md`에서 나온 한 묶음이에요. 숫자는 `criteria/sample-answer-key.md`와 같아요.
 - `conditions.example-2.json`: `samples/guide-sample-2.md`(리뷰플레이스 형식). 조건 종류가 거의 다 들어 있는 **형식 예시**예요. 정답지가 아니에요.
 - `conditions.example-3.json`: `samples/guide-04.md`. 링크 조건이 가이드 두 곳에서 나와서 `extra_quotes`가 들어 있어요.
@@ -160,3 +162,33 @@
 | `keyword_spacing` | 키워드 조건(`keyword_count`, `title_keyword`)이 빠짐이고, 띄어쓰기만 다른 형태가 원고에 있을 때 | 그 자리. "부산맛집"을 "부산 맛집"으로 쓴 곳 → "붙여 써야 키워드로 세져요". 띄어 쓴 곳만 고쳐도 기준이 채워지면 `keyword_place`는 내지 않아요 |
 
 판단 보류인 조건(제목을 모름, 자율 키워드가 비어 있음, 기준 숫자가 없음)에는 팁을 내지 않아요. 팁은 한 번에 10개까지예요 (우리 기준).
+
+## 사진 확인 (연결 ③, 2026-12-01)
+
+크롬 확장에서 블로거가 "AI로 확인하기"를 켠 점검에서만 써요. 꺼져 있으면 이 요청은 가지 않고, 사진은 지금처럼 개수와 위치만 세요.
+
+- 확장이 글쓰기 화면에서 사진·스티커·배너 자리만 찍어 잘라 줄인 그림(JPEG, base64)을 보내요. 그림 주소는 보내지 않아요.
+- 서버는 그림을 AI에 보내 확인한 뒤 버려요. 저장하지 않아요. 기록에는 그림 수, 오류 종류, 토큰 수, 걸린 시간만 남아요. AI가 그림에서 읽은 글자도 기록하지 않아요.
+- AI는 그림 번호, 읽은 글자, 또렷한지만 말해요. 자리(맨 위인지)와 협찬 문구 규칙은 코드가 적용해요. AI만으로 `missing`을 만들지 않고, `kept`도 만들지 않아요 (협찬 표시도, 사진 내용 항목도 `hold`까지).
+
+요청 (`POST /api/photos`):
+
+| 필드 | 뜻 |
+| --- | --- |
+| `version` | `"0.4"` |
+| `stage` | `"find"`: 1차. 전부 작게 보내고 다시 볼 그림 번호(`flagged`)와 얼굴·차 번호 팁을 받아요. `"read"`: 2차. `flagged`의 그림만 크게 보내 글자를 읽고, 협찬 표시 항목을 바꿀 조각을 받아요. `"show"`: 가이드의 사진 내용 항목(`photo_count`에 `subject`가 있는 것)에 맞는 사진을 찾아요 |
+| `pictures` | 그림 목록(1~40개). `n`: 글에 나오는 차례의 번호(사진·스티커·배너를 함께 세요), `kind`: `photo`·`banner`·`sticker`(코드가 정해요), `top`: 글 맨 위인지(코드가 정해요), `image`: JPEG base64 |
+| `conditions`, `request` | `read`와 `show`에서 보내요. 조건 목록과 점검 요청 그대로예요 |
+
+결과: 점검 결과(`check-result`)에 덧붙일 조각이에요. 항목 모양은 `check-result`의 것과 같아요.
+
+| 필드 | 뜻 |
+| --- | --- |
+| `flagged` | `find`에서만 채워요. `read`로 다시 보낼 그림 번호 |
+| `principles` | 바꿀 원칙 점검 항목(지금은 p1). 화면이 같은 `rule_id`의 항목을 이것으로 바꿔요 |
+| `results` | 바꿀 조건 결과(가이드가 문구를 정하지 않은 협찬 문구 조건, 사진 내용 항목). 같은 `condition_id`의 항목을 바꿔요 |
+| `tips` | 더할 팁. `kind`는 `photo_face`(얼굴이 보여요), `photo_plate`(차 번호가 보여요). 결과 개수에 넣지 않아요 |
+
+- 근거 그림은 새 칸 없이 `note`에 "N번째 그림"으로 적어요. `note`는 "AI 참고"로 시작해요.
+- 협찬 표시(p1, 협찬 문구 조건): 맨 위 그림에서 협찬 문구를 또렷하게 읽으면 `hold`(직접 볼 것)까지예요. 주소로 알아본 맨 위 배너의 글자가 흐리거나, 읽은 글자에 분명한 협찬 표현이 없으면('체험단'만 있는 배너 등. 글자 협찬 문구와 같은 목록) `kept`가 `hold`가 돼요. 아래쪽 그림에만 있으면 상태는 그대로 두고 설명만 더해요.
+- 사진 내용 항목: AI는 그 내용이 보이는 사진 번호만 말하고 장수는 코드가 세요. 가이드 숫자 이상이어도 `hold`예요 ("맞는지 사진을 보고 직접 확인해 주세요"). 모자라도 `hold`예요.

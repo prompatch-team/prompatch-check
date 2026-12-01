@@ -1,0 +1,18 @@
+{
+  "version": "0.4",
+  "stage": "find",
+  "flagged": [
+    1
+  ],
+  "principles": [],
+  "results": [],
+  "tips": [
+    {
+      "tip_id": "photo-face",
+      "kind": "photo_face",
+      "label": "사진 속 얼굴",
+      "note": "AI 참고: 2번째 그림에 얼굴이 보여요. 올려도 되는지 확인해 주세요. 누구인지는 보지 않아요",
+      "draft_spans": []
+    }
+  ]
+}

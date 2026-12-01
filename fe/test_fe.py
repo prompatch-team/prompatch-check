@@ -642,5 +642,82 @@ class Browser(unittest.TestCase):
         self.assertGreaterEqual(int(report.group(2)), 30)
 
 
+class PhotoCheck(unittest.TestCase):
+    """사진 확인 (2026-12-01): 크롬 확장에서만, "AI로 확인하기"를 켰을 때만 돌아요. 웹과 꺼 둔 사람은 지금과 같아요.
+    찍는 흐름 전체는 extension/test_extension.py의 브라우저 시험이 봐요. 여기서는 화면 코드의 약속만 봐요."""
+
+    def test_runs_only_in_the_extension_with_the_ai_switch_on(self):
+        app = read("app.js")
+        self.assertIn("const PHOTOS = typeof PromPatchPhotos === 'object' ? PromPatchPhotos : null;", app)
+        run = app[app.index("async function runPhotos()"):app.index("if (PHOTOS) PHOTOS.onIcon")]
+        gate = run.index("if (!PHOTOS || !S.ai || Api.mock || !mine)")
+        for later in ("PHOTOS.list()", "PHOTOS.capture(", "askPhotos("):       # 꺼져 있으면 사진 자리도 읽지 않고, 찍지도 묻지도 않아요
+            self.assertLess(gate, run.index(later), later)
+        self.assertEqual(app.count("PHOTOS.capture("), 1)
+        self.assertEqual(app.count("Api.photos("), 3)                         # find, read, show
+        ask = app[app.index("async function askPhotos("):app.index("async function runPhotos()")]
+        self.assertEqual(ask.count("Api.photos("), 3)
+        for name in ("index.html", "privacy.html"):                           # 웹 화면은 찍는 코드를 불러오지 않아요
+            self.assertNotIn("capture.js", read(name))
+
+    def test_code_result_comes_first_and_is_never_changed(self):
+        app = read("app.js")
+        check = app[app.index("async function check("):app.index("async function runJudge()")]
+        self.assertLess(check.index("show('result', 'summary')"), check.index("runPhotos()"))      # 코드로 센 결과를 먼저 보여 줘요
+        photo = app[app.index("// ── 사진 확인"):app.index("// ── 결과: 교정지")]
+        self.assertNotIn("S.res.result =", photo)                             # 덧붙이는 것은 그릴 때만 (shownResult)
+        self.assertNotIn(".result.principles =", photo)
+        self.assertNotIn("keepLast(", photo)                                   # 보관함의 지난 결과에도 넣지 않아요
+        self.assertIn("catch {\n    setPhoto('failed');", photo)                # 실패하면 한 줄만. 코드 결과는 그대로
+        # 코드 결과나 가이드가 달라지면 그 조각의 지난 사진 결과를 쓰지 않아요. 글의 사진이 달라지면 모두 버려요
+        self.assertIn("done.read.basis === readBasis(res) ? done.read : null", photo)
+        self.assertIn("done.show.basis === showBasis(res) ? done.show : null", photo)
+        self.assertIn("if (!S.photoDone || S.photoDone.signature !== listed.signature) S.photoDone = { signature: listed.signature, found: null, read: null, show: null, skipped: [] };", photo)
+        # 가이드만 바뀌면 사진 내용 항목만 다시 물어요: 1차(found)는 사진만 보는 답이라 가이드와 상관없이 써요
+        self.assertIn("const ask = { find: need.find && !done.found,", photo)
+
+    def test_only_number_kind_place_and_cut_picture_are_sent(self):
+        """사진 주소는 보내지 않아요. 보내는 것은 번호, 종류, 맨 위인지, 잘라 줄인 사진뿐이에요."""
+        app = read("app.js")
+        ask = app[app.index("async function askPhotos("):app.index("async function runPhotos()")]
+        self.assertIn("({ n: p.n, kind: p.kind, top: p.top, image: await p.image(PHOTO_PX[stage], PHOTO_BYTES[stage]) })", ask)
+        for word in ("src", "url", "signature", "key"):
+            self.assertNotIn(word, ask, word)
+        self.assertIn("const PHOTO_PX = { find: 256, read: 1024, show: 512 };", app)
+
+    def test_words_on_the_screen(self):
+        app = read("app.js")
+        for line in ("'사진 확인 중… 화면이 잠깐 움직여요'", "'사진까지 확인하려면 주소창 옆 PromPatch 아이콘을 한 번 눌러 주세요.'", "'사진은 확인하지 못했어요'",
+                     "켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요. 사진 속 협찬 표시도 함께 확인해요. 결과는 참고용이에요.'",
+                     "\'\"AI로 확인하기\"를 켜면 글 속 사진도 찍어 AI 서비스(Anthropic)로 보내 확인해요. 저장하지 않아요.\'"):
+            self.assertEqual(app.count(line), 1, line)
+        self.assertIn("text: `앞의 사진 ${S.photo.cut}장만 확인했어요.` })", app)       # 사진이 40장을 넘으면 한 줄 (수는 확장의 한도에서 와요)
+        # 웹의 스위치 문구는 그대로예요 (사진을 보내지 않아요)
+        self.assertIn(": '세기 어려운 항목도 AI로 확인하기. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.',", app)
+        # 권한이 없어 건너뛴 탭에서 아이콘을 누르면 사진 확인만 이어서 돌아요 (코드 결과와 글의 AI 확인은 다시 돌리지 않아요)
+        icon = app[app.index("if (PHOTOS) PHOTOS.onIcon"):app.index("// ── 결과: 교정지")]
+        self.assertIn("S.photo.state === 'need-icon' && S.photo.tabId === tabId) runPhotos();", icon)
+        for other in ("start(", "check(", "runJudge(", "readRest("):
+            self.assertNotIn(other, icon, other)
+
+    def test_first_use_notice_is_shown_once_more_in_the_extension_only(self):
+        app = read("app.js")
+        self.assertIn("S.onboarded = !!got[ONBOARD_KEY] && (!PHOTOS || !!got[PHOTO_NOTICE_KEY]);", app)
+        self.assertIn("PHOTOS ? h('p', { class: 'hint', id: 'onboard-photo', text: PHOTO_NOTICE }) : null,", app)
+
+    def test_privacy_page_says_what_the_photo_check_does(self):
+        page = read("privacy.html")
+        for line in ("AI 확인을 끄면 개수와 글 안의 위치만 세요.", "켜지 않으면 찍지 않아요(처음에는 꺼져 있어요).",
+                     "사진에 사람 얼굴이나 차 번호가 찍혀 있으면 그것도 함께 넘어가요.", "AI에는 사람이 누구인지 묻지 않고, 얼굴이 보이는지만 물어요.",
+                     "사진 수, 오류의 종류, AI 사용량(토큰 수), 걸린 시간만 남아요.", "사진 확인 때만 화면을 위아래로 움직였다가 제자리로 되돌려요."):
+            self.assertIn(line, page, line)
+        server = (ROOT / "be" / "server.py").read_text(encoding="utf-8")
+        photos = server[server.index("async def api_photos"):server.index('@app.post("/api/timing")')]
+        self.assertIn('log_event("photos", stage=stage, pictures=count, ai_ms=ms(started),', photos)       # 기록은 숫자뿐
+        self.assertEqual(photos.count("log_event("), 2)
+        for word in ("open(", "write", "FEEDBACK_FILE"):                        # 사진을 파일에 쓰는 코드가 없어요
+            self.assertNotIn(word, photos, word)
+
+
 if __name__ == "__main__":
     unittest.main()

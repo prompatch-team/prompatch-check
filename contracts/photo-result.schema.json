@@ -1,0 +1,250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "사진 확인 결과 (연결 ③, BE → 확장)",
+  "description": "점검 결과(check-result)에 덧붙일 조각이에요. 화면이 같은 rule_id·condition_id의 항목을 바꾸고 팁을 더해요. 항목 모양은 check-result와 같아요.",
+  "type": "object",
+  "required": [
+    "version",
+    "stage",
+    "flagged",
+    "principles",
+    "results",
+    "tips"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "0.4"
+    },
+    "stage": {
+      "enum": [
+        "find",
+        "read",
+        "show"
+      ]
+    },
+    "flagged": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "description": "find에서만 채워요. 글자나 협찬 표시가 있어 보여서 read로 다시 보낼 그림 번호"
+    },
+    "principles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "rule_id",
+          "label",
+          "status",
+          "basis",
+          "note",
+          "draft_spans"
+        ],
+        "properties": {
+          "rule_id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "kept",
+              "missing",
+              "hold"
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "draft_spans": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "start",
+                "end"
+              ],
+              "properties": {
+                "start": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "field": {
+                  "enum": [
+                    "title",
+                    "body"
+                  ],
+                  "description": "없으면 body(draft_text)"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "basis": {
+            "type": "string",
+            "description": "근거 원문 이름과 날짜"
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "바꿀 원칙 점검 항목 (지금은 p1). 근거 그림은 note에 \"N번째 그림\"으로 적어요"
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "condition_id",
+          "label",
+          "status",
+          "note",
+          "draft_spans"
+        ],
+        "properties": {
+          "condition_id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "kept",
+              "missing",
+              "hold"
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "draft_spans": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "start",
+                "end"
+              ],
+              "properties": {
+                "start": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "field": {
+                  "enum": [
+                    "title",
+                    "body"
+                  ],
+                  "description": "없으면 body(draft_text)"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "expected": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "actual": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "바꿀 조건 결과 (협찬 문구 조건, 사진 내용 항목)"
+    },
+    "tips": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "tip_id",
+          "kind",
+          "label",
+          "note",
+          "draft_spans"
+        ],
+        "properties": {
+          "tip_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "팁 종류. keyword_place(키워드를 넣을 자리 추천), keyword_spacing(띄어쓰기 안내). 종류는 늘어날 수 있음"
+          },
+          "condition_id": {
+            "type": "string",
+            "description": "이 팁이 나온 조건. 조건과 상관없는 팁이면 생략"
+          },
+          "label": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "description": "권하는 말로 씀. 공식 숫자가 없는 기준은 우리 기준이라고 적음"
+          },
+          "templates": {
+            "type": "array",
+            "description": "빈칸(○○)이 있는 짧은 고정 틀. 문장을 통째로 쓰지 않음. 없으면 빈 목록이거나 생략",
+            "items": {
+              "type": "string"
+            }
+          },
+          "draft_spans": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "start",
+                "end"
+              ],
+              "properties": {
+                "start": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "field": {
+                  "enum": [
+                    "title",
+                    "body"
+                  ],
+                  "description": "없으면 body(draft_text)"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "더할 팁 (얼굴·차 번호 알림). 결과 개수에 넣지 않아요"
+    }
+  }
+}

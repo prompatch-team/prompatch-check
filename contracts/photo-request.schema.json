@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "사진 확인 요청 (연결 ③, 확장 → BE)",
+  "description": "확장에서 \"AI로 확인하기\"를 켠 점검에서만 보내요. 서버는 그림을 AI에 보내 확인한 뒤 버려요. 저장하지 않고 기록에도 남기지 않아요.",
+  "type": "object",
+  "required": [
+    "version",
+    "stage",
+    "pictures"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "0.4"
+    },
+    "stage": {
+      "enum": [
+        "find",
+        "read",
+        "show"
+      ],
+      "description": "find: 1차. 전부 작게 보내 걸리는 그림 번호만 받아요. read: 2차. 걸린 그림만 크게 보내 글자를 읽어요. show: 가이드의 사진 내용 항목에 맞는 사진 번호를 받아요"
+    },
+    "pictures": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "required": [
+          "n",
+          "kind",
+          "top",
+          "image"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "n": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "글에 나오는 차례대로 매긴 그림 번호 (사진·스티커·배너를 함께 세요). 화면의 \"N번째 그림\"이에요"
+          },
+          "kind": {
+            "enum": [
+              "photo",
+              "banner",
+              "sticker"
+            ],
+            "description": "코드가 정한 종류. banner는 주소로 알아본 체험단 배너"
+          },
+          "top": {
+            "type": "boolean",
+            "description": "글 맨 위인지 (첫 사진 블록이나 첫 3블록 안, 우리 기준). 코드가 정해요"
+          },
+          "image": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]+={0,2}$",
+            "maxLength": 700000,
+            "description": "글쓰기 화면에서 그 자리만 찍어 잘라 줄인 그림. JPEG를 base64로. 그림 주소는 보내지 않아요"
+          }
+        }
+      }
+    },
+    "conditions": {
+      "type": "object",
+      "description": "조건 목록 (conditions.schema.json). read와 show에서 보내요"
+    },
+    "request": {
+      "type": "object",
+      "description": "점검 요청 (check-request.schema.json). read와 show에서 보내요"
+    }
+  },
+  "if": {
+    "properties": {
+      "stage": {
+        "enum": [
+          "read",
+          "show"
+        ]
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "conditions",
+      "request"
+    ]
+  }
+}
