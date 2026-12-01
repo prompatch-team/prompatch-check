@@ -283,8 +283,8 @@ function viewInput() {
   const page = [
     h('div', { class: 'intro' },
       h('h1', { id: 'page-title', tabindex: '-1', text: '내기 전에, 가이드와 내 글을 맞춰 봐요' }),
-      h('p', { class: 'lead', text: SOURCE ? '가이드를 붙여 넣고 "점검하기"를 누르면, 빠진 것과 그 자리를 짚어 드릴게요. 경험은 대신 쓰지 않아요.'
-        : '두 칸에 붙여 넣으면, 빠진 것과 그 자리를 글 위에 짚어 드릴게요. 경험은 대신 쓰지 않아요.' })),
+      h('p', { class: 'lead', text: SOURCE ? '가이드를 붙여 넣고 "점검하기"를 누르면, 빠진 것과 그 자리를 짚어 드릴게요. 경험은 대신 쓰지 않아요. 초안은 내 메모로만 제안해요.'
+        : '두 칸에 붙여 넣으면, 빠진 것과 그 자리를 글 위에 짚어 드릴게요. 경험은 대신 쓰지 않아요. 초안은 내 메모로만 제안해요.' })),
     S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
     onboard(),
     campHead(),
