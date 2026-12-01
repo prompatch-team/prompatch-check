@@ -1558,7 +1558,9 @@ class CopiedGuide(unittest.TestCase):
         self.assertTrue(got["note"].startswith("가이드와 똑같은 구절이 1곳 있어요. 내 말로 바꿔 쓸지 직접 확인해 주세요. "
                                                "띄어쓰기를 빼고 20자 넘게 같으면 알려요(우리 기준)"), got["note"])
         self.assertIn("우리 기준", got["basis"])
-        self.assertIn("네이버 검색 공식블로그", got["basis"])
+        self.assertEqual(got["basis"], "네이버 검색 공식블로그(2020-10-14) \"업체가 전달한 원고를 올리지 않습니다.\" "
+                                       "몇 자부터 알릴지는 우리 기준이에요(공식 숫자 없음)")
+        self.assertNotIn("…", got["basis"])                                      # 줄여 옮긴 인용은 근거로 쓰지 않아요
 
     def test_spacing_and_line_breaks_do_not_hide_a_copy(self):
         body = "달빛정원은 매일아침 직접 구운 빵과\n제철 과일로 브런치를  준비합니다. 그래서 가 봤어요."
