@@ -18,6 +18,7 @@
 | `engine.py`                            | 규칙 엔진. `check(조건 목록, 점검 요청)` → 점검 결과. 조건 14가지, 원칙 점검 p1~p7, 도움이 될 팁                        |
 | `phrases.py`                           | 문구 목록 (대가성 표현, 모호한 표현, 조사, 팁의 짧은 틀). **우리 기준**이라 여기만 고치면 돼요                          |
 | `server.py`                            | 서버. 조건 뽑기(`/api/extract`)와 점검(`/api/check`)을 이어 줘요                                                        |
+| `photos.py`                            | 사진 확인 결과를 점검 결과에 덧붙일 조각으로 만들어요. 상태를 바꾸는 규칙은 여기 코드가 정해요 (AI만으로 고칠 것을 만들지 않아요) |
 | `recorded.py`                          | API 키 없이 도는 저장된 응답 모드. 지어낸 예시 가이드면 `contracts/`의 조건 목록 예시를 돌려줘요                        |
 | `events.py`                            | 서버 기록. 숫자와 정해진 코드만 남기고 받은 글은 남기지 않아요                                                          |
 | `__main__.py`                          | 명령줄에서 엔진 한 번 돌리기                                                                                            |
@@ -37,6 +38,7 @@
 | `POST /api/extract`  | `{"guide", "ai", "form"}`                            | `{"conditions", "dropped", "form"}` (`contracts/README.md`의 "조건 뽑기 주소")          |
 | `POST /api/check`    | `{"conditions", "request"}`                          | 점검 결과. AI를 부르지 않아요                                                           |
 | `POST /api/judge`    | `{"conditions", "request"}`                          | 점검 결과. 셀 수 없는 조건만 AI가 채워요 (저장된 응답 모드에서는 `/api/check`와 같아요) |
+| `POST /api/photos`   | 사진 확인 요청 (`contracts/photo-request`)            | 점검 결과에 덧붙일 조각 (`contracts/photo-result`). 확장에서 AI 확인을 켰을 때만 와요. 사진과 읽은 글자는 남기지 않고, 기록은 사진 수·오류 종류·토큰 수·걸린 시간뿐이에요 (`be/photos.py`, 2026-12-01) |
 | `POST /api/feedback` | `{"consent": true, "kind", "id", "label", "status"}` | 동의했을 때만 조건 이름과 판정을 `be/data/`에 저장                                      |
 | `POST /api/timing`   | `{"first_ms", "full_ms", "ai"}`                      | 화면이 잰 시간(숫자만)                                                                  |
 | `GET /api/health`    | -                                                    | `{"ok": true}`                                                                          |

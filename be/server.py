@@ -7,6 +7,7 @@ API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. a
 - POST /api/extract   {"guide": "..."}                        → {"conditions": 조건 목록, "dropped": 버린 목록}
 - POST /api/check     {"conditions": 조건 목록, "request": 점검 요청} → 점검 결과 (정적 분석만, AI 안 부름)
 - POST /api/judge     {"conditions": 조건 목록, "request": 점검 요청} → 점검 결과 (정성 조건만 AI로 채움)
+- POST /api/photos    사진 확인 요청(contracts/photo-request) → 점검 결과에 덧붙일 조각(photo-result). 확장에서 AI 확인을 켰을 때만 와요
 - POST /api/feedback  {"consent": true, "kind", "id", "label", "status"} → {"saved": true}
 - GET  /api/health
 
@@ -14,11 +15,14 @@ API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. a
 - 서버가 밖으로 보내는 요청은 AI API 하나뿐이에요 (ai.client.call). 네이버나 체험단 플랫폼에 접속하지 않아요.
 - 받은 가이드·원고 글은 점검에만 쓰고, 파일·DB·로그에 남기지 않아요. 오류가 나도 오류 종류만 남겨요.
 - "판정이 틀렸어요"는 동의한 경우에만, 조건 이름과 판정만 저장해요.
+- 사진 확인으로 받은 사진과 AI가 거기서 읽은 글자도 남기지 않아요. 기록은 사진 수, 오류 종류, 토큰 수, 걸린 시간뿐이에요.
 - 주고받는 값은 contracts/ 형식으로 확인해요. 길이 한도는 AI를 부르기 전에 확인해요.
 - IP별 한도는 X-Forwarded-For를 그대로 믿지 않아요.
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import functools
 import json
 import os
@@ -31,7 +35,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from jsonschema import Draft202012Validator
 
-from . import engine, recorded
+from . import engine, photos, recorded
 from .events import log_event, ms
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -42,6 +46,7 @@ if AI_READY:
     from ai import client as ai_client
     from ai import extract as ai_extract
     from ai import judge as ai_judge
+    from ai import photos as ai_photos
 FE = ROOT / "fe"
 FEEDBACK_FILE = Path(__file__).resolve().parent / "data" / "feedback.jsonl"   # 저장소에 올라가지 않아요
 # 화면에 필요한 파일만 내보내요 (테스트 파일, 만드는 스크립트, 자체 시험 파일은 내보내지 않아요)
@@ -70,6 +75,13 @@ STATIC = {
 }
 
 MAX_BODY = 400_000        # 요청 본문 바이트
+# 사진 확인(/api/photos)만 본문이 커요. 사진은 확장이 줄여서 보내고, 여기서 장수와 크기를 한 번 더 막아요.
+# ponytail: 사진의 가로세로는 보지 않고 바이트만 막아요. 일부러 큰 사진을 보내도 AI가 줄여 읽어서 토큰에는 위가 있고,
+# 횟수는 한도로 막아요. 가로세로까지 막으려면 JPEG 머리를 읽으면 돼요.
+PHOTO_PATH = "/api/photos"
+MAX_PHOTO_BODY = 4_000_000
+MAX_PHOTO_BYTES = {"find": 60_000, "show": 60_000, "read": 300_000}   # 사진 한 장의 바이트 (base64를 푼 뒤)
+MAX_READ_PICTURES = 8     # 2차(read)로 다시 보는 사진 수
 MAX_GUIDE = 20_000        # 가이드 글자 수 (AI에 보내는 한도는 PROMPATCH_AI_MAX_GUIDE)
 MAX_DRAFT = 60_000        # 원고 글자 수
 MAX_CONDITIONS = 80       # 조건 개수
@@ -101,6 +113,7 @@ PROXY_HOPS = env_number("PROMPATCH_PROXY_HOPS", 0, allow_zero=True)
 AI_MAX_GUIDE = min(env_number("PROMPATCH_AI_MAX_GUIDE", MAX_GUIDE), MAX_GUIDE)
 AI_MAX_DRAFT = min(env_number("PROMPATCH_AI_MAX_DRAFT", 20_000), MAX_DRAFT)
 JUDGE_RETRY = "AI 확인은 잠시 뒤 다시 해 주세요"
+PHOTO_FAILED = "사진은 확인하지 못했어요"
 # 서버에 AI 키가 없을 때 블로거에게 보여 주는 말. 키 이야기는 서버 기록의 이유 코드(AI_NO_KEY)에만 남겨요
 # 화면이 이 말 뒤에 "먼저 읽은 결과는 그대로예요"를 붙여서, 코드로 센 결과 이야기는 여기서 하지 않아요
 AI_OFF = "지금은 AI로 가이드를 읽을 수 없어요. 잠시 뒤 다시 해 주세요."
@@ -110,7 +123,7 @@ def _schema(name: str) -> Draft202012Validator:
     return Draft202012Validator(json.loads((ROOT / "contracts" / f"{name}.schema.json").read_text(encoding="utf-8")))
 
 
-SCHEMAS = {name: _schema(name) for name in ("conditions", "check-request", "check-result")}
+SCHEMAS = {name: _schema(name) for name in ("conditions", "check-request", "check-result", "photo-request", "photo-result")}
 
 
 class Problem(Exception):
@@ -182,6 +195,8 @@ def new_limiters() -> dict[str, Limiter]:
     return {
         "extract": Limiter(lambda: EXTRACT_PER_IP, lambda: EXTRACT_PER_DAY),   # AI를 불러요 (돈이 들어요)
         "judge": Limiter(lambda: EXTRACT_PER_IP, lambda: EXTRACT_PER_DAY),     # AI를 불러요 (같은 한도)
+        # 사진 확인은 점검 한 번에 AI를 세 번까지 불러요 (find, read, show). 그래서 가이드 읽기 한도의 세 배예요
+        "photos": Limiter(lambda: EXTRACT_PER_IP * 3, lambda: EXTRACT_PER_DAY * 3),
         "check": Limiter(120, 50_000),                                         # AI는 안 부르지만 서버 일을 시켜요
         "feedback": Limiter(20, 2_000),                                        # 파일에 써요
         "timing": Limiter(120, 50_000),                                        # 걸린 시간 숫자만 기록해요
@@ -195,7 +210,7 @@ app = FastAPI(title="PromPatch", docs_url=None, redoc_url=None, openapi_url=None
 @app.middleware("http")
 async def guard(request: Request, call_next):
     length = request.headers.get("content-length")
-    if length and length.isdigit() and int(length) > MAX_BODY:
+    if length and length.isdigit() and int(length) > (MAX_PHOTO_BODY if request.url.path == PHOTO_PATH else MAX_BODY):
         return JSONResponse({"error": "보낸 내용이 너무 커요."}, status_code=413)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -238,7 +253,7 @@ def quiet(handler):
     return wrapper
 
 
-async def body(request: Request) -> dict:
+async def body(request: Request, limit: int = MAX_BODY) -> dict:
     """JSON 본문을 읽어요. 한도를 넘으면 다 읽기 전에 그만 읽어요."""
     # JSON이라고 밝힌 요청만 받아요. 다른 사이트의 화면이 방문자 몰래 이 주소를 부르는 것을 브라우저가 막게 돼요.
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
@@ -246,7 +261,7 @@ async def body(request: Request) -> dict:
     chunks, size = [], 0
     async for chunk in request.stream():
         size += len(chunk)
-        if size > MAX_BODY:
+        if size > limit:
             raise Problem(413, "보낸 내용이 너무 커요.")
         chunks.append(chunk)
     try:
@@ -448,6 +463,79 @@ async def api_judge(request: Request):
     result["summary"] = engine.summarize(conditions["conditions"], result["results"])
     require_shape("check-result", result, "점검 결과")
     return result
+
+
+def photo_refused(stage, count, code: str, status: int, message: str = PHOTO_FAILED) -> Problem:
+    """사진 확인을 하지 않는 이유를 코드로만 남겨요 (사진 수, 오류 종류). 받은 것은 적지 않아요."""
+    log_event("photos_error", stage=stage if isinstance(stage, str) else None, pictures=count, code=code)
+    return Problem(status, f"{message}.")
+
+
+def require_pictures(stage: str, pictures: list) -> None:
+    """번호가 겹치지 않는지, 사진마다 JPEG이고 정한 크기 안인지 봐요. AI를 부르기 전에 확인해요."""
+    if len({p["n"] for p in pictures}) != len(pictures) or (stage == "read" and len(pictures) > MAX_READ_PICTURES):
+        raise photo_refused(stage, len(pictures), "BAD_PICTURES", 422)
+    for p in pictures:
+        try:
+            data = base64.b64decode(p["image"], validate=True)
+        except (binascii.Error, ValueError):
+            raise photo_refused(stage, len(pictures), "BAD_IMAGE", 422) from None
+        if not data.startswith(b"\xff\xd8\xff"):
+            raise photo_refused(stage, len(pictures), "BAD_IMAGE", 422)
+        if len(data) > MAX_PHOTO_BYTES[stage]:
+            raise photo_refused(stage, len(pictures), "IMAGE_TOO_BIG", 413)
+
+
+@app.post(PHOTO_PATH)
+@quiet
+async def api_photos(request: Request):
+    """사진 확인 (2026-12-01): 확장이 찍어 보낸 사진을 AI로 보고, 점검 결과에 덧붙일 조각을 돌려줘요.
+
+    블로거가 "AI로 확인하기"를 켠 점검에서만 와요. 다른 주소(/api/check, /api/judge)의 결과는 바꾸지 않아요.
+    받은 사진과 AI가 읽은 글자는 저장하지도 기록하지도 않아요. 기록은 사진 수, 오류 종류, 토큰 수, 걸린 시간뿐이에요.
+    실패하면 "사진은 확인하지 못했어요"만 돌려줘요. 화면은 코드로 센 결과를 그대로 둬요.
+    """
+    data = await body(request, MAX_PHOTO_BODY)
+    if not limiters["check"].allow(client_ip(request)):
+        raise photo_refused(data.get("stage"), None, "LIMITED", 429)
+    require_shape("photo-request", data, "사진 확인 요청")
+    stage, pictures = data["stage"], data["pictures"]
+    count = len(pictures)
+    require_pictures(stage, pictures)
+    conditions, req = data.get("conditions"), data.get("request")
+    if stage != "find":
+        require_shape("conditions", conditions, "조건 목록")
+        require_shape("check-request", req, "점검 요청")
+        if len(req["draft_text"]) > MAX_DRAFT:
+            raise Problem(413, f"글이 너무 길어요. {MAX_DRAFT:,}자까지 돼요.")
+        require_small(conditions)
+    if recorded.active(AI_READY):
+        raise photo_refused(stage, count, "RECORDED", 503)          # 저장된 응답 모드에는 사진 확인이 없어요
+    asked = ai_photos.subjects(conditions) if stage == "show" else []
+    out = {"version": engine.VERSION, "stage": stage, "flagged": [], "principles": [], "results": [], "tips": []}
+    if stage == "show" and not asked:
+        return out                                                  # 물을 사진 내용 항목이 없으면 AI를 부르지 않아요
+    if not limiters["photos"].allow(client_ip(request)):
+        raise photo_refused(stage, count, "LIMITED", 429)
+    started = time.perf_counter()
+    try:
+        if stage == "find":
+            found, info = await _in_thread(ai_photos.find, pictures)
+            out["flagged"], out["tips"] = photos.flagged(found, pictures, MAX_READ_PICTURES), photos.tips(found)
+        elif stage == "read":
+            readings, info = await _in_thread(ai_photos.read, pictures)
+            out["principles"], out["results"] = photos.disclosure_patch(conditions, req, pictures, readings)
+        else:
+            found, info = await _in_thread(ai_photos.show, pictures, conditions)
+            out["results"] = photos.subject_patch(asked, found)
+    except ai_client.AIError as why:
+        log_event("photos_error", stage=stage, pictures=count, code=why.code, ai_ms=ms(started))
+        raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{PHOTO_FAILED}.") from None
+    usage = info.get("usage") or {}
+    log_event("photos", stage=stage, pictures=count, ai_ms=ms(started),
+              input_tokens=usage.get("input_tokens"), output_tokens=usage.get("output_tokens"))
+    require_shape("photo-result", out, "사진 확인 결과")
+    return out
 
 
 @app.post("/api/timing")
