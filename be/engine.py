@@ -179,10 +179,10 @@ class Draft:
         # 공백 포함 = 문단 안의 글자와 띄어쓰기만 (2026-11-28 카티 결정). 줄바꿈·빈 줄·줄 앞뒤 공백은 세지 않아요.
         # 그래서 보기 화면·글쓰기 화면·글만 붙여넣기 어디서 복사해도 같은 값이에요
         self.chars_with_spaces = sum(len(line.strip()) for line in counted)
-        # 구조가 빠진 붙여넣기 (2026-12-01, 우리 기준): 자리 글자가 줄 가운데에 있거나, 서식이 없는데(글만 붙여 넣음, 또는 서식에 사진·동영상이
-        # 하나도 없음) 글이 긴데도 글 있는 줄이 거의 없을 때. 줄바꿈이 없으면 첫 문단과 사진 자리를 알 수 없어요
-        bare = self.text_mode or not (request.get("media") or request.get("photo_count") or request.get("video_count"))
-        self.flat = bool(self.inline_marks) or (bare and self.chars >= FLAT_MIN_CHARS
+        # 구조가 빠진 붙여넣기 (2026-12-01, 우리 기준): 자리 글자가 줄 가운데에 있거나, 글만 붙여 넣었는데 글이 긴데도 글 있는 줄이
+        # 거의 없을 때. 줄바꿈이 없으면 첫 문단과 사진 자리를 알 수 없어요. 서식째 읽은 글(확장, 글쓰기 화면 복사)은 문단이 그대로라서
+        # 줄 수로는 보지 않아요 (사진을 아직 안 넣은 쓰는 중인 글을 잘못 알리지 않으려고요)
+        self.flat = bool(self.inline_marks) or (self.text_mode and self.chars >= FLAT_MIN_CHARS
                                                 and sum(1 for line in counted if line.strip()) <= FLAT_MAX_LINES)
 
         self.first_para = self._first_paragraph()
@@ -1077,7 +1077,8 @@ def unclear_only(text: str) -> str | None:
 
 # 가이드가 협찬 문구의 자리를 글 맨 아래로 정했는지는 가이드 문장의 낱말로 읽어요 (2026-12-01, 낱말 목록은 우리 기준).
 # 조건 형식의 자리 칸에는 "맨 위"만 있어요. 형식은 바꾸지 않아요
-BOTTOM_WORDS = re.compile(r"맨\s*(아래|밑|끝)|최?하단|마지막|말미|끝\s*부분|(글|본문|포스팅|원고)\s*끝")
+# "마지막으로, 아래 문구를 …"의 "마지막으로"는 자리가 아니라 차례를 말하는 것이라 빼요
+BOTTOM_WORDS = re.compile(r"맨\s*(아래|밑|끝)|최?하단|마지막(?!으로)|말미|끝\s*부분|(글|본문|포스팅|원고)\s*끝")
 TOP_WORDS = re.compile(r"맨\s*(위|앞)|최?상단|첫\s*(부분|문단|줄|머리)|서두|도입")
 GUIDE_BOTTOM = "가이드는 맨 아래, 공정위 지침은 제목이나 첫 부분이에요. 첫 부분에도 한 줄 더 넣으면 둘 다 지킬 수 있어요"
 
@@ -1745,7 +1746,7 @@ def flat_holds(conds: list[dict], results: list[dict], principles: list[dict], d
     """줄바꿈이 빠지면 첫 문단, 사진 자리, 글자 수를 믿을 수 없어요. 그것에 기대는 판정만 직접 볼 것으로 바꿔요 (그 자리에서 고쳐요).
     - 글자 수: 줄 가운데의 자리 글자는 뺀 값을 보여 주고 직접 볼 것
     - 사진·동영상 수: 블로거가 직접 적은 수가 아니면 직접 볼 것
-    - 협찬 문구의 자리(가이드 항목의 "맨 위", 원칙 점검 p1): 본문에서 찾은 문구가 글 앞인지 알 수 없어서 직접 볼 것. 문구가 아예 없으면 그대로예요
+    - 협찬 문구의 자리(가이드 항목의 "맨 위"와 "맨 아래", 원칙 점검 p1): 본문에서 찾은 문구가 글 앞인지 알 수 없어서 직접 볼 것. 문구가 아예 없으면 그대로예요
     - 사진 대비 글(p5): 직접 볼 것"""
     typed = lambda key: d.by_user and d.req.get(key) is not None
     in_body = lambda item: any(s.get("field") != "title" for s in item["draft_spans"])
@@ -1762,6 +1763,8 @@ def flat_holds(conds: list[dict], results: list[dict], principles: list[dict], d
             r.update(status="hold", actual=None, note=f"{FLAT_WHY} {name} 수를 못 봤어요. {name} 수를 직접 확인해 주세요")
         elif kind == "disclosure" and p.get("position") == "top" and in_body(r):
             r.update(status="hold", note=f"협찬 문구는 있어요. {FLAT_WHY} 글 앞에 있는지는 못 봤어요. 직접 확인해 주세요")
+        elif wants_bottom(c) and in_body(r):          # 줄바꿈이 없으면 어디든 "맨 아래"로 보여요
+            r.update(status="hold", note=f"문구는 있어요. {FLAT_WHY} 글 맨 아래에 있는지는 못 봤어요. 직접 확인해 주세요")
     for item in principles:
         if item["rule_id"] == "p1" and item["status"] != "hold" and in_body(item):
             item.update(status="hold", note=f"협찬 표시는 있어요. {FLAT_WHY} 글 앞에 있는지는 못 봤어요. 직접 확인해 주세요")

@@ -1756,7 +1756,7 @@ class DeployCheck(unittest.TestCase):
         plain = run(self.bottom(quote=f"아래 문구를 넣어 주세요: {self.PHRASE}"), req(text, photo_count=10))
         self.assertEqual((plain["results"][0]["status"], rule(plain, "p1")["status"]), ("kept", "missing"))
         self.assertIn("협찬 표시를 글 앞으로 옮겨 주세요", rule(plain, "p1")["note"])
-        for quote, want in (("글 맨 아래에 문구를 넣어 주세요", True), ("본문 하단에 문구 기재", True), ("포스팅 마지막에 문구를 넣어 주세요", True),
+        for quote, want in (("마지막으로, 아래 문구를 넣어 주세요", False), ("글 맨 아래에 문구를 넣어 주세요", True), ("본문 하단에 문구 기재", True), ("포스팅 마지막에 문구를 넣어 주세요", True),
                             ("원고 끝에 공정위 문구 삽입", True), ("맨 위에 문구를 넣어 주세요", False), ("문구를 넣어 주세요", False),
                             ("맨 위 또는 맨 아래에 문구를 넣어 주세요", False)):
             self.assertEqual(engine.wants_bottom(self.bottom(quote=quote)), want, quote)
@@ -1795,6 +1795,10 @@ class DeployCheck(unittest.TestCase):
         # 블로거가 직접 적은 사진 수는 그대로 써요
         typed = run(self.CONDS, req(flat, photo_count=3, **text))
         self.assertEqual(typed["results"][1]["status"], "kept")
+        # 가이드가 맨 아래라고 한 문구도 줄바꿈이 없으면 자리를 알 수 없어요 (어디에 있든 맨 아래로 보여서요)
+        low = run(self.bottom(), req(self.PHRASE + " " + " ".join(self.PARAS), **text))
+        self.assertEqual(low["results"][0]["status"], "hold")
+        self.assertIn("글 맨 아래에 있는지는 못 봤어요", low["results"][0]["note"])
         # 협찬 표시가 아예 없으면 지금처럼 고칠 것이에요 (줄바꿈과 상관없어요)
         none = run(self.CONDS, req(" ".join(self.PARAS[:-1]), title="달빛정원 후기", banner_top=False, photo_count=0))
         self.assertEqual((none["results"][2]["status"], rule(none, "p1")["status"]), ("missing", "missing"))
@@ -1805,7 +1809,10 @@ class DeployCheck(unittest.TestCase):
         self.assertGreaterEqual(len(long.replace(" ", "")), engine.FLAT_MIN_CHARS)
         length = [cond("length", {"min": 100, "count_spaces": False})]
         self.assertIn("notices", run(length, req(long, input_mode="text", counts_source="user")))
-        self.assertIn("notices", run(length, req(long)))                             # 서식이지만 사진·동영상이 하나도 없음
+        # 서식째 읽은 글(확장, 글쓰기 화면 복사)은 줄 수로 보지 않아요: 사진을 아직 안 넣은 쓰는 중인 긴 글도 지금처럼 판정해요
+        draft = run(length + [cond("photo_count", {"min": 3}, cid="c2")], req(long, photo_count=0, video_count=0))
+        self.assertNotIn("notices", draft)
+        self.assertEqual([r["status"] for r in draft["results"]], ["kept", "missing"])
         short = "창가 자리가 넓어서 좋았어요. " * 10
         self.assertNotIn("notices", run(length, req(short, input_mode="text", counts_source="user")))     # 짧은 글
         lines = "\n\n".join(["창가 자리가 넓어서 좋았어요. " * 10] * 3)
