@@ -21,7 +21,7 @@ from fe import make_analyze, make_mock
 FE = Path(__file__).resolve().parent
 ROOT = FE.parent
 OURS = ("index.html", "privacy.html", "404.html", "style.css", "api.js", "reader.js", "results.js", "calendar.js",
-        "store.js", "vault.js", "app.js", "selftest.js")      # 손으로 쓴 파일
+        "store.js", "vault.js", "app.js", "selftest.js", "web.js", "web.css")      # 손으로 쓴 파일 (web.*: 2026-12-01 웹의 새 틀)
 ALL = OURS + ("analyze.js", "mock-data.js")
 NOTICE = "점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요."
 # 처리방침 페이지가 근거로 거는 공식 문서 주소. 이것 말고는 화면 파일에 바깥 주소가 없어야 해요.
@@ -763,13 +763,15 @@ class GetExtension(unittest.TestCase):
         app = read("app.js")
         block = app[app.index("function getExtension()"):app.index("// 고른 캠페인의 머리")]
         self.assertIn("if (SOURCE || Api.mock) return null;", block)             # 확장 패널 안과 예시 모드에서는 보이지 않아요
-        self.assertIn("h('a', { class: 'quiet', id: 'get-ext-link', href: 'extension.zip', text: '확장 프로그램 받기' })", block)
+        self.assertIn("h('a', { class: 'quiet', id: 'get-ext-link', href: 'extension.zip', text: '크롬 확장 프로그램 설치' })", block)
         # 화면 코드는 파일을 만들거나 받아 오지 않아요. 링크 하나뿐이에요 (서버가 내려줘요)
         for word in ("fetch(", "Blob", "createObjectURL", "download", "Api."):
             self.assertNotIn(word, block.replace("if (SOURCE || Api.mock) return null;", ""), word)
         self.assertEqual(app.count("extension.zip"), 2)                           # 설명 한 줄과 링크 한 곳
         view = app[app.index("function viewInput()"):app.index("// ── 점검 중")]
-        self.assertLess(view.index("button('점검하기', 'primary'"), view.index("getExtension(),"))     # 점검하기 아래
+        self.assertLess(view.index("button('점검하기', 'primary'"), view.rindex("getExtension(),"))    # 점검하기 아래 (확장 패널의 화면)
+        web = read("web.js")                                                     # 웹의 새 틀에서도 점검하기 아래
+        self.assertLess(web.index("id: 'check'"), web.index("      p.ext,\n"))
 
     def test_install_steps_and_how_to_close(self):
         app = read("app.js")
@@ -897,7 +899,7 @@ class ResultGroups(unittest.TestCase):
         self.assertIn("experienceList(S.exp, id => { if (S.exp.has(id)) S.exp.delete(id); else S.exp.add(id); }),", app)
         self.assertEqual(app.count("S.exp"), 4)                                    # 그릴 때 한 줄에서만 써요 (어디에도 보내거나 저장하지 않아요)
         # 체크는 그 글의 것이에요: 새로 확인하기, 다른 캠페인 열기, 새 가이드 읽기에서 비워요
-        self.assertEqual(app.count("exp: new Set()"), 4)                           # 처음 값 + 비우는 세 곳
+        self.assertEqual(app.count("exp: new Set()"), 5)                           # 처음 값 + 비우는 네 곳 (예시로 해 보기도 새 점검이라 비워요)
         # 출처는 줄마다 맞게 적어요 ("누구에게 맞는지"는 구글의 안내에만 있어요)
         self.assertIn("앞의 세 줄은 네이버 서치어드바이저(웹사이트용 안내)와 구글의 리뷰 글 안내에, 넷째 줄은 구글의 안내에 있는 내용이에요. 사진 두 줄은 블로거들의 경험칙이에요.", block)
 
@@ -1260,6 +1262,110 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         for line in ("읽은 글과 붙여 넣은 글은 이 기기 밖으로 나가지 않아요.", "경험 메모와 만든 초안은 저장하지 않아요.",
                      "그 브라우저에 둔 보관함과 말투 카드를 모두 지워요.", "\"가이드 뼈대 만들기\"는 AI 없이 이 기기에서 만들어요."):
             self.assertIn(line, page, line)
+
+
+class WebShell(unittest.TestCase):
+    """웹 화면의 새 틀 (2026-12-01 시안, fe/web.js와 fe/web.css): 위쪽 탭, 왼쪽 메뉴, 보관함 목록, 점검 카드. 확장 패널은 그대로예요."""
+
+    def test_only_the_web_page_loads_the_new_shell(self):
+        page = read("index.html")
+        order = re.findall(r'<script src="([^"]+)"', page)
+        self.assertLess(order.index("web.js"), order.index("app.js"))
+        self.assertIn('<link rel="stylesheet" href="web.css">', page)
+        self.assertIn('<nav class="tabs" id="tabs" aria-label="큰 메뉴"></nav>', page)
+        panel = (ROOT / "extension" / "panel.html").read_text(encoding="utf-8")
+        make = (ROOT / "extension" / "make.py").read_text(encoding="utf-8")
+        for name in ("web.js", "web.css"):                                         # 확장 패널은 새 틀을 불러오지 않아요 (이번에 안 바꿔요)
+            self.assertNotIn(name, panel)
+            self.assertNotIn(name, make)
+        app = read("app.js")
+        self.assertIn("const WEBUI = typeof PromPatchWeb === 'object' ? PromPatchWeb : null;", app)
+        self.assertIn("if (WEBUI) return WEBUI.input({", app)
+
+    def test_shell_makes_no_new_feature_and_sends_nothing(self):
+        """새 틀은 자리만 잡아요: 서버로 보내는 코드, 저장소를 만지는 코드, 그림·바깥 주소, 로그인·알림·프로필이 없어요."""
+        code = re.sub(r"//.*", "", read("web.js"))
+        for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "Api.check", "Api.extract", "Api.draft", "Store.", "localStorage", "chrome.",
+                     "innerHTML", "<img", "http://", "https://", "로그인", "알림", "프로필"):
+            self.assertNotIn(word, code, word)
+        self.assertEqual(re.findall(r"\['(\w+)', '([^']+)', '\w+'\]", code[code.index("function tabs()"):code.index("function menuOf")]),
+                         [("campaign", "캠페인 관리"), ("data", "데이터"), ("settings", "설정")])
+        # 데이터 탭과 설정 탭은 지금 있는 기능으로만 이어져요: 보관함 파일 단추 셋, 점검 설정 두 가지
+        self.assertIn("menuOf(VAULT.files())", code[code.index("function dataPage()"):code.index("function settingsPage")])
+        self.assertIn("p.options", code[code.index("function settingsPage"):])
+        css = read("web.css")
+        self.assertNotIn("url(", css)                                             # 그림을 불러오지 않아요
+        self.assertNotIn("@import", css)
+
+    def test_phone_folds_the_menu_and_the_shelf_behind_two_buttons(self):
+        """2026-12-02 카티 결정: 휴대폰에서는 메뉴와 보관함을 위쪽 단추 둘로 접어 두고, 가이드 | 내 글 칸과 점검하기를 먼저 보여 줘요. PC에서는 단추가 없어요."""
+        code, css = read("web.js"), read("web.css")
+        self.assertIn("h('div', { class: 'web', id: 'web', 'data-open': fold }, toggles(), side(), shelf(), work(p));", code)
+        self.assertIn("one('side', 'sliders', '메뉴', 'side'), one('shelf', 'folder', `보관함 ${VAULT.all().length}개`, 'vault')", code)
+        wide, narrow = css[:css.index("@media (max-width: 860px)")], css[css.index("@media (max-width: 860px)"):]
+        self.assertIn(".web-toggles { display: none; }", wide)
+        for rule in (".side, .shelf { display: none; }", '.web[data-open="side"] .side { display: flex; }', '.web[data-open="shelf"] .shelf { display: grid; }'):
+            self.assertIn(rule, narrow)
+            self.assertNotIn(rule, wide)
+
+    def test_try_a_sample_never_calls_the_ai(self):
+        """2026-12-02 카티 결정: "예시로 해 보기"는 미리 만들어 둔 예시 가이드 항목으로 바로 결과를 보여 줘요. 진짜 서버에서도 AI를 부르지 않아요.
+        (진짜 서버에서 요청을 세는 시험은 be/test_server.py의 화면 시험에 있어요.)"""
+        app, web = read("app.js"), read("web.js")
+        run = app[app.index("async function runSample(s)"):app.index("// 가이드의 나머지 조건(AI가 읽는 것)을 받아")]
+        for word in ("Api.extract", "readRest(", "Api.judge", "Api.draft", "start("):
+            self.assertNotIn(word, run, word)
+        self.assertIn("doc: clone(s.doc), original: clone(s.doc)", run)                  # 미리 만들어 둔 항목을 그대로 써요
+        self.assertIn("sampleGuide: guide, aiState: 'done'", run)                          # 나머지를 AI로 읽으러 가지 않아요
+        self.assertIn("await check();", run)
+        self.assertIn("|| S.sampleGuide === S.readGuide) { markChanged(); keepLast(mine.result); render(); return; }", app)      # AI를 켜 두었어도 이 예시는 AI로 확인하지 않아요
+        sample = web[web.index("function trySample()"):web.index("function side()")]
+        self.assertIn("if (s) runSample(s);", sample)
+        self.assertNotIn("start(", sample)
+        self.assertTrue(all("doc" in s and s["doc"]["conditions"] for s in make_mock.scenarios()[:1]))      # 첫 예시에 항목이 들어 있어요
+
+    def test_ai_switch_keeps_saying_what_is_sent(self):
+        """"세부 항목까지 함께 점검하기"는 내 글을 AI 서비스로 보내는 스위치예요. 무엇이 가는지 스위치 옆에 꼭 적어요. 웹에서는 글만 가요 (사진은 확장에서만)."""
+        code = read("web.js")
+        label = code[code.index("h('label', { class: 'opt use-ai'"):code.index("// 점검 설정: 이 줄에서 바로 펼쳐요")]
+        self.assertIn("h('strong', { text: '세부 항목까지 함께 점검하기' })", label)
+        self.assertIn("켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.", label)
+        self.assertIn("p.useAi", label)
+        self.assertNotIn("사진", label)                                           # 웹은 사진을 보내지 않아요
+        self.assertIn('"세부 항목까지 함께 점검하기"(크롬 확장에서는 "세기 어려운 항목도 AI로 확인하기")', read("privacy.html"))
+
+    def test_photo_count_is_typed_by_the_blogger_and_empty_means_unknown(self):
+        code = read("web.js")
+        field = code[code.index("function photoField("):code.index("// 오른쪽: 점검 카드")]
+        self.assertIn("S.extra.photo = Number.isFinite(n) && n >= 0 ? n : null;", field)      # 비우면 모르는 것 (0으로 보내지 않아요)
+        self.assertIn("input.disabled = counted;", field)                                    # 서식째 붙여 넣어 이미 셌으면 그 수를 보여 줘요
+        app = read("app.js")
+        self.assertIn("extra: { ...fresh(), title: S.extra.title, photo: WEBUI ? S.extra.photo : null }", app)   # 점검을 시작해도 적은 수를 남겨요
+        self.assertIn("counter(p.guide, MAX_GUIDE, 'guide-count', v => v.replace(/\\r\\n?/g, '\\n').length)", code)     # 글자 수는 점검할 때와 같게 세요
+        self.assertIn("counter(p.draft, MAX_DRAFT, 'draft-count', v => Array.from(v).length)", code)
+
+    def test_colours_keep_enough_contrast(self):
+        """새 색 값의 대비 (WCAG): 글자는 4.5:1, 입력칸 테두리는 3:1 이상."""
+        css = read("web.css")
+        value = lambda name: re.search(rf"--{name}: (#[0-9A-Fa-f]{{6}});", css).group(1)
+
+        def light(color):
+            parts = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            r, g, b = [p / 12.92 if p <= 0.03928 else ((p + 0.055) / 1.055) ** 2.4 for p in parts]
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+        def ratio(a, b):
+            hi, lo = sorted((light(a), light(b)), reverse=True)
+            return (hi + 0.05) / (lo + 0.05)
+        for text in ("c-text", "c-text-2", "c-text-3", "c-brand"):
+            for back in ("c-bg", "c-surface", "c-field", "c-sunken"):
+                self.assertGreaterEqual(ratio(value(text), value(back)), 4.5, (text, back))
+        self.assertGreaterEqual(ratio("#FFFFFF", value("c-brand")), 4.5)             # 단추 글자
+        self.assertGreaterEqual(ratio("#FFFFFF", value("c-brand-hover")), 4.5)
+        self.assertGreaterEqual(ratio(value("c-brand"), value("c-brand-wash")), 4.5)  # 고른 메뉴와 고른 캠페인의 글자
+        self.assertGreaterEqual(ratio(value("c-text-2"), value("c-brand-wash")), 4.5)
+        self.assertGreaterEqual(ratio(value("c-line-strong"), value("c-surface")), 3)
+        self.assertGreaterEqual(ratio(value("c-line-strong"), value("c-field")), 3)
 
 
 if __name__ == "__main__":

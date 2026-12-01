@@ -173,8 +173,15 @@ const PromPatchVault = (() => {
       h('span', { class: 'line', text: [c.deadline ? `${Calendar.say(c.deadline)} 마감` : '마감일 모름', ...mainLabels(c.doc)].join(' · ') }));
   }
 
+  // 가이드를 어디에 얼마나 두는지 한 줄 (보관함 아래에 늘 보여 줘요)
+  const keepNote = () => (Store.web
+    ? `가이드는 이 브라우저 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요. 공용 컴퓨터라면 다 쓰고 지워 주세요.`
+    : `가이드는 이 컴퓨터의 확장 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요.`);
+
   return {
-    load, keep, wipe, tools,
+    load, keep, wipe, tools, keepNote,
+    all: list,                // 넣어 둔 캠페인 (마감 빠른 차례). 웹의 새 화면(web.js)이 목록을 그릴 때 써요
+    files: fileTools,         // 파일로 내보내기·가져오기·모두 지우기 단추
     get: id => items[id] || null,
     // 고른 캠페인의 머리 한 줄: 마감일과 주요 항목 (app.js의 D-day 머리)
     lineOf: c => [c.deadline ? `${Calendar.say(c.deadline)} 마감` : '마감일 모름', ...mainLabels(c.doc)].join(' · '),
@@ -189,9 +196,7 @@ const PromPatchVault = (() => {
         all.length ? h('ul', { class: 'rows', id: 'vault-list' }, all.map((c, i) => row(c, c.id === pickedId, i)))
           : h('p', { class: 'hint', id: 'vault-empty', text: '아직 넣은 캠페인이 없어요. 아래에 가이드를 붙여 넣어 주세요.' }),
         fileTools(),
-        h('p', { class: 'sheet-help', text: Store.web
-          ? `가이드는 이 브라우저 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요. 공용 컴퓨터라면 다 쓰고 지워 주세요.`
-          : `가이드는 이 컴퓨터의 확장 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요.` }));
+        h('p', { class: 'sheet-help', text: keepNote() }));
     },
 
     // 가이드 칸 아래: 이름 칸과 "보관함에 넣기"
@@ -202,7 +207,8 @@ const PromPatchVault = (() => {
       input.value = name;
       input.addEventListener('input', () => { name = input.value; });
       return h('div', { class: 'vault-save' }, input,
-        button('보관함에 넣기', 'quiet', put, { id: 'vault-put', disabled: busy }),
+        // 웹의 새 화면(2026-12-01 시안)에서는 "보관함에 저장"이라고 불러요. 확장 패널은 그대로예요
+        button(typeof PromPatchWeb === 'object' ? '보관함에 저장' : '보관함에 넣기', 'quiet', put, { id: 'vault-put', disabled: busy }),
         h('p', { class: 'hint', id: 'vault-note', role: 'status', text: note }));
     },
   };

@@ -32,6 +32,8 @@ const SOURCE = typeof PromPatchSource === 'function' ? PromPatchSource : null;
 const VAULT = typeof PromPatchVault === 'object' ? PromPatchVault : null;
 // 내 말투 카드(voice.js): 본인 글에서 말투만 세어 이 기기 안에 둬요. 웹은 붙여 넣기만, 확장은 본인 글 화면 읽기도 돼요
 const VOICE = typeof PromPatchVoice === 'object' ? PromPatchVoice : null;
+// 웹 화면의 새 틀(web.js. 2026-12-01 시안): 위쪽 탭, 왼쪽 메뉴, 보관함 목록, 점검 카드. 확장 패널은 이 파일을 불러오지 않아서 예전 모양 그대로예요
+const WEBUI = typeof PromPatchWeb === 'object' ? PromPatchWeb : null;
 // 크롬 확장(extension/capture.js)에서만 있어요: 글쓰기 화면의 사진·스티커·배너 자리를 찍어 오는 것. 웹에서는 null이라 사진 확인이 없어요
 const PHOTOS = typeof PromPatchPhotos === 'object' ? PromPatchPhotos : null;
 
@@ -56,6 +58,7 @@ const S = {
   photo: { state: 'idle' }, photoDone: null,
   selected: null,
   campaign: null,                   // 보관함에서 고른(또는 방금 넣은) 캠페인
+  sampleGuide: null,                // "예시로 해 보기"로 연 예시 가이드 (이 가이드는 AI로 확인하지 않아요)
   onboarded: true,                  // 첫 사용 안내를 닫았는지. 저장소에서 읽기 전에는 보이지 않게 true로 시작해요
 };
 
@@ -115,7 +118,7 @@ function onboard() {
   return h('section', { class: 'onboard', id: 'onboard', 'aria-labelledby': 'onboard-title' },
     h('h2', { id: 'onboard-title', text: '처음이라면 이렇게 써 보세요' }),
     h('ol', { class: 'onboard-steps' },
-      h('li', { text: '체험단 가이드를 붙여 넣고 "보관함에 넣기"를 눌러요. 마감일과 주요 항목을 읽어 둬요.' }),
+      h('li', { text: `체험단 가이드를 붙여 넣고 "${WEBUI ? '보관함에 저장' : '보관함에 넣기'}"를 눌러요. 마감일과 주요 항목을 읽어 둬요.` }),
       h('li', { text: SOURCE ? '네이버 블로그 글쓰기 화면을 연 채로 "점검하기"를 눌러요.' : '블로그 글쓰기 화면에서 글을 모두 복사해 "내 글" 칸에 붙여 넣어요.' }),
       h('li', { text: '고칠 것과 그 자리를 보고 고친 뒤 "다시 확인"을 눌러요.' })),
     PHOTOS ? h('p', { class: 'hint', id: 'onboard-photo', text: PHOTO_NOTICE }) : null,
@@ -132,7 +135,7 @@ function getExtension() {
   return h('section', { class: 'get-ext', id: 'get-ext', 'aria-labelledby': 'get-ext-title' },
     h('h2', { id: 'get-ext-title', text: '크롬 확장으로 쓰기' }),
     h('p', { class: 'hint', text: '네이버 블로그 글쓰기 화면 옆에서 바로 점검해요. 글을 복사해 붙여 넣지 않아도 돼요. PC 크롬에서 써요.' }),
-    h('a', { class: 'quiet', id: 'get-ext-link', href: 'extension.zip', text: '확장 프로그램 받기' }),
+    h('a', { class: 'quiet', id: 'get-ext-link', href: 'extension.zip', text: '크롬 확장 프로그램 설치' }),
     h('details', { class: 'ext-more', id: 'get-ext-steps' },
       h('summary', { text: '설치하는 법' }),
       h('ol', { class: 'onboard-steps' }, EXT_STEPS.map(text => h('li', { text }))),
@@ -170,6 +173,7 @@ function render() {
   const mode = $('mode');
   mode.hidden = !Api.mock;
   mode.textContent = '예시 모드: 지어낸 예시로만 해 볼 수 있어요';
+  if (WEBUI) WEBUI.tabs();
   const view = { input: viewInput, busy: viewBusy, result: viewResult }[S.view];
   $('main').replaceChildren(...tidy(view()));
   document.body.dataset.view = S.view;
@@ -234,7 +238,7 @@ function viewInput() {
   guide.addEventListener('input', () => {              // 새 가이드는 형식을 다시 알아봐요. 보관함에서 고른 가이드를 고치면 새 캠페인이에요
     S.guide = guide.value;
     S.formPick = null;
-    if (S.campaign) { S.campaign = null; $('vault').replaceWith(VAULT.view(null)); $('vault-picked').replaceWith(VAULT.saveRow(null)); }
+    if (S.campaign) { S.campaign = null; $('vault').replaceWith(WEBUI ? WEBUI.shelf() : VAULT.view(null)); $('vault-picked').replaceWith(VAULT.saveRow(null)); }
   });
 
   const draft = h('textarea', { id: 'draft', class: 'paper-input', spellcheck: 'false', 'aria-describedby': 'draft-help draft-read draft-err',
@@ -279,6 +283,29 @@ function viewInput() {
     h('p', { class: 'sheet-help', id: `${id}-help`, text: help }),
     input, after);
 
+  // 점검 설정 두 가지, 말투 카드, 초안 틀. 웹의 새 틀과 아래의 다이어리 화면이 같은 것을 써요
+  const options = [
+    h('label', { class: 'opt', for: 'opt-captions' }, captions, h('span', { text: '사진 설명(캡션)도 글자 수에 넣기' })),
+    h('label', { class: 'opt', for: 'opt-tips' }, tips, h('span', { text: '도움이 될 팁 보기 (키워드를 넣을 자리, 띄어쓰기 안내). 결과와 고칠 것 개수에는 넣지 않아요.' }))];
+  // 초안 틀 잡기: 보관함에서 고른 캠페인의 가이드 항목으로 뼈대를 만들어요 (뼈대는 코드로만 만들고 AI를 부르지 않아요).
+  // 로그인·유료 틀은 없어요. 생성형 AI 안내를 봤는지만 이 기기에 기억해요
+  const draftBox = typeof Draft === 'object' && VAULT && S.campaign && S.doc ? Draft.view(S.doc, VOICE && VOICE.get(), {
+    copy: copyText, draft: request => Api.draft(S.doc, request), event: name => Api.event(name), guide: S.guide, experience: experienceList,
+    notice: { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } },
+  }) : null;
+  const samples = Api.mock && h('details', { class: 'samples', id: 'samples' },
+    h('summary', { text: '예시로 해 보기' }),
+    h('div', { class: 'sample-list' }, Api.scenarios.map(s => button(s.name, 'quiet', () => {
+      Object.assign(S, { guide: s.guide, base: clone(s.request), pasteInfo: null, draft: s.request.draft_text, pasted: s.request.draft_text,
+        scenario: s.id, error: null, formPick: null });
+      S.extra.title = s.request.title || '';           // 예시의 제목을 제목 칸에 보여 줘요
+      render();
+      $('check').focus();
+    }, { 'data-sample': s.id }))));
+  // 웹: 새 틀이 자리를 잡아요 (같은 칸과 조각을 넘겨요). 아래는 확장 패널의 화면이에요
+  if (WEBUI) return WEBUI.input({ guide, draft, read, draftErr, title, useAi, options, onboard: onboard(), voice: VOICE && VOICE.view(), draftBox,
+    ext: getExtension(), samples });
+
   // 다이어리 화면: 왼쪽은 캠페인 인덱스 탭(보관함), 오른쪽은 종이 한 장 (2026-11-29 시안 나)
   const page = [
     h('div', { class: 'intro' },
@@ -305,28 +332,13 @@ function viewInput() {
           : '세기 어려운 항목도 AI로 확인하기. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.',
         Api.mock ? h('em', { text: ' 예시 모드에서는 쓸 수 없어요.' }) : null)),
       h('details', { class: 'settings', id: 'settings' },
-        h('summary', { text: '점검 설정' }),
-        h('label', { class: 'opt', for: 'opt-captions' }, captions, h('span', { text: '사진 설명(캡션)도 글자 수에 넣기' })),
-        h('label', { class: 'opt', for: 'opt-tips' }, tips, h('span', { text: '도움이 될 팁 보기 (키워드를 넣을 자리, 띄어쓰기 안내). 결과와 고칠 것 개수에는 넣지 않아요.' })))),
+        h('summary', { text: '점검 설정' }), options)),
     // 말투 카드와 초안 틀은 점검하기 아래에 접어 둬요
     VOICE && VOICE.view(),
-    // 초안 틀 잡기: 보관함에서 고른 캠페인의 가이드 항목으로 뼈대를 만들어요 (뼈대는 코드로만 만들고 AI를 부르지 않아요).
-    // 로그인·유료 틀은 없어요. 생성형 AI 안내를 봤는지만 이 기기에 기억해요
-    typeof Draft === 'object' && VAULT && S.campaign && S.doc ? Draft.view(S.doc, VOICE && VOICE.get(), {
-      copy: copyText, draft: request => Api.draft(S.doc, request), event: name => Api.event(name), guide: S.guide, experience: experienceList,
-      notice: { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } },
-    }) : null,
+    draftBox,
     S.onboarded && button('사용 안내 다시 보기', 'link', () => { S.onboarded = false; render(); $('onboard').scrollIntoView(); }, { id: 'onboard-open' }),
     getExtension(),
-    Api.mock && h('details', { class: 'samples', id: 'samples' },
-      h('summary', { text: '예시로 해 보기' }),
-      h('div', { class: 'sample-list' }, Api.scenarios.map(s => button(s.name, 'quiet', () => {
-        Object.assign(S, { guide: s.guide, base: clone(s.request), pasteInfo: null, draft: s.request.draft_text, pasted: s.request.draft_text,
-          scenario: s.id, error: null, formPick: null });
-        S.extra.title = s.request.title || '';           // 예시의 제목을 제목 칸에 보여 줘요
-        render();
-        $('check').focus();
-      }, { 'data-sample': s.id })))),
+    samples,
   ];
   return VAULT ? [VAULT.view(S.campaign), h('div', { class: 'page', id: 'page' }, page)] : page;
 }
@@ -387,11 +399,26 @@ async function start() {
   }
   if (!got) return fail('예시 모드에서는 예시 가이드만 점검할 수 있어요. 아래 "예시로 해 보기"를 눌러 주세요.');
   Object.assign(S, { doc: got.doc, original: clone(got.doc), dropped: got.dropped, form: shownForm(got.form), picking: false,
-    scenario: got.scenario || S.scenario, removed: [], extra: { ...fresh(), title: S.extra.title }, last: null, changed: null, judged: null,
+    scenario: got.scenario || S.scenario, removed: [], extra: { ...fresh(), title: S.extra.title, photo: WEBUI ? S.extra.photo : null }, last: null, changed: null, judged: null,
     request: base.request || base, readGuide: guide, aiState: 'reading', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false,
     exp: new Set() });                                // 새 가이드를 읽었으면 "내 경험이 들어갔나요" 체크도 비워요
   await check();
   readRest({ t0, first: Math.round(performance.now() - t0) });   // 2단계: 가이드의 나머지는 AI가 읽고, 오면 이어 붙여요
+}
+
+// "예시로 해 보기"(웹의 새 화면): 미리 만들어 둔 예시 가이드 항목(mock-data.js)으로 바로 점검해요 (2026-12-02 카티 결정).
+// AI를 한 번도 부르지 않아요: 가이드를 다시 읽지 않고(Api.extract를 부르지 않아요), 세기 어려운 항목의 AI 확인도 이 예시에서는 하지 않아요.
+// 진짜 서버에서는 서버의 코드가 점검만 한 번 해요. 예시 모드에서는 저장해 둔 결과를 보여 줘요
+async function runSample(s) {
+  const guide = s.guide.replace(/\r\n?/g, '\n');
+  Object.assign(S, { guide: s.guide, base: clone(s.request), pasteInfo: null, info: null, draft: s.request.draft_text, pasted: s.request.draft_text,
+    campaign: null, error: null, formPick: null, doc: clone(s.doc), original: clone(s.doc), dropped: [], form: shownForm(s.form), picking: false,
+    scenario: s.id, removed: [], extra: { ...fresh(), title: s.request.title || '' }, last: null, changed: null, judged: null,
+    request: clone(s.request), readGuide: guide, sampleGuide: guide, aiState: 'done', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false, exp: new Set() });
+  if (typeof Draft === 'object') Draft.forget();
+  S.busy = 'check';
+  show('busy', 'busy-title');
+  await check();
 }
 
 // 가이드의 나머지 조건(AI가 읽는 것)을 받아 조건 목록을 바꾸고 다시 점검해요. 코드 결과는 그동안 그대로 보여요.
@@ -491,7 +518,8 @@ async function runJudge() {
   const mine = S.res;
   const asked = qualitative(mine.doc);
   S.judgeMsg = '';
-  if (!S.ai || Api.mock || !asked.length) { markChanged(); keepLast(mine.result); render(); return; }
+  // "예시로 해 보기"로 연 예시 가이드는 AI로 확인하지 않아요 (AI를 켜 두었어도요)
+  if (!S.ai || Api.mock || !asked.length || S.sampleGuide === S.readGuide) { markChanged(); keepLast(mine.result); render(); return; }
   const key = JSON.stringify([mine.doc, mine.request]);
   if (S.judged && S.judged.key === key) {
     mine.result = clone(S.judged.result);
