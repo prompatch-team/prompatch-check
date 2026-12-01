@@ -328,5 +328,95 @@ class Make(unittest.TestCase):
                 draft.make(DOC, CARD, [{"kind": "what", "text": "  "}])
 
 
+class ResearchRules(unittest.TestCase):
+    """조사 기준(2026-12-01)을 초안에: 광고 글처럼 쓰지 않기, 가이드 문장을 옮기지 않기, 키워드 되풀이하지 않기, 협찬 문구는 첫 부분에 분명하게."""
+    LATE = "오늘도 읽어 주셔서 감사해요"
+    CLEAR = "업체로부터 음료를 제공받아 작성한 글입니다"
+    VAGUE = "체험단 후기입니다"
+
+    def made(self, conds, blocks=None):
+        doc = {"version": "0.4", "platform": None, "campaign_type": "체험", "conditions": conds}
+        card = {**CARD, "closing": self.LATE}
+        raw = {"title": "하늘계단 카페 다녀온 날", "blocks": blocks or [
+            block("text", part("안녕하세요 모카예요", "style")), block("text", part("하늘계단 카페 라떼가 고소했어요.", "m2")), block("text", part(self.LATE, "style"))]}
+        return doc, draft.fill_fixed(draft.tidy(raw, draft.clean_memo(MEMO), doc, card), doc)
+
+    def verdict(self, doc, made):
+        try:
+            from be import engine
+        except ImportError:
+            self.skipTest("be/engine이 없어요")
+        result = engine.check(doc, draft.to_request(made, conditions=doc))
+        return {**{r["condition_id"]: r["status"] for r in result["results"]}, **{p["rule_id"]: p["status"] for p in result["principles"]}}, result
+
+    def disclosure(self, phrase, position, quote="협찬 문구를 넣어주세요"):
+        c = cond("d", "disclosure", phrase=phrase, position=position)
+        c["guide_quote"] = {"text": quote, "start": 0, "end": len(quote)}
+        return c
+
+    def test_prompt_says_how_not_to_read_like_an_ad(self):
+        for rule in ("광고 글처럼 쓰지 마.", "메모에 아쉬운 점이 있으면 그것도 메모대로 써.", "사라고 권하는 말은 쓰지 마.",
+                     "<conditions>의 항목 이름(label)과 안내 문장을 글에 옮겨 쓰지 마.", "키워드와 제품 이름을 나란히 늘어놓지 마",
+                     "정해진 횟수의 두 배를 넘기지 마."):
+            self.assertIn(rule, draft.SYSTEM_PROMPT, rule)
+        self.assertNotIn("코드가 맨 위에 넣어", draft.SYSTEM_PROMPT)
+
+    def test_disclosure_goes_first_in_clear_words_whatever_the_guide_says(self):
+        """협찬 문구는 첫 부분에 분명한 표현으로 (공정위 지침). 가이드 항목과 원칙 점검(p1)이 모두 잘 지킨 것으로 나와야 해요."""
+        self.assertEqual([draft.clear_disclosure(p) for p in (self.CLEAR, "소정의 원고료를 받았습니다", self.VAGUE, "체험 후기", "", None)],
+                         [True, True, False, False, False, False])
+        shapes = {
+            "협찬 항목이 없는 가이드": ([cond("k", "keyword_count", keywords=["하늘계단 카페"], min=1, pick="any", scope="body")], draft.DISCLOSURE_EXAMPLE, None),
+            "분명한 문구": ([self.disclosure(self.CLEAR, "top")], self.CLEAR, None),
+            "체험단뿐인 문구": ([self.disclosure(self.VAGUE, "top")], draft.DISCLOSURE_EXAMPLE + "\n" + self.VAGUE, None),
+            "분명한 문구를 맨 아래에": ([self.disclosure(self.CLEAR, None, "협찬 문구는 글 맨 아래에 넣어주세요"), cond("h", "hashtag", tags=["#하늘계단카페"], pick="each"),
+                              cond("l", "link", min=1, url="https://example.invalid/cafe")], self.CLEAR, self.CLEAR),
+            "문구 없이 맨 아래에": ([self.disclosure(None, None, "공정위 문구는 글 하단에 넣어주세요")], draft.DISCLOSURE_EXAMPLE, draft.DISCLOSURE_EXAMPLE),
+            "체험단뿐인 문구를 맨 아래에": ([self.disclosure(self.VAGUE, None, "문구는 글 맨 아래에 넣어주세요")], draft.DISCLOSURE_EXAMPLE, self.VAGUE),
+        }
+        for name, (conds, first, last) in shapes.items():
+            doc, made = self.made(conds)
+            texts = [b["text"] for b in made["blocks"]]
+            self.assertEqual(texts[0], first, name)
+            self.assertEqual(texts[-1], last or self.LATE, name)                       # 맨 아래 문구는 마무리 인사보다도 뒤에
+            self.assertTrue(all(p["from"] == ["guide"] and p["unsure"] is None for p in made["blocks"][0]["parts"]), name)
+            self.assertEqual(len(draft.fill_fixed(made, doc)["blocks"]), len(made["blocks"]), name)      # 다시 채워도 또 넣지 않아요
+            status, _ = self.verdict(doc, made)
+            self.assertEqual(status["p1"], "kept", name)
+            if "d" in status:
+                self.assertEqual(status["d"], "kept", name)
+
+    def test_code_never_puts_a_keyword_next_to_itself(self):
+        """실제 초안(2026-12-01)에서 나온 일: 빈칸이 든 문장은 마침표가 없어서 다음 문장과 한 문장으로 읽혀요.
+        코드가 넣는 "키워드 ○○" 문단이 그 문단 바로 옆에 가면 "같은 키워드 반복"이 돼요. 앞뒤 문단 전체를 보고 자리를 골라요."""
+        doc, made = self.made(
+            [cond("k", "keyword_count", keywords=["하늘계단 카페"], min=2, pick="any", scope="body")],
+            [block("text", part(f"하늘계단 카페라서 {draft.BLANK}"), part("라떼가 고소했어요 👍", "m2")), block("text", part("케이크는 조금 달았어요.", "m3"))])
+        texts = [b["text"] for b in made["blocks"]]
+        at = texts.index(f"하늘계단 카페 {draft.BLANK}")
+        self.assertNotIn("하늘계단 카페", texts[at - 1])
+        self.assertTrue(at == len(texts) - 1 or "하늘계단 카페" not in texts[at + 1])
+        status, _ = self.verdict(doc, made)
+        self.assertEqual((status["k"], status["p3"]), ("kept", "kept"))
+
+    def test_draft_is_checked_against_the_guide_sentences(self):
+        """초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검해요. 가이드 글 대신 항목에 딸린 가이드 문장을 써요."""
+        line = "사진은 매장 입구와 창가 자리가 잘 보이게 밝은 낮에 찍어 주세요"
+        ask = cond("j", "judgment", countable=False, question="밝은 낮에 찍었는가")
+        ask["guide_quote"] = {"text": line, "start": 0, "end": len(line)}
+        ask["extra_quotes"] = [{"text": "창가 자리를 꼭 찍어 주세요", "start": 50, "end": 64}]
+        doc, made = self.made([self.disclosure(self.CLEAR, "top"), ask], [block("text", part(line + ".", "m2")), block("text", part("라떼가 고소했어요.", "m2"))])
+        self.assertEqual(draft.guide_lines(doc), "협찬 문구를 넣어주세요\n" + line + "\n창가 자리를 꼭 찍어 주세요")
+        self.assertEqual(draft.to_request(made, conditions=doc)["guide_text"], draft.guide_lines(doc))
+        self.assertNotIn("guide_text", draft.to_request(made))
+        status, result = self.verdict(doc, made)
+        self.assertEqual(status["p8"], "hold")
+        self.assertIn("가이드 문장을 그대로 옮긴 곳", [f["label"] for f in draft.fixable(result)])        # "더 다듬기"에서 내 말로 바꿔 달라고 해요
+        _, clean = self.made([self.disclosure(self.CLEAR, "top"), ask])
+        status, result = self.verdict(doc, clean)
+        self.assertEqual(status["p8"], "kept")                                                          # 가이드가 정한 협찬 문구는 옮긴 것으로 세지 않아요
+        self.assertNotIn("가이드 문장을 그대로 옮긴 곳", [f["label"] for f in draft.fixable(result)])
+
+
 if __name__ == "__main__":
     unittest.main()

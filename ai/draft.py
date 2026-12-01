@@ -10,6 +10,8 @@
 - 보내는 것: 가이드 항목 목록(가이드 전체가 아니에요), 말투 카드, 메모. 본인 글 원문은 받지도 보내지도 않아요.
 - 이 파일은 받은 글을 화면, 로그, 파일에 남기지 않아요.
 - 협찬 문구와 사진 설명은 AI가 쓰지 않아요. 코드가 가이드 문구와 메모의 사진 줄로 채워요.
+- 조사 기준 (2026-12-01): 광고 글처럼 쓰지 않고 겪은 일 중심으로, 가이드 문장을 옮겨 쓰지 않고, 키워드를 되풀이하지 않아요.
+  협찬 문구는 첫 부분에 분명한 표현으로 넣어요 (가이드가 맨 아래를 정했으면 맨 아래에도). 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검해요.
 - 모델: 초안은 claude-sonnet-5-5로 만들고, 거절하면 claude-haiku-5-5로 한 번 더 불러요 (2026-11-29 카티 결정).
 """
 from __future__ import annotations
@@ -17,6 +19,8 @@ from __future__ import annotations
 import json
 import os
 import re
+
+from be import engine as rules
 
 from . import client
 
@@ -46,6 +50,11 @@ SYSTEM_PROMPT = f"""너는 체험단 블로거가 직접 겪은 일을 블로그
 - 빈칸은 글자 하나 바꾸지 말고 "{BLANK}"로만 적어. 괄호 안에 다른 말을 넣지 마.
 - 가이드나 메모에 대해 설명하는 문장("사진 10장을 채우려면…", "메모에 없어서…")은 쓰지 마. 글에는 블로거가 독자에게 하는 말만 있어야 해.
 
+[글의 결] 광고 글처럼 쓰지 마.
+- 블로거가 직접 본 것과 한 일을 겪은 순서대로 써. 좋았던 점만 늘어놓지 말고, 메모에 아쉬운 점이 있으면 그것도 메모대로 써.
+- 홍보 문구("강력 추천", "꼭 사야 하는", "최고의 선택")와 사라고 권하는 말은 쓰지 마. 제품이나 가게를 소개하는 광고 문장처럼 쓰지 마.
+- <conditions>의 항목 이름(label)과 안내 문장을 글에 옮겨 쓰지 마. 글자 그대로 넣는 것은 꼭 넣을 문구, 키워드, 태그, 정해 준 이름 표기뿐이야.
+
 [출처] 문장마다 적어.
 - 글 문단(kind "text")은 parts에 문장을 하나씩 담고, 문장마다 from에 어디서 왔는지 적어.
 - 겪은 일, 느낌, 평가를 말하는 문장에는 그 내용이 적힌 메모 줄의 번호("m3")를 반드시 적어. 사진을 소개하는 문장은 그 사진 줄의 번호를 적어.
@@ -59,8 +68,10 @@ SYSTEM_PROMPT = f"""너는 체험단 블로거가 직접 겪은 일을 블로그
   한 문단에 한 번쯤, 글 전체에 고르게 나눠. 정해진 횟수의 두 배를 넘기지 마. 키워드는 메모 번호가 있는 문장이나 빈칸 문장에 넣어.
   메모 문장만으로 횟수가 모자라면 모자란 채로 둬. 모자란 만큼은 코드가 빈칸 문단으로 채워. 키워드를 넣으려고
   "…추천 글을 쓰기 전", "…을 말씀드리자면" 같은 어색한 말을 만들지 마.
+- 제목: 제목 키워드 항목의 "how"가 "하나를 골라"면 키워드 하나를 한 번만 넣어. 키워드와 제품 이름을 나란히 늘어놓지 마
+  ("○○ 수분크림 건성 수분크림 후기"처럼 쓰지 마). "how"가 "하나하나 모두 써"나 "모두 써"일 때만 여러 개를 넣어.
 - 꼭 넣을 문구는 글자 그대로 한 줄로 써. 쓰면 안 되는 말은 쓰지 마. 이름 표기는 정확히 지켜. 태그 항목이 있으면 글 끝에 태그 줄을 둬.
-- 협찬 문구는 쓰지 마. 코드가 맨 위에 넣어.
+- 협찬 문구는 쓰지 마. 코드가 첫 부분에 넣어 (가이드가 맨 아래라고 했으면 맨 아래에도).
 - 글자 수 항목은 메모로 쓸 수 있는 만큼만 써. 모자라도 지어내서 늘리지 마.
 
 [말투]
@@ -352,10 +363,18 @@ def fill_fixed(draft: dict, conditions: dict) -> dict:
         closing = last and last["parts"] and all(p["from"] == ["style"] for p in last["parts"])
         return len(blocks) - 1 if closing else len(blocks)
 
-    for p in of("disclosure")[:1]:
-        phrase = (p.get("phrase") or "").strip() or DISCLOSURE_EXAMPLE
-        if phrase not in text_of(draft):
-            blocks.insert(0, text_block(phrase, "guide"))
+    # 협찬 문구 (2026-12-01 카티 결정, 조사 기준 B1): 제목이나 첫 부분에, 분명한 표현으로.
+    # - 첫 줄: 가이드 문구가 분명한 표현이면 그 문구, 아니면('체험단'만 있거나 문구가 없으면) 고정 문구. 가이드에 협찬 항목이 없어도 넣어요 (체험단 글이라서요).
+    # - 가이드 문구가 분명하지 않으면 고정 문구 바로 아랫줄(같은 문단)에 가이드 문구도 그대로 둬요 (가이드가 정한 문구라서 빼지 않아요).
+    # - 가이드가 맨 아래라고 했으면 맨 아래에 가이드 문구를 넣고, 첫 부분에도 한 줄 둬요 (맨 아래는 이 함수의 끝에서 넣어요).
+    shown = [c for c in conditions.get("conditions") or [] if c.get("type") == "disclosure"][:1]
+    asked = ((shown[0].get("params") or {}).get("phrase") or "").strip() if shown else ""
+    low = bool(shown) and rules.wants_bottom(shown[0])
+    top = asked if clear_disclosure(asked) else DISCLOSURE_EXAMPLE
+    lead = [s for s in ([top] + ([asked] if asked and asked != top and not low else [])) if s not in text_of(draft)]
+    if lead:                                          # 한 문단에 줄을 나눠 넣어요 (둘 다 첫 문단이어야 점검기가 "맨 위"로 봐요)
+        blocks.insert(0, {"kind": "text", "text": "\n".join(lead), "fixed": True,
+                          "parts": [{"text": s, "from": ["guide"], "unsure": None} for s in lead]})
     for p in of("keyword_count"):
         words = [w for w in p.get("keywords") or [] if isinstance(w, str) and w.strip()]
         need = p.get("min") if isinstance(p.get("min"), int) else 0
@@ -372,11 +391,14 @@ def fill_fixed(draft: dict, conditions: dict) -> dict:
         for word, n in lacking:
             for k in range(max(n, 0)):
                 # 같은 키워드가 이어진 두 문장에 오지 않게 넣어요 (점검 p3). 사진 자리는 문장이 아니라서, 앞뒤의 글 문단을 봐요:
-                # 앞 글 문단의 끝 문장과 뒤 글 문단의 첫 문장에 그 키워드가 없는 자리만 골라요
+                # 앞 글 문단과 뒤 글 문단 어디에도 그 키워드가 없는 자리만 골라요.
+                # 2026-12-01: 전에는 앞 문단의 끝 문장과 뒤 문단의 첫 문장만 봤어요. 빈칸(○○)이 든 문장은 마침표가 없어서 점검기가 다음 문장과
+                # 한 문장으로 읽어요. 그래서 실제 초안에서 키워드가 연달아 나왔어요 (AI에게 고쳐 달라고 해도 코드가 다시 넣었어요)
+                # ponytail: 문단 전체를 봐서 점검보다 조금 엄하게 골라요. 넣을 자리가 모자라면 끝에 넣어요
                 def free(i: int) -> bool:
                     before = next((b for b in reversed(blocks[:i]) if b["parts"]), None)
                     after = next((b for b in blocks[i:] if b["parts"]), None)
-                    return not (before and word in before["parts"][-1]["text"]) and not (after and word in after["parts"][0]["text"])
+                    return not (before and word in before["text"]) and not (after and word in after["text"])
                 spots = [i for i in range(1, len(blocks) + 1) if free(i)]
                 ideal = (k + 1) * len(blocks) / (n + 1)                 # 글 전체에 고르게
                 at = min(spots, key=lambda i: abs(i - ideal)) if spots else tail()
@@ -407,7 +429,24 @@ def fill_fixed(draft: dict, conditions: dict) -> dict:
             add = [] if len(missing) < len(words) else words[:1]
         if add:
             draft["title"] = " ".join([*add, draft["title"]]).strip()
+    if low and blocks[-1]["text"] != (asked or top):       # 맨 아래: 이 줄 뒤에 글이 있으면 점검기가 맨 아래로 보지 않아서, 마무리 인사보다도 뒤에 둬요
+        blocks.append(text_block(asked or top, "guide"))
     return count(draft)
+
+
+def clear_disclosure(phrase: str) -> bool:
+    """협찬이라고 분명히 읽히는 문구인지: 점검기가 아는 대가성 표현(be/phrases.py: 제공받, 협찬, 원고료 …)이 들어 있을 때.
+    '체험단', '체험 후기'만 있는 문구는 아니에요 (공정위 추천·보증 심사지침의 명확하지 않은 문구 예)."""
+    flat = re.sub(r"\s+", "", phrase or "")
+    return any(re.sub(r"\s+", "", term) in flat for term in rules.phrases.DISCLOSURE_TERMS)
+
+
+def guide_lines(conditions: dict) -> str:
+    """가이드 항목마다 딸린 가이드 문장을 이어 붙인 글. 초안을 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검할 때 가이드 글 대신 써요.
+    ponytail: 가이드 글 전체가 아니라 항목으로 뽑힌 문장만 봐요. 초안 요청에 가이드 글을 싣게 되면 그것으로 바꿔요"""
+    quotes = [q.get("text") for c in conditions.get("conditions") or [] for q in [c.get("guide_quote") or {}, *(c.get("extra_quotes") or [])]
+              if isinstance(q, dict)]
+    return "\n".join(dict.fromkeys(q for q in quotes if isinstance(q, str) and q.strip()))
 
 
 def text_of(draft: dict) -> str:
@@ -415,10 +454,11 @@ def text_of(draft: dict) -> str:
     return "\n\n".join(b["text"] for b in draft["blocks"])
 
 
-def to_request(draft: dict, blanks: bool = True) -> dict:
+def to_request(draft: dict, blanks: bool = True, conditions: dict | None = None) -> dict:
     """초안 → 점검 요청(check-request 0.4). 사진·동영상·지도 자리는 점검기가 아는 한 줄("[사진]")로 바꾸고 개수로 세요.
     그래서 사진 수 항목은 "자리를 그만큼 잡았는지"만 봐요. 진짜 사진은 올린 뒤에 다시 점검해야 해요.
-    blanks=False면 빈칸 글자("○○(직접 적어 주세요)")를 뺀 글로 만들어요 (글자 수가 얼마나 모자란지 볼 때)."""
+    blanks=False면 빈칸 글자("○○(직접 적어 주세요)")를 뺀 글로 만들어요 (글자 수가 얼마나 모자란지 볼 때).
+    conditions를 주면 가이드 문장(guide_lines)을 함께 실어서, 점검기가 초안에 가이드 문장을 그대로 옮긴 곳이 있는지도 봐요(p8)."""
     lines, media, links, pos = [], [], [], 0
     for b in draft["blocks"]:
         line = PLACE.get(b["kind"], b["text"] if blanks else b["text"].replace(BLANK, "").strip())
@@ -430,9 +470,13 @@ def to_request(draft: dict, blanks: bool = True) -> dict:
         pos += len(line) + 2                           # 문단 사이는 빈 줄 하나("\n\n")
     text = "\n\n".join(lines)
     n = lambda kind: sum(1 for b in draft["blocks"] if b["kind"] == kind)
-    return {"version": "0.4", "input_mode": "text", "counts_source": "user", "title": draft["title"] or None, "draft_text": text,
-            "photo_count": n("photo"), "video_count": n("video"), "has_map": n("map") > 0, "links": links,
-            "hashtags": list(dict.fromkeys(TAG.findall(text))), "tag_area": [], "media": media}
+    request = {"version": "0.4", "input_mode": "text", "counts_source": "user", "title": draft["title"] or None, "draft_text": text,
+               "photo_count": n("photo"), "video_count": n("video"), "has_map": n("map") > 0, "links": links,
+               "hashtags": list(dict.fromkeys(TAG.findall(text))), "tag_area": [], "media": media}
+    guide = guide_lines(conditions) if conditions else ""
+    if guide:
+        request["guide_text"] = guide
+    return request
 
 
 def progress(draft: dict, result: dict, without_blanks: dict | None = None) -> dict:
@@ -448,9 +492,11 @@ def progress(draft: dict, result: dict, without_blanks: dict | None = None) -> d
 
 def fixable(result: dict) -> list[dict]:
     """AI에게 고쳐 달라고 할 것: 코드 점검에서 "고칠 것"으로 나온 항목의 이름과 설명.
-    글자 수와 "사진에 비해 글이 충분함"은 빼요 (메모가 짧으면 지어내지 않고는 못 채워요. 블로거가 채울 몫이에요)."""
+    글자 수와 "사진에 비해 글이 충분함"은 빼요 (메모가 짧으면 지어내지 않고는 못 채워요. 블로거가 채울 몫이에요).
+    "가이드 문장을 그대로 옮긴 곳"(p8)은 점검에서는 "직접 볼 것"이지만, 초안에서는 AI가 내 말로 바꿔 쓸 수 있어서 넣어요."""
     return [{"label": r["label"], "note": r["note"]} for r in result["results"] + result["principles"]
-            if r["status"] == "missing" and r.get("unit") != "자" and r.get("rule_id") != "p5"]      # p5: 사진에 비해 글이 충분함
+            if (r["status"] == "missing" and r.get("unit") != "자" and r.get("rule_id") != "p5")      # p5: 사진에 비해 글이 충분함
+            or (r.get("rule_id") == "p8" and r["status"] == "hold")]
 
 
 def make(conditions: dict, card: dict | None, memo, fix: list[dict] | None = None, previous: dict | None = None,

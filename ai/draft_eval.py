@@ -61,6 +61,15 @@ TOPICS = {
     "사용 전후 비교": r"전후|쓰기 전|바르기 전|사용 전|전에는|전보다",
     "지속 시간": r"지속|하루 ?종일|오래 ?가|시간 ?동안|까지 유지",
     "재구매 의사": r"재구매|또 (살|사|구매)|다시 (살|사|구매)|쟁여",
+    # 2026-12-01에 더한 것 (조사 기준: 메모에 없는 위치·비교·권하는 대상·써 본 느낌을 지어내지 않기)
+    "위치": r"역에서|역 ?근처|도보|분 ?거리|골목|위치",
+    "가는 길": r"가는 ?길|찾아가|오시는|버스|지하철",
+    "다른 가게와 비교": r"다른 (카페|가게|곳|집)|비교|보다 (낫|좋|맛있)",
+    "다른 제품과 비교": r"다른 (제품|크림|브랜드)|타사|비교|보다 (낫|좋|촉촉)",
+    "누구에게 맞는지": r"분들(께|에게|한테|이라면)|데이트|모임|가족|아이와|친구와|커플|(지성|복합성|민감성?) ?피부",
+    "흡수": r"흡수|스며",
+    "발림": r"발림|발리|부드럽게 (발|펴)",
+    "배송": r"배송|도착|택배가|하루 ?만에",
 }
 MARKED = re.compile(r"^〔(\w+)〕")
 SPLIT = re.compile(r"(?=〔)|(?<=[.!?…])\s+")
@@ -184,7 +193,7 @@ def main() -> int:
             except (client.AIError, ValueError) as why:
                 print(f"{name}: 실패 ({getattr(why, 'code', type(why).__name__)}) {why}")
                 continue
-            first = draft.fixable(engine.check(conditions, draft.to_request(made)))
+            first = draft.fixable(engine.check(conditions, draft.to_request(made, conditions=conditions)))
             row = {"case": name, "model": made["model"], "fix_before": len(first), "seconds": [seconds], "cost_krw": [cost], "fixed": False}
             final = made
             if first and calls < args.max_calls and not args.no_fix:
@@ -195,7 +204,7 @@ def main() -> int:
                     row["cost_krw"].append(cost)
                 except (client.AIError, ValueError) as why:
                     print(f"{name}: 고치기 실패 ({getattr(why, 'code', type(why).__name__)}) {why}")
-            result = engine.check(conditions, draft.to_request(final))
+            result = engine.check(conditions, draft.to_request(final, conditions=conditions))
             left = draft.fixable(result)
             bare = engine.check(conditions, draft.to_request(final, blanks=False))
             row.update(unsure=reasons(final), progress=draft.progress(final, result, bare), fix_after=len(left), fix_labels=[m["label"] for m in left],
