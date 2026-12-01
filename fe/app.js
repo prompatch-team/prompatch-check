@@ -46,7 +46,8 @@ const S = {
   tips: true, tipsOpen: false,      // 도움이 될 팁: 보기(설정에서 끌 수 있어요), 펼쳐 둠(펼쳤을 때만 원고에 표시)
   extra: fresh(),                   // 결과 화면의 "점검에 필요한 것"에서 받은 값
   judging: false, judgeMsg: '', judged: null, last: null, changed: null,
-  // 사진 확인(확장에서만): idle → running → done | need-icon(권한이 없어 건너뜀) | failed. photoDone: 지난 사진 결과(패널이 열려 있는 동안만)
+  // 사진 확인(확장에서만): idle → running → done | need-icon(권한이 없어 건너뜀) | failed.
+  // photoDone: 지난 사진 결과(패널이 열려 있는 동안만). 글의 사진이 그대로일 때만 써요 (사진을 넣거나 빼거나 바꾸면 버려요)
   photo: { state: 'idle' }, photoDone: null,
   selected: null,
   campaign: null,                   // 보관함에서 고른(또는 방금 넣은) 캠페인
@@ -488,50 +489,62 @@ function photoNeeds(res) {
   const p1 = res.result.principles.find(p => p.rule_id === 'p1');
   return { find: !(p1 && p1.status === 'kept' && p1.draft_spans.length), show: res.doc.conditions.some(isSubject) };
 }
-// 사진 결과가 어느 코드 결과에 붙는 것인지 (이것이 달라지면 지난 사진 결과를 쓰지 않아요)
-function photoBasis(res) {
+// 지난 사진 결과는 세 조각으로 기억해요 (S.photoDone). 글의 사진이 그대로일 때만 쓰고, 조각마다 다시 물을 때가 달라요.
+// - found: 1차(다시 볼 번호, 얼굴·차 번호 팁). 사진만 보면 되는 답이라 가이드가 바뀌어도 그대로 써요
+// - read: 2차(협찬 표시 항목). 협찬 쪽 코드 결과나 가이드의 협찬 문구 항목이 달라지면 다시 물어요
+// - show: 사진 내용 항목. 가이드의 사진 내용 항목이 달라지면 다시 물어요 (가이드만 바꾸면 이것만 다시 해요)
+function readBasis(res) {
   const p1 = res.result.principles.find(p => p.rule_id === 'p1');
-  const loose = new Set(res.doc.conditions.filter(c => c.type === 'disclosure' && c.countable && !(c.params || {}).phrase).map(c => c.id));
-  return JSON.stringify([p1 && [p1.status, p1.draft_spans.length],
-    res.result.results.filter(r => loose.has(r.condition_id)).map(r => [r.condition_id, r.status, r.draft_spans.length]),
-    res.doc.conditions.filter(isSubject).map(c => [c.id, c.params.min, c.params.subject])]);
+  const guide = res.doc.conditions.filter(c => c.type === 'disclosure');
+  const loose = new Set(guide.filter(c => c.countable && !(c.params || {}).phrase).map(c => c.id));
+  return JSON.stringify([p1 && [p1.status, p1.draft_spans.length], guide.map(c => [c.id, (c.params || {}).phrase, (c.params || {}).position]),
+    res.result.results.filter(r => loose.has(r.condition_id)).map(r => [r.condition_id, r.status, r.draft_spans.length])]);
+}
+const showBasis = res => JSON.stringify(res.doc.conditions.filter(isSubject).map(c => [c.id, c.params.min, c.params.subject]));
+// 지금 코드 결과에 붙여도 되는 조각만 골라요
+function photoParts(res) {
+  const done = S.photoDone, need = photoNeeds(res);
+  if (!done || !S.ai) return {};
+  return { found: need.find ? done.found : null, read: need.find && done.read && done.read.basis === readBasis(res) ? done.read : null,
+    show: need.show && done.show && done.show.basis === showBasis(res) ? done.show : null };
 }
 // 화면에 그릴 결과: 코드로 센 결과에 사진 확인 조각을 덧붙인 것
 function shownResult() {
-  const { result } = S.res, done = S.photoDone;
-  if (!done || !S.ai || done.basis !== photoBasis(S.res)) return result;
+  const { result } = S.res, { found, read, show } = photoParts(S.res);
+  if (!found && !read && !show) return result;
+  const results = [...(read ? read.results : []), ...(show ? show.results : [])];
   const swap = (items, key, patch) => items.map(item => patch.find(p => p[key] === item[key]) || item);
-  return { ...result, principles: swap(result.principles, 'rule_id', done.patch.principles),
-    results: swap(result.results, 'condition_id', done.patch.results), tips: [...(result.tips || []), ...done.patch.tips] };
+  return { ...result, principles: swap(result.principles, 'rule_id', read ? read.principles : []),
+    results: swap(result.results, 'condition_id', results), tips: [...(result.tips || []), ...(found ? found.tips : [])] };
 }
 function setPhoto(state, more = {}) {
   S.photo = { state, ...more };
   if (S.view === 'result') render();
 }
-// 서버에 물어 조각을 받아요. 보내는 것은 번호, 종류, 맨 위인지, 잘라 줄인 사진뿐이에요 (사진 주소는 보내지 않아요)
-async function askPhotos(res, need, pictures) {
-  const patch = { principles: [], results: [], tips: [] };
+// 서버에 물어 조각을 받아요 (ask에 적힌 것만). 보내는 것은 번호, 종류, 맨 위인지, 잘라 줄인 사진뿐이에요 (사진 주소는 보내지 않아요)
+async function askPhotos(res, ask, pictures, done) {
   const pack = (list, stage) => Promise.all(list.slice(0, PHOTO_MAX).map(async p =>
     ({ n: p.n, kind: p.kind, top: p.top, image: await p.image(PHOTO_PX[stage], PHOTO_BYTES[stage]) })));
   const base = { version: res.request.version };
-  if (need.find) {
+  if (ask.find) {
     const found = await Api.photos({ ...base, stage: 'find', pictures: await pack(pictures, 'find') });
-    patch.tips = found.tips;
-    const again = pictures.filter(p => found.flagged.includes(p.n));
-    if (again.length) {
-      const read = await Api.photos({ ...base, stage: 'read', pictures: await pack(again, 'read'), conditions: res.doc, request: res.request });
-      patch.principles = read.principles;
-      patch.results.push(...read.results);
-    }
+    done.found = { flagged: found.flagged, tips: found.tips };
+  }
+  if (ask.read) {
+    const again = pictures.filter(p => done.found.flagged.includes(p.n));
+    const read = again.length ? await Api.photos({ ...base, stage: 'read', pictures: await pack(again, 'read'), conditions: res.doc, request: res.request })
+      : { principles: [], results: [] };
+    done.read = { basis: readBasis(res), principles: read.principles, results: read.results };
   }
   const photos = pictures.filter(p => p.kind === 'photo');
-  if (need.show && photos.length) {
-    const shown = await Api.photos({ ...base, stage: 'show', pictures: await pack(photos, 'show'), conditions: res.doc, request: res.request });
-    patch.results.push(...shown.results);
+  if (ask.show) {
+    const shown = photos.length ? await Api.photos({ ...base, stage: 'show', pictures: await pack(photos, 'show'), conditions: res.doc, request: res.request })
+      : { results: [] };
+    done.show = { basis: showBasis(res), results: shown.results };
   }
-  return patch;
 }
 // 코드 결과(와 가이드의 나머지)가 다 나온 뒤에 한 번 불러요. 같은 사진·같은 코드 결과면 다시 찍지도 묻지도 않아요.
+// 사진을 넣거나 빼거나 바꿨으면 새 사진만 찍고(찍어 둔 것은 extension/capture.js가 사진 주소로 기억해요) AI에는 다시 물어요.
 async function runPhotos() {
   const mine = S.res;
   if (!PHOTOS || !S.ai || Api.mock || !mine) {             // 꺼져 있으면 찍지도 묻지도 않아요
@@ -546,15 +559,18 @@ async function runPhotos() {
     const listed = await PHOTOS.list();                  // 사진 자리만 읽어요 (찍지 않아요)
     if (S.res !== mine) return;
     if (listed.status !== 'ok') return setPhoto(listed.status === 'none' ? 'idle' : 'failed');
-    const basis = photoBasis(mine);
-    if (S.photoDone && S.photoDone.signature === listed.signature && S.photoDone.basis === basis) return setPhoto('done', { skipped: S.photoDone.skipped, cut: listed.cut });
-    S.photoDone = null;
+    // 글의 사진이 달라졌으면(넣음, 뺌, 바꿈) 지난 사진 결과를 버려요
+    if (!S.photoDone || S.photoDone.signature !== listed.signature) S.photoDone = { signature: listed.signature, found: null, read: null, show: null, skipped: [] };
+    const done = S.photoDone;
+    const ask = { find: need.find && !done.found, read: need.find && !(done.found && done.read && done.read.basis === readBasis(mine)),
+      show: need.show && !(done.show && done.show.basis === showBasis(mine)) };
+    if (!ask.find && !ask.read && !ask.show) return setPhoto('done', { skipped: done.skipped, cut: listed.cut });
     setPhoto('running');
-    const shot = await PHOTOS.capture(listed);           // 권한을 먼저 보고, 움직이며 찍고, 제자리로 되돌려요
+    const shot = await PHOTOS.capture(listed);           // 새 사진만 찍어요. 권한을 먼저 보고, 움직이며 찍고, 제자리로 되돌려요
     if (shot.status === 'no-permission') return setPhoto('need-icon', { tabId: shot.tabId });
     if (shot.status !== 'ok') return setPhoto('failed');
-    const patch = await askPhotos(mine, need, shot.pictures);
-    S.photoDone = { signature: listed.signature, basis, patch, skipped: shot.skipped };
+    done.skipped = shot.skipped;
+    await askPhotos(mine, ask, shot.pictures, done);
     setPhoto('done', { skipped: shot.skipped, cut: listed.cut });
   } catch {
     setPhoto('failed');                                  // 코드로 센 결과는 그대로 둬요

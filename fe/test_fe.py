@@ -669,7 +669,12 @@ class PhotoCheck(unittest.TestCase):
         self.assertNotIn(".result.principles =", photo)
         self.assertNotIn("keepLast(", photo)                                   # 보관함의 지난 결과에도 넣지 않아요
         self.assertIn("catch {\n    setPhoto('failed');", photo)                # 실패하면 한 줄만. 코드 결과는 그대로
-        self.assertIn("done.basis !== photoBasis(S.res)", photo)               # 코드 결과가 달라지면 지난 사진 결과를 쓰지 않아요
+        # 코드 결과나 가이드가 달라지면 그 조각의 지난 사진 결과를 쓰지 않아요. 글의 사진이 달라지면 모두 버려요
+        self.assertIn("done.read.basis === readBasis(res) ? done.read : null", photo)
+        self.assertIn("done.show.basis === showBasis(res) ? done.show : null", photo)
+        self.assertIn("if (!S.photoDone || S.photoDone.signature !== listed.signature) S.photoDone = { signature: listed.signature, found: null, read: null, show: null, skipped: [] };", photo)
+        # 가이드만 바뀌면 사진 내용 항목만 다시 물어요: 1차(found)는 사진만 보는 답이라 가이드와 상관없이 써요
+        self.assertIn("const ask = { find: need.find && !done.found,", photo)
 
     def test_only_number_kind_place_and_cut_picture_are_sent(self):
         """사진 주소는 보내지 않아요. 보내는 것은 번호, 종류, 맨 위인지, 잘라 줄인 사진뿐이에요."""
