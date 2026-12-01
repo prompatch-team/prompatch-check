@@ -210,7 +210,8 @@ app = FastAPI(title="PromPatch", docs_url=None, redoc_url=None, openapi_url=None
 @app.middleware("http")
 async def guard(request: Request, call_next):
     length = request.headers.get("content-length")
-    if length and length.isdigit() and int(length) > (MAX_PHOTO_BODY if request.url.path == PHOTO_PATH else MAX_BODY):
+    # 서버 앞단이 주소 앞에 경로를 붙여 넘겨도(/prod/api/photos) 맞게, 주소의 끝으로 봐요
+    if length and length.isdigit() and int(length) > (MAX_PHOTO_BODY if request.url.path.endswith(PHOTO_PATH) else MAX_BODY):
         return JSONResponse({"error": "보낸 내용이 너무 커요."}, status_code=413)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"

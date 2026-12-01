@@ -203,13 +203,21 @@ class Subjects(PhotoCase):
 
     def test_code_counts_the_numbers_the_ai_picked(self):
         enough = self.show([{"id": "c1", "pictures": [2, 4]}])["results"]
-        self.assertEqual([(r["condition_id"], r["status"]) for r in enough], [("c1", "kept")])
-        self.assertTrue(enough[0]["note"].startswith("AI 참고: 가이드가 말한 사진으로 보이는 것이 2장 있어요 (2·4번째 그림). 가이드 2장 이상"))
+        self.assertEqual([(r["condition_id"], r["status"]) for r in enough], [("c1", "hold")])     # 장수가 맞아도 직접 볼 것까지예요
+        self.assertTrue(enough[0]["note"].startswith(
+            "AI 참고: 가이드가 말한 사진으로 보이는 것이 2장 있어요 (2·4번째 그림). 맞는지 사진을 보고 직접 확인해 주세요. 가이드 2장 이상"))
         short = self.show([{"id": "c1", "pictures": [3, 9]}])["results"][0]          # 9번은 보낸 적 없는 번호라 버려요
         self.assertEqual(short["status"], "hold")                                    # 모자라도 고칠 것이 아니라 직접 볼 것
         self.assertIn("1장이에요 (3번째 그림). 가이드 2장 이상. 사진을 보고 직접 확인해 주세요", short["note"])
         none = self.show([{"id": "c1", "pictures": []}])["results"][0]
         self.assertEqual((none["status"], "0장이에요. 가이드 2장 이상" in none["note"]), ("hold", True))
+
+    def test_ai_alone_never_makes_a_photo_item_kept_or_missing(self):
+        """AI가 사진을 몇 장 고르든, 사진 내용 항목은 직접 볼 것이에요 (잘 지킨 것도, 고칠 것도 되지 않아요)."""
+        asked = [cond("c1", "photo_count", countable=False, min=2, subject="매장 외관")]
+        for found in ([], [1], [1, 2], [1, 2, 3, 4, 5]):
+            (item,) = photos.subject_patch(asked, {"c1": found})
+            self.assertEqual(item["status"], "hold", found)
 
     def test_unanswered_items_are_left_alone_and_no_subject_means_no_ai_call(self):
         self.assertEqual(self.show([{"id": "c2", "pictures": [2]}])["results"], [])
@@ -328,6 +336,17 @@ class Limits(PhotoCase):
         self.assertEqual(self.ask("find", fits).status_code, 200)
         too_big = self.client.post("/api/photos", content=b"{" + b" " * server.MAX_PHOTO_BODY + b"}", headers={"content-type": "application/json"})
         self.assertEqual(too_big.status_code, 413)
+
+    def test_size_limit_follows_the_address_even_with_a_path_in_front(self):
+        """서버 앞단이 주소 앞에 경로를 붙여 넘겨도(/prod/api/photos) 사진 확인 주소의 크기 한도가 그대로예요."""
+        from fastapi.testclient import TestClient
+        self.answers["find"] = {"text": [], "disclosure": [], "face": [], "plate": []}
+        fits = [{**picture(n), "image": base64.b64encode(b"\xff\xd8\xff" + b"0" * 50_000).decode("ascii")} for n in range(1, 11)]
+        fronted = TestClient(server.app, raise_server_exceptions=False, root_path="/prod")
+        r = fronted.post("/api/photos", json={"version": "0.4", "stage": "find", "pictures": fits})
+        self.assertEqual(r.status_code, 200, r.text)
+        big = "가" * 200_000
+        self.assertEqual(fronted.post("/api/check", json={"conditions": doc(), "request": request(), "pad": big}).status_code, 413)
 
     def test_photo_calls_have_their_own_limit(self):
         self.answers["find"] = {"text": [], "disclosure": [], "face": [], "plate": []}
