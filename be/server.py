@@ -576,7 +576,8 @@ async def api_draft(request: Request):
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
     except ValueError:
         raise Problem(422, "경험 메모를 적어 주세요.") from None
-    result = engine.check(conditions, ai_draft.to_request(made))
+    # 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검해요. 가이드 글 전체는 받지 않아서, 항목에 딸린 가이드 문장으로 봐요 (AI로 더 보내는 것은 없어요)
+    result = engine.check(conditions, ai_draft.to_request(made, conditions=conditions))
     # "글 X자 더"는 빈칸(○○…)을 뺀 글로 세요. 빈칸은 블로거가 채울 자리라 쓴 글자가 아니에요
     made["progress"] = ai_draft.progress(made, result, engine.check(conditions, ai_draft.to_request(made, blanks=False)))
     made["fix"] = [] if fixing else ai_draft.fixable(result)       # 고치기는 한 번만 해요

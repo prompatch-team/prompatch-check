@@ -70,6 +70,20 @@ class DraftApi(ServerCase):
         for text in ("라떼", "친절", "모카", "당근케이크"):
             self.assertNotIn(text, everything)
 
+    def test_draft_is_checked_for_copied_guide_sentences_too(self):
+        """2026-12-01 조사 기준: 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검하고, 걸리면 "더 다듬기"에 넣어요."""
+        label = "가이드 문장을 그대로 옮긴 곳"
+        self.assertNotIn(label, [f["label"] for f in self.draft().json()["fix"]])
+        line = "사진은 매장 입구와 창가 자리가 잘 보이게 밝은 낮에 찍어 주세요"       # 지어낸 가이드 문장
+        doc = json.loads(json.dumps(DOC))
+        doc["conditions"].append({"id": "x1", "type": "judgment", "label": "사진 찍는 법", "countable": False, "params": {"question": "밝은 낮에 찍었는가"},
+                                  "guide_quote": {"text": line, "start": 0, "end": len(line)}})
+        copied = {"title": "전포동 카페 하늘계단", "blocks": [{"kind": "text", "parts": [part(line + ".", "m1")]}]}
+        with mock.patch.object(ai_draft, "call_llm", lambda request: (copied, None)):
+            r = self.post("/api/draft", {"conditions": doc, "request": REQUEST})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn(label, [f["label"] for f in r.json()["fix"]])
+
     def test_fixing_is_a_separate_request_and_happens_once(self):
         first = self.draft().json()
         r = self.draft(fix=first["fix"], previous={"title": first["title"], "blocks": first["blocks"]})
