@@ -1,0 +1,189 @@
+{
+  "version": "0.4",
+  "stage": "read",
+  "pictures": [
+    {
+      "n": 1,
+      "kind": "banner",
+      "top": true,
+      "image": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAcADgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD0miivnqsSz6For56oouFj6For56oouFj6FooooAK89/4Vj/1Gf/JX/wCzr0KigDz3/hWP/UZ/8lf/ALOj/hWP/UZ/8lf/ALOvQqKAPPf+FY/9Rn/yV/8As6P+FY/9Rn/yV/8As69CooAKKKKAP//Z"
+    }
+  ],
+  "conditions": {
+    "version": "0.4",
+    "guide_id": "sample-moraeal",
+    "platform": null,
+    "campaign_type": "체험",
+    "conditions": [
+      {
+        "id": "c1",
+        "type": "keyword_count",
+        "label": "필수 키워드 \"전포동 카페\" 5회 이상",
+        "countable": true,
+        "params": {
+          "keywords": [
+            "전포동 카페"
+          ],
+          "min": 5,
+          "pick": "any",
+          "scope": "body"
+        },
+        "guide_quote": {
+          "text": "필수 키워드 \"전포동 카페\"를 본문에 5회 이상 넣어 주세요.",
+          "start": 137,
+          "end": 171
+        }
+      },
+      {
+        "id": "c2",
+        "type": "length",
+        "label": "본문 공백 제외 450자 이상",
+        "countable": true,
+        "params": {
+          "min": 450,
+          "count_spaces": false
+        },
+        "guide_quote": {
+          "text": "본문은 공백 제외 450자 이상으로 작성해 주세요.",
+          "start": 175,
+          "end": 203
+        }
+      },
+      {
+        "id": "c3",
+        "type": "photo_count",
+        "label": "사진 10장 이상",
+        "countable": true,
+        "params": {
+          "min": 10
+        },
+        "guide_quote": {
+          "text": "사진은 10장 이상 올려 주세요.",
+          "start": 207,
+          "end": 225
+        }
+      },
+      {
+        "id": "c4",
+        "type": "disclosure",
+        "label": "글 첫 부분에 대가성 문구",
+        "countable": true,
+        "params": {
+          "phrase": "업체로부터 음료를 제공받아 작성한 글입니다",
+          "position": "top"
+        },
+        "guide_quote": {
+          "text": "글 첫 부분에 \"업체로부터 음료를 제공받아 작성한 글입니다\" 문구를 넣어 주세요.",
+          "start": 253,
+          "end": 298
+        }
+      },
+      {
+        "id": "c5",
+        "type": "map",
+        "label": "글 하단에 지도 첨부",
+        "countable": true,
+        "params": {
+          "position": "bottom"
+        },
+        "guide_quote": {
+          "text": "글 하단에 매장 지도를 첨부해 주세요.",
+          "start": 302,
+          "end": 323
+        }
+      },
+      {
+        "id": "c6",
+        "type": "judgment",
+        "label": "매장 분위기와 좌석에 대한 느낌",
+        "countable": false,
+        "params": {
+          "question": "매장 분위기와 좌석에 대한 느낌이 있는가"
+        },
+        "guide_quote": {
+          "text": "매장 분위기와 좌석에 대한 솔직한 느낌을 적어 주세요.",
+          "start": 327,
+          "end": 357
+        }
+      },
+      {
+        "id": "c7",
+        "type": "judgment",
+        "label": "다른 카페와 비교하지 않기",
+        "countable": false,
+        "params": {
+          "question": "다른 카페와 비교하는 내용이 없는가"
+        },
+        "guide_quote": {
+          "text": "다른 카페와 비교하는 내용은 넣지 말아 주세요.",
+          "start": 361,
+          "end": 387
+        }
+      },
+      {
+        "id": "c8",
+        "type": "photo_count",
+        "label": "매장 외관 사진 1장 포함",
+        "countable": false,
+        "params": {
+          "min": 1,
+          "subject": "매장 외관"
+        },
+        "guide_quote": {
+          "text": "매장 외관 사진 1장을 꼭 포함해 주세요.",
+          "start": 226,
+          "end": 249
+        }
+      }
+    ]
+  },
+  "request": {
+    "version": "0.4",
+    "input_mode": "text",
+    "counts_source": "user",
+    "title": null,
+    "draft_text": "업체로부터 음료를 제공받아 작성한 글입니다.\n\n주말 오후에 전포동 카페 거리를 걷다가 모래알 카페에 들렀어요. 큰 창으로 햇빛이 길게 들어와서 들어가자마자 기분이 좋아지는 곳이었어요.\n\n[사진]\n[사진]\n\n창가 자리는 콘센트가 있어서 노트북을 펴 두기 좋았고, 안쪽에는 여럿이 앉을 수 있는 긴 테이블이 있었어요. 음악 소리가 크지 않아서 대화하기도 편했어요.\n\n[사진]\n[사진]\n[사진]\n\n시그니처 메뉴인 모래알 라떼는 우유 맛이 진하고 단맛이 적었어요. 위에 올라간 흑당 크림도 너무 달지 않아서 끝까지 맛있게 마셨어요. 같이 간 친구는 바닐라 빈 라떼를 골랐는데, 바닐라 향이 은은해서 좋았다고 해요.\n\n[사진]\n[사진]\n\n디저트는 매일 아침 매장에서 굽는다고 해요. 소금빵과 버터 쿠키를 먹어 봤는데 소금빵은 겉이 바삭하고 속이 쫄깃했어요. 오후 늦게 가면 몇 가지는 다 팔리고 없다고 하니 디저트가 목적이라면 일찍 가는 게 좋아요.\n\n[사진]\n\n전포동 카페 중에서 조용히 오래 머물 곳을 찾는다면 한 번 가 볼 만한 곳이에요. 주차는 근처 공영 주차장을 쓰면 되고, 역에서는 걸어서 7분 정도 걸려요. 다음에는 평일 오전에 전포동 카페 투어를 하면서 다시 들러 보려고요.\n",
+    "photo_count": 8,
+    "video_count": null,
+    "has_map": false,
+    "links": [],
+    "hashtags": [],
+    "tag_area": [],
+    "media": [
+      {
+        "kind": "photo",
+        "start": 104
+      },
+      {
+        "kind": "photo",
+        "start": 109
+      },
+      {
+        "kind": "photo",
+        "start": 203
+      },
+      {
+        "kind": "photo",
+        "start": 208
+      },
+      {
+        "kind": "photo",
+        "start": 213
+      },
+      {
+        "kind": "photo",
+        "start": 341
+      },
+      {
+        "kind": "photo",
+        "start": 346
+      },
+      {
+        "kind": "photo",
+        "start": 472
+      }
+    ],
+    "banner_count": null,
+    "banner_top": null
+  }
+}
