@@ -4,6 +4,7 @@
 - 지키는 선: 누를 때만 읽는지(늘 넣어 두는 코드 없음), 읽기만 하는지, 내 글을 저장하지 않는지.
 - 캠페인 보관함: 가이드와 읽은 항목만 확장 안에 두는지, 다시 열어도 남는지, 지울 날이 지나면 지워지는지.
 - 브라우저 시험: 만든 확장을 진짜로 띄우고(가짜 AI 서버), 지어낸 글쓰기 화면 글로 점검해서 붙여 넣기와 같은 요청이 나오는지.
+- 사진 표시(PhotoMarks): 같은 임시 그림을 쓰는 서로 다른 사진(늦게 불러오기)이 같은 사진으로 묶이지 않는지. 주소 글자만 지어낸 것이라 사진을 불러오지 않아요.
 - 사진 확인 브라우저 시험: 지어낸 글쓰기 화면(samples/photos/의 그려서 만든 사진)을 탭으로 띄워 진짜로 움직이고 찍어요.
   AI 확인을 끄면 찍기 0번인지, 권한이 없으면 화면을 움직이지 않는지, 실패해도 코드 결과가 그대로이고 스크롤이 돌아오는지.
   네이버 화면은 열지 않아요. 편집 영역을 읽는 부분만 지어낸 예시(samples/editor/editor-test.html)로 바꿔 끼워요.
@@ -882,6 +883,70 @@ class InBrowserPhotos(unittest.TestCase):
         # 15. 찍는 동안 탭이 바뀌면 멈춰요 (다른 탭을 찍어 보내지 않아요). 블로거가 움직인 것이 아니라서 스크롤은 되돌려요
         switched = got["switched"]
         self.assertEqual((switched["photo"], switched["same"], switched["server"]["photos"]), ("failed", True, cut["server"]["photos"]))
+
+
+# 모든 사진이 같이 쓰는 임시 그림 (1x1). 늦게 불러오기를 흉내 내요
+BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+
+
+def editor_page(*pictures: tuple[str, str]) -> str:
+    """지어낸 글쓰기 화면: 사진 블록만 있어요. pictures는 (사진 요소의 속성, 감싼 요소의 속성)이에요."""
+    blocks = "".join(f'<div class="se-component se-image"><div class="se-module se-module-image"{wrap}>'
+                     f'<img class="se-image-resource" {attrs} width="300" height="200"></div></div>' for attrs, wrap in pictures)
+    return f'<div class="__se-unit"></div><div class="se-main-container">{blocks}</div>'
+
+
+class PhotoMarks(unittest.TestCase):
+    def test_different_pictures_behind_one_placeholder_are_told_apart(self):
+        """같은 사진인지 알아보는 표시(ppList의 id): 진짜 주소가 없는 임시 그림끼리는 같은 사진으로 묶지 않아요."""
+        browser = find_browser()
+        if not browser:
+            self.skipTest("엣지나 크로미움을 찾지 못했어요. EDGE 환경 변수에 경로를 넣으면 돌려요")
+        a, b = "https://example.invalid/photo-a.jpg", "https://example.invalid/photo-b.jpg"
+        wrap = lambda src: f" data-linkdata='{{\"src\":\"{src}\"}}'"
+        cases = {
+            "real": editor_page((f'src="{a}"', ""), (f'src="{b}"', "")),
+            "lazy": editor_page((f'src="{BLANK}" data-lazy-src="{a}"', ""), (f'src="{BLANK}" data-lazy-src="{b}"', "")),
+            "other_attr": editor_page((f'src="{BLANK}" data-original="{a}"', ""), (f'src="{BLANK}" data-original="{b}"', "")),
+            "wrapper": editor_page((f'src="{BLANK}"', wrap(a)), (f'src="{BLANK}"', wrap(b))),
+            "bare": editor_page((f'src="{BLANK}"', ""), (f'src="{BLANK}"', "")),              # 가를 것이 자리뿐인 경우
+            "swapped": editor_page((f'src="{BLANK}" data-original="{a}"', ""), (f'src="{BLANK}" data-original="{a}"', "")),
+            "twice": editor_page((f'src="{a}"', ""), (f'src="{a}"', "")),                   # 같은 사진을 두 번 넣음
+            "selected": editor_page((f'src="{BLANK}" data-original="{a}" class="se-is-selected" style="outline:1px"', ""),
+                                    (f'src="{BLANK}" data-original="{b}"', "")),
+            "one": editor_page((f'src="{BLANK}"', ""), (f'src="{a}"', "")),
+        }
+        capture = read("capture.js")
+        pp_list = capture[capture.index("function ppList()"):capture.index("// 찍기 전에:")]
+        script = ("const SRC = " + json.dumps(pp_list) + "; const CASES = " + json.dumps(cases) + ";\n"
+                  "(async () => { const out = {};\n"
+                  " for (const [name, body] of Object.entries(CASES)) {\n"
+                  "  const f = document.createElement('iframe'); f.srcdoc = '<!doctype html><body>' + body; document.body.append(f);\n"
+                  "  await new Promise(r => f.onload = r);\n"
+                  "  out[name] = f.contentWindow.eval(SRC + '; ppList()').map(t => t.id);\n"
+                  " }\n"
+                  " document.getElementById('out').textContent = JSON.stringify(out); })();")
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            page = Path(tmp) / "marks.html"
+            page.write_text(f'<!doctype html><meta charset="utf-8"><body><pre id="out"></pre><script>{script}</script>', encoding="utf-8")
+            done = subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={tmp}/profile",
+                                   "--virtual-time-budget=4000", "--dump-dom", page.as_uri()], capture_output=True, timeout=120)
+        found = re.search(r'<pre id="out">(\{.*?\})</pre>', done.stdout.decode("utf-8", "replace"), re.S)
+        self.assertTrue(found, "브라우저에서 결과를 받지 못했어요")
+        got = json.loads(found.group(1).replace("&quot;", '"').replace("&amp;", "&"))
+        for name in ("real", "lazy", "other_attr", "wrapper", "bare", "selected", "one"):
+            self.assertNotEqual(got[name][0], got[name][1], name)               # 서로 다른 사진은 표시가 달라요
+        self.assertEqual(got["twice"][0], got["twice"][1])                      # 진짜 주소가 같으면 같은 사진이에요 (한 번만 찍어요)
+        # 임시 그림 아래의 사진을 같은 자리에서 바꾸면 표시가 바뀌어요 (예전에 찍은 것을 다시 쓰지 않아요)
+        self.assertNotEqual(got["other_attr"][1], got["swapped"][1])
+        self.assertEqual(got["other_attr"][0], got["swapped"][0])               # 바꾸지 않은 사진은 그대로예요
+        # 고르기만 해서 class, style이 바뀐 것은 같은 사진이에요
+        self.assertEqual(got["selected"][0], got["other_attr"][0])
+        # 진짜 주소가 있는 사진과 늦게 불러오기의 진짜 주소가 여섯 속성에 있는 사진은 예전과 같은 방식이에요 (주소만으로 알아봐요)
+        self.assertEqual(got["real"][0], got["twice"][0])
+        code = re.sub(r"//.*", "", pp_list)
+        self.assertIn("const placeholder = el => !WHERE.some(name => { const v = (el.getAttribute(name) || '').trim(); return v && !/^(data|about):/i.test(v); });", code)
+        self.assertIn("id: mark(same(i) ? `${address[i]}|${around(el)}|${i}` : address[i]),", code)
 
 
 if __name__ == "__main__":

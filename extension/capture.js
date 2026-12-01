@@ -8,6 +8,7 @@
 // - 블로거가 글을 치거나 화면을 움직이면, 또는 탭이 바뀌면 바로 멈춰요. 찍기 직전마다 같은 탭인지 다시 봐요.
 // - 네이버 서버에 따로 요청하지 않아요. 사진 주소는 읽기만 하고 불러오지 않아요 (종류를 알아보고, 같은 사진인지 보는 데만 써요).
 // - 찍어 둔 사진은 자리가 아니라 사진 주소로 기억해요. 주소가 새로 생겼거나 바뀐 사진만 다시 찍고, 글에서 사라진 사진은 버려요.
+//   진짜 주소가 없는 임시 그림(늦게 불러오기)끼리 주소가 같으면 같은 사진으로 보지 않고 따로 찍어요.
 // - 찍은 전체 화면은 자르자마자 버려요. 잘라 둔 사진은 패널이 열려 있는 동안 메모리에만 있고, 어디에도 저장하지 않아요.
 'use strict';
 
@@ -33,10 +34,25 @@ function ppList() {
     return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
   };
   const WHERE = ['src', 'srcset', 'data-lazy-src', 'data-src', 'data-gif-url', 'poster'];
+  const address = els.map(el => WHERE.map(name => el.getAttribute(name) || '').join('|'));
+  // 임시 그림인지: 위 여섯 속성 어디에도 진짜 주소가 없는 것 (비었거나, 그림을 주소 안에 담은 data: 주소뿐인 것).
+  // 늦게 불러오기가 모든 사진에 같은 임시 그림을 걸어 두고 진짜 주소를 다른 곳에 두면, 서로 다른 사진의 주소가 같아져요.
+  const placeholder = el => !WHERE.some(name => { const v = (el.getAttribute(name) || '').trim(); return v && !/^(data|about):/i.test(v); });
+  // 그런 임시 그림끼리 주소가 같을 때만: 요소와 감싼 요소(블록까지)의 다른 속성 값과 자리 번호를 더해 따로 알아봐요.
+  // class와 style은 빼요 (고르기만 해도 바뀌어서요). 진짜 주소가 같은 사진(같은 사진을 여러 번 넣은 것)은 그대로 같은 사진이에요.
+  const around = el => {
+    const out = [], last = outer(el);
+    for (let p = el; p && p !== body; p = p.parentElement) {
+      for (const name of p.getAttributeNames()) if (name !== 'class' && name !== 'style') out.push(name + '=' + p.getAttribute(name));
+      if (p === last) break;
+    }
+    return out.join('|');
+  };
+  const same = i => placeholder(els[i]) && address.some((other, j) => j !== i && other === address[i] && placeholder(els[j]));
   return els.map((el, i) => {
     const block = outer(el), box = el.getBoundingClientRect();
     return {
-      id: mark(WHERE.map(name => el.getAttribute(name) || '').join('|')),
+      id: mark(same(i) ? `${address[i]}|${around(el)}|${i}` : address[i]),
       src: String(el.getAttribute('src') || el.getAttribute('data-gif-url') || '').slice(0, 300),
       sticker: /sticker/i.test(el.getAttribute('class') || ''),
       w: Math.round(box.width), h: Math.round(box.height),
