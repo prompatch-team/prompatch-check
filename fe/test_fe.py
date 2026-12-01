@@ -1316,13 +1316,33 @@ class WebShell(unittest.TestCase):
         for word in ("Api.extract", "readRest(", "Api.judge", "Api.draft", "start("):
             self.assertNotIn(word, run, word)
         self.assertIn("doc: clone(s.doc), original: clone(s.doc)", run)                  # 미리 만들어 둔 항목을 그대로 써요
-        self.assertIn("sampleGuide: guide, aiState: 'done'", run)                          # 나머지를 AI로 읽으러 가지 않아요
+        self.assertIn("sampleGuide: guide, draftStale: false, aiState: 'done'", run)        # 나머지를 AI로 읽으러 가지 않아요
+        # 2026-12-02 카티 결정: 예시 결과는 보관함에 넣지 않아요. keepLast를 부르는 모든 곳이 이 줄을 지나요
+        self.assertIn("if (!VAULT || (S.sampleGuide && S.sampleGuide === guide)) return;", app)
+        self.assertIn("readGuide: guide, sampleGuide: null,", app)                          # 진짜 점검을 시작하면 예시 표시를 지워요
         self.assertIn("await check();", run)
         self.assertIn("|| S.sampleGuide === S.readGuide) { markChanged(); keepLast(mine.result); render(); return; }", app)      # AI를 켜 두었어도 이 예시는 AI로 확인하지 않아요
         sample = web[web.index("function trySample()"):web.index("function side()")]
         self.assertIn("if (s) runSample(s);", sample)
         self.assertNotIn("start(", sample)
         self.assertTrue(all("doc" in s and s["doc"]["conditions"] for s in make_mock.scenarios()[:1]))      # 첫 예시에 항목이 들어 있어요
+
+    def test_draft_area_is_easy_to_find(self):
+        """2026-12-02 카티 결정: 가이드 칸 아래와 결과 화면에 "이 가이드로 초안 틀 잡기". 가이드를 고치면 초안 칸이 말없이 사라지지 않고 한 줄을 남겨요.
+        왼쪽 메뉴는 늘리지 않아요."""
+        app, web = read("app.js"), read("web.js")
+        self.assertIn("const draftReady = () => !!S.doc && (!!S.campaign || (!!S.readGuide && S.readGuide === currentGuide()));", app)
+        self.assertIn("'가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.'", app)
+        self.assertIn("WEBUI ? button('이 가이드로 초안 틀 잡기', 'quiet', () => openDraftArea(), { id: 'draft-go-result' }) : null,", app)
+        opener = app[app.index("async function openDraftArea()"):app.index("// \"예시로 해 보기\"(웹의 새 화면)")]
+        self.assertLess(opener.index("if (draftReady()) return unfold();"), opener.index("await VAULT.save(unfold);"))     # 이미 읽은 가이드면 다시 읽지 않아요
+        for word in ("Api.draft", "Api.extract", "Api.judge"):                       # 가이드 읽기는 보관함 저장과 같은 길로만
+            self.assertNotIn(word, opener, word)
+        self.assertIn("h('span', { text: '이 가이드로 초안 틀 잡기' })", web)
+        self.assertIn("guide.addEventListener('input', () => { go.hidden = !guide.value.trim(); });", web)     # 가이드 칸에 글이 있을 때만
+        menu = web[web.index("function side()"):web.index("// 가운데: 캠페인 보관함 목록")]
+        self.assertEqual(len(re.findall(r"item\('", menu)), 3)                      # 캠페인 보관함, 사용 가이드, 예시로 해 보기 (늘리지 않아요)
+        self.assertNotIn("draft-go", menu)
 
     def test_ai_switch_keeps_saying_what_is_sent(self):
         """"세부 항목까지 함께 점검하기"는 내 글을 AI 서비스로 보내는 스위치예요. 무엇이 가는지 스위치 옆에 꼭 적어요. 웹에서는 글만 가요 (사진은 확장에서만)."""

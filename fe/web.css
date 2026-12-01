@@ -145,6 +145,9 @@ body[data-view="input"] main { display: block; }      /* style.css의 다이어�
 .work .fold > summary { font-weight: 700; min-height: 52px; }
 .work .fold[open] { padding-bottom: var(--s-4); }
 .work .draft-text { background: var(--c-field); border-radius: var(--r-sm); }
+.draft-go { justify-self: start; }
+.draft-area { display: grid; gap: var(--s-3); scroll-margin-top: var(--s-4); }
+.draft-stale { padding: var(--s-3) var(--s-5); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); }
 .work .memo-input, .work .voice-paste { margin-top: var(--s-1); min-height: 72px; padding: var(--s-3); border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); background: var(--c-field); font-size: var(--t-sm); }
 .work .memo-input:focus, .work .voice-paste:focus { border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-wash); outline: none; }
 .work .get-ext { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-1) var(--s-5); margin: 0; padding: var(--s-3) var(--s-5); }

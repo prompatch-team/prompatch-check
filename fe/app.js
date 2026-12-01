@@ -58,6 +58,7 @@ const S = {
   photo: { state: 'idle' }, photoDone: null,
   selected: null,
   campaign: null,                   // 보관함에서 고른(또는 방금 넣은) 캠페인
+  draftStale: false,                // 가이드를 고쳐서 초안 칸을 닫았는지 ("가이드가 바뀌었어요" 한 줄을 보여 줘요)
   sampleGuide: null,                // "예시로 해 보기"로 연 예시 가이드 (이 가이드는 AI로 확인하지 않아요)
   onboarded: true,                  // 첫 사용 안내를 닫았는지. 저장소에서 읽기 전에는 보이지 않게 true로 시작해요
 };
@@ -93,7 +94,7 @@ const savedNow = () => ({ guide: S.readGuide, doc: clone(S.original), form: S.fo
 function keepLast(result) {
   S.last = statuses(result);
   const guide = S.readGuide;
-  if (!VAULT) return;
+  if (!VAULT || (S.sampleGuide && S.sampleGuide === guide)) return;      // "예시로 해 보기"의 결과는 보관함에 넣지 않아요 (2026-12-02 카티 결정)
   VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
 }
 // 리뷰 마감일과 캘린더에 적을 이름. 보관함에 있으면 그 것(블로거가 고친 날짜·이름), 없으면 가이드의 등록기간 줄과 첫 줄
@@ -154,7 +155,8 @@ function campHead() {
 }
 // 보관함의 캠페인을 지금 가이드로 올려요. 가이드를 다시 읽지 않아요 (AI를 다시 부르지 않아요)
 function openSaved(c) {
-  Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), gone: new Set(c.gone || []), formPick: null, error: null });
+  Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), gone: new Set(c.gone || []), formPick: null, error: null,
+    sampleGuide: null, draftStale: false });
   if (typeof Draft === 'object') Draft.forget();         // 다른 캠페인의 뼈대를 보여 주지 않아요
   Object.assign(S, { original: clone(c.doc), doc: withEdits(c.doc), dropped: [], form: shownForm(c.form), readGuide: c.guide,
     aiState: c.full ? 'done' : 'failed', aiMsg: '', removed: c.doc.conditions.filter(x => S.gone.has(sig(x))).map(clone),
@@ -165,7 +167,7 @@ function openSaved(c) {
 // 지운 캠페인이 지금 올려 둔 것이면 처음 화면을 비워요
 function forgetSaved(id) {
   if (S.campaign === id) Object.assign(S, { guide: '', campaign: null, doc: null, original: null, readGuide: null, res: null, last: null,
-    changed: null, judged: null, edits: {}, gone: new Set(), aiState: 'idle', aiMsg: '' });
+    changed: null, judged: null, edits: {}, gone: new Set(), aiState: 'idle', aiMsg: '', draftStale: false });
   show('input', 'page-title');
 }
 
@@ -239,6 +241,7 @@ function viewInput() {
     S.guide = guide.value;
     S.formPick = null;
     if (S.campaign) { S.campaign = null; $('vault').replaceWith(WEBUI ? WEBUI.shelf() : VAULT.view(null)); $('vault-picked').replaceWith(VAULT.saveRow(null)); }
+    if ($('draft-box') && !draftReady()) { S.draftStale = true; $('draft-box').replaceWith(staleLine()); }
   });
 
   const draft = h('textarea', { id: 'draft', class: 'paper-input', spellcheck: 'false', 'aria-describedby': 'draft-help draft-read draft-err',
@@ -289,10 +292,12 @@ function viewInput() {
     h('label', { class: 'opt', for: 'opt-tips' }, tips, h('span', { text: '도움이 될 팁 보기 (키워드를 넣을 자리, 띄어쓰기 안내). 결과와 고칠 것 개수에는 넣지 않아요.' }))];
   // 초안 틀 잡기: 보관함에서 고른 캠페인의 가이드 항목으로 뼈대를 만들어요 (뼈대는 코드로만 만들고 AI를 부르지 않아요).
   // 로그인·유료 틀은 없어요. 생성형 AI 안내를 봤는지만 이 기기에 기억해요
-  const draftBox = typeof Draft === 'object' && VAULT && S.campaign && S.doc ? Draft.view(S.doc, VOICE && VOICE.get(), {
+  // 초안 칸: 보관함의 캠페인을 열었거나, 지금 가이드 칸의 가이드를 이미 읽었으면(점검했거나 예시로 해 보기) 보여 줘요 (2026-12-02).
+  // 가이드를 고쳐서 닫았으면 그 자리에 "가이드가 바뀌었어요" 한 줄을 둬요
+  const draftBox = typeof Draft === 'object' && VAULT && draftReady() ? Draft.view(S.doc, VOICE && VOICE.get(), {
     copy: copyText, draft: request => Api.draft(S.doc, request), event: name => Api.event(name), guide: S.guide, experience: experienceList,
     notice: { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } },
-  }) : null;
+  }) : (S.draftStale && S.guide.trim() ? staleLine() : null);
   const samples = Api.mock && h('details', { class: 'samples', id: 'samples' },
     h('summary', { text: '예시로 해 보기' }),
     h('div', { class: 'sample-list' }, Api.scenarios.map(s => button(s.name, 'quiet', () => {
@@ -398,12 +403,35 @@ async function start() {
     return fail(`${why.message}`);
   }
   if (!got) return fail('예시 모드에서는 예시 가이드만 점검할 수 있어요. 아래 "예시로 해 보기"를 눌러 주세요.');
+  if (typeof Draft === 'object') Draft.forget();         // 다른 가이드의 뼈대·초안을 보여 주지 않아요
   Object.assign(S, { doc: got.doc, original: clone(got.doc), dropped: got.dropped, form: shownForm(got.form), picking: false,
     scenario: got.scenario || S.scenario, removed: [], extra: { ...fresh(), title: S.extra.title, photo: WEBUI ? S.extra.photo : null }, last: null, changed: null, judged: null,
-    request: base.request || base, readGuide: guide, aiState: 'reading', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false,
+    request: base.request || base, readGuide: guide, sampleGuide: null, draftStale: false, aiState: 'reading', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false,
     exp: new Set() });                                // 새 가이드를 읽었으면 "내 경험이 들어갔나요" 체크도 비워요
   await check();
   readRest({ t0, first: Math.round(performance.now() - t0) });   // 2단계: 가이드의 나머지는 AI가 읽고, 오면 이어 붙여요
+}
+
+// 초안 칸을 보여 줄 수 있는지: 보관함의 캠페인을 열었거나, 지금 가이드 칸의 가이드를 이미 읽었을 때
+const draftReady = () => !!S.doc && (!!S.campaign || (!!S.readGuide && S.readGuide === currentGuide()));
+const staleLine = () => h('p', { class: 'hint draft-stale', id: 'draft-stale', role: 'status', text: '가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.' });
+// "이 가이드로 초안 틀 잡기" (웹, 2026-12-02): 초안 칸(말투 카드 + 초안 틀 잡기)으로 내려가며 펼쳐요.
+// 이 가이드를 아직 읽지 않았으면 "보관함에 저장"과 같이 가이드를 읽어 보관함에 넣은 뒤에 펼쳐요 (가이드 읽기는 지금처럼 AI를 한 번 불러요).
+// AI 말투 초안은 지금처럼 생성형 AI 안내를 본 뒤에만 만들어요
+async function openDraftArea() {
+  const unfold = () => {
+    show('input');
+    const box = $('draft-box'), voice = $('voice');
+    if (!box) return;
+    box.open = true;
+    if (voice) voice.open = true;
+    ($('draft-area') || box).scrollIntoView({ block: 'start' });
+    box.querySelector('summary').focus({ preventScroll: true });
+  };
+  if (draftReady()) return unfold();
+  if (!currentGuide().trim()) return show('input', 'guide');
+  show('input');
+  await VAULT.save(unfold);
 }
 
 // "예시로 해 보기"(웹의 새 화면): 미리 만들어 둔 예시 가이드 항목(mock-data.js)으로 바로 점검해요 (2026-12-02 카티 결정).
@@ -414,7 +442,7 @@ async function runSample(s) {
   Object.assign(S, { guide: s.guide, base: clone(s.request), pasteInfo: null, info: null, draft: s.request.draft_text, pasted: s.request.draft_text,
     campaign: null, error: null, formPick: null, doc: clone(s.doc), original: clone(s.doc), dropped: [], form: shownForm(s.form), picking: false,
     scenario: s.id, removed: [], extra: { ...fresh(), title: s.request.title || '' }, last: null, changed: null, judged: null,
-    request: clone(s.request), readGuide: guide, sampleGuide: guide, aiState: 'done', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false, exp: new Set() });
+    request: clone(s.request), readGuide: guide, sampleGuide: guide, draftStale: false, aiState: 'done', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false, exp: new Set() });
   if (typeof Draft === 'object') Draft.forget();
   S.busy = 'check';
   show('busy', 'busy-title');
@@ -1048,9 +1076,11 @@ function viewResult() {
     h('div', { class: 'go end' },
       // 확장에서는 글을 네이버 화면에서 고치니까, 누르면 바로 다시 읽어 확인해요
       button(SOURCE ? '다시 확인' : '글 고치고 다시 확인', 'primary', () => { S.error = null; if (SOURCE) start(); else show('input', 'draft'); }, { id: 'edit' }),
+      // 웹: 처음 화면으로 돌아가 초안 칸을 펼쳐요 (2026-12-02)
+      WEBUI ? button('이 가이드로 초안 틀 잡기', 'quiet', () => openDraftArea(), { id: 'draft-go-result' }) : null,
       button('새로 확인하기', 'quiet', () => {
         Object.assign(S, { guide: '', draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, doc: null, res: null,
-          error: null, readGuide: null, campaign: null,
+          error: null, readGuide: null, campaign: null, sampleGuide: null, draftStale: false,
           aiState: 'idle', aiMsg: '', edits: {}, gone: new Set(), formPick: null,
           extra: fresh(), last: null, changed: null, judged: null, selected: null, tipsOpen: false,
           photo: { state: 'idle' }, photoDone: null, exp: new Set() });

@@ -192,6 +192,14 @@ const PromPatchWeb = (() => {
     return h('div', { class: 'photo-field' }, icon('image'), h('label', { for: 'post-photos', text: '사진 수' }), input, h('span', { text: '장' }), help);
   }
 
+  // 가이드 칸 바로 아래 "이 가이드로 초안 틀 잡기": 가이드 칸에 글이 있으면 보여요 (저장하지 않았어도). 누르면 초안 칸으로 내려가며 펼쳐요
+  function draftGo(guide) {
+    const go = h('button', { type: 'button', class: 'quiet draft-go', id: 'draft-go', hidden: !S.guide.trim(), onclick: () => openDraftArea() },
+      icon('pencil'), h('span', { text: '이 가이드로 초안 틀 잡기' }));
+    guide.addEventListener('input', () => { go.hidden = !guide.value.trim(); });
+    return go;
+  }
+
   // 오른쪽: 점검 카드. p: app.js가 만든 칸과 조각들
   function work(p) {
     return h('div', { class: 'work', id: 'work' },
@@ -206,7 +214,8 @@ const PromPatchWeb = (() => {
           head('doc', 'guide', '캠페인 가이드', '캠페인 페이지의 가이드를 처음부터 끝까지 붙여 넣으세요.'),
           h('div', { class: 'w-area' }, p.guide, counter(p.guide, MAX_GUIDE, 'guide-count', v => v.replace(/\r\n?/g, '\n').length)),
           h('p', { class: 'field-err', id: 'guide-err', role: 'alert', text: fieldError('guide') }),
-          VAULT.saveRow(S.campaign)),
+          VAULT.saveRow(S.campaign),
+          draftGo(p.guide)),
         h('section', { class: 'w-card', 'aria-labelledby': 'draft-label' },
           head('pencil', 'draft', '내 글', '블로그 글의 제목과 본문을 붙여 넣으세요.'),
           h('label', { class: 'w-label', for: 'post-title', text: '제목' }), p.title,
@@ -225,7 +234,8 @@ const PromPatchWeb = (() => {
         // 점검 설정: 이 줄에서 바로 펼쳐요 (위쪽 "설정" 탭에도 같은 두 가지가 있어요)
         h('details', { class: 'settings web-settings', id: 'settings' },
           h('summary', {}, icon('sliders'), h('span', { text: '점검 설정' }), icon('chevron')), p.options)),
-      p.voice, p.draftBox,
+      // 초안 칸: 말투 카드와 초안 틀 잡기 ("이 가이드로 초안 틀 잡기"가 여기로 내려와요)
+      h('div', { class: 'draft-area', id: 'draft-area' }, p.voice, p.draftBox),
       p.ext,
       p.samples);
   }

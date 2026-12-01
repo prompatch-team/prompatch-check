@@ -186,14 +186,15 @@
     // "예시로 해 보기": 진짜 서버에서도 AI를 부르지 않아요. AI 확인을 켜 두고 눌러도, 서버로 가는 요청은 점검 한 번뿐이에요
     {
       const sent = name => performance.getEntriesByType('resource').filter(e => e.name.endsWith('/api/' + name)).length;
-      const before = { extract: sent('extract'), judge: sent('judge'), check: sent('check'), draft: sent('draft') };
+      const before = { extract: sent('extract'), judge: sent('judge'), check: sent('check'), draft: sent('draft') }, kept = PromPatchVault.all().length;
       S.ai = true;
       show('input', 'page-title');
       $('try-sample').click();
       const shown = await until(() => S.view === 'result' && !S.checking && S.sampleGuide === S.readGuide && all('#conds-list .cond').length > 0);
       await settle();
       ok('예시로 해 보기는 미리 만들어 둔 항목으로 바로 결과를 보여 주고, 가이드 읽기·AI 확인을 한 번도 부르지 않음 (점검 한 번뿐)', shown && S.aiState === 'done'
-        && sent('extract') === before.extract && sent('judge') === before.judge && sent('draft') === before.draft && sent('check') === before.check + 1);
+        && sent('extract') === before.extract && sent('judge') === before.judge && sent('draft') === before.draft && sent('check') === before.check + 1
+        && PromPatchVault.all().length === kept && !S.campaign);
       S.ai = false;
     }
     const local = location.origin;
@@ -777,6 +778,34 @@
   ok('결과에도 "링크 카드 N개 (도메인)"이 보이고, 아래 태그가 접혀 있으면 "하단 태그는 직접 붙여 넣어 주세요"와 태그 칸을 보여 줌',
     S.view === 'result' && $('paste-line').textContent === 'GIF 1개 (사진 수에 포함) · 링크 카드 1개 (example.invalid)' && !!$('need-tags')
     && $('needs').textContent.includes('하단 태그는 직접 붙여 넣어 주세요'));
+
+  // ── 2026-12-02: 예시는 보관함에 남지 않고, "이 가이드로 초안 틀 잡기"로 초안 칸을 찾아요. 가이드를 고치면 한 줄을 남겨요 ──
+  {
+    $('reset').click();
+    await settle();
+    const kept = PromPatchVault.all().length;
+    $('try-sample').click();
+    await until(() => S.view === 'result' && !S.checking && S.sampleGuide === S.readGuide);
+    await settle();
+    ok('예시로 해 보기의 결과는 보관함에 남지 않음', PromPatchVault.all().length === kept && !S.campaign
+      && !Object.values(JSON.parse(localStorage.getItem('pp.campaigns') || '{}')).some(c => c.guide === S.readGuide));
+    $('draft-go-result').click();
+    await settle();
+    ok('결과 화면의 "이 가이드로 초안 틀 잡기"는 처음 화면으로 돌아가 말투 카드와 초안 칸을 펼침 (예시는 저장하지 않고)', S.view === 'input'
+      && !!$('draft-box') && $('draft-box').open && $('voice').open && PromPatchVault.all().length === kept);
+    type($('guide'), S.guide + '\n지어낸 한 줄');
+    ok('가이드를 고치면 초안 칸 대신 "가이드가 바뀌었어요" 한 줄이 보임', !$('draft-box') && $('draft-stale').textContent === '가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.');
+    render();
+    ok('화면을 다시 그려도 그 한 줄이 남음', !$('draft-box') && !!$('draft-stale'));
+    $('new-campaign').click();
+    const hiddenWhenEmpty = $('draft-go').hidden && !$('draft-stale');
+    type($('guide'), Api.scenarios.find(x => x.id === 'sample-2').guide);
+    const shownWhenTyped = !$('draft-go').hidden;
+    $('draft-go').click();
+    await until(() => S.campaign && $('draft-box') && $('draft-box').open);
+    ok('가이드 칸에 글이 있을 때만 "이 가이드로 초안 틀 잡기"가 보이고, 저장하지 않은 가이드면 가이드를 읽어 보관함에 넣은 뒤 초안 칸을 펼침',
+      hiddenWhenEmpty && shownWhenTyped && !!S.campaign && PromPatchVault.get(S.campaign).guide === S.readGuide && $('draft-box').open && !$('draft-stale'));
+  }
 
   const local = location.protocol === 'file:' ? 'file:' : location.origin;
   ok('밖으로 나간 요청이 없음', performance.getEntriesByType('resource').every(e => e.name.startsWith(local)));

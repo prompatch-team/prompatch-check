@@ -51,8 +51,8 @@ const PromPatchVault = (() => {
     return c.id;
   }
 
-  // "보관함에 넣기": 글 없이 가이드만 읽어서 넣어요
-  async function put() {
+  // "보관함에 넣기": 글 없이 가이드만 읽어서 넣어요. done: 넣고 그 캠페인을 연 뒤에 할 일 (웹의 "이 가이드로 초안 틀 잡기")
+  async function put(done) {
     const guide = currentGuide();
     if (!guide.trim()) { note = '가이드를 붙여 넣어 주세요.'; return render(); }
     busy = true;
@@ -71,6 +71,7 @@ const PromPatchVault = (() => {
     note = '';
     const id = await keep(null, { guide, doc: got.doc, form: got.form, full, edits: {}, gone: [], last: null });
     openSaved(items[id]);
+    if (typeof done === 'function') done();
   }
 
   // 내보내기: 보관함과 말투 카드를 JSON 파일 하나로 내려받아요
@@ -180,6 +181,7 @@ const PromPatchVault = (() => {
 
   return {
     load, keep, wipe, tools, keepNote,
+    save: put,                // 가이드를 읽어 넣고 그 캠페인을 열어요 (넣은 뒤 할 일을 줄 수 있어요)
     all: list,                // 넣어 둔 캠페인 (마감 빠른 차례). 웹의 새 화면(web.js)이 목록을 그릴 때 써요
     files: fileTools,         // 파일로 내보내기·가져오기·모두 지우기 단추
     get: id => items[id] || null,
