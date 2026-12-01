@@ -60,8 +60,10 @@ const S = {
 // 사진을 봐야 아는 항목 (judgment의 about: "photo". 사진의 분위기·느낌, 장수 없는 장면. 2026-12-01). 글 AI에 묻지 않고 사진 확인이 봐요
 const aboutPhoto = c => c.type === 'judgment' && (c.params || {}).about === 'photo';
 // AI에게 물을 조건: 셀 수 없는 조건 중 원고로 판단할 수 있는 것 (ai/judge.py의 qualitative와 같아요)
+// 스폰서 배너 항목 (judgment의 banner: "top". 2026-12-01): 서버의 코드가 맨 위 배너로 판정해요. 글 AI에 묻지 않아요
+const isBannerItem = c => c.type === 'judgment' && (c.params || {}).banner === 'top';
 const qualitative = doc => doc.conditions.filter(c => !c.countable && c.type !== 'outside_draft'
-  && c.type !== 'photo_count' && !aboutPhoto(c) && !(c.params || {}).unverified);
+  && c.type !== 'photo_count' && !aboutPhoto(c) && !isBannerItem(c) && !(c.params || {}).unverified);
 function statuses(result) {
   const m = {};
   for (const r of result.results) m[keyOf('condition', r)] = r.status;
@@ -526,7 +528,8 @@ function photoNeeds(res) {
 function readBasis(res) {
   const p1 = res.result.principles.find(p => p.rule_id === 'p1');
   const guide = res.doc.conditions.filter(c => c.type === 'disclosure');
-  const loose = new Set(guide.filter(c => c.countable && !(c.params || {}).phrase).map(c => c.id));
+  // 스폰서 배너 항목도 같은 배너를 보는 것이라 협찬 조각과 함께 바뀌어요 (be/photos.py)
+  const loose = new Set([...guide.filter(c => c.countable && !(c.params || {}).phrase), ...res.doc.conditions.filter(isBannerItem)].map(c => c.id));
   return JSON.stringify([p1 && [p1.status, p1.draft_spans.length], guide.map(c => [c.id, (c.params || {}).phrase, (c.params || {}).position]),
     res.result.results.filter(r => loose.has(r.condition_id)).map(r => [r.condition_id, r.status, r.draft_spans.length])]);
 }

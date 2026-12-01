@@ -250,8 +250,12 @@ class Rules(unittest.TestCase):
     def test_banned_terms_marks_words_that_only_contain_the_term(self):
         text = "효과가 좋아요. 효과적이에요. 역효과는 없어요."
         r = one("banned_terms", {"terms": ["효능", "효과"], "category": None, "scope": "body"}, req(text))
-        self.assertEqual((r["status"], r["actual"], starts(r)), ("missing", 3, [0, 9, 18]))
-        self.assertIn('그중 2곳은 다른 단어 안에 들어 있어요: "효과적이에요", "역효과는"', r["note"])
+        # 따로 쓴 곳만 세요. 다른 낱말 안에 든 곳은 세지 않고 알려만 줘요 (2026-12-01 카티 결정. 전에는 3곳 모두 셌어요)
+        self.assertEqual((r["status"], r["actual"], starts(r)), ("missing", 1, [0]))
+        self.assertIn('다른 낱말 안에 든 2곳("효과적이에요", "역효과는")은 세지 않았어요. 뜻이 같은지 직접 확인해 주세요', r["note"])
+        inside = one("banned_terms", {"terms": ["효능", "효과"], "scope": "body"}, req("효과적이에요. 역효과는 없어요."))
+        self.assertEqual((inside["status"], inside["actual"], starts(inside)), ("hold", 0, [0, 9]))     # 다른 낱말 안에만 있으면 직접 볼 것
+        self.assertTrue(inside["note"].startswith('쓰면 안 되는 말이 다른 낱말 안에만 있어요: "효과적이에요", "역효과는"'))
         plain = one("banned_terms", {"terms": ["효과"], "scope": "body"}, req("효과가 좋아요"))
         self.assertNotIn("다른 단어", plain["note"])
         self.assertEqual(one("banned_terms", {"terms": ["효과"], "scope": "body"}, req("좋아요"))["status"], "kept")
@@ -679,9 +683,9 @@ class Principles(unittest.TestCase):
         both = rule(run([top, kw], req(text.replace("조용해서", "달빛정원은 조용해서"))), "p3")
         self.assertEqual((both["status"], len(both["draft_spans"])), ("missing", 2))
         self.assertIn('"달빛정원"이 반복돼요', both["note"])
-        # 가이드가 정한 문구를 글에 쓰지 않았으면 뺄 자리가 없어요 (다르게 쓴 협찬 문장은 전처럼 세요)
+        # 가이드가 정한 문구를 글에 그대로 쓰지 않았으면, 협찬 표시로 알아본 문장을 빼요 (2026-12-01 카티 결정. 전에는 반복으로 셌어요)
         other = cond("disclosure", {"phrase": "달빛정원 협찬을 받아 쓴 글입니다.", "position": "top"})
-        self.assertEqual(rule(run([other, kw], req(text)), "p3")["status"], "missing")
+        self.assertEqual(rule(run([other, kw], req(text)), "p3")["status"], "kept")
         many = rule(run(cond("keyword_count", {"keywords": ["달빛정원"], "min": 1, "pick": "any", "scope": "body"}),
                         req("달빛정원 좋아요.\n\n맛있어요.\n\n달빛정원 또.\n\n그래요.\n\n달빛정원 끝.")), "p3")
         self.assertIn('"달빛정원"을 3번 썼어요', many["note"])
@@ -1458,8 +1462,10 @@ class GangnamTagScope(unittest.TestCase):
     def test_title_body_and_tag_area_exact_words(self):
         r = self.gn(req(self.TEXT, title="솔바람찻집 후기", tag_area=self.TAGS))
         # 제목 1, 본문 2("솔바람찻집에서", "#솔바람찻집"), 태그 칸 1("#솔바람찻집추천"은 다른 낱말)
+        # 본문 #태그와 태그 칸에 같은 태그가 있어도 따로 세요 (강남맛집 기준. 검수를 통과한 실제 글의 정답과 같아요, 2026-12-01 다시 확인)
         self.assertEqual((r["status"], r["actual"]), ("kept", 4))
         self.assertIn("제목 1 + 본문 2 + 태그 칸 1", r["note"])
+        self.assertNotIn("다시 세지", r["note"])
         body = [cut(self.TEXT, s) for s in r["draft_spans"] if s.get("field") != "title"]
         self.assertEqual(body, [self.K, self.K])
 
@@ -1620,6 +1626,97 @@ class CopiedGuide(unittest.TestCase):
     def test_example_in_contracts(self):
         got = engine.check({"version": "0.4", "conditions": []}, load("check-request.example-2.json"))
         self.assertEqual([(p["rule_id"], p["status"], len(p["draft_spans"])) for p in got["principles"] if p["rule_id"] == "p8"], [("p8", "hold", 1)])
+
+
+class HunCheck(unittest.TestCase):
+    """2026-12-01 훈님 점검기 확인 결과에서 고친 것 (팀 이슈 #82~#85와 같은 날). 모두 지어낸 글이에요."""
+    PHRASE = "본 포스팅은 달빛정원으로부터 식사를 제공받아 작성했습니다"
+
+    def test_spacing_tip_skips_what_the_guide_told_to_put_in(self):
+        """띄어쓰기 팁은 필수 해시태그, 꼭 넣을 문구, 링크 주소 안의 키워드를 가리키지 않아요 (띄어 쓸 수 없는 자리예요)."""
+        url = "https://example.invalid/달빛정원브런치"
+        conds = [cond("keyword_count", {"keywords": ["달빛정원 브런치"], "min": 3, "pick": "any", "scope": "body"}, cid="c1"),
+                 cond("hashtag", {"tags": ["#달빛정원브런치"], "pick": "each"}, cid="c2"),
+                 cond("required_phrase", {"phrase": "달빛정원브런치 공식 예약 안내", "scope": "body"}, cid="c3"),
+                 cond("link", {"min": 1, "url": url}, cid="c4")]
+        body = "달빛정원 브런치에 다녀왔어요.\n\n창가 자리가 넓었어요.\n\n달빛정원브런치 공식 예약 안내\n\n" + url + "\n\n#달빛정원브런치"
+        out = run(conds, req(body, hashtags=["#달빛정원브런치"], links=[{"url": url, "start": body.index("https")}]))
+        self.assertEqual([t["kind"] for t in out["tips"] if t["kind"] == "keyword_spacing"], [])
+        # 블로거가 본문에 붙여 쓴 곳은 지금처럼 짚어요
+        more = body.replace("창가 자리가 넓었어요.", "달빛정원브런치는 창가 자리가 넓었어요.")
+        out = run(conds, req(more, hashtags=["#달빛정원브런치"], links=[{"url": url, "start": more.index("https")}]))
+        (tip,) = [t for t in out["tips"] if t["kind"] == "keyword_spacing"]
+        self.assertEqual([(s["start"], cut(more, s)) for s in tip["draft_spans"]], [(more.index("달빛정원브런치는"), "달빛정원브런치")])
+        self.assertIn("1곳", tip["note"])
+
+    def test_disclosure_written_differently_is_not_a_repeat(self):
+        """가이드가 협찬 문구를 정했는데 글에는 조금 다르게 썼을 때: 협찬 문장과 다음 문장의 가게 이름을 반복으로 세지 않아요."""
+        kw = cond("keyword_count", {"keywords": ["달빛정원"], "min": 3, "pick": "any", "scope": "body"}, cid="c1")
+        guide = cond("disclosure", {"phrase": self.PHRASE, "position": "top"}, cid="c2")
+        body = "달빛정원으로부터 식사를 제공받아 솔직하게 작성했어요.\n\n달빛정원은 성수동에 있어요.\n\n창가 자리가 넓었어요."
+        self.assertEqual(rule(run([kw, guide], req(body)), "p3")["status"], "kept")
+        # 협찬 문장 밖에서 이어지면 지금처럼 알려요
+        twice = body.replace("창가 자리가 넓었어요.", "달빛정원 창가 자리가 넓었어요.").replace("\n\n창가", " 창가")
+        again = body + "\n\n달빛정원은 조용해요. 달빛정원은 넓어요."
+        self.assertEqual(rule(run([kw, guide], req(again)), "p3")["status"], "missing")
+        self.assertTrue(twice)
+
+    def test_strict_keywords_use_one_rule_everywhere(self):
+        """강남맛집 방식 키워드: 횟수, 반복, 제목 키워드를 모두 같은 낱말만으로 봐요. 붙여 쓴 말 때문에 달라진 카드에는 이유 한 줄."""
+        conds = [cond("title_keyword", {"keywords": ["성수동"], "pick": "any"}, cid="c1"),
+                 cond("keyword_count", {"keywords": ["성수동"], "min": 3, "pick": "any", "scope": "title_body_tags"}, cid="c2")]
+        body = ("성수동맛집을 찾다가 다녀왔어요.\n\n성수동카페 가운데 조용한 편이에요. 성수동브런치로 유명해요.\n\n성수동데이트 코스로 좋아요. "
+                "성수동나들이 때 들러 보세요.\n\n성수동산책 뒤에 가기 좋아요. 성수동주말 나들이로 추천해요.")
+        out = run(conds, req(body, title="성수동맛집 달빛정원 후기", tag_area=["#달빛정원"]))
+        title, count = out["results"]
+        why = "'성수동맛집'처럼 붙여 쓴 말은 강남맛집 기준에서 세지 않아요. '성수동 맛집'처럼 띄어 써 주세요"
+        self.assertEqual((title["status"], title["actual"]), ("missing", 0))        # 제목 키워드도 "제목 0"과 같은 기준이에요
+        self.assertTrue(title["note"].endswith(why), title["note"])
+        self.assertEqual((count["status"], count["actual"]), ("missing", 0))
+        self.assertIn("제목 0 + 본문 0 + 태그 칸 0", count["note"])
+        self.assertTrue(count["note"].endswith(why), count["note"])
+        p3 = rule(out, "p3")
+        self.assertEqual((p3["status"], p3["draft_spans"]), ("kept", []))            # 횟수에 안 들어간 말을 반복으로 세지 않아요
+        # 띄어 쓰면 세 검사가 같이 세요 (반복 검사도 그때는 알려요)
+        spaced = run(conds, req(body.replace("성수동", "성수동 "), title="성수동 맛집 달빛정원 후기", tag_area=["#달빛정원"]))
+        self.assertEqual([(r["status"], r["actual"]) for r in spaced["results"]], [("kept", 1), ("kept", 8)])
+        self.assertNotIn("붙여 쓴 말", spaced["results"][0]["note"] + spaced["results"][1]["note"])
+        self.assertEqual(rule(spaced, "p3")["status"], "missing")
+        # 다른 가이드(같은 낱말만 세지 않는 키워드)는 지금처럼 글자가 들어 있으면 세요
+        loose = [conds[0], cond("keyword_count", {"keywords": ["성수동"], "min": 3, "pick": "any", "scope": "body"}, cid="c2")]
+        plain = run(loose, req(body, title="성수동맛집 달빛정원 후기"))
+        self.assertEqual([(r["status"], r["actual"]) for r in plain["results"]], [("kept", 1), ("kept", 7)])
+        self.assertEqual(rule(plain, "p3")["status"], "missing")
+
+    def test_banner_item_uses_the_same_banner_as_the_principle(self):
+        """가이드의 "스폰서 배너 최상단" 항목(params.banner)은 원칙 점검 p1과 같은 배너 판정을 써요. 못 찾아도 고칠 것은 아니에요."""
+        banner = {"id": "c1", "type": "judgment", "label": "스폰서 배너를 본문 최상단에", "countable": False, "source": "rule",
+                  "params": {"question": "본문 맨 위에 스폰서 배너를 넣었는가", "banner": "top"},
+                  "guide_quote": {"text": "스폰서 배너는 본문 최상단에", "start": 0, "end": 14}}
+        body = "[사진]\n\n주말에 다녀왔어요.\n\n창가 자리가 넓었어요."
+        found = run(banner, req(body, banner_count=1, banner_top=True))
+        self.assertEqual((found["results"][0]["status"], rule(found, "p1")["status"]), ("kept", "kept"))
+        self.assertTrue(found["results"][0]["note"].startswith("글 맨 위에 체험단 배너가 있어요"))
+        self.assertEqual(found["summary"], {"kept": 1, "missing": 0, "hold": 0})
+        none = run(banner, req(body, banner_count=0, banner_top=False))
+        self.assertEqual(none["results"][0]["status"], "hold")
+        self.assertTrue(none["results"][0]["note"].startswith("글 맨 위에서 체험단 배너를 못 찾았어요. 넣었는지 직접 확인해 주세요"))
+        pasted = run(banner, req("주말에 다녀왔어요.", input_mode="text", counts_source="user"))
+        self.assertEqual(pasted["results"][0]["status"], "hold")
+        self.assertIn("글만 붙여 넣으면 못 봐요", pasted["results"][0]["note"])
+        # 표시가 없는 셀 수 없는 조건은 지금처럼 직접 볼 것이에요
+        other = dict(banner, params={"question": "본문 맨 위에 스폰서 배너를 넣었는가"})
+        self.assertEqual(run(other, req(body, banner_count=1, banner_top=True))["results"][0]["status"], "hold")
+
+    def test_outside_links_say_what_was_left_out(self):
+        conds = [cond("link", {"min": 1, "url": "https://example.invalid/reserve"}, cid="c1"), cond("link", {"min": 1, "url": None}, cid="c2")]
+        links = [{"url": f"https://example.invalid/{name}", "start": None} for name in ("reserve", "map", "a", "b")]
+        p4 = rule(run(conds, req("다녀왔어요.", links=links)), "p4")
+        self.assertTrue(p4["note"].startswith("바깥 링크가 2개예요 (가이드가 넣으라고 한 링크 2개는 뺐어요). "), p4["note"])
+        none = rule(run([], req("다녀왔어요.", links=links)), "p4")
+        self.assertTrue(none["note"].startswith("바깥 링크가 4개예요. "), none["note"])        # 뺀 것이 없으면 적지 않아요
+        few = rule(run(conds, req("다녀왔어요.", links=links[:1])), "p4")
+        self.assertTrue(few["note"].startswith("바깥 링크가 0개예요 (가이드가 넣으라고 한 링크 1개는 뺐어요). "), few["note"])
 
 
 class OursNumberNotes(unittest.TestCase):

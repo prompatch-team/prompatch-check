@@ -68,6 +68,8 @@ def qualitative(conditions: dict) -> list[dict]:
             continue
         if c.get("type") == "photo_count" or params.get("about") == "photo":   # 사진에 무엇이 찍혔는지, 사진의 분위기는 글로 알 수 없어요
             continue
+        if params.get("banner") == "top":           # 스폰서 배너는 글이 아니라 사진으로 넣어요. 엔진이 원칙 점검과 같은 배너 판정으로 봐요
+            continue
         out.append(c)
     return out
 

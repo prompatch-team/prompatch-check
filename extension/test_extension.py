@@ -309,9 +309,16 @@ def run_until(browser: str, profile: Path, ext: Path, ext_id: str, page: str, ar
         try:
             ask = lambda path, method="GET": json.loads(urllib.request.urlopen(urllib.request.Request(base + path, method=method), timeout=5).read())
             port_file, until = profile / "DevToolsActivePort", time.time() + 30
-            while not (port_file.exists() and port_file.read_text().strip()) and time.time() < until:
+
+            def port() -> str:
+                """브라우저가 적어 둔 디버그 포트. 아직 없거나 브라우저가 쓰는 중이라 못 읽으면(윈도우의 파일 잠김) 빈 글자예요."""
+                try:
+                    return (port_file.read_text().split() or [""])[0]
+                except OSError:
+                    return ""
+            while not port() and time.time() < until:
                 time.sleep(0.05)
-            base = f"http://127.0.0.1:{port_file.read_text().split()[0]}"
+            base = f"http://127.0.0.1:{port()}"
             while time.time() < until and not any(t.get("url", "").startswith(f"chrome-extension://{ext_id}/") for t in ask("/json/list")):
                 time.sleep(0.05)
             ask(f"/json/new?chrome-extension://{ext_id}/{page}", "PUT")

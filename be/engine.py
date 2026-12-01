@@ -113,6 +113,8 @@ class Draft:
 
     def __init__(self, request: dict):
         self.req = request
+        # 강남맛집 방식으로 세는 키워드들 (check가 조건을 보고 채워요). 이 키워드는 횟수·반복·제목 키워드를 모두 같은 낱말만으로 봐요
+        self.exact_words: set[str] = set()
         # 자모가 나뉜 한글(NFD)은 합친 글자(NFC)로 바꿔 찾고 세요. 길이가 달라지니 원래 위치로 돌아갈 표를 둬요.
         self.title, self.title_map = nfc(request.get("title"))      # 제목 None = 모름
         draft, self.body_map = nfc(request["draft_text"])
@@ -590,7 +592,7 @@ def rule_title_keyword(c, p, d):
         return result(c, "hold", TITLE_UNKNOWN, expected=need, unit="개")
     spans, found = [], []
     for k in keywords:
-        hits = find_all(d.title, k)
+        hits = keyword_hits(d, d.title, k)
         if hits:
             found.append(k)
             spans += [span("title", s, s + len(k)) for s in hits]
@@ -609,6 +611,9 @@ def rule_title_keyword(c, p, d):
         note = f"제목에 키워드 하나를 넣어 주세요. 고를 키워드: {quoted(keywords)}"
     else:
         note = f"제목에 {quoted(k for k in keywords if k not in found)}도 넣어 주세요"
+    stuck = next((a for k in keywords if k not in found for a in [attached(d, d.title, k)] if a), None)
+    if stuck:
+        note += f". {attached_note(stuck)}"
     return result(c, "missing", note, spans, need, len(found), "개")
 
 
@@ -746,8 +751,47 @@ def word_hits(text: str, k: str) -> list[int]:
     return out
 
 
+def exact_words(conds: list[dict]) -> set[str]:
+    """강남맛집 방식(제목 + 본문 + 태그 칸, 같은 낱말만)으로 세는 키워드들 (2026-12-01).
+    횟수만 같은 낱말로 세고 반복 검사와 제목 키워드는 글자가 들어 있으면 세던 것을, 세 검사 모두 같은 기준으로 맞춰요."""
+    out: set[str] = set()
+    for c in conds:
+        p = c.get("params") if isinstance(c.get("params"), dict) else {}
+        if c.get("type") == "keyword_count" and c.get("countable") and p.get("scope") == "title_body_tags":
+            out.update(k for k in (p.get("keywords") if isinstance(p.get("keywords"), list) else []) if isinstance(k, str) and k)
+    return out
+
+
+def keyword_hits(d: Draft, text: str, k: str) -> list[int]:
+    """키워드 자리. 강남맛집 방식 키워드는 같은 낱말만, 그 밖에는 글자가 들어 있으면 세요."""
+    return word_hits(text, k) if k in d.exact_words else find_all(text, k)
+
+
+def attached(d: Draft, text: str | None, k: str) -> tuple[str, str] | None:
+    """같은 낱말만 세는 키워드가 다른 말에 붙어 있는 첫 곳: (붙여 쓴 말, 띄어 쓴 모양). 없으면 None."""
+    if k not in d.exact_words or not text:
+        return None
+    same = set(word_hits(text, k))
+    for s in find_all(text, k):
+        if s in same:
+            continue
+        left, right = s, s + len(k)
+        while left > 0 and WORD_CHAR.match(text[left - 1]):
+            left -= 1
+        while right < len(text) and WORD_CHAR.match(text[right]):
+            right += 1
+        return text[left:right], " ".join(part for part in (text[left:s], k, text[s + len(k):right]) if part)
+    return None
+
+
+def attached_note(found: tuple[str, str]) -> str:
+    return f"'{found[0]}'처럼 붙여 쓴 말은 강남맛집 기준에서 세지 않아요. '{found[1]}'처럼 띄어 써 주세요"
+
+
 def tag_scope_where(d: Draft, k: str) -> tuple[list[dict], list[dict], int]:
-    """(제목 위치, 본문 위치, 태그 칸 횟수). 태그 칸은 원고 밖이라 위치 없이 횟수만이에요."""
+    """(제목 위치, 본문 위치, 태그 칸 횟수). 태그 칸은 원고 밖이라 위치 없이 횟수만이에요.
+    본문 #해시태그와 태그 칸에 같은 태그가 있어도 따로 세요. 강남맛집 기준이 그래요 (검수를 통과한 실제 글의 정답과 같아요.
+    2026-12-01에 한 번만 세게 바꿨다가 실제 사례 비교가 어긋나서 되돌렸어요)."""
     return ([span("title", s, s + len(k)) for s in word_hits(d.title or "", k)],
             [body_span(s, s + len(k)) for s in word_hits(d.text, k)],
             sum(len(word_hits("#" + t, k)) for t in d.tag_area))
@@ -767,6 +811,9 @@ def tag_scope_count(c, p, d, need: int, keywords: list[str]):
         head = f"{need}번 이상 쓴 키워드가 있어요" if ok else f"{need}번 이상 쓴 키워드가 없어요"
     spans = [s for k in keywords for part in where[k][:2] for s in part]
     note = f"{head}: " + ", ".join(told(k) for k in shown) + f". {TAG_SCOPE_RULE}"
+    stuck = None if ok else next((a for k in keywords for text in (d.title, d.text) for a in [attached(d, text, k)] if a), None)
+    if stuck:
+        note += f". {attached_note(stuck)}"
     status = "kept" if ok else "missing"
     if not ok and d.hidden_tags:
         status, note = "hold", note + f". 접힌 태그 {d.hidden_tags}개는 세지 못했어요. 아래 태그 칸을 펼쳐 확인해 주세요"
@@ -947,21 +994,27 @@ def embedded_word(text: str, start: int, length: int) -> str | None:
 def rule_banned_terms(c, p, d):
     terms = strs(p["terms"])
     texts, unknown = fields(d, p.get("scope", "title_and_body"))
-    spans, counts, inside = [], {}, []
+    # 다른 낱말 안에 든 것("최고급" 안의 "최고")은 뜻이 다를 수 있어서 고칠 것으로 세지 않아요 (2026-12-01). 따로 쓴 곳만 세요
+    spans, counts, inside, inside_spans = [], {}, [], []
     for term in terms:
         for f, t in texts:
             for s in find_all(t, term):
-                spans.append(span(f, s, s + len(term)))
-                counts[term] = counts.get(term, 0) + 1
                 word = embedded_word(t, s, len(term))
                 if word:
                     inside.append(word)
+                    inside_spans.append(span(f, s, s + len(term)))
+                else:
+                    spans.append(span(f, s, s + len(term)))
+                    counts[term] = counts.get(term, 0) + 1
+    words = quoted(dict.fromkeys(inside))
     if spans:
         note = f"쓰면 안 되는 말을 빼 주세요: " + ", ".join(f'"{t}" {n}곳' for t, n in counts.items())
         if inside:
-            words = quoted(dict.fromkeys(inside))
-            note += f". 그중 {len(inside)}곳은 다른 단어 안에 들어 있어요: {words}"
+            note += f". 다른 낱말 안에 든 {len(inside)}곳({words})은 세지 않았어요. 뜻이 같은지 직접 확인해 주세요"
         return result(c, "missing", note, spans, 0, len(spans), "곳")
+    if inside:
+        return result(c, "hold", f"쓰면 안 되는 말이 다른 낱말 안에만 있어요: {words}. 뜻이 같은지 글을 보고 직접 확인해 주세요",
+                      inside_spans, 0, 0, "곳")
     if unknown:
         return result(c, "hold", f"본문에는 쓰면 안 되는 말이 없어요. {TITLE_UNKNOWN}", (), 0, 0, "곳")
     return result(c, "kept", "쓰면 안 되는 말이 없어요", (), 0, 0, "곳")
@@ -1100,6 +1153,17 @@ def rule_hold(c, p, d):
 
 RULES["outside_draft"] = RULES["judgment"] = rule_hold
 
+
+def rule_banner(c, d):
+    """스폰서(체험단) 배너를 글 맨 위에 넣으라는 가이드 항목 (params.banner: "top". 2026-12-01).
+    원칙 점검 p1과 같은 배너 판정을 써요: 화면이 서식에서 찾은 맨 위 배너(주소로 알아봐요). 못 찾았다고 고칠 것으로 하지는 않아요."""
+    if d.banner_top:
+        return result(c, "kept", f"글 맨 위에 체험단 배너가 있어요. 배너 글자가 또렷하게 보이는지 확인해 주세요. {BANNER_RULE}")
+    if d.banner_top is None:
+        return result(c, "hold", "배너는 사진이라 글만 붙여 넣으면 못 봐요. 글 맨 위에 넣었는지 직접 확인해 주세요")
+    return result(c, "hold", "글 맨 위에서 체험단 배너를 못 찾았어요. 넣었는지 직접 확인해 주세요. "
+                  f"주소로 알아보는 배너만 찾아요(우리 기준). {BANNER_RULE}")
+
 # 기준 숫자(min)가 꼭 있어야 판정할 수 있는 조건. 없으면 1 같은 값을 지어내지 않고 판단 보류예요
 # (감자님 be/counter.py의 "기준 횟수가 없어서 판단하지 않아요" 규칙)
 NEEDS_MIN = {"keyword_count": "회", "length": "자", "photo_count": "장", "video_count": "개"}
@@ -1112,6 +1176,8 @@ def judge(cond: dict, d: Draft) -> dict:
     params = cond.get("params") or {}
     if params.get("unverified"):
         return result(cond, "hold", HOLD_UNVERIFIED)
+    if kind == "judgment" and params.get("banner") == "top":
+        return rule_banner(cond, d)
     if not cond.get("countable"):
         return rule_hold(cond, params, d)
     rule = RULES.get(kind)
@@ -1213,13 +1279,15 @@ def p2(conds, d):
 def repeat_free_ranges(conds, d) -> list[tuple[int, int]]:
     """p3이 반복으로 세지 않는 본문 자리. 이 안의 키워드는 블로거가 고른 반복이 아니에요.
     - 가이드가 정한 문구(협찬 문구, 꼭 넣을 문구)가 있는 자리
-    - 가이드가 협찬 문구를 정하지 않았으면, 협찬 표시로 인정한 문장 하나만:
+    - 가이드가 협찬 문구를 정하지 않았거나 정한 문구가 글에 그대로는 없으면, 협찬 표시로 인정한 문장 하나만:
       본문 첫 문단에서 협찬 표현이 든 첫 문장 (협찬 표시가 제목에 있어도 이 문장은 빼요. 첫 문단 밖은 건드리지 않아요).
       제목에도 첫 문단에도 없을 때는, 가이드가 자리를 정하지 않은 협찬 항목이 "잘 지킨 것"으로 보여 주는 그 문장"""
     asked = countable(conds, "disclosure")
     said = [c["params"].get("phrase") for c in asked + countable(conds, "required_phrase")]
     out = [(s, s + len(p)) for p in said if isinstance(p, str) and p.strip() for s in find_all(d.text, p)]
-    if not any(isinstance(c["params"].get("phrase"), str) and c["params"]["phrase"].strip() for c in asked):
+    given = [c["params"]["phrase"] for c in asked if isinstance(c["params"].get("phrase"), str) and c["params"]["phrase"].strip()]
+    # 가이드가 문구를 정했어도 글에는 조금 다르게 쓸 수 있어요. 그 문구를 글에서 못 찾았으면 아래처럼 협찬 문장을 알아봐서 빼요 (2026-12-01)
+    if not any(find_all(d.text, p) for p in given):
         hits = disclosure_hits(d, [], use_terms=True)
         top = [s for s in hits if is_top(d, s)]
         anywhere = any(c["params"].get("position") is None for c in asked)     # 가이드가 자리를 정하지 않은 협찬 항목
@@ -1245,7 +1313,7 @@ def title_repeats(conds, d) -> list[tuple[str, list[int]]]:
                 continue
     taken, out = [], []
     for k in sorted(dict.fromkeys(words), key=len, reverse=True):
-        hits = [s for s in find_all(d.title, k) if not any(a <= s and s + len(k) <= b for a, b in taken)]
+        hits = [s for s in keyword_hits(d, d.title, k) if not any(a <= s and s + len(k) <= b for a, b in taken)]
         taken += [(s, s + len(k)) for s in hits]
         if len(hits) >= TITLE_REPEAT_MIN:
             out.append((k, hits))
@@ -1279,7 +1347,8 @@ def p3(conds, d):
     for k, need in limits.items():
         # 해시태그 안의 키워드는 반복으로 치지 않아요 (가이드가 태그에 넣으라고 한 것일 수 있어요).
         # 가이드가 정한 문구와 협찬 표시 문장 안의 키워드도 치지 않아요 (가이드가 시킨 대로 쓴 것이에요)
-        hits = [s for s in find_all(d.text, k) if not in_hashtag(d.text, s) and not any(a <= s < b for a, b in free)]
+        # 같은 낱말만 세는 키워드(강남맛집 방식)는 반복도 같은 낱말만 봐요. 횟수에 안 들어간 붙여 쓴 말을 반복으로 세지 않아요
+        hits = [s for s in keyword_hits(d, d.text, k) if not in_hashtag(d.text, s) and not any(a <= s < b for a, b in free)]
         if most is None or len(hits) > most[1]:
             most = (k, len(hits), need)
         if len(hits) > need * KEYWORD_REPEAT_FACTOR:
@@ -1315,12 +1384,14 @@ def p4(conds, d):
         except ValueError:
             continue
     extra = max(0, len(d.links) - required)
+    taken = len(d.links) - extra                      # 가이드가 넣으라고 한 링크로 보고 뺀 수
+    said = f"바깥 링크가 {extra}개예요" + (f" (가이드가 넣으라고 한 링크 {taken}개는 뺐어요)" if taken else "")
     rule = f"가이드에 없는 링크가 {EXTRA_LINK_LIMIT}개를 넘으면 알려요(우리 기준)"
     if extra > EXTRA_LINK_LIMIT:
         return principle("p4", label, "missing",
-                         f"바깥 링크가 {extra}개예요. {LINK_NOTE}. 가이드에 없는 링크가 {EXTRA_LINK_LIMIT}개를 넘으면 알려요. {OURS_NUMBER}",
+                         f"{said}. {LINK_NOTE}. 가이드에 없는 링크가 {EXTRA_LINK_LIMIT}개를 넘으면 알려요. {OURS_NUMBER}",
                          [l["span"] for l in d.links if l["span"]])
-    return principle("p4", label, "kept", f"바깥 링크가 {extra}개예요. {rule}")
+    return principle("p4", label, "kept", f"{said}. {rule}")
 
 
 def p5(d):
@@ -1492,7 +1563,7 @@ def short_keywords(c: dict, r: dict, d: Draft) -> tuple[list[tuple[str, int]], l
     p = c["params"]
     keywords = list(dict.fromkeys(p["keywords"]))
     if c["type"] == "title_keyword":
-        return [(k, 1) for k in keywords if k not in d.title], [("title", d.title)]
+        return [(k, 1) for k in keywords if not keyword_hits(d, d.title, k)], [("title", d.title)]
     if p.get("scope") == "title_body_tags":       # 강남맛집: 판정과 같이 제목 + 본문 + 태그 칸, 같은 낱말만
         texts = ([("title", d.title)] if d.title is not None else []) + [("body", d.text)]
         counts = {k: (lambda t, b, g: len(t) + len(b) + g)(*tag_scope_where(d, k)) for k in keywords}
@@ -1555,6 +1626,7 @@ def tips(conds: list[dict], results: list[dict], d: Draft) -> list[dict]:
     팁은 TIP_MAX개까지만 만들어요. 넘으면 거기서 멈춰요 (조건과 키워드가 아주 많아도 일이 한없이 늘지 않아요)."""
     out, seen = [], set()
     squashed: dict[str, tuple[str, list[int]]] = {}      # 띄어쓰기를 뺀 제목·본문. 처음 쓸 때 한 번만 만들어요
+    wanted: dict[str, list[tuple[int, int]]] = {}        # 가이드가 넣으라고 한 글자(태그, 문구, 표기, 링크 주소)와 주소의 자리
 
     def add(kind, c, keyword, label, note, spans, frames=()):
         key = (kind, keyword, tuple((s.get("field"), s["start"]) for s in spans))
@@ -1579,9 +1651,13 @@ def tips(conds: list[dict], results: list[dict], d: Draft) -> list[dict]:
             for f, t in texts:
                 if f not in squashed:
                     squashed[f] = squash(t)
+                    # 필수 해시태그나 꼭 넣을 문구, 링크 주소는 띄어 쓸 수 없어요. 그 안은 짚지 않아요 (2026-12-01)
+                    wanted[f] = [(m.start(), m.end()) for m in URL.finditer(t)] + [
+                        (s, s + len(lit)) for lit in set(guide_wants(conds)) for s in find_all(t, lit)]
                 hits[f] = loose_hits(squashed[f], k)
             spaced = [(f, s, e) for f, t in texts for s, e in hits[f]
-                      if t[s:e] != k and (s == 0 or not WORD_CHAR.match(t[s - 1]))]
+                      if t[s:e] != k and (s == 0 or not WORD_CHAR.match(t[s - 1]))
+                      and not any(a <= s and e <= b for a, b in wanted[f])]
             if spaced:
                 how = ("가이드와 똑같이 써야" if any(ch.isspace() for ch in k) else "붙여 써야")
                 what = ("표기와 띄어쓰기가 다른 곳" if any(ch.isspace() for ch in k) else "사이를 띄어 쓴 곳")
@@ -1609,6 +1685,7 @@ def check(conditions: dict, request: dict) -> dict:
     """조건 목록(conditions 0.4)과 점검 요청(check-request 0.4)을 받아 점검 결과(check-result 0.4)를 돌려줘요."""
     d = Draft(request)
     conds = conditions.get("conditions") or []
+    d.exact_words = exact_words(conds)
     results = [judge(c, d) for c in conds]
     principles = [p1(conds, d), p2(conds, d), p3(conds, d), p4(conds, d), p5(d)]
     if conditions.get("campaign_type") == "기자단":
