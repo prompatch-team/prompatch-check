@@ -313,7 +313,7 @@ function viewInput() {
     // 초안 틀 잡기: 보관함에서 고른 캠페인의 가이드 항목으로 뼈대를 만들어요 (뼈대는 코드로만 만들고 AI를 부르지 않아요).
     // 로그인·유료 틀은 없어요. 생성형 AI 안내를 봤는지만 이 기기에 기억해요
     typeof Draft === 'object' && VAULT && S.campaign && S.doc ? Draft.view(S.doc, VOICE && VOICE.get(), {
-      copy: copyText, draft: request => Api.draft(S.doc, request), event: name => Api.event(name), guide: S.guide,
+      copy: copyText, draft: request => Api.draft(S.doc, request), event: name => Api.event(name), guide: S.guide, experience: experienceList,
       notice: { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } },
     }) : null,
     S.onboarded && button('사용 안내 다시 보기', 'link', () => { S.onboarded = false; render(); $('onboard').scrollIntoView(); }, { id: 'onboard-open' }),

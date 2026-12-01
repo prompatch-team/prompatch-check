@@ -238,6 +238,9 @@
     await wait();
     ok('가이드 뼈대는 AI 없이 바로 만들어지고, 적은 메모 줄이 그대로 들어가며 AI 표시는 없음',
       !!$('draft-out') && $('draft-out').dataset.kind === 'skeleton' && $('draft-out').textContent.includes('라떼를 마심') && !$('draft-ai-mark'));
+    ok('뼈대의 첫 줄은 분명한 협찬 문구이고, 아래에 경험 확인 목록 여섯 줄이 있음 (점검기 결과 칸은 AI 초안에만)',
+      $('draft-text').firstChild.textContent === '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.'
+      && all('#draft-out #experience input[type="checkbox"]').length === 6 && !!$('draft-shape') && !$('draft-check'));
     $('draft-ai').click();
     await settle();
     ok('AI 말투 초안을 처음 누르면 생성형 AI 안내부터 보여 주고, 아직 AI를 부르지 않음',
@@ -245,6 +248,25 @@
     $('ai-notice-ok').click();
     ok('"알겠어요"를 누르면 안내를 본 것만 이 기기에 기억하고, 예시 모드에서는 AI 초안을 만들 수 없다고 알려 줌',
       await until(() => !!$('draft-fail')) && $('draft-fail').textContent.includes('예시 모드') && localStorage.getItem('pp.aiNotice') === 'true' && !$('ai-notice'));
+    // AI 초안 화면: 서버 대신 지어낸 초안 결과를 돌려주게 하고 그려 봐요 (안내는 위에서 이미 봤어요)
+    {
+      const realDraft = Api.draft, top = '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.';
+      Api.draft = async () => ({ version: '0.5', model: 'claude-sonnet-5-5', title: '시험 제목', title_unsure: null, blanks: 0, unsure: 1,
+        blocks: [{ kind: 'text', text: top, fixed: true, parts: [{ text: top, from: ['guide'], unsure: null }] },
+          { kind: 'text', text: '라떼를 마셨어요. 직원분이 친절했어요.',
+            parts: [{ text: '라떼를 마셨어요.', from: ['m1'], unsure: null }, { text: '직원분이 친절했어요.', from: ['m1'], unsure: 'claim' }] }],
+        progress: { items: 3, kept: 2, blanks: 0, chars_short: 120, photos: 0, unsure: 1 },
+        fix: [{ label: '사진 10장 이상', note: '사진을 10장 더 넣어 주세요' }],
+        left: [{ label: '사진 10장 이상', status: 'missing', note: '사진을 10장 더 넣어 주세요' }, { label: '리뷰 등록기간', status: 'hold', note: '글 밖에서 확인할 것이에요' }] });
+      $('draft-ai').click();
+      ok('AI 초안 화면: "AI로 만든 초안이에요", 반영 한 줄, 노란 표시 하나, 점검기로 본 결과(고칠 것 1 · 직접 볼 것 1), 더 다듬기, 경험 확인 목록',
+        await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.'
+        && $('draft-progress').textContent.startsWith('가이드 항목 3개 중 2개 반영') && all('#draft-text mark.unsure').length === 1
+        && $('draft-check').querySelector('summary').textContent === '점검기로 본 결과 · 고칠 것 1 · 직접 볼 것 1'
+        && all('#draft-check .draft-left li').length === 2 && all('#draft-check .draft-left li')[0].textContent.startsWith('고칠 것 · 사진 10장 이상')
+        && !!$('draft-polish') && !$('draft-shape') && all('#draft-out #experience input[type="checkbox"]').length === 6);
+      Api.draft = realDraft;
+    }
     localStorage.removeItem('pp.aiNotice');
     S.aiNotice = false;
     // 내 말투 카드: "내가 쓴 글만 넣었어요"에 표시해야 받고, 카드만 이 브라우저에 남겨요

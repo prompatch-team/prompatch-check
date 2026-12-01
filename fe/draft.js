@@ -26,6 +26,12 @@ const Draft = (() => {
     ['photo', '사진 차례와 한 줄 설명', '올릴 차례대로, 한 줄에 사진 하나. 예: 창가 자리']];
   // 화면이 열려 있는 동안만 기억해요: 적은 메모, 만든 초안(뼈대 또는 AI), 진행 글자, 점검 패스 안내를 보여 줬는지
   let notes = { what: '', good: '', bad: '', photo: '' }, made = null, busy = '', error = '', aiAsk = false;
+  let ticks = new Set();              // "내 경험이 들어갔나요"에서 표시한 줄 (저장하지 않아요. 초안을 새로 만들면 비워요)
+  // 협찬 문구 자리 (2026-12-01, ai/draft.py의 fill_fixed와 같은 규칙): 첫 부분에 분명한 표현으로. 가이드가 맨 아래라고 했으면 맨 아래에도 넣어요
+  const CLEAR_TERMS = ['제공받', '지원받', '협찬', '원고료', '소정의', '파트너스 활동'];       // be/phrases.py의 DISCLOSURE_TERMS와 같아요
+  const BOTTOM_WORDS = /맨\s*(아래|밑|끝)|최?하단|마지막(?!으로)|말미|끝\s*부분|(글|본문|포스팅|원고)\s*끝/;      // be/engine.py의 BOTTOM_WORDS
+  const TOP_WORDS = /맨\s*(위|앞)|최?상단|첫\s*(부분|문단|줄|머리)|서두|도입/;                                // be/engine.py의 TOP_WORDS
+  const SUBHEAD = '소제목: ';        // 뼈대의 소제목 자리 (뒤에 빈칸이 붙어요. 소제목은 블로거가 지어요)
 
   const params = c => c.params || {};
   const of = (doc, type) => doc.conditions.filter(c => c.type === type && c.countable !== false);
@@ -47,12 +53,24 @@ const Draft = (() => {
     return out;
   }
 
-  // 가이드 뼈대: 문단 차례, 사진·키워드·문구 자리, 빈칸. 문장은 쓰지 않아요
+  // 협찬 문구 줄 → { top: 첫 문단에 넣을 줄들, bottom: 맨 아래에 넣을 줄(없으면 null) }
+  function disclosureLines(doc) {
+    const c = doc.conditions.find(x => x.type === 'disclosure'), p = c ? params(c) : {};
+    const flat = s => String(s || '').replace(/\s+/g, '');
+    const asked = String(p.phrase || '').trim();
+    const said = c ? [(c.guide_quote || {}).text, ...(c.extra_quotes || []).map(q => q.text), p.after].filter(t => typeof t === 'string').join(' ') : '';
+    const low = !!c && !!c.countable && p.position !== 'top' && BOTTOM_WORDS.test(said) && !TOP_WORDS.test(said);
+    const top = CLEAR_TERMS.some(t => flat(asked).includes(flat(t))) ? asked : FIXED_DISCLOSURE;      // '체험단'뿐인 문구는 분명한 표현이 아니에요
+    return { top: asked && asked !== top && !low ? [top, asked] : [top], bottom: low ? asked || top : null };
+  }
+
+  // 가이드 뼈대: 문단 차례, 사진·키워드·문구 자리, 소제목 자리, 빈칸. 문장은 쓰지 않아요
+  // 2026-12-01: 소제목 자리 둘(써 본 모습과 좋았던 점 앞, 아쉬운 점 앞)과 한 줄짜리 짧은 문단으로 나눠요
   function skeleton(doc, card, memo) {
     const blocks = [];
     const lines = kind => memo.filter(m => m.kind === kind);
-    const disclosure = doc.conditions.find(c => c.type === 'disclosure');
-    if (disclosure) blocks.push(text((params(disclosure).phrase || '').trim() || FIXED_DISCLOSURE, 'guide'));
+    const sponsor = disclosureLines(doc), head = () => text(`${SUBHEAD}${BLANK}`, 'blank');
+    blocks.push({ kind: 'text', text: sponsor.top.join('\n'), parts: sponsor.top.map(t => ({ text: t, from: ['guide'], unsure: null })) });
     if (card && card.opening) blocks.push(text(card.opening, 'style'));
     // 키워드 자리: 가이드 횟수만큼. "하나를 골라"면 첫 키워드로 잡아요 (블로거가 바꿀 수 있어요)
     const slots = [];
@@ -65,14 +83,17 @@ const Draft = (() => {
     for (const m of lines('what')) blocks.push(text(m.text, m.id));
     const photos = lines('photo'), want = Math.max(photos.length, ...of(doc, 'photo_count').map(c => params(c).min || 0), 0);
     const good = lines('good'), bad = lines('bad');
+    if (want || good.length) blocks.push(head());
     for (let i = 0; i < want; i++) {
       blocks.push(place('photo', photos[i] ? `[사진 ${i + 1}: ${photos[i].text}]` : `[사진 ${i + 1}]`));
       if (i % 2 === 1 || i === want - 1) {                             // 사진 두 장마다 글 한 덩어리
-        const m = good.shift() || bad.shift();
+        const m = good.shift();
         blocks.push(m ? text(m.text, m.id) : slot() || text(BLANK, 'blank'));
       }
     }
-    for (const m of [...good, ...bad]) blocks.push(text(m.text, m.id));
+    for (const m of good) blocks.push(text(m.text, m.id));
+    if (bad.length) blocks.push(head());                                // 아쉬운 점은 따로 한 덩어리로
+    for (const m of bad) blocks.push(text(m.text, m.id));
     for (let s = slot(); s; s = slot()) blocks.push(s);
     for (const c of of(doc, 'required_phrase')) if (params(c).phrase) blocks.push(text(params(c).phrase, 'guide'));
     if (of(doc, 'video_count').length) blocks.push(place('video', '[동영상]'));
@@ -81,6 +102,7 @@ const Draft = (() => {
     const tags = [...new Set(of(doc, 'hashtag').flatMap(c => (params(c).pick === 'any' ? (params(c).tags || []).slice(0, 1) : params(c).tags || [])))];
     if (tags.length) blocks.push(text(tags.join(' '), 'guide'));
     if (card && card.closing) blocks.push(text(card.closing, 'style'));
+    if (sponsor.bottom) blocks.push(text(sponsor.bottom, 'guide'));       // 맨 아래 협찬 문구는 마무리 인사보다도 뒤에 (점검기가 맨 아래로 보는 자리)
     const titleWord = ((of(doc, 'title_keyword')[0] || {}).params || {}).keywords;
     const title = titleWord && titleWord.length ? `${titleWord[0]} ${BLANK}` : BLANK;
     const draft = { title, title_unsure: null, blocks, unsure: 0 };
@@ -124,7 +146,7 @@ const Draft = (() => {
       area.addEventListener('input', () => { notes[kind] = area.value; });
       return h('div', { class: 'need' }, h('label', { for: `memo-${kind}`, text: label }), area);
     });
-    const makeSkeleton = () => { made = { kind: 'skeleton', draft: skeleton(doc, card, memoOf(notes)) }; error = ''; tools.event('skeleton_make'); redraw(); };
+    const makeSkeleton = () => { made = { kind: 'skeleton', draft: skeleton(doc, card, memoOf(notes)) }; ticks = new Set(); error = ''; tools.event('skeleton_make'); redraw(); };
     // AI 말투 초안: AI를 한 번 불러요. 가이드 항목 가운데 셀 수 있는 것은 서버의 코드가 채워요
     // 생성형 AI 사전 안내(AI 기본법): 처음 누를 때 한 번 보여 주고, 봤다는 것만 이 기기에 기억해요 (기억하는 곳은 받은 도구)
     const remembers = !!notice;
@@ -138,6 +160,7 @@ const Draft = (() => {
       redraw();
       try {
         made = { kind: 'ai', draft: await tools.draft(requestOf(card, memo)), memo, polished: false };
+        ticks = new Set();
         tools.event('draft_make');
       } catch (why) {
         error = why.message;
@@ -165,6 +188,14 @@ const Draft = (() => {
       h('p', { text: '메모와 말투 카드가 AI 서비스(Anthropic)로 가요.' }),
       button('알겠어요', 'quiet', async () => { await notice.see(); makeAi(); }, { id: 'ai-notice-ok' }));
     const d = made && made.draft;
+    // 초안을 점검기로 본 결과 (초안 결과의 left): 잘 지킨 것이 아닌 항목만 보여 줘요. 다 됐다는 표시는 쓰지 않아요
+    const left = (d && d.left) || [], n = status => left.filter(x => x.status === status).length;
+    const checked = made && made.kind === 'ai' && Array.isArray(d.left) ? h('details', { class: 'fold draft-check', id: 'draft-check' },
+      h('summary', { text: `점검기로 본 결과 · 고칠 것 ${n('missing')} · 직접 볼 것 ${n('hold')}` }),
+      left.length ? h('ul', { class: 'draft-left' }, left.map(x => h('li', { 'data-status': x.status },
+        h('strong', { text: `${x.status === 'missing' ? '고칠 것' : '직접 볼 것'} · ${x.label}` }), h('br'), x.note)))
+        : h('p', { class: 'hint', text: '고칠 것과 직접 볼 것이 없어요.' }),
+      h('p', { class: 'hint', text: '초안을 그대로 점검한 결과예요. 글을 채운 뒤 "점검하기"로 한 번 더 확인해 주세요.' })) : null;
     const out = d && h('div', { class: 'draft-out', id: 'draft-out', 'data-kind': made.kind },
       made.kind === 'ai' ? h('p', { class: 'banner', id: 'draft-ai-mark', text: AI_MARK }) : null,
       h('p', { class: 'banner', text: '초안이에요. 내 경험으로 다듬어 올려 주세요.' }),
@@ -176,12 +207,16 @@ const Draft = (() => {
         const btn = button(d.blanks ? `복사 (빈칸 ${d.blanks}개)` : '복사', 'quiet', () => { tools.event('draft_copy'); tools.copy(made.kind === 'ai' ? aiTextOf(doc, d) : textOf(d), btn, '복사했어요'); }, { id: 'draft-copy' });
         return btn;
       })(),
+      checked,
+      made.kind === 'skeleton' ? h('p', { class: 'hint', id: 'draft-shape', text: '소제목 자리와 짧은 문단으로 나눠 뒀어요. 소제목은 직접 지어 주세요.' }) : null,
       made.kind === 'ai' && !made.polished && d.fix.length ? h('div', { class: 'draft-polish' },
         button('더 다듬기', 'quiet', polish, { id: 'draft-polish', disabled: !!busy }),
         h('p', { class: 'hint', text: `가이드와 덜 맞는 곳 ${d.fix.length}가지를 AI가 한 번 더 고쳐요. 누를 때만 메모와 초안이 AI 서비스로 가요.` })) : null,
-      h('p', { class: 'hint', text: '빈칸(○○)과 사진 자리 표시는 글을 채운 뒤 지워 주세요. 다 쓰고 "점검하기"로 한 번 더 확인해요.' }));
+      h('p', { class: 'hint', text: '빈칸(○○)과 사진 자리 표시는 글을 채운 뒤 지워 주세요. 다 쓰고 "점검하기"로 한 번 더 확인해요.' }),
+      // 경험 확인 목록 (점검 결과 화면과 같은 여섯 줄. 판정이 아니에요): 빈칸을 채울 때 무엇을 적을지 떠올리는 데 써요
+      tools.experience ? tools.experience(ticks, id => { if (ticks.has(id)) ticks.delete(id); else ticks.add(id); }) : null);
     return h('details', { class: 'fold draft-box', id: 'draft-box' },
-      h('summary', { text: '초안 틀 잡기' }),
+      h('summary', { text: ban ? '초안 틀 잡기 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안 틀 잡기' }),     // 펼치기 전에 미리 알려요
       h('p', { class: 'hint', text: '겪은 일을 짧게 적으면 가이드에 맞춘 초안을 만들어요. 경험은 대신 쓰지 않아요. 메모에 없는 것은 빈칸으로 둬요.' }),
       ban ? h('p', { class: 'banner', id: 'draft-ban', text: '이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요. 뼈대는 AI 없이 정해진 틀로 만들어요.' }) : null,
       fields,
@@ -196,5 +231,5 @@ const Draft = (() => {
       out);
   }
 
-  return { BLANK, AI_MARK, banned, memoOf, skeleton, textOf, aiTextOf, progressLine, requestOf, view, forget() { made = null; error = ''; busy = ''; aiAsk = false; } };
+  return { BLANK, AI_MARK, SUBHEAD, banned, memoOf, skeleton, disclosureLines, textOf, aiTextOf, progressLine, requestOf, view, forget() { made = null; error = ''; busy = ''; aiAsk = false; ticks = new Set(); } };
 })();

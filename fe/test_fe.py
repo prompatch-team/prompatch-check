@@ -1063,8 +1063,8 @@ class Skeleton(unittest.TestCase):
         self.assertEqual(self.got["ban"], [False, True, True, False])
         self.assertIn("(생성형\\s*)?AI.{0,25}(금지|불가|사용하지|쓰지|이용하지)", read("draft.js"))
         self.assertIn('AI_BAN = re.compile(r"(생성형\\s*)?AI.{0,25}(금지|불가|사용하지|쓰지|이용하지)", re.I)', (ROOT / "be" / "engine.py").read_text(encoding="utf-8"))
-        self.assertEqual(self.got["empty"]["blocks"], [{"kind": "text", "text": "○○(직접 적어 주세요)",
-                                                         "parts": [{"text": "○○(직접 적어 주세요)", "from": ["blank"], "unsure": None}]}])
+        # 가이드 항목이 하나도 없어도 첫 줄은 분명한 협찬 문구예요 (체험단 글이라서요. 2026-12-01)
+        self.assertEqual([b["text"] for b in self.got["empty"]["blocks"]], ["본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.", "○○(직접 적어 주세요)"])
 
     def test_ai_copy_says_it_is_ai_right_below_the_disclosure(self):
         """AI 기본법 제31조: 복사한 AI 초안에도 "AI로 만든 초안이에요" 줄. 협찬 문구가 맨 위면 그 바로 아래, 아니면 맨 위예요."""
@@ -1095,6 +1095,69 @@ class Skeleton(unittest.TestCase):
             self.assertTrue(any(word in label for label in kept), (word, status))
         self.assertEqual([p["status"] for p in result["principles"] if p["rule_id"] == "p1"], ["kept"])      # 협찬 표시가 맨 위에
         self.assertEqual(next(s for label, s in status.items() if "800자" in label), "missing")              # 글자 수는 블로거가 채워요
+
+    def test_skeleton_has_subheading_places_and_short_paragraphs(self):
+        """2026-12-01: 뼈대에 소제목 자리 둘(써 본 모습·좋았던 점 앞, 아쉬운 점 앞)이 있고, 메모 줄은 한 줄씩 짧은 문단이에요. 소제목은 지어 주지 않아요."""
+        texts = [b["text"] for b in self.got["made"]["blocks"]]
+        head = "소제목: ○○(직접 적어 주세요)"
+        at = [i for i, text in enumerate(texts) if text == head]
+        self.assertEqual(len(at), 2)
+        bad = texts.index("용량이 적어서 금방 쓸 것 같음")
+        self.assertEqual(at[1], bad - 1)                                          # 아쉬운 점은 둘째 소제목 바로 아래에 따로
+        self.assertLess(at[0], texts.index("[사진 1: 택배 상자]"))
+        self.assertLess(texts.index("바르고 나서 끈적임이 적었음"), at[1])           # 좋았던 점은 사진 사이에
+        memo = {m["text"] for m in self.got["memo"]}
+        self.assertTrue(all(len(b["parts"]) == 1 for b in self.got["made"]["blocks"] if b["text"] in memo))      # 메모 한 줄이 문단 하나
+        code = read("draft.js")
+        self.assertIn("소제목 자리와 짧은 문단으로 나눠 뒀어요. 소제목은 직접 지어 주세요.", code)
+        self.assertIn("tools.experience ? tools.experience(ticks,", code)             # 경험 확인 목록을 초안 아래에
+        self.assertIn("experience: experienceList", read("app.js"))
+        self.assertIn("ban ? '초안 틀 잡기 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안 틀 잡기'", code)      # 펼치기 전에 미리 알려요
+
+    def test_skeleton_puts_the_disclosure_where_the_ai_draft_does(self):
+        """협찬 문구 자리는 뼈대(fe/draft.js)와 AI 초안(ai/draft.py)이 같아요: 첫 부분에 분명한 표현, 가이드가 맨 아래라고 했으면 맨 아래에도."""
+        try:
+            from ai import draft as ai_draft
+        except ImportError:
+            self.skipTest("ai/ 코드가 없어요")
+        clear, vague, late = "업체로부터 음료를 제공받아 작성한 글입니다", "체험단 후기입니다", "오늘도 읽어 주셔서 감사해요"
+
+        def cond(phrase, position, quote="협찬 문구를 넣어주세요", countable=True):
+            return {"id": "d", "type": "disclosure", "label": "협찬 문구", "countable": countable, "params": {"phrase": phrase, "position": position},
+                    "guide_quote": {"text": quote, "start": 0, "end": len(quote)}}
+        shapes = [[], [cond(clear, "top")], [cond(vague, "top")], [cond(vague, None)], [cond(clear, None, "협찬 문구는 글 맨 아래에 넣어주세요")],
+                  [cond(None, None, "공정위 문구는 글 하단에 넣어주세요")], [cond(vague, None, "문구는 글 맨 아래에 넣어주세요")],
+                  [cond(clear, "top", "맨 아래가 아니라 상단에 넣어주세요")], [cond(clear, None, "마지막으로 협찬 문구를 확인해주세요")]]
+        docs = [{"version": "0.4", "platform": None, "campaign_type": "체험", "conditions": conds} for conds in shapes]
+        card = {"version": "0.5", "made_from": 3, "opening": "안녕하세요 모카예요", "closing": late, "phrases": [], "marks": {}, "endings": []}
+        got = run_js(("style.js", "draft.js"), "(() => { const card = " + json.dumps(card, ensure_ascii=False) + "; return "
+                     + json.dumps(docs, ensure_ascii=False) + ".map(d => { const b = Draft.skeleton(d, card, []).blocks; return [b[0].text, b[b.length - 1].text]; }); })()")
+        if got is None:
+            self.skipTest("node가 없어요")
+        want = []
+        for doc in docs:
+            raw = {"title": "제목", "blocks": [{"kind": "text", "parts": [{"text": late, "from": ["style"]}]}]}
+            made = ai_draft.fill_fixed(ai_draft.tidy(raw, [], doc, card), doc)
+            want.append([made["blocks"][0]["text"], made["blocks"][-1]["text"]])
+        self.assertEqual(got, want)
+        self.assertEqual(got[2][0], ai_draft.DISCLOSURE_EXAMPLE + "\n" + vague)        # '체험단'뿐이면 분명한 문구를 첫 줄에, 가이드 문구를 아랫줄에
+        self.assertEqual(got[4], [clear, clear])                                        # 맨 아래 가이드: 첫 부분에도 한 줄
+        self.assertEqual(got[8][1], late)                                               # "마지막으로"는 맨 아래라는 말이 아니에요
+        code, engine_code = read("draft.js"), (ROOT / "be" / "engine.py").read_text(encoding="utf-8")
+        for name in ("BOTTOM_WORDS", "TOP_WORDS"):                                      # 같은 낱말 무늬를 써요
+            source = re.search(name + r' = re\.compile\(r"(.+)"\)', engine_code).group(1)
+            self.assertIn(f"const {name} = /{source}/;", code)
+        from be import phrases
+        self.assertIn("const CLEAR_TERMS = [" + ", ".join(f"'{term}'" for term in phrases.DISCLOSURE_TERMS) + "];", code)
+
+    def test_check_result_is_shown_with_the_ai_draft(self):
+        """초안을 점검기로 본 결과(초안 결과의 left)를 초안 아래에 같이 보여 줘요. 고칠 것과 직접 볼 것만, 쉬운 말로."""
+        code = read("draft.js")
+        self.assertIn("`점검기로 본 결과 · 고칠 것 ${n('missing')} · 직접 볼 것 ${n('hold')}`", code)
+        self.assertIn("x.status === 'missing' ? '고칠 것' : '직접 볼 것'", code)
+        self.assertIn("made.kind === 'ai' && Array.isArray(d.left)", code)               # 뼈대에는 없어요 (서버를 부르지 않아요)
+        shown = code[code.index("const checked ="):code.index("const out =")]
+        self.assertNotIn("innerHTML", shown)
 
     def test_progress_line_and_draft_request(self):
         """"가이드 점검 통과" 표시 대신 한 줄: 가이드 항목 N개 중 M개 반영 · 남은 일 (2026-11-29 카티 결정)."""
