@@ -1,0 +1,192 @@
+{
+  "version": "0.5",
+  "title": "전포동 카페 하늘계단 라떼와 당근케이크",
+  "title_unsure": null,
+  "blocks": [
+    {
+      "kind": "text",
+      "text": "업체로부터 음료를 제공받아 작성한 글입니다",
+      "fixed": true,
+      "parts": [
+        {
+          "text": "업체로부터 음료를 제공받아 작성한 글입니다",
+          "from": [
+            "guide"
+          ],
+          "unsure": null
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "text": "전포동 카페 ○○(직접 적어 주세요)",
+      "fixed": true,
+      "parts": [
+        {
+          "text": "전포동 카페 ○○(직접 적어 주세요)",
+          "from": [
+            "blank"
+          ],
+          "unsure": null
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "text": "안녕하세요 모카예요 😊 전포동 카페 하늘계단에서 라떼와 당근케이크를 먹었어요.",
+      "parts": [
+        {
+          "text": "안녕하세요 모카예요 😊",
+          "from": [
+            "style"
+          ],
+          "unsure": null
+        },
+        {
+          "text": "전포동 카페 하늘계단에서 라떼와 당근케이크를 먹었어요.",
+          "from": [
+            "m1"
+          ],
+          "unsure": null
+        }
+      ]
+    },
+    {
+      "kind": "photo",
+      "text": "[사진 1: 창가 자리]",
+      "parts": []
+    },
+    {
+      "kind": "text",
+      "text": "라떼가 진짜 고소했어요 👍 직원분도 친절하셨어요. 창밖 풍경을 보며 한참 쉬었어요.",
+      "parts": [
+        {
+          "text": "라떼가 진짜 고소했어요 👍",
+          "from": [
+            "m2"
+          ],
+          "unsure": null
+        },
+        {
+          "text": "직원분도 친절하셨어요.",
+          "from": [
+            "m2"
+          ],
+          "unsure": "claim"
+        },
+        {
+          "text": "창밖 풍경을 보며 한참 쉬었어요.",
+          "from": [],
+          "unsure": "no_memo"
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "text": "전포동 카페 ○○(직접 적어 주세요)",
+      "fixed": true,
+      "parts": [
+        {
+          "text": "전포동 카페 ○○(직접 적어 주세요)",
+          "from": [
+            "blank"
+          ],
+          "unsure": null
+        }
+      ]
+    },
+    {
+      "kind": "photo",
+      "text": "[사진 2: 주문한 라떼]",
+      "parts": []
+    },
+    {
+      "kind": "text",
+      "text": "당근케이크는 제 입에는 조금 달았어요. 매장 분위기는 ○○(직접 적어 주세요)",
+      "parts": [
+        {
+          "text": "당근케이크는 제 입에는 조금 달았어요.",
+          "from": [
+            "m3"
+          ],
+          "unsure": null
+        },
+        {
+          "text": "매장 분위기는 ○○(직접 적어 주세요)",
+          "from": [
+            "blank"
+          ],
+          "unsure": null
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "text": "전포동 카페 ○○(직접 적어 주세요)",
+      "fixed": true,
+      "parts": [
+        {
+          "text": "전포동 카페 ○○(직접 적어 주세요)",
+          "from": [
+            "blank"
+          ],
+          "unsure": null
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "text": "오늘도 읽어 주셔서 감사해요 💛",
+      "parts": [
+        {
+          "text": "오늘도 읽어 주셔서 감사해요 💛",
+          "from": [
+            "style"
+          ],
+          "unsure": null
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "text": "전포동 카페 ○○(직접 적어 주세요)",
+      "fixed": true,
+      "parts": [
+        {
+          "text": "전포동 카페 ○○(직접 적어 주세요)",
+          "from": [
+            "blank"
+          ],
+          "unsure": null
+        }
+      ]
+    },
+    {
+      "kind": "map",
+      "text": "[지도]",
+      "fixed": true,
+      "parts": []
+    }
+  ],
+  "blanks": 5,
+  "unsure": 2,
+  "model": "claude-sonnet-5-5",
+  "progress": {
+    "items": 5,
+    "kept": 3,
+    "blanks": 5,
+    "chars_short": 249,
+    "photos": 2,
+    "unsure": 2
+  },
+  "fix": [
+    {
+      "label": "사진 10장 이상",
+      "note": "사진을 8장 더 넣어 주세요 (지금 2장 · 가이드 10장 이상). 적어 주신 사진 수예요"
+    },
+    {
+      "label": "같은 키워드 반복 없음",
+      "note": "이어진 두 문장에 \"전포동 카페\"가 반복돼요(우리 기준). 네이버는 관련 없는 키워드를 억지로 넣지 말라고 안내해요. 확인해 보세요"
+    }
+  ]
+}
