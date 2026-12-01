@@ -1522,3 +1522,99 @@ class GangnamTagScope(unittest.TestCase):
         r = self.gn(req(text + " 솔바람찻집이 좋아요.", title="솔바람찻집 후기"))                  # 이미 기준을 넘으면 묻지 않아요
         self.assertEqual(r["status"], "kept")
         self.assertNotIn(engine.TAG_AREA_ASK, r["note"])
+
+
+class CopiedGuide(unittest.TestCase):
+    """원칙 점검 p8: 가이드 문장을 그대로 옮긴 곳 (2026-12-01). 점검 요청에 가이드 글(guide_text)이 있을 때만 나와요. 모두 지어낸 글이에요."""
+    INTRO = "달빛정원은 매일 아침 직접 구운 빵과 제철 과일로 브런치를 준비합니다."          # 띄어쓰기 빼고 31자
+    GUIDE = ("달빛정원 브런치 체험단 안내\n\n소개: " + INTRO + "\n"
+             "- 아래 문구를 꼭 넣어 주세요: 본 포스팅은 달빛정원으로부터 식사를 제공받아 솔직하게 작성했습니다\n"
+             "- 예약은 https://example.invalid/moonlight-garden/brunch-reservation 에서 할 수 있어요\n"
+             "- 태그: #달빛정원브런치 #성수동브런치맛집 #주말브런치추천\n")
+
+    def p8(self, body, conds=(), guide=None, **more):
+        request = req(body, **more)
+        request["guide_text"] = self.GUIDE if guide is None else guide
+        out = engine.check({"version": "0.4", "conditions": list(conds)}, request)
+        return next(p for p in out["principles"] if p["rule_id"] == "p8"), request
+
+    def test_only_when_the_guide_text_is_sent(self):
+        """가이드 글을 보내지 않으면 결과가 지금과 같아요 (p8이 없어요)."""
+        for conditions, request in ((load("conditions.example.json"), load("check-request.example.json")),
+                                    (load("conditions.example-2.json"), GOOD2)):
+            plain = engine.check(conditions, request)
+            self.assertNotIn("p8", [p["rule_id"] for p in plain["principles"]])
+            for empty in ("", "   \n"):
+                self.assertEqual(engine.check(conditions, dict(request, guide_text=empty)), plain)
+            sent = engine.check(conditions, dict(request, guide_text="이 글과는 겹치는 문장이 없는 지어낸 가이드예요."))
+            self.assertEqual([p["rule_id"] for p in sent["principles"]], [p["rule_id"] for p in plain["principles"]] + ["p8"])
+            self.assertEqual((sent["results"], sent["summary"], sent["tips"]), (plain["results"], plain["summary"], plain["tips"]))
+
+    def test_copied_sentence_is_found_with_its_place(self):
+        body = "주말 아침에 다녀왔어요.\n\n" + self.INTRO + "\n\n저는 프렌치토스트를 먹었어요."
+        got, request = self.p8(body)
+        self.assertEqual(got["status"], "hold")                                  # 고칠 것이 아니라 직접 볼 것
+        self.assertEqual([cut(request["draft_text"], s) for s in got["draft_spans"]], [self.INTRO])
+        self.assertTrue(got["note"].startswith("가이드와 똑같은 구절이 1곳 있어요. 내 말로 바꿔 쓸지 직접 확인해 주세요. "
+                                               "띄어쓰기를 빼고 20자 넘게 같으면 알려요(우리 기준)"), got["note"])
+        self.assertIn("우리 기준", got["basis"])
+        self.assertEqual(got["basis"], "네이버 검색 공식블로그(2020-10-14) \"업체가 전달한 원고를 올리지 않습니다.\" "
+                                       "몇 자부터 알릴지는 우리 기준이에요(공식 숫자 없음)")
+        self.assertNotIn("…", got["basis"])                                      # 줄여 옮긴 인용은 근거로 쓰지 않아요
+
+    def test_spacing_and_line_breaks_do_not_hide_a_copy(self):
+        body = "달빛정원은 매일아침 직접 구운 빵과\n제철 과일로 브런치를  준비합니다. 그래서 가 봤어요."
+        got, request = self.p8(body)
+        self.assertEqual((got["status"], len(got["draft_spans"])), ("hold", 1))
+        s = got["draft_spans"][0]
+        self.assertEqual((s["start"], cut(request["draft_text"], s)[-6:]), (0, "준비합니다."))
+
+    def test_twenty_characters_is_not_enough_and_twenty_one_is(self):
+        same = "가나다라마바사아자차카타파하거너더러머버서"                               # 21자
+        guide = f"안내: {same} 끝"
+        self.assertEqual(self.p8("어제 " + same[:20] + " 그리고 갔어요", guide=guide)[0]["status"], "kept")
+        got, request = self.p8("어제 " + same + " 그리고 갔어요", guide=guide)
+        self.assertEqual((got["status"], [cut(request["draft_text"], s) for s in got["draft_spans"]]), ("hold", [same]))
+        kept = self.p8("가이드와 겹치지 않는 제 경험만 적은 글이에요. 창가 자리가 넓어서 좋았어요.")[0]
+        self.assertEqual((kept["status"], kept["draft_spans"]), ("kept", []))
+        self.assertTrue(kept["note"].startswith("가이드와 똑같은 긴 구절이 없어요"))
+
+    def test_what_the_guide_told_to_put_in_is_not_counted(self):
+        phrase = "본 포스팅은 달빛정원으로부터 식사를 제공받아 솔직하게 작성했습니다"
+        url = "https://example.invalid/moonlight-garden/brunch-reservation"
+        tags = ["#달빛정원브런치", "#성수동브런치맛집", "#주말브런치추천"]
+        conds = [cond("required_phrase", {"phrase": phrase, "scope": "body"}, cid="c1"),
+                 cond("hashtag", {"tags": tags, "pick": "each"}, cid="c2"),
+                 cond("keyword_count", {"keywords": ["달빛정원"], "min": 1, "pick": "any", "scope": "body"}, cid="c3")]
+        body = phrase + "\n\n제 경험을 적어요. 예약은 여기서 했어요. " + url + "\n\n" + " ".join(tags)
+        self.assertEqual(self.p8(body, conds)[0]["status"], "kept")               # 꼭 넣을 문구, 주소, 태그만 옮긴 글
+        self.assertEqual(self.p8(body)[0]["status"], "hold")                      # 가이드가 넣으라고 한 것인지 모르면(항목이 없으면) 알려요
+        # 협찬 문구로 뽑힌 것도 같아요
+        self.assertEqual(self.p8(phrase + "\n\n제 경험만 적었어요.", [cond("disclosure", {"phrase": phrase, "position": "top"})])[0]["status"], "kept")
+        # 키워드가 든 문장을 통째로 옮긴 곳은 세요 (키워드 글자 수만 덜어요)
+        got, request = self.p8("다녀왔어요.\n\n" + self.INTRO, conds)
+        self.assertEqual((got["status"], [cut(request["draft_text"], s) for s in got["draft_spans"]]), ("hold", [self.INTRO]))
+        # 꼭 넣을 문구에 가이드 문장을 이어 붙여 옮긴 곳도 세요
+        self.assertEqual(self.p8(phrase + " " + self.INTRO, conds)[0]["status"], "hold")
+
+    def test_never_missing_and_counts_stay_the_same(self):
+        body = (self.INTRO + "\n\n") * 3 + "제 경험이에요."
+        got, _ = self.p8(body)
+        self.assertEqual((got["status"], len(got["draft_spans"])), ("hold", 3))
+        self.assertIn("3곳", got["note"])
+        many, _ = self.p8((self.INTRO + "\n\n제 말이에요.\n\n") * (engine.MAX_SPANS + 5))
+        self.assertEqual((many["status"], len(many["draft_spans"])), ("hold", engine.MAX_SPANS))
+        self.assertIn(f"{engine.MAX_SPANS + 5}곳", many["note"])
+
+    def test_long_texts_stay_fast(self):
+        import time
+        guide = ("가이드의 지어낸 문장이에요 " * 1500)[:20000]
+        body = ("내 글의 지어낸 문장이에요 " * 4500)[:60000] + guide[:500]
+        started = time.perf_counter()
+        got, _ = self.p8(body, guide=guide)
+        self.assertLess(time.perf_counter() - started, 2)
+        self.assertEqual(got["status"], "hold")
+
+    def test_example_in_contracts(self):
+        got = engine.check({"version": "0.4", "conditions": []}, load("check-request.example-2.json"))
+        self.assertEqual([(p["rule_id"], p["status"], len(p["draft_spans"])) for p in got["principles"] if p["rule_id"] == "p8"], [("p8", "hold", 1)])

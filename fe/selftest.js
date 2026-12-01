@@ -96,6 +96,8 @@
     ok('첫 결과·전체 결과까지 걸린 시간을 숫자로 서버에 남김', await until(() =>
       performance.getEntriesByType('resource').some(e => e.name.endsWith('/api/timing'))));
     ok('설정에서 사진 설명을 끄면 점검 요청에 그대로 실림', S.res.request.count_captions === false);
+    ok('점검 요청에 가이드 글을 같이 보내고, 가이드 문장을 그대로 옮긴 곳 항목이 결과에 보임',
+      S.res.request.guide_text === currentGuide() && S.res.result.principles.some(p => p.rule_id === 'p8') && !!key('principle:p8'));
     // 기준 숫자를 확인하지 못한 조건이 있다고 치고 (가짜 AI 결과에는 없어요) "점검에 필요한 것"에서 고쳐 봐요
     const review = S.doc.conditions.find(c => c.type === 'photo_count' && c.countable);
     review.params.needs_review = true;
@@ -353,6 +355,7 @@
     const blank = finalRequest().title;
     S.extra.title = kept;
     ok('제목 칸에 적은 제목이 요청에 실리고, 비우면 받은 원고의 제목', typed === '적은 제목' && blank === (base || null));
+    ok('가이드 글은 서버가 있을 때만 점검 요청에 넣음 (예시 모드에는 넣지 않아요)', ('guide_text' in finalRequest()) === !Api.mock);
   }
   ok('고칠 곳 메모에 번호가 있으면 원고에도 같은 번호가 붙음',
     all('#notes .note-card[data-n]').every(c => !!q(`#manuscript sup.n[data-n="${c.dataset.n}"]`)));

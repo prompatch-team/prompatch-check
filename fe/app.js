@@ -75,6 +75,7 @@ function markChanged(skip = new Set()) {
 // ── 캠페인 보관함 ─────────────────────────────────────────────
 
 const currentGuide = () => S.guide.replace(/\r\n?/g, '\n');
+const GUIDE_MAX = 20000;                             // 점검 요청에 같이 보내는 가이드 글의 한도 (be/server.py의 MAX_GUIDE와 같아요)
 // 보관함에 둘 것: 가이드, 읽은 항목, 고친 숫자, 뺀 항목, 지난 결과의 항목별 상태. 내 글은 넣지 않아요
 const savedNow = () => ({ guide: S.readGuide, doc: clone(S.original), form: S.form, full: S.aiState === 'done',
   edits: clone(S.edits), gone: [...S.gone], last: S.last });
@@ -436,6 +437,10 @@ function finalRequest() {
   req.hashtags = [...new Set([...req.hashtags, ...tags])];
   if (tags.length) req.tag_area = [...new Set([...(req.tag_area || []), ...tags])];    // 적은 태그는 태그 칸 태그예요 (강남맛집 키워드 횟수)
   if (!S.captions) req.count_captions = false;
+  // 가이드 글도 같이 보내요 (2026-12-01): 서버의 코드가 가이드 문장을 그대로 옮긴 곳을 찾는 데만 써요. AI로 가지 않고, 서버에 남지 않아요.
+  // 예시 모드에는 서버가 없어서 넣지 않아요. 너무 긴 가이드(서버 한도 20,000자)도 넣지 않아요
+  const guide = S.readGuide || currentGuide();
+  if (!Api.mock && guide.trim() && guide.length <= GUIDE_MAX) req.guide_text = guide;
   return req;
 }
 

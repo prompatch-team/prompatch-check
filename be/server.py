@@ -423,8 +423,7 @@ async def api_check(request: Request):
     conditions, req = data.get("conditions"), data.get("request")
     require_shape("conditions", conditions, "조건 목록")
     require_shape("check-request", req, "점검 요청")
-    if len(req["draft_text"]) > MAX_DRAFT:
-        raise Problem(413, f"글이 너무 길어요. {MAX_DRAFT:,}자까지 돼요.")
+    require_lengths(req)
     require_small(conditions)
     require_one_post(req)
     result = checked("check", conditions, req)
@@ -446,8 +445,7 @@ async def api_judge(request: Request):
     conditions, req = data.get("conditions"), data.get("request")
     require_shape("conditions", conditions, "조건 목록")
     require_shape("check-request", req, "점검 요청")
-    if len(req["draft_text"]) > MAX_DRAFT:
-        raise Problem(413, f"글이 너무 길어요. {MAX_DRAFT:,}자까지 돼요.")
+    require_lengths(req)
     require_small(conditions)
     require_one_post(req)
     result = checked("judge", conditions, req)
@@ -491,6 +489,14 @@ def as_reference(item: dict) -> dict:
     return {**item, "status": "hold", "note": note}
 
 
+def require_lengths(req: dict) -> None:
+    """점검 요청의 글 길이: 내 글과, 같이 보낸 가이드 글(없어도 돼요. 가이드 문장을 그대로 옮긴 곳을 찾는 데만 써요)."""
+    if len(req["draft_text"]) > MAX_DRAFT:
+        raise Problem(413, f"글이 너무 길어요. {MAX_DRAFT:,}자까지 돼요.")
+    if len(req.get("guide_text") or "") > MAX_GUIDE:
+        raise Problem(413, f"가이드가 너무 길어요. {MAX_GUIDE:,}자까지 돼요.")
+
+
 def photo_refused(stage, count, code: str, status: int, message: str = PHOTO_FAILED) -> Problem:
     """사진 확인을 하지 않는 이유를 코드로만 남겨요 (사진 수, 오류 종류). 받은 것은 적지 않아요."""
     log_event("photos_error", stage=stage if isinstance(stage, str) else None, pictures=count, code=code)
@@ -532,8 +538,7 @@ async def api_photos(request: Request):
     if stage != "find":
         require_shape("conditions", conditions, "조건 목록")
         require_shape("check-request", req, "점검 요청")
-        if len(req["draft_text"]) > MAX_DRAFT:
-            raise Problem(413, f"글이 너무 길어요. {MAX_DRAFT:,}자까지 돼요.")
+        require_lengths(req)
         require_small(conditions)
     if recorded.active(AI_READY):
         raise photo_refused(stage, count, "RECORDED", 503)          # 저장된 응답 모드에는 사진 확인이 없어요

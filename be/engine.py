@@ -66,6 +66,7 @@ TITLE_FRONT_SHARE = 0.5       # 제목 키워드 위치 안내: 제목 앞 절�
 BODY_FRONT_CHARS = 300        # 본문 키워드 위치 안내: 본문 앞 300자 안에 한 번 나오면 "앞부분" (우리 기준)
 MAX_SPANS = 200               # 항목 하나가 돌려주는 위치 개수의 상한 (응답이 한없이 커지는 것을 막아요)
 CHARS_PER_PHOTO = 30          # p5: 사진 1장당 공백 제외 글자 수가 이보다 적으면 알림 (우리 기준)
+COPY_CHARS = 20               # p8: 가이드와 띄어쓰기를 빼고 이 글자 수를 넘게 똑같은 구절이면 알림 (우리 기준. 공식 숫자는 없어요)
 
 BASIS = {
     "p1": "공정위 추천·보증 심사지침(2024-12-01 시행), 네이버 D.I.A.+(2020-11-18)",
@@ -75,6 +76,8 @@ BASIS = {
     "p5": "네이버 콘텐츠 작성 가이드(2026-05-26) \"핵심 내용은 텍스트로도\"",
     "p6": "리뷰플레이스 기자단 가이드 \"직접 체험한 것처럼 여겨지는 표현 및 내용은 사용 불가\", "
           "공정위 심사지침 개정(2026-06-01 시행)",
+    "p8": "네이버 검색 공식블로그(2020-10-14) \"업체가 전달한 원고를 올리지 않습니다.\" "
+          "몇 자부터 알릴지는 우리 기준이에요(공식 숫자 없음)",
     "p7": "우리 기준, 공식 근거 아님: 체험단 가이드에 생성형 AI 이용을 막는 안내가 흔해요(레뷰 등). \"AI 활용\" 표시가 네이버가 붙이는 것인지는 확인 필요",
 }
 PATTERN_NOTE = "네이버·공정위가 불리하다고 밝힌 패턴이에요"     # p1 (근거가 둘 다)
@@ -1359,6 +1362,71 @@ def p7(d):
                      spans)
 
 
+# ── p8: 가이드 문장을 그대로 옮긴 곳 (2026-12-01. 점검 요청에 가이드 글이 있을 때만) ──────────────────
+COPY_NOTE = "네이버는 업체가 전달한 원고를 올리지 말라고 안내해요"
+
+
+def squeezed(text: str) -> tuple[str, list[int]]:
+    """띄어쓰기와 줄바꿈을 뺀 글과, 그 글자마다의 원래 자리."""
+    at = [i for i, ch in enumerate(text) if not ch.isspace()]
+    return "".join(text[i] for i in at), at
+
+
+def guide_wants(conds: list[dict]) -> list[str]:
+    """가이드가 글에 그대로 넣으라고 한 글자들: 꼭 넣을 문구, 협찬 문구, 정해 준 표기, 링크 주소, 키워드, 태그. 옮겨 써야 하는 것이라 세지 않아요."""
+    out = []
+    for c in conds:
+        p = c.get("params") if isinstance(c.get("params"), dict) else {}
+        out += [p.get(key) for key in ("phrase", "allowed", "url")]
+        out += [v for key in ("keywords", "tags") for v in (p.get(key) if isinstance(p.get(key), list) else [])]
+    return [s for s in out if isinstance(s, str) and s.strip()]
+
+
+def copied_spans(guide: str, d, conds: list[dict]) -> list[tuple[int, int]]:
+    """가이드와 내 글에 띄어쓰기를 빼고 COPY_CHARS자 넘게 똑같이 나오는 구절의 자리 (내 글 기준, 앞에서부터).
+
+    가이드의 (COPY_CHARS + 1)자 조각을 모두 모아 두고, 내 글을 한 글자씩 밀며 같은 조각이 있는지 봐요. 이어지는 조각은 한 곳으로 묶어요.
+    가이드가 넣으라고 한 글자(guide_wants)와 주소(URL)는 옮겨 써야 하는 것이라, 찾은 구절에서 그 글자 수를 빼고도 COPY_CHARS자를 넘을 때만 세요
+    (꼭 넣을 문구만 옮긴 곳은 세지 않고, 키워드가 든 문장을 통째로 옮긴 곳은 세요).
+    """
+    n = COPY_CHARS + 1
+    source = squeezed(nfc(guide)[0])[0]
+    flat, at = squeezed(d.text)
+    if len(source) < n or len(flat) < n:
+        return []
+    wanted = bytearray(len(flat))                    # 가이드가 넣으라고 한 글자와 주소의 자리
+    for literal in {squeezed(nfc(s)[0])[0] for s in guide_wants(conds)}:
+        start = flat.find(literal) if literal else -1
+        while start >= 0:
+            wanted[start:start + len(literal)] = b"\x01" * len(literal)
+            start = flat.find(literal, start + 1)
+    for m in URL.finditer(d.text):
+        a, b = bisect.bisect_left(at, m.start()), bisect.bisect_left(at, m.end())
+        wanted[a:b] = b"\x01" * (b - a)
+    pieces = {source[i:i + n] for i in range(len(source) - n + 1)}
+    runs: list[list[int]] = []
+    for i in range(len(flat) - n + 1):
+        if flat[i:i + n] in pieces:
+            if runs and i < runs[-1][1]:             # 조각이 겹쳐 이어질 때만 한 곳이에요 (맞닿기만 한 것은 따로 세요)
+                runs[-1][1] = i + n
+            else:
+                runs.append([i, i + n])
+    return [(at[a], at[b - 1] + 1) for a, b in runs if (b - a) - sum(wanted[a:b]) > COPY_CHARS]
+
+
+def p8(conds, d, guide: str):
+    """가이드 문장을 그대로 옮긴 곳. 고치라고 하지 않고 "직접 볼 것"으로만 알려요 (글자 수 기준이 우리 기준이라서)."""
+    label = "가이드 문장을 그대로 옮긴 곳"
+    rule = f"띄어쓰기를 빼고 {COPY_CHARS}자 넘게 같으면 알려요(우리 기준)"
+    found = copied_spans(guide, d, conds)
+    if not found:
+        return principle("p8", label, "kept", f"가이드와 똑같은 긴 구절이 없어요. {rule}")
+    return principle("p8", label, "hold",
+                     f"가이드와 똑같은 구절이 {len(found)}곳 있어요. 내 말로 바꿔 쓸지 직접 확인해 주세요. {rule}. "
+                     f"가이드가 넣으라고 한 문구와 키워드는 뺐어요. {COPY_NOTE}",
+                     [body_span(s, e) for s, e in found])
+
+
 # ── 도움이 될 팁 ─────────────────────────────────────────────────────────
 # 판정이 아니에요. results·principles·summary에 넣지 않고 tips에만 담아서, 팁이 있어도 "고칠 곳" 수는 그대로예요.
 # 가이드가 생성형 AI 이용을 막는 경우가 많아서 문장을 써 주지 않아요. 위치와, 빈칸(○○)이 있는 짧은 고정 틀만 알려요.
@@ -1547,6 +1615,9 @@ def check(conditions: dict, request: dict) -> dict:
             r = next(r for r in results if r["condition_id"] == ban["id"])
             r["note"] += f". {AI_MARK_NOTE}. 가이드가 생성형 AI 사용을 금지해서 문제가 될 수 있어요"
             r["draft_spans"] = ordered(r["draft_spans"] + [body_span(s, e) for s, e in d.ai_marks])
+    guide = request.get("guide_text")
+    if isinstance(guide, str) and guide.strip():      # 가이드 글을 같이 보냈을 때만 (없으면 결과가 지금과 같아요)
+        principles.append(p8(conds, d, guide))
     # 링크 위치처럼 여러 항목이 같은 위치 객체를 나눠 쓰기도 해요. 객체마다 한 번만 바꿔요.
     extra = tips(conds, results, d)          # 판정이 끝난 뒤에 읽기만 해요. 요약(summary)에는 들어가지 않아요
     done: set[int] = set()

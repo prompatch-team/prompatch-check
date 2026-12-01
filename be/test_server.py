@@ -265,6 +265,26 @@ class Privacy(ServerCase):
         self.assertEqual(fake_judge.calls, 1)
         self.assertEqual(r.json()["summary"], static["summary"])            # 개수는 코드로 센 것 그대로예요 (AI가 고칠 것을 늘리지 않아요)
 
+    def test_guide_text_in_the_check_request_is_used_and_not_logged(self):
+        """점검 요청에 가이드 글을 같이 보내면 가이드 문장을 그대로 옮긴 곳(p8)이 나와요. 가이드 글은 기록에 남지 않아요."""
+        doc, request = load("contracts", "conditions.example.json"), load("contracts", "check-request.example.json")
+        copied = "이 문장은 가이드와 내 글에 똑같이 들어 있는 지어낸 문장이에요 " + SECRET_GUIDE
+        sent = dict(request, draft_text=request["draft_text"] + "\n\n" + copied, guide_text="가이드 안내\n" + copied + "\n")
+        with captured() as logs:
+            for path in ("/api/check", "/api/judge"):
+                r = self.post(path, {"conditions": doc, "request": sent})
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertEqual(server.shape_errors("check-result", r.json()), [])
+                p8 = [p for p in r.json()["principles"] if p["rule_id"] == "p8"]
+                self.assertEqual([(p["status"], len(p["draft_spans"])) for p in p8], [("hold", 1)])
+        self.assertNotIn(SECRET_GUIDE, "\n".join(logs.output))
+        without = self.post("/api/check", {"conditions": doc, "request": request}).json()
+        self.assertNotIn("p8", [p["rule_id"] for p in without["principles"]])       # 보내지 않으면 지금과 같아요
+        long = self.post("/api/check", {"conditions": doc, "request": dict(request, guide_text="가" * (server.MAX_GUIDE + 1))})
+        self.assertEqual((long.status_code, long.json()["error"]), (413, f"가이드가 너무 길어요. {server.MAX_GUIDE:,}자까지 돼요."))
+        # 가이드 글은 AI로 가지 않아요: 글 AI에 보내는 것은 항목의 물음과 내 글뿐이에요
+        self.assertNotIn("guide_text", (ROOT / "ai" / "judge.py").read_text(encoding="utf-8"))
+
     def test_ai_alone_never_makes_a_text_item_kept_or_missing(self):
         """글 AI가 지켰다고 하든 빠졌다고 하든 화면에는 직접 볼 것으로 나가요. AI가 본 판단은 설명에 남아요."""
         doc, request = load("contracts", "conditions.example.json"), load("contracts", "check-request.example.json")
