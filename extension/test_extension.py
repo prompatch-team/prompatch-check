@@ -217,7 +217,7 @@ HARNESS = r"""
   const page = html => new DOMParser().parseFromString(html, 'text/html');
   const grabbed = { editor: !!grabEditor(page(DATA.title + DATA.body)), viewer: grabEditor(page(DATA.viewer)), other: grabEditor(page('<p>글</p>')) };
   Panel.read = async () => Panel.clean(grabEditor(page(DATA.title + DATA.body)));
-  const before = { draftBox: !!$('draft'), titleBox: !!$('post-title'), lead: document.querySelector('.lead').textContent };
+  const before = { draftBox: !!$('draft'), titleBox: !!$('post-title'), lead: document.querySelector('.lead').textContent, getExt: !!$('get-ext') };
   // 기다릴 때는 타이머 대신 서버의 /api/health를 불러요. 시험 브라우저는 가상 시간으로 돌아서 타이머는 바로 지나가 버리는데,
   // 확장 저장소와 서버 응답은 진짜 시간이 걸려요. 요청을 기다리는 동안에는 가상 시간이 멈춰요
   const tick = () => fetch(PROMPATCH_SERVER + '/api/health', { cache: 'no-store' }).then(() => {}, () => {});
@@ -391,6 +391,7 @@ class InBrowser(unittest.TestCase):
         self.assertNotIn("harnessError", got, got.get("harnessError"))
         # 처음 화면: 글을 붙여 넣는 칸과 제목 칸이 없고, 누르면 읽는다고 알려요
         self.assertEqual((got["before"]["draftBox"], got["before"]["titleBox"]), (False, False))
+        self.assertFalse(got["before"]["getExt"])                # 확장 패널 안에는 "확장 프로그램 받기"가 없어요 (웹 화면에만)
         self.assertIn('"점검하기"를 누르면', got["before"]["lead"])
         # 결과까지 갔고(서버 요청이 확장에서 그대로 돼요), 가이드의 나머지도 읽었어요
         self.assertEqual((got["view"], got["ai"], got["error"]), ("result", "done", None))
