@@ -782,5 +782,32 @@ class AiReference(unittest.TestCase):
         self.assertIn('by_id = {r["condition_id"]: as_reference(r) for r in judged}', server)
 
 
+class GuideTextInTheRequest(unittest.TestCase):
+    """점검 요청에 가이드 글을 같이 보내요 (2026-12-01): 서버의 코드가 가이드 문장을 그대로 옮긴 곳(p8)을 찾는 데만 써요."""
+
+    def test_sent_only_to_our_server_with_the_check_request(self):
+        app = read("app.js")
+        final = app[app.index("function finalRequest()"):app.index("// quiet: 결과 화면을 그대로 두고")]
+        self.assertIn("if (!Api.mock && guide.trim() && guide.length <= GUIDE_MAX) req.guide_text = guide;", final)
+        self.assertEqual(app.count("guide_text"), 1)                               # 넣는 곳은 여기 한 곳이에요
+        self.assertIn("const GUIDE_MAX = 20000;", app)
+        server = (ROOT / "be" / "server.py").read_text(encoding="utf-8")
+        self.assertIn("MAX_GUIDE = 20_000", server)                                # 화면 한도와 서버 한도가 같아요
+        self.assertEqual(server.count("require_lengths(req)"), 3)                  # 점검 요청을 받는 세 곳 모두 길이를 봐요
+        # 가이드 글은 AI로 가는 요청(글 AI, 사진 AI)에 들어가지 않아요
+        for name in ("judge.py", "photos.py"):
+            self.assertNotIn("guide_text", (ROOT / "ai" / name).read_text(encoding="utf-8"), name)
+
+    def test_privacy_page_says_so(self):
+        page = read("privacy.html")
+        self.assertIn("내 글에 가이드 문장을 그대로 옮긴 곳이 있는지 찾는 데만 써요", page)
+        self.assertIn("옮긴 곳을 찾는 일은 우리 서버의 코드가 해요 (AI를 쓰지 않아요)", page)
+
+    def test_schema_allows_it_and_keeps_it_optional(self):
+        schema = json.loads((ROOT / "contracts" / "check-request.schema.json").read_text(encoding="utf-8"))
+        self.assertEqual(schema["properties"]["guide_text"]["type"], "string")
+        self.assertNotIn("guide_text", schema["required"])
+
+
 if __name__ == "__main__":
     unittest.main()
