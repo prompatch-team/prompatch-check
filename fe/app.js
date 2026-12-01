@@ -46,6 +46,7 @@ const S = {
   tips: true, tipsOpen: false,      // 도움이 될 팁: 보기(설정에서 끌 수 있어요), 펼쳐 둠(펼쳤을 때만 원고에 표시)
   extra: fresh(),                   // 결과 화면의 "점검에 필요한 것"에서 받은 값
   judging: false, judgeMsg: '', judged: null, last: null, changed: null,
+  exp: new Set(),                                     // "내 경험이 들어갔나요"에서 체크한 줄 (이 화면이 열려 있는 동안만. 저장하지 않아요)
   // 사진 확인(확장에서만): idle → running → done | need-icon(권한이 없어 건너뜀) | failed.
   // photoDone: 지난 사진 결과(패널이 열려 있는 동안만). 글의 사진이 그대로일 때만 써요 (사진을 넣거나 빼거나 바꾸면 버려요)
   photo: { state: 'idle' }, photoDone: null,
@@ -969,18 +970,20 @@ function viewResult() {
       h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },
         h('section', { class: 'side-group', 'aria-labelledby': 'fix-title' },
           h('h2', { id: 'fix-title', text: `고칠 것 ${notes.length}개` }),
-          notes.length ? h('ol', { class: 'notes', id: 'notes' }, grouped(notes, 'fix'))
+          notes.length ? h('ol', { class: 'notes', id: 'notes' }, byBasis(notes, list => grouped(list, 'fix')))
             : h('p', { class: 'clean', id: 'notes-empty', text: '고칠 것이 없어요. 직접 볼 것만 확인해 주세요.' })),
         lookCount ? h('section', { class: 'side-group', 'aria-labelledby': 'look-title' },
           h('h2', { id: 'look-title', text: `직접 볼 것 ${lookCount}개` }),
           h('p', { class: 'hint', text: '사진 내용처럼 자동으로 세기 어려운 것이에요.' }),
-          h('ol', { class: 'notes', id: 'look' }, unread.length ? unreadCard(unread, doc) : null,
-            grouped(look.map(([kind, r]) => ({ kind, r, n: null })), 'look'))) : null,
+          h('ol', { class: 'notes', id: 'look' }, byBasis(look.map(([kind, r]) => ({ kind, r, n: null })), list => grouped(list, 'look'),
+            unread.length ? unreadCard(unread, doc) : null))) : null,
         kept.length ? h('details', { class: 'fold side-fold', id: 'kept-list' },
           h('summary', { text: `잘 지킨 것 ${kept.length}개` }),
-          h('ol', { class: 'rows', id: 'kept' }, kept.map(([kind, r]) => card(kind, r, { cls: 'row' })))) : null)),
+          h('ol', { class: 'rows', id: 'kept' }, byBasis(kept.map(([kind, r]) => ({ kind, r })),
+            list => list.map(e => card(e.kind, e.r, { cls: 'row' }))))) : null)),
     h('div', { class: 'lists' },
       looseTips(loose, openTip),
+      experienceList(S.exp, id => { if (S.exp.has(id)) S.exp.delete(id); else S.exp.add(id); }),
       outside.length ? h('details', { class: 'fold', id: 'outside-list' },
         h('summary', { text: `글 밖에서 확인할 것 ${outside.length}개` }),
         h('p', { class: 'hint', text: '등록 기간처럼 글만 봐서는 알 수 없는 것이에요. 위 개수에는 넣지 않았어요.' }),
@@ -1001,7 +1004,7 @@ function viewResult() {
           error: null, readGuide: null, campaign: null,
           aiState: 'idle', aiMsg: '', edits: {}, gone: new Set(), formPick: null,
           extra: fresh(), last: null, changed: null, judged: null, selected: null, tipsOpen: false,
-          photo: { state: 'idle' }, photoDone: null });
+          photo: { state: 'idle' }, photoDone: null, exp: new Set() });
         show('input', 'page-title');
       }, { id: 'reset' })),
   ];

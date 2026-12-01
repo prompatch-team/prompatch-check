@@ -304,6 +304,7 @@ sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-heig
 .card-text .label { font-size: var(--t-xs); font-weight: 400; color: var(--c-text-2); line-height: 1.5; }
 .say { display: block; font-size: var(--t-md); line-height: 1.5; }
 .card-text .tag { align-self: flex-start; }
+.card-text .tags { display: flex; flex-wrap: wrap; align-items: center; }
 .card-actions { display: flex; flex-wrap: wrap; gap: 0 var(--s-4); }
 .card-actions button.link { font-size: var(--t-sm); min-height: 36px; }
 .guide-quote { font-size: var(--t-sm); color: var(--c-text-2); background: var(--c-sunken); border-radius: var(--r-sm); padding: var(--s-2) var(--s-3); margin: 0 0 var(--s-2); }
@@ -329,6 +330,17 @@ sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-heig
   color: var(--c-text-2); background: var(--c-sunken); border: 1px solid var(--c-line); border-radius: var(--r-sm);
 }
 .tag.changed, .tag.edited { color: var(--c-text); border-color: var(--c-text-2); }
+/* 근거 이름표 가운데 우리가 정한 숫자: 공식 근거와 달라 보이게 점선 */
+.tag.ours { background: transparent; border-style: dashed; border-color: var(--c-text-3); }
+/* 결과 칸 안의 근거 묶음 이름 (가이드 항목 / 네이버·공정위가 밝힌 것 / 참고) */
+.basis-head { margin: var(--s-4) 0 var(--s-2); }
+.basis-head:first-child { margin-top: 0; }
+.basis-head h3 { margin: 0; font-size: var(--t-xs); font-weight: 700; color: var(--c-text-2); }
+.rows > .basis-head { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--c-line); }
+.rows > .basis-head:first-child { padding-top: 0; border-top: 0; }
+/* "내 경험이 들어갔나요" 확인 목록 */
+.check-list { list-style: none; margin: var(--s-2) 0; padding: 0; }
+.check-list li { padding: var(--s-1) 0; }
 /* 고치기 · 자세히: 한 줄에 나란히. 펼치면 그 줄 아래로 */
 .card-tools > button.link, .more > summary { font-size: var(--t-sm); color: var(--c-brand); min-height: 36px; display: inline-flex; align-items: center; }
 .more > summary { text-decoration: none; width: max-content; }

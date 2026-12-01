@@ -48,16 +48,22 @@ def scenarios() -> list[dict]:
             "form": extract.detect_form((ROOT / "samples" / guide_file).read_text(encoding="utf-8")),
             # 나눠 보여 주기 1단계: AI 없이 코드가 읽은 조건과 그 점검 결과
             "rules": rules_stage((ROOT / "samples" / guide_file).read_text(encoding="utf-8"), request),
-            "result": engine.check(doc, request),
+            # 서버에서는 화면이 가이드 글을 같이 보내요 (가이드 문장을 그대로 옮긴 곳, p8). 예시 결과도 그렇게 계산해 둬요.
+            # 예시의 점검 요청(request)에는 가이드 글을 넣지 않아요 (예시 모드의 화면은 넣지 않고 보내요)
+            "result": engine.check(doc, with_guide(request, guide_file)),
         })
     return out
+
+
+def with_guide(request: dict, guide_file: str) -> dict:
+    return dict(request, guide_text=(ROOT / "samples" / guide_file).read_text(encoding="utf-8").replace("\r\n", "\n"))
 
 
 def rules_stage(guide: str, request: dict) -> dict:
     from ai import extract
     from be import engine
     doc, dropped = extract.build(guide, {"campaign_type": None, "conditions": []})
-    return {"doc": doc, "dropped": dropped, "result": engine.check(doc, request)}
+    return {"doc": doc, "dropped": dropped, "result": engine.check(doc, dict(request, guide_text=guide.replace("\r\n", "\n")))}
 
 
 def expected() -> str:
