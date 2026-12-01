@@ -7,6 +7,7 @@ API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. a
 - POST /api/extract   {"guide": "..."}                        → {"conditions": 조건 목록, "dropped": 버린 목록}
 - POST /api/check     {"conditions": 조건 목록, "request": 점검 요청} → 점검 결과 (정적 분석만, AI 안 부름)
 - POST /api/judge     {"conditions": 조건 목록, "request": 점검 요청} → 점검 결과 (정성 조건만 AI 참고를 붙임. 상태는 늘 직접 볼 것)
+- POST /api/draft     {"conditions": 조건 목록, "request": 초안 요청} → 초안 결과 (AI 말투 초안. 로그인 없이 IP 한도로만 막아요)
 - POST /api/photos    사진 확인 요청(contracts/photo-request) → 점검 결과에 덧붙일 조각(photo-result). 확장에서 AI 확인을 켰을 때만 와요
 - POST /api/feedback  {"consent": true, "kind", "id", "label", "status"} → {"saved": true}
 - GET  /api/health
@@ -46,6 +47,7 @@ ROOT = Path(__file__).resolve().parent.parent
 AI_READY = (ROOT / "ai" / "extract.py").exists()
 if AI_READY:
     from ai import client as ai_client
+    from ai import draft as ai_draft
     from ai import extract as ai_extract
     from ai import judge as ai_judge
     from ai import photos as ai_photos
@@ -70,6 +72,9 @@ STATIC = {
     "calendar.js": ("calendar.js", "text/javascript; charset=utf-8"),      # 캘린더로 보내기
     "store.js": ("store.js", "text/javascript; charset=utf-8"),      # 이 기기 안 저장소. 서버로 보내는 코드가 없어요
     "vault.js": ("vault.js", "text/javascript; charset=utf-8"),      # 캠페인 보관함 (이 브라우저 안에만)
+    "style.js": ("style.js", "text/javascript; charset=utf-8"),      # 말투 카드 만들기 (코드로만. 서버로 보내는 코드가 없어요)
+    "voice.js": ("voice.js", "text/javascript; charset=utf-8"),      # 내 말투 카드 (이 브라우저 안에만)
+    "draft.js": ("draft.js", "text/javascript; charset=utf-8"),      # 가이드 뼈대와 AI 말투 초안
     "app.js": ("app.js", "text/javascript; charset=utf-8"),
     "privacy.html": ("privacy.html", "text/html; charset=utf-8"),
     "404.html": ("404.html", "text/html; charset=utf-8"),
@@ -121,6 +126,15 @@ PROXY_HOPS = env_number("PROMPATCH_PROXY_HOPS", 0, allow_zero=True)
 AI_MAX_GUIDE = min(env_number("PROMPATCH_AI_MAX_GUIDE", MAX_GUIDE), MAX_GUIDE)
 AI_MAX_DRAFT = min(env_number("PROMPATCH_AI_MAX_DRAFT", 20_000), MAX_DRAFT)
 JUDGE_RETRY = "AI 확인은 잠시 뒤 다시 해 주세요"
+# AI 말투 초안 (2026-12-01 되살림. 로그인·플랜 없이 IP 한도로만 막아요): 한 번에 드는 돈이 커서 따로, 더 좁게 막아요. 셋 다 설정값이에요.
+DRAFT_PER_IP = env_number("PROMPATCH_DRAFT_PER_IP", 6)              # IP 하나가 10분에 (만들기와 고치기를 따로 세요)
+DRAFT_PER_DAY = env_number("PROMPATCH_DRAFT_PER_DAY", 200)          # 서버 전체가 하루에
+DRAFT_MAX_MEMO = env_number("PROMPATCH_DRAFT_MAX_MEMO", 3000)       # 메모 글자 수 (모든 줄을 합쳐서)
+DRAFT_MAX_PREVIOUS = 12_000      # 고치기 요청에 실어 보내는 지난 초안과 고칠 것의 글자 수 (우리 기준. 초안 하나는 보통 1~3천 자예요)
+DRAFT_RETRY = "AI 초안은 잠시 뒤 다시 해 주세요"
+AI_BANNED = "이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요."      # fe/draft.js의 안내와 같은 문장
+# 개수만 세는 화면 일 (서버 기록의 ui). 여기 없는 이름은 받지 않아요
+UI_EVENTS = ("skeleton_make", "draft_make", "draft_copy")
 # 글 AI의 판단은 참고예요 (2026-12-01 카티 결정. 사진 확인과 같은 원칙): AI 답만으로 잘 지킨 것(kept)·고칠 것(missing)이 되지 않아요.
 # 늘 직접 볼 것(hold)으로 두고, AI가 어떻게 봤는지는 설명에만 남겨요. 근거 문장의 자리(draft_spans)는 그대로 둬요
 AI_LEANS = {"kept": "지킨 것 같아요", "missing": "빠진 것 같아요"}
@@ -135,7 +149,8 @@ def _schema(name: str) -> Draft202012Validator:
     return Draft202012Validator(json.loads((ROOT / "contracts" / f"{name}.schema.json").read_text(encoding="utf-8")))
 
 
-SCHEMAS = {name: _schema(name) for name in ("conditions", "check-request", "check-result", "photo-request", "photo-result")}
+SCHEMAS = {name: _schema(name) for name in ("conditions", "check-request", "check-result", "photo-request", "photo-result",
+                                                 "draft-request", "draft-result")}
 
 
 class Problem(Exception):
@@ -213,6 +228,8 @@ def new_limiters() -> dict[str, Limiter]:
         "feedback": Limiter(20, 2_000),                                        # 파일에 써요
         "timing": Limiter(120, 50_000),                                        # 걸린 시간 숫자만 기록해요
         "download": Limiter(20, 5_000),                                        # 확장 zip 받기 (파일이 커서 횟수를 막아요)
+        "draft": Limiter(lambda: DRAFT_PER_IP, lambda: DRAFT_PER_DAY),         # AI 말투 초안 (가장 비싸요)
+        "event": Limiter(120, 50_000),                                         # 화면 일의 개수만 기록해요
     }
 
 
@@ -516,6 +533,75 @@ def require_pictures(stage: str, pictures: list) -> None:
             raise photo_refused(stage, len(pictures), "BAD_IMAGE", 422)
         if len(data) > MAX_PHOTO_BYTES[stage]:
             raise photo_refused(stage, len(pictures), "IMAGE_TOO_BIG", 413)
+
+
+@app.post("/api/draft")
+@quiet
+async def api_draft(request: Request):
+    """AI 말투 초안. 가이드 항목 + 초안 요청(draft-request 0.5) → 초안 결과(draft-result 0.5).
+
+    - 만들기와 고치기는 따로 불러요 (요청에 fix와 previous가 있으면 고치기). 한 요청에 AI는 한 번이에요 (거절하면 작은 모델로 한 번 더).
+    - 가이드에 생성형 AI 금지 항목이 있으면 만들지 않아요. 화면도 버튼을 꺼 두지만 서버에서 한 번 더 막아요.
+    - 받은 메모·말투 카드·만든 초안은 저장하지 않아요. 기록에는 숫자와 모델 이름만 남겨요.
+    - 만든 초안은 코드로 점검해서(엔진) "가이드 항목 N개 중 M개 반영"에 쓸 숫자를 붙여요.
+    - 로그인이 없어요. 사용량은 IP 한도(10분)와 서버 전체 한도(하루)로만 막아요.
+    """
+    data = await body(request)
+    conditions, req = data.get("conditions"), data.get("request")
+    require_shape("conditions", conditions, "조건 목록")
+    require_shape("draft-request", req, "초안 요청")
+    require_small(conditions)
+    if sum(len(m["text"]) for m in req["memo"]) > DRAFT_MAX_MEMO:      # 길이 한도는 AI를 부르기 전에 확인해요
+        raise Problem(413, f"메모가 너무 길어요. {DRAFT_MAX_MEMO:,}자까지 돼요.")
+    previous = req.get("previous") or {}
+    sent = (len(previous.get("title") or "") + sum(len(p.get("text") or "") for b in previous.get("blocks") or [] for p in b.get("parts") or [])
+            + sum(len(f["label"]) + len(f["note"]) for f in req.get("fix") or []))
+    if sent > DRAFT_MAX_PREVIOUS:                                    # 지난 초안도 AI로 가는 글이라 한도를 둬요
+        raise Problem(413, "고칠 초안이 너무 길어요.")
+    if engine.ai_ban_condition(conditions["conditions"]):
+        log_event("refused", code="AI_BANNED")
+        raise Problem(422, AI_BANNED)
+    if recorded.active(AI_READY):
+        raise Problem(503, "지금은 AI 초안을 만들 수 없어요.")       # 저장된 응답 모드에는 AI가 없어요
+    fixing = bool(req.get("fix") and req.get("previous"))
+    if not limiters["draft"].allow(client_ip(request)):
+        log_event("limited", route="draft")
+        raise Problem(429, f"초안을 너무 자주 만들었어요. {DRAFT_RETRY}.")
+    started = time.perf_counter()
+    try:
+        made = await _in_thread(ai_draft.make, conditions, req.get("style_card"), req["memo"],
+                                req.get("fix") if fixing else None, req.get("previous") if fixing else None)
+    except ai_client.AIError as why:
+        log_event("ai_error", route="draft", code=why.code, ai_ms=ms(started))
+        raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
+    except ValueError:
+        raise Problem(422, "경험 메모를 적어 주세요.") from None
+    result = engine.check(conditions, ai_draft.to_request(made))
+    # "글 X자 더"는 빈칸(○○…)을 뺀 글로 세요. 빈칸은 블로거가 채울 자리라 쓴 글자가 아니에요
+    made["progress"] = ai_draft.progress(made, result, engine.check(conditions, ai_draft.to_request(made, blanks=False)))
+    made["fix"] = [] if fixing else ai_draft.fixable(result)       # 고치기는 한 번만 해요
+    cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
+    # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 조건 뽑기 모델의 값으로 계산해요)
+    log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing,
+              blocks=len(made["blocks"]), blanks=made["blanks"], unsure=made["unsure"],
+              items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]))
+    require_shape("draft-result", made, "초안 결과")
+    return made
+
+
+@app.post("/api/event")
+@quiet
+async def api_event(request: Request):
+    """화면에서 일어난 일을 개수로만 세요 (이름 하나). 글, 이메일, 누구인지는 받지 않아요.
+    정해진 이름만 받아요: 뼈대·초안을 만든 수와 복사한 수."""
+    data = await body(request)
+    name = data.get("name")
+    if name not in UI_EVENTS or set(data) - {"name"}:
+        raise Problem(422, "보낸 내용을 읽지 못했어요.")
+    if not limiters["event"].allow(client_ip(request)):
+        raise Problem(429, "너무 자주 보냈어요.")
+    log_event("ui", what=name)
+    return {"ok": True}
 
 
 @app.post(PHOTO_PATH)
