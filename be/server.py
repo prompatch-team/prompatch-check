@@ -10,6 +10,7 @@ API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. a
 - POST /api/photos    사진 확인 요청(contracts/photo-request) → 점검 결과에 덧붙일 조각(photo-result). 확장에서 AI 확인을 켰을 때만 와요
 - POST /api/feedback  {"consent": true, "kind", "id", "label", "status"} → {"saved": true}
 - GET  /api/health
+- GET  /extension.zip  크롬 확장 zip (extension/make.py와 같은 방식으로 한 번 만들어 두고 내려줘요. 웹 화면의 "확장 프로그램 받기")
 
 지키는 것 (.claude/claude-security-guidance.md)
 - 서버가 밖으로 보내는 요청은 AI API 하나뿐이에요 (ai.client.call). 네이버나 체험단 플랫폼에 접속하지 않아요.
@@ -26,13 +27,14 @@ import binascii
 import functools
 import json
 import os
+import tempfile
 import threading
 import time
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from jsonschema import Draft202012Validator
 
 from . import engine, photos, recorded
@@ -48,6 +50,12 @@ if AI_READY:
     from ai import judge as ai_judge
     from ai import photos as ai_photos
 FE = ROOT / "fe"
+# 크롬 확장 폴더(extension/)가 있을 때만 확장 zip을 내려줘요. 없는 서버에서는 그 주소가 404예요
+EXT_READY = (ROOT / "extension" / "make.py").exists() and (FE / "app.js").exists()
+# 확장에 넣을 서버 주소. 배포 주소는 저장소에 적지 않고 서버의 환경 변수로만 받아요. 없으면 요청이 들어온 주소를 써요
+PUBLIC_URL_ENV = "PROMPATCH_PUBLIC_URL"
+MAX_ZIPS = 4               # 만들어 둔 확장 zip을 기억하는 주소 수 (요청의 주소는 보내는 쪽이 바꿀 수 있어서 주소별로 따로 기억해요)
+EXT_FAILED = "확장 프로그램을 준비하지 못했어요. 잠시 뒤에 다시 해 주세요."
 FEEDBACK_FILE = Path(__file__).resolve().parent / "data" / "feedback.jsonl"   # 저장소에 올라가지 않아요
 # 화면에 필요한 파일만 내보내요 (테스트 파일, 만드는 스크립트, 자체 시험 파일은 내보내지 않아요)
 STATIC = {
@@ -200,6 +208,7 @@ def new_limiters() -> dict[str, Limiter]:
         "check": Limiter(120, 50_000),                                         # AI는 안 부르지만 서버 일을 시켜요
         "feedback": Limiter(20, 2_000),                                        # 파일에 써요
         "timing": Limiter(120, 50_000),                                        # 걸린 시간 숫자만 기록해요
+        "download": Limiter(20, 5_000),                                        # 확장 zip 받기 (파일이 커서 횟수를 막아요)
     }
 
 
@@ -604,6 +613,50 @@ def drop_old_feedback(now: float | None = None) -> None:
     kept = [line for line in lines if recent(line)]
     if len(kept) != len(lines):
         FEEDBACK_FILE.write_text("".join(line + "\n" for line in kept), encoding="utf-8")
+
+
+_zips: dict[str, bytes] = {}          # 서버 주소 → 만들어 둔 확장 zip. 메모리에만 둬요
+_zip_lock = threading.Lock()
+
+
+def public_server(request: Request) -> str:
+    """확장이 부를 서버 주소: 환경 변수(PROMPATCH_PUBLIC_URL)가 있으면 그 값, 없으면 요청이 들어온 주소."""
+    return os.environ.get(PUBLIC_URL_ENV, "").strip() or f"{request.url.scheme}://{request.url.netloc}"
+
+
+def extension_zip(server_url: str) -> bytes:
+    """그 서버 주소가 들어간 확장 zip. 주소마다 처음 한 번만 만들어요 (손으로 만드는 extension/make.py의 build와 같은 코드).
+
+    - 주소가 https가 아니면(내 PC의 127.0.0.1, localhost는 http도 돼요) ValueError예요. make.py가 정한 규칙 그대로예요.
+    - 임시 폴더에서 만들고 지워요. 저장소 폴더에는 아무것도 쓰지 않아요.
+    - 기억하는 주소는 MAX_ZIPS개까지. 넘으면 가장 먼저 만든 것부터 버려요 (지어낸 주소로 메모리를 채우지 못하게).
+    """
+    from extension import make
+    base, _ = make.server_parts(server_url)
+    with _zip_lock:
+        if base not in _zips:
+            while len(_zips) >= MAX_ZIPS:
+                _zips.pop(next(iter(_zips)))
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+                _zips[base] = make.build(base, Path(tmp)).read_bytes()
+        return _zips[base]
+
+
+@app.get("/extension.zip")
+def extension_download(request: Request):
+    """웹 화면의 "확장 프로그램 받기". 이 서버 주소가 미리 들어간 확장 zip을 내려줘요. 받는 사람의 정보는 받지도 남기지도 않아요."""
+    if not EXT_READY:
+        raise Problem(404, "없는 주소예요.")
+    if not limiters["download"].allow(client_ip(request)):
+        log_event("limited", route="extension")
+        raise Problem(429, "너무 자주 받았어요. 조금 뒤에 다시 해 주세요.")
+    try:
+        data = extension_zip(public_server(request))
+    except ValueError:                  # 주소가 https가 아니거나 모양이 이상해요. 주소 글자는 기록하지 않아요
+        log_event("extension_error", code="BAD_ADDRESS")
+        raise Problem(503, EXT_FAILED) from None
+    log_event("extension", size=len(data))
+    return Response(data, media_type="application/zip", headers={"Content-Disposition": 'attachment; filename="prompatch-extension.zip"'})
 
 
 @app.get("/{name:path}")

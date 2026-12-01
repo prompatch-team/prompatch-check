@@ -42,6 +42,7 @@
 | `POST /api/feedback` | `{"consent": true, "kind", "id", "label", "status"}` | 동의했을 때만 조건 이름과 판정을 `be/data/`에 저장                                      |
 | `POST /api/timing`   | `{"first_ms", "full_ms", "ai"}`                      | 화면이 잰 시간(숫자만)                                                                  |
 | `GET /api/health`    | -                                                    | `{"ok": true}`                                                                          |
+| `GET /extension.zip` | -                                                    | 크롬 확장 zip. 이 서버 주소가 미리 들어가 있어요. `extension/make.py`와 같은 방식으로 주소마다 한 번만 만들어 메모리에 둬요. 주소는 `PROMPATCH_PUBLIC_URL`, 없으면 요청이 들어온 주소(https만. 내 PC는 http도). 서버에 `extension/`과 `fe/` 폴더가 같이 있어야 해요 |
 
 - 서버가 밖으로 보내는 요청은 AI API 하나뿐이에요. 네이버나 체험단 플랫폼에 접속하지 않아요.
 - 받은 가이드·원고 글은 파일, DB, 로그에 남기지 않아요. 오류가 나면 오류 종류와 주소만 남겨요.

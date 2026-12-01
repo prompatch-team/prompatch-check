@@ -111,6 +111,23 @@ function onboard() {
     button('알겠어요', 'quiet', close, { id: 'onboard-close' }));
 }
 
+// 웹에서만: 크롬 확장 받기. 서버가 이 서버 주소를 넣어 만들어 둔 zip(/extension.zip)으로 가는 보통 링크예요 (화면 코드가 파일을 만들지 않아요).
+// 확장 패널 안(SOURCE)과 예시 모드(파일로 연 화면)에서는 보이지 않아요. 크롬 웹 스토어에는 아직 올리지 않아서 풀어서 설치해요
+const EXT_STEPS = ['받은 zip 파일을 풀어요. 푼 폴더는 지우지 말고 그대로 둬요.', '크롬 주소창에 chrome://extensions 를 입력해요.',
+  '오른쪽 위의 "개발자 모드"를 켜요.', '"압축해제된 확장 프로그램을 로드합니다"를 누르고 푼 폴더를 골라요.',
+  '주소창 오른쪽 퍼즐 모양을 눌러 PromPatch를 핀으로 고정해요.', '네이버 블로그 글쓰기 화면에서 PromPatch 아이콘을 눌러요.'];
+function getExtension() {
+  if (SOURCE || Api.mock) return null;
+  return h('section', { class: 'get-ext', id: 'get-ext', 'aria-labelledby': 'get-ext-title' },
+    h('h2', { id: 'get-ext-title', text: '크롬 확장으로 쓰기' }),
+    h('p', { class: 'hint', text: '네이버 블로그 글쓰기 화면 옆에서 바로 점검해요. 글을 복사해 붙여 넣지 않아도 돼요. PC 크롬에서 써요.' }),
+    h('a', { class: 'quiet', id: 'get-ext-link', href: 'extension.zip', text: '확장 프로그램 받기' }),
+    h('details', { class: 'ext-more', id: 'get-ext-steps' },
+      h('summary', { text: '설치하는 법' }),
+      h('ol', { class: 'onboard-steps' }, EXT_STEPS.map(text => h('li', { text }))),
+      h('p', { class: 'hint', text: '패널은 오른쪽 위 X로 닫아요. PromPatch 아이콘을 다시 눌러도 닫히지 않아요.' })));
+}
+
 // 고른 캠페인의 머리: 이름, 마감일과 주요 항목, 큰 D-day (다이어리 화면). 고른 캠페인이 없으면 없어요
 function campHead() {
   const c = VAULT && S.campaign && VAULT.get(S.campaign);
@@ -279,6 +296,7 @@ function viewInput() {
         h('label', { class: 'opt', for: 'opt-captions' }, captions, h('span', { text: '사진 설명(캡션)도 글자 수에 넣기' })),
         h('label', { class: 'opt', for: 'opt-tips' }, tips, h('span', { text: '도움이 될 팁 보기 (키워드를 넣을 자리, 띄어쓰기 안내). 결과와 고칠 것 개수에는 넣지 않아요.' })))),
     S.onboarded && button('사용 안내 다시 보기', 'link', () => { S.onboarded = false; render(); $('onboard').scrollIntoView(); }, { id: 'onboard-open' }),
+    getExtension(),
     Api.mock && h('details', { class: 'samples', id: 'samples' },
       h('summary', { text: '예시로 해 보기' }),
       h('div', { class: 'sample-list' }, Api.scenarios.map(s => button(s.name, 'quiet', () => {

@@ -221,9 +221,13 @@ input.title-input:focus { background: var(--c-surface); }
 .input-sheet .field-err { margin-top: var(--s-2); }
 .go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-5); margin-top: var(--s-5); }
 .go .primary { min-width: 160px; }
-.settings, .samples { font-size: var(--t-sm); }
-.settings > summary, .samples > summary { color: var(--c-text-2); min-height: 44px; display: inline-flex; align-items: center; width: max-content; }
-.settings > summary:hover, .samples > summary:hover { color: var(--c-text); }
+.settings, .samples, .ext-more { font-size: var(--t-sm); }
+.settings > summary, .samples > summary, .ext-more > summary { color: var(--c-text-2); min-height: 44px; display: inline-flex; align-items: center; width: max-content; }
+.settings > summary:hover, .samples > summary:hover, .ext-more > summary:hover { color: var(--c-text); }
+/* 웹에서만: 크롬 확장 받기 (점검하기 아래) */
+.get-ext { margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--c-line); }
+.get-ext h2 { font-size: var(--t-md); }
+.ext-more { margin-top: var(--s-2); max-width: 40em; }
 .settings[open] { flex-basis: 100%; order: 3; max-width: 40em; }
 .opt { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-2) 0; cursor: pointer; }
 .opt input { width: 20px; height: 20px; margin: 3px 0 0; flex: none; accent-color: var(--c-brand); }
