@@ -1080,7 +1080,7 @@ class Skeleton(unittest.TestCase):
         code = read("draft.js")
         self.assertIn("이 기능은 생성형 AI(Claude)로 초안을 만들어요.", code)                 # 처음 누를 때 먼저 알리는 문구
         for words in ("생성형 AI(Anthropic의 Claude)", "가이드 항목 읽기", "AI로 확인하기", "AI 말투 초안", "AI로 만든 초안이에요"):
-            self.assertIn(words, read("privacy.html"), words)                                  # 사전 고지: 생성형 AI를 쓰는 세 곳
+            self.assertIn(words, read("privacy.html"), words)                                  # 사전 고지: 생성형 AI를 쓰는 네 곳
 
     def test_skeleton_already_has_the_places_the_guide_asks_for(self):
         """뼈대를 그대로 점검하면, 자리로 채울 수 있는 항목(협찬 문구, 키워드 횟수, 꼭 넣을 문구, 태그, 링크, 사진 수)은 이미 맞아요."""
