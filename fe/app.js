@@ -547,7 +547,7 @@ async function runPhotos() {
     if (S.res !== mine) return;
     if (listed.status !== 'ok') return setPhoto(listed.status === 'none' ? 'idle' : 'failed');
     const basis = photoBasis(mine);
-    if (S.photoDone && S.photoDone.signature === listed.signature && S.photoDone.basis === basis) return setPhoto('done', { skipped: S.photoDone.skipped });
+    if (S.photoDone && S.photoDone.signature === listed.signature && S.photoDone.basis === basis) return setPhoto('done', { skipped: S.photoDone.skipped, cut: listed.cut });
     S.photoDone = null;
     setPhoto('running');
     const shot = await PHOTOS.capture(listed);           // 권한을 먼저 보고, 움직이며 찍고, 제자리로 되돌려요
@@ -555,7 +555,7 @@ async function runPhotos() {
     if (shot.status !== 'ok') return setPhoto('failed');
     const patch = await askPhotos(mine, need, shot.pictures);
     S.photoDone = { signature: listed.signature, basis, patch, skipped: shot.skipped };
-    setPhoto('done', { skipped: shot.skipped });
+    setPhoto('done', { skipped: shot.skipped, cut: listed.cut });
   } catch {
     setPhoto('failed');                                  // 코드로 센 결과는 그대로 둬요
   } finally {
@@ -915,6 +915,8 @@ function viewResult() {
     S.photo.state === 'failed' && h('p', { class: 'banner', id: 'photo-msg', role: 'status', text: '사진은 확인하지 못했어요' }),
     S.photo.state === 'done' && (S.photo.skipped || []).length ? h('p', { class: 'banner', id: 'photo-skipped', role: 'status',
       text: `${S.photo.skipped.join('·')}번째 그림은 못 봤어요. 나머지 사진만 확인했어요.` }) : null,
+    // 사진이 많으면 앞의 40장만 봐요 (extension/capture.js의 LIMITS.pictures). 빠진 사진이 있다고 알려요
+    S.photo.state === 'done' && S.photo.cut ? h('p', { class: 'banner', id: 'photo-cut', role: 'status', text: `앞의 사진 ${S.photo.cut}장만 확인했어요.` }) : null,
     needs(),
     h('div', { class: 'proof' },
       proofSheet(request, notes, picked && picked[1], openTips()),

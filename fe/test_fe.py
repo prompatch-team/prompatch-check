@@ -686,6 +686,7 @@ class PhotoCheck(unittest.TestCase):
                      "켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요. 사진 속 협찬 표시도 함께 확인해요. 결과는 참고용이에요.'",
                      "\'\"AI로 확인하기\"를 켜면 글 속 사진도 찍어 AI 서비스(Anthropic)로 보내 확인해요. 저장하지 않아요.\'"):
             self.assertEqual(app.count(line), 1, line)
+        self.assertIn("text: `앞의 사진 ${S.photo.cut}장만 확인했어요.` })", app)       # 사진이 40장을 넘으면 한 줄 (수는 확장의 한도에서 와요)
         # 웹의 스위치 문구는 그대로예요 (사진을 보내지 않아요)
         self.assertIn(": '세기 어려운 항목도 AI로 확인하기. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.',", app)
         # 권한이 없어 건너뛴 탭에서 아이콘을 누르면 사진 확인만 이어서 돌아요 (코드 결과와 글의 AI 확인은 다시 돌리지 않아요)
