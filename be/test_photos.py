@@ -137,6 +137,30 @@ class Disclosure(PhotoCase):
         self.assertEqual(clear["status"], "kept")                         # 코드가 이미 잘 지킨 것으로 본 것이라 그대로예요
         self.assertTrue(clear["note"].startswith("AI 참고: 맨 위 배너(1번째 그림)의 글자가 또렷해 보여요"))
 
+    def test_banner_without_a_clear_disclosure_turns_kept_into_look_yourself(self):
+        """주소로 알아본 맨 위 배너라도, 읽은 글자에 분명한 협찬 표현이 없으면 직접 볼 것이에요 (글자 협찬 문구와 같은 목록).
+        AI 확인을 끈 사람은 이 주소를 부르지 않아서, 지금처럼 주소와 자리로만 잘 지킨 것이에요."""
+        req = request(banner=True)
+        self.assertEqual(p1_of(engine.check(doc(), req))["status"], "kept")          # 코드만으로는 잘 지킨 것 (끈 사람이 보는 결과)
+        banner = [picture(1, "banner", True, "banner-clear.jpg")]
+        only = p1_of(self.read(banner, [{"n": 1, "text": "체험단 리뷰", "legible": "clear"}], req=req))
+        self.assertEqual(only["status"], "hold")
+        self.assertTrue(only["note"].startswith("AI 참고: 맨 위 배너(1번째 그림)에서 분명한 협찬 표현을 못 찾았어요. 직접 확인해 주세요. "
+                                                "'체험단'만으로는 협찬인지 알기 어려워요"), only["note"])
+        other = p1_of(self.read(banner, [{"n": 1, "text": "시험카페 가을 행사", "legible": "clear"}], req=req))
+        self.assertEqual(other["status"], "hold")
+        self.assertIn("읽은 글자에 '제공받아' 같은 협찬 표현이 없었어요", other["note"])
+        blank = p1_of(self.read(banner, [{"n": 1, "text": "", "legible": "none"}], req=req))
+        self.assertEqual(blank["status"], "hold")
+        self.assertTrue(blank["note"].startswith("AI 참고: 맨 위 배너(1번째 그림)에서 글자를 읽지 못했어요. 직접 확인해 주세요"))
+        # 분명한 표현이 함께 있으면('체험단으로 제품을 제공받아') 잘 지킨 것 그대로예요
+        both = p1_of(self.read(banner, [{"n": 1, "text": "체험단으로 제품을 제공받아 썼어요", "legible": "clear"}], req=req))
+        self.assertEqual(both["status"], "kept")
+        # 맨 위가 아닌 배너, 배너가 아닌 맨 위 사진은 이 규칙으로 낮추지 않아요
+        lower = self.read([picture(4, "banner", False, "banner-clear.jpg")], [{"n": 4, "text": "체험단", "legible": "clear"}], req=req)
+        photo = self.read([picture(1, "photo", True)], [{"n": 1, "text": "체험단", "legible": "clear"}], req=req)
+        self.assertEqual((lower["principles"], photo["principles"]), ([], []))
+
     def test_lower_picture_only_keeps_the_status_and_says_move_it_up(self):
         got = self.read([picture(7, name="photo-tall.jpg")], [{"n": 7, "text": "소정의 원고료를 지원받았어요", "legible": "clear"}])
         p1 = p1_of(got)
@@ -294,20 +318,21 @@ class Privacy(PhotoCase):
     def test_notes_follow_plain_words(self):
         notes = [t["note"] for t in photos.tips({"face": [1], "plate": [2]})]
         for banner, item in ((False, {"n": 1, "text": DISCLOSURE, "legible": "clear"}), (True, {"n": 1, "text": "", "legible": "faint"}),
-                             (True, {"n": 1, "text": DISCLOSURE, "legible": "clear"})):
+                             (True, {"n": 1, "text": DISCLOSURE, "legible": "clear"}), (True, {"n": 1, "text": "체험단", "legible": "clear"}),
+                             (True, {"n": 1, "text": "시험카페", "legible": "clear"}), (True, {"n": 1, "text": "", "legible": "none"})):
             notes += [p["note"] for p in photos.disclosure_patch(doc(), request(banner=banner), [{"n": 1, "kind": "banner", "top": True}], [item])[0]]
         notes += [p["note"] for p in photos.disclosure_patch(doc(), request(), [{"n": 3, "kind": "photo", "top": False}],
                                                              [{"n": 3, "text": DISCLOSURE, "legible": "clear"}])[0]]
         asked = [cond("c1", "photo_count", countable=False, min=2, subject="매장 외관")]
         notes += [r["note"] for found in ([1, 2], [1], []) for r in photos.subject_patch(asked, {"c1": found})]
-        self.assertEqual(len(notes), 9)
+        self.assertEqual(len(notes), 12)
         for note in notes:
             self.assertTrue(note.startswith("AI 참고: "), note)
             self.assertEqual([w for w in BANNED if w in note], [], note)
             self.assertNotIn("AI가", note)
             for sentence in note.split(". ")[:2]:                         # 카드에 보이는 앞 문장은 짧게
                 self.assertLessEqual(len(sentence), 45, sentence)
-        self.assertEqual(sum("번째 그림" in n for n in notes), 8)           # 0장일 때만 번호가 없어요
+        self.assertEqual(sum("번째 그림" in n for n in notes), 11)          # 0장일 때만 번호가 없어요
 
 
 class Limits(PhotoCase):

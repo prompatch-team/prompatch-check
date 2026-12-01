@@ -5,7 +5,8 @@
 - AI만으로 "고칠 것"(missing)을 만들지 않아요. AI만으로 "잘 지킨 것"(kept)도 만들지 않아요 (2026-12-01 카티 결정. 협찬 표시도, 사진 내용 항목도).
   바뀌는 것은 셋뿐이에요:
   1. 글자 협찬 문구가 맨 위에 없는데, 맨 위 사진·스티커·배너에서 협찬 문구를 또렷하게 읽음 → 직접 볼 것(hold)
-  2. 주소로 알아본 맨 위 배너로 잘 지킨 것인데, 그 배너 글자가 흐리거나 읽을 수 없음 → 직접 볼 것(hold)
+  2. 주소로 알아본 맨 위 배너로 잘 지킨 것인데, 그 배너 글자가 흐리거나 읽을 수 없거나, 읽은 글자에 분명한 협찬 표현이 없음
+     ('체험단'만 있는 배너 등. 글자 협찬 문구와 같은 목록으로 봐요) → 직접 볼 것(hold)
   3. 맨 위에는 없고 아래쪽 사진에만 협찬 문구가 있음 → 상태는 그대로, "맨 위로 옮겨 주세요"를 알려요
 - 설명(note)은 "AI 참고"로 시작하고, 근거는 "N번째 그림"으로 적어요. 블로거가 바로 볼 수 있게요.
 - 이 파일은 받은 사진과 읽은 글자를 화면, 로그, 파일에 남기지 않아요.
@@ -64,7 +65,10 @@ def disclosure_patch(conditions: dict, request: dict, pictures: list[dict], read
     lower_seen = [r["n"] for r in read if not meta[r["n"]]["top"] and seen(r)]
     banners = [r for r in read if meta[r["n"]]["top"] and meta[r["n"]]["kind"] == "banner"]
     banner_faint = [r["n"] for r in banners if r["legible"] in ("faint", "unreadable")]
-    banner_clear = [r["n"] for r in banners if r["legible"] == "clear"]
+    banner_clear = [r["n"] for r in banners if r["legible"] == "clear" and is_disclosure(r["text"], guide)]
+    # 또렷하게 읽었는데 분명한 협찬 표현이 없는 배너 ('체험단'만 있는 것 등), 글자가 아예 없다고 본 배너
+    banner_vague = [r for r in banners if r["legible"] == "clear" and not is_disclosure(r["text"], guide)]
+    banner_blank = [r["n"] for r in banners if r["legible"] == "none"]
 
     def changed(item: dict) -> dict | None:
         status, note = item["status"], None
@@ -73,6 +77,15 @@ def disclosure_patch(conditions: dict, request: dict, pictures: list[dict], read
                 return None
             if banner_faint:
                 status, note = "hold", f"{AI_NOTE}: {nth(banner_faint)}의 협찬 글자가 흐려 보여요. 직접 확인해 주세요. {FAINT_BASIS}"
+            elif banner_vague:
+                word = next((w for w in (engine.unclear_only(r["text"]) for r in banner_vague) if w), None)
+                why = (f"'{word}'만으로는 협찬인지 알기 어려워요. 공정위가 명확하지 않다고 밝힌 표현이에요" if word
+                       else "읽은 글자에 '제공받아' 같은 협찬 표현이 없었어요 (표현 목록은 우리 기준)")
+                status = "hold"
+                note = (f"{AI_NOTE}: 맨 위 배너({nth([r['n'] for r in banner_vague])})에서 분명한 협찬 표현을 못 찾았어요. "
+                        f"직접 확인해 주세요. {why}. {UNSURE}")
+            elif banner_blank:
+                status, note = "hold", f"{AI_NOTE}: 맨 위 배너({nth(banner_blank)})에서 글자를 읽지 못했어요. 직접 확인해 주세요. {FAINT_BASIS}"
             elif banner_clear:
                 note = f"{AI_NOTE}: 맨 위 배너({nth(banner_clear)})의 글자가 또렷해 보여요. 협찬 표시가 있어요(맨 위 배너). {engine.BANNER_RULE}"
         elif top_seen:
