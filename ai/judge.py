@@ -4,6 +4,9 @@
 - 받은 판단은 그대로 믿지 않아요. 보낸 조건 id만 받고, 근거 문장(quote)은 원고에 실제로 있는지 코드로 확인해요.
   근거가 원고에 없으면 판단 보류로 바꿔요.
 - 결과는 점검 결과(check-result 0.4)의 results 항목 모양이에요. note는 "AI 참고"으로 시작해요.
+- 여기의 status는 AI가 본 판단 그대로예요. 화면에 나갈 때는 서버가 늘 직접 볼 것(hold)으로 바꾸고 AI의 판단은 설명에만 남겨요
+  (be/server.py의 as_reference. AI 답만으로 잘 지킨 것·고칠 것이 되지 않아요. 2026-12-01).
+- 사진을 봐야 아는 조건(params.about: "photo")은 묻지 않아요. 사진 확인(ai/photos.py)이 봐요.
 - 이 파일은 원고 글을 화면, 로그, 파일에 남기지 않아요.
 """
 from __future__ import annotations
@@ -63,7 +66,7 @@ def qualitative(conditions: dict) -> list[dict]:
         params = c.get("params") or {}
         if c.get("countable") or c.get("type") in NOT_FROM_DRAFT or params.get("unverified") or is_penalty(c):
             continue
-        if c.get("type") == "photo_count":          # 사진에 무엇이 찍혔는지는 글로 알 수 없어요
+        if c.get("type") == "photo_count" or params.get("about") == "photo":   # 사진에 무엇이 찍혔는지, 사진의 분위기는 글로 알 수 없어요
             continue
         out.append(c)
     return out

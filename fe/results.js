@@ -89,11 +89,18 @@ const numbersOf = (r, head) => r.expected != null && !head.some(s => s.includes(
   ? `지금 ${r.actual == null ? '모름' : r.actual.toLocaleString() + (SAY_UNIT[r.unit] || r.unit || '')} · 가이드 ${r.expected.toLocaleString()}${SAY_UNIT[r.unit] || r.unit || ''}`
   : null;
 
+// AI 참고 항목의 근거 문장: AI가 내 글에서 짚은 자리(draft_spans)의 글자예요. 서버는 자리만 주고, 글자는 이 브라우저에 있는 내 글에서 꺼내요
+function evidenceOf(r, request) {
+  if (!request || !String(r.note || '').startsWith(AI_NOTE)) return '';
+  const s = r.draft_spans.find(s => (s.field || 'body') === 'body');
+  return s ? Array.from(request.draft_text).slice(s.start, s.end).join('').trim().slice(0, 200) : '';
+}
+
 // 카드 한 장: 무엇이 문제인지 한 문장 + 어떻게 고치면 되는지 한 문장 + 버튼("글에서 보기", "가이드에서 보기").
 // 근거·숫자·"가이드 숫자 고치기"·"결과가 이상해요"는 "자세히" 안에 넣어요.
 // n: 내 글의 번호, whole: 글 전체에 대한 것(번호 대신 "글 전체"), quote: 가이드 문장, tips: 이 항목에 붙는 팁 목록
 function noteCard(kind, r, { n = null, whole = false, onPick = null, foot = null, changed = false, cls = 'note-card', edit = null,
-  edited = false, hint = null, quote = '', tips = null } = {}) {
+  edited = false, hint = null, quote = '', tips = null, evidence = '' } = {}) {
   const ai = String(r.note || '').startsWith(AI_NOTE);
   const { head, rest } = splitNote(r.note);
   const numbers = numbersOf(r, head);
@@ -124,6 +131,7 @@ function noteCard(kind, r, { n = null, whole = false, onPick = null, foot = null
       h('summary', { text: '자세히' }),
       numbers && h('p', { class: 'numbers', text: numbers }),
       rest.length ? h('p', { class: 'note', text: rest.join('. ') }) : null,
+      evidence ? h('p', { class: 'note evidence' }, 'AI가 본 문장: ', h('q', { text: evidence })) : null,
       r.draft_spans.length ? h('p', { class: 'where', text: `글에서 ${r.draft_spans.length}곳` }) : null,
       r.basis ? h('p', { class: 'basis', text: `근거: ${r.basis}` }) : null,
       edit ? h('div', { class: 'card-tools' }, edit) : null,

@@ -1078,12 +1078,16 @@ HOLD_NOTES = {
     "outside_draft": f"글 밖에서 확인할 것이에요. {CHECK_YOURSELF}",
 }
 HOLD_DEFAULT = f"자동으로 세기 어려워요. 글을 보고 {CHECK_YOURSELF}"
+# 사진을 봐야 아는 조건 (judgment의 about: "photo". 사진의 분위기·느낌, 장수 없는 장면. 2026-12-01)
+HOLD_ABOUT_PHOTO = f"사진을 봐야 알 수 있어요. 사진을 보고 {CHECK_YOURSELF}"
 # AI가 낸 조건을 코드가 확인하지 못해 "직접 봐 주세요" 안내로 남긴 조건 (params.unverified)
 HOLD_UNVERIFIED = "이건 자동으로 확인하기 어려워요. 가이드를 보고 직접 확인해 주세요"
 
 
 def rule_hold(c, p, d):
     """셀 수 없는 조건(outside_draft, judgment): 판단 보류."""
+    if c.get("type") == "judgment" and p.get("about") == "photo":
+        return result(c, "hold", HOLD_ABOUT_PHOTO)
     return result(c, "hold", HOLD_NOTES.get(c.get("type"), HOLD_DEFAULT))
 
 

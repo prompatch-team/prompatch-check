@@ -37,7 +37,7 @@
 | -------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `POST /api/extract`  | `{"guide", "ai", "form"}`                            | `{"conditions", "dropped", "form"}` (`contracts/README.md`의 "조건 뽑기 주소")          |
 | `POST /api/check`    | `{"conditions", "request"}`                          | 점검 결과. AI를 부르지 않아요                                                           |
-| `POST /api/judge`    | `{"conditions", "request"}`                          | 점검 결과. 셀 수 없는 조건만 AI가 채워요 (저장된 응답 모드에서는 `/api/check`와 같아요) |
+| `POST /api/judge`    | `{"conditions", "request"}`                          | 점검 결과. 셀 수 없는 조건에만 AI 참고를 붙여요. AI 답만으로 잘 지킨 것·고칠 것이 되지 않아요: 상태는 늘 직접 볼 것(`hold`)이고 설명이 "AI 참고: 지킨 것 같아요" 또는 "AI 참고: 빠진 것 같아요"로 시작해요 (2026-12-01. `server.as_reference`). 기록에는 AI가 어느 쪽으로 봤는지 숫자(`lean_kept`, `lean_missing`)만 남겨요. 사진을 봐야 아는 조건(`about: "photo"`)은 묻지 않아요 (저장된 응답 모드에서는 `/api/check`와 같아요) |
 | `POST /api/photos`   | 사진 확인 요청 (`contracts/photo-request`)            | 점검 결과에 덧붙일 조각 (`contracts/photo-result`). 확장에서 AI 확인을 켰을 때만 와요. 사진과 읽은 글자는 남기지 않고, 기록은 사진 수·오류 종류·토큰 수·걸린 시간뿐이에요 (`be/photos.py`, 2026-12-01) |
 | `POST /api/feedback` | `{"consent": true, "kind", "id", "label", "status"}` | 동의했을 때만 조건 이름과 판정을 `be/data/`에 저장                                      |
 | `POST /api/timing`   | `{"first_ms", "full_ms", "ai"}`                      | 화면이 잰 시간(숫자만)                                                                  |

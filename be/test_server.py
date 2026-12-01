@@ -80,13 +80,14 @@ fake_llm.calls = 0
 
 
 def fake_judge(request: dict):
-    """정성 판단 자리의 가짜 AI. 받은 조건마다 "지킴"을 돌려줘요 (근거 문장 없음)."""
+    """정성 판단 자리의 가짜 AI. 받은 조건마다 "지킴"을 돌려줘요 (근거 문장 없음). fake_judge.status로 바꿀 수 있어요."""
     fake_judge.calls += 1
     ids = re.findall(r'"id": "([^"]+)"', request["messages"][0]["content"])
-    return {"results": [{"id": i, "status": "kept", "quote": "", "reason": "가짜 판단이에요"} for i in ids]},         {"input_tokens": 100, "output_tokens": 20, "cache_read_input_tokens": 80}
+    return {"results": [{"id": i, "status": fake_judge.status, "quote": "", "reason": "가짜 판단이에요"} for i in ids]},         {"input_tokens": 100, "output_tokens": 20, "cache_read_input_tokens": 80}
 
 
 fake_judge.calls = 0
+fake_judge.status = "kept"
 
 
 @needs_server
@@ -95,6 +96,7 @@ class ServerCase(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.feedback = Path(self.tmp.name) / "data" / "feedback.jsonl"
         fake_llm.calls = fake_judge.calls = 0
+        fake_judge.status = "kept"
         for target, value in ((ai_extract, ("call_llm", fake_llm)), (ai_judge, ("call_llm", fake_judge)),
                               (server, ("FEEDBACK_FILE", self.feedback)),
                               (server, ("limiters", server.new_limiters()))):
@@ -245,7 +247,7 @@ class Privacy(ServerCase):
         self.client.get("/")
 
     def test_judge_fills_only_qualitative_conditions(self):
-        """4단계: 정적 결과는 /api/check 그대로, 정성 조건만 AI 판단으로 바뀌어요."""
+        """4단계: 정적 결과는 /api/check 그대로, 정성 조건에만 AI 참고가 붙어요. 상태는 늘 직접 볼 것이에요 (2026-12-01)."""
         doc, request = load("contracts", "conditions.example.json"), load("contracts", "check-request.example.json")
         static = self.post("/api/check", {"conditions": doc, "request": request}).json()
         r = self.post("/api/judge", {"conditions": doc, "request": request})
@@ -255,12 +257,43 @@ class Privacy(ServerCase):
         self.assertTrue(asked)
         for before, after in zip(static["results"], r.json()["results"]):
             if before["condition_id"] in asked:
-                self.assertEqual(after["status"], "kept")
-                self.assertTrue(after["note"].startswith(ai_judge.AI_NOTE))
+                self.assertEqual(after["status"], "hold")
+                self.assertEqual(after["note"], "AI 참고: 지킨 것 같아요. 가짜 판단이에요. 글을 보고 직접 확인해 주세요")
             else:
                 self.assertEqual(after, before)
         self.assertEqual(r.json()["principles"], static["principles"])
         self.assertEqual(fake_judge.calls, 1)
+        self.assertEqual(r.json()["summary"], static["summary"])            # 개수는 코드로 센 것 그대로예요 (AI가 고칠 것을 늘리지 않아요)
+
+    def test_ai_alone_never_makes_a_text_item_kept_or_missing(self):
+        """글 AI가 지켰다고 하든 빠졌다고 하든 화면에는 직접 볼 것으로 나가요. AI가 본 판단은 설명에 남아요."""
+        doc, request = load("contracts", "conditions.example.json"), load("contracts", "check-request.example.json")
+        static = self.post("/api/check", {"conditions": doc, "request": request}).json()
+        asked = {c["id"] for c in ai_judge.qualitative(doc)}
+        for status, start in (("kept", "AI 참고: 지킨 것 같아요. "), ("missing", "AI 참고: 빠진 것 같아요. "), ("hold", "AI 참고: 가짜 판단이에요")):
+            fake_judge.status = status
+            with captured() as logs:
+                got = self.post("/api/judge", {"conditions": doc, "request": request}).json()
+            judged = [r for r in got["results"] if r["condition_id"] in asked]
+            self.assertEqual({r["status"] for r in judged}, {"hold"}, status)
+            for r in judged:
+                self.assertTrue(r["note"].startswith(start), r["note"])
+            self.assertEqual(got["summary"]["missing"], static["summary"]["missing"], status)
+            self.assertEqual(got["summary"]["kept"], static["summary"]["kept"], status)
+            event = next(e for e in logs.events if e["event"] == "judge")
+            self.assertEqual((event["lean_kept"], event["lean_missing"]),
+                             (len(judged) if status == "kept" else 0, len(judged) if status == "missing" else 0))
+
+    def test_reference_note_keeps_the_ai_lean_and_the_evidence(self):
+        item = {"condition_id": "c1", "label": "분위기", "status": "missing", "expected": None, "actual": None, "unit": None,
+                "note": "AI 참고: 분위기 이야기가 없어요.", "draft_spans": [{"start": 3, "end": 9}]}
+        got = server.as_reference(item)
+        self.assertEqual((got["status"], got["note"], got["draft_spans"]),
+                         ("hold", "AI 참고: 빠진 것 같아요. 분위기 이야기가 없어요. 글을 보고 직접 확인해 주세요", [{"start": 3, "end": 9}]))
+        bare = server.as_reference({**item, "status": "kept", "note": "AI 참고"})
+        self.assertEqual(bare["note"], "AI 참고: 지킨 것 같아요. 글을 보고 직접 확인해 주세요")
+        unsure = {**item, "status": "hold", "note": "AI 참고: 근거 문장을 내 글에서 못 찾았어요. 글을 보고 직접 확인해 주세요"}
+        self.assertEqual(server.as_reference(unsure), unsure)                # AI의 판단을 붙이지 않아요
 
     def test_judge_failure_keeps_static_and_says_try_later(self):
         doc, request = load("contracts", "conditions.example.json"), load("contracts", "check-request.example.json")
