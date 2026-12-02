@@ -25,7 +25,7 @@ const TYPE = {
   outside_draft: '글 밖에서 확인', judgment: '직접 볼 것',
 };
 const UNIT = { keyword_count: '회', length: '자', photo_count: '장', video_count: '개', link: '개' };
-const fresh = () => ({ title: '', photo: null, video: null, map: null, tags: '' });
+const fresh = () => ({ title: '', photo: null, video: null, map: null, tags: '', mine: '' });
 // 크롬 확장(extension/panel.js)에서만 있어요: "점검하기"를 누른 그때, 편집 중인 글을 읽어 오는 함수. 웹에서는 null이라 붙여 넣기로 받아요
 const SOURCE = typeof PromPatchSource === 'function' ? PromPatchSource : null;
 // 캠페인 보관함(vault.js): 가이드와 읽은 항목을 이 기기 안(store.js)에 둬요. 내 글은 넣지 않아요. 웹과 확장 같이 써요
@@ -515,6 +515,12 @@ function finalRequest() {
   req.hashtags = [...new Set([...req.hashtags, ...tags])];
   if (tags.length) req.tag_area = [...new Set([...(req.tag_area || []), ...tags])];    // 적은 태그는 태그 칸 태그예요 (강남맛집 키워드 횟수)
   if (!S.captions) req.count_captions = false;
+  // 내가 더 넣고 싶은 키워드: 키워드 보기에서 세기만 해요. 저장하지 않아요 (2026-12-02 밤)
+  const mine = [...new Set(e.mine.split(',').map(k => k.trim().slice(0, 40)).filter(Boolean))].slice(0, MY_KEYWORDS_MAX);
+  if (mine.length) req.my_keywords = mine;
+  // 말투 카드의 제목 습관: 점검 결과의 제목 추천 틀을 내 짜임으로 만들어요 (2026-12-02 밤). 숫자와 정해 둔 종류뿐이에요
+  const card = VOICE && VOICE.get();
+  if (card && card.title) req.title_habit = card.title;
   // 가이드 글도 같이 보내요 (2026-12-01): 서버의 코드가 가이드 문장을 그대로 옮긴 곳을 찾는 데만 써요. AI로 가지 않고, 서버에 남지 않아요.
   // 예시 모드에는 서버가 없어서 넣지 않아요. 너무 긴 가이드(서버 한도 20,000자)도 넣지 않아요
   const guide = S.readGuide || currentGuide();
@@ -728,6 +734,26 @@ function card(kind, r, opts = {}) {
 function cardTips(id) {
   const items = shownTips().map((t, i) => [t, i]).filter(([t]) => id && t.condition_id === id);
   return items.length ? h('ul', { class: 'card-tips' }, items.map(([t, i]) => tipItem(t, i, openTip))) : null;
+}
+// 조언의 "이렇게 바꿔 볼 수도 있어요": 누를 때만 바꿔 넣고 다시 점검해요 (2026-12-02 밤).
+// 확장에서는 네이버 글쓰기 화면을 고치지 않아서 복사만 해요. 서식째 붙여 넣은 글은 서식을 지키려고 첫 줄도 복사만 해요
+function applySuggest(t, btn) {
+  const s = t.suggest;
+  if (t.kind === 'title_pick') return copyText(s.text, btn, '복사했어요');      // 제목 추천은 어디서나 복사만 (2026-12-02 밤)
+  const plain = !S.base && S.res && S.draft === S.res.request.draft_text;
+  if (SOURCE || (s.field === 'body' && !plain)) return copyText(s.text, btn, '복사했어요');
+  if (s.field === 'title') S.extra.title = s.text;
+  else S.draft = S.draft.slice(0, s.at) + '\n' + s.text + S.draft.slice(s.at);
+  start();
+}
+// "추천 제목 받기" (2026-12-02 밤): 예시 모드와 AI 금지 캠페인에서는 단추가 없어요. 누를 때만 AI를 한 번 불러요
+function aiTitle() {
+  if (Api.mock || !S.doc || (typeof Draft === 'object' && Draft.banned(S.doc, S.guide)) || !S.res) return null;
+  return () => {
+    const req = finalRequest();
+    return Api.title(S.doc, { version: '0.1', title: req.title || null, text: String(S.res.request.draft_text || '').slice(0, 20000),
+      ...(req.title_habit ? { title_habit: req.title_habit } : {}) });
+  };
 }
 // "자리 보기": 팁 자리를 내 글에 연한 색으로 켜고 그 자리로 가요
 function openTip(i) {
@@ -1001,7 +1027,9 @@ function viewResult() {
   const formName = S.form ? FORMS[S.form] : '일반';
   // 관련 항목 카드가 있는 팁은 그 카드 밑에. 없는 팁만 아래 "더 잘 쓰는 팁"으로
   const shown = new Set(inside.filter(([kind]) => kind === 'condition').map(([, r]) => r.condition_id));
-  const loose = shownTips().map((t, i) => [t, i]).filter(([t]) => !t.condition_id || !shown.has(t.condition_id));
+  const numbered = shownTips().map((t, i) => [t, i]);
+  const loose = numbered.filter(([t]) => !isAdvice(t) && (!t.condition_id || !shown.has(t.condition_id)));
+  const advice = numbered.filter(([t]) => isAdvice(t));
   const pickForm = h('select', { id: 'form-pick', 'aria-label': '가이드 형식' },
     FORM_CHOICES.map(([value, text]) => h('option', { value, text: `${text} 가이드` })));
   pickForm.value = S.form || 'general';
@@ -1049,6 +1077,7 @@ function viewResult() {
       proofSheet(request, notes, picked && picked[1], openTips()),
       // 오른쪽 칸: ① 고칠 것 ② 직접 볼 것 ③ 잘 지킨 것(접힘). PC에서는 긴 글을 내려도 따라와요(sticky)
       h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },
+        h('p', { class: 'bundle', id: 'bundle-guide', text: '가이드 점검' }),
         h('section', { class: 'side-group', 'aria-labelledby': 'fix-title' },
           h('h2', { id: 'fix-title', text: `고칠 것 ${notes.length}개` }),
           notes.length ? h('ol', { class: 'notes', id: 'notes' }, byBasis(notes, list => grouped(list, 'fix')))
@@ -1061,9 +1090,14 @@ function viewResult() {
         kept.length ? h('details', { class: 'fold side-fold', id: 'kept-list' },
           h('summary', { text: `잘 지킨 것 ${kept.length}개` }),
           h('ol', { class: 'rows', id: 'kept' }, byBasis(kept.map(([kind, r]) => ({ kind, r })),
-            list => list.map(e => card(e.kind, e.r, { cls: 'row' }))))) : null)),
+            list => list.map(e => card(e.kind, e.r, { cls: 'row' }))))) : null,
+        // 낚시성 제목·썸네일과 유행 키워드는 판정하지 않고 안내 한 줄만 (2026-12-02 밤)
+        h('p', { class: 'hint', id: 'bait-line', text: '제목·대표 사진이 글 내용과 맞는지 직접 봐 주세요. 글과 상관없는 유행 키워드는 빼 주세요.' }),
+        h('p', { class: 'bundle', id: 'bundle-advice', text: '조언' }),
+        adviceGroups(advice, openTip, applySuggest, aiTitle()))),
     h('div', { class: 'lists' },
       looseTips(loose, openTip),
+      keywordView(shownResult().keyword_view, S.extra.mine, value => { S.extra.mine = value; check({ quiet: true }); }),
       outside.length ? h('details', { class: 'fold', id: 'outside-list' },
         h('summary', { text: `글 밖에서 확인할 것 ${outside.length}개` }),
         h('p', { class: 'hint', text: '등록 기간처럼 글만 봐서는 알 수 없는 것이에요. 위 개수에는 넣지 않았어요.' }),

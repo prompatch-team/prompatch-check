@@ -258,7 +258,22 @@ const MOCK = {
        "draft_spans": []
       }
      ],
-     "tips": []
+     "tips": [
+      {
+       "tip_id": "a1",
+       "kind": "title_pick",
+       "group": "click",
+       "grade": "C",
+       "label": "제목 추천",
+       "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
+       "templates": [],
+       "draft_spans": [],
+       "suggest": {
+        "field": "title",
+        "text": "[체험] ○○ ○○ 좋았던 후기"
+       }
+      }
+     ]
     }
    },
    "result": {
@@ -441,8 +456,37 @@ const MOCK = {
         "end": 339
        }
       ]
+     },
+     {
+      "tip_id": "a1",
+      "kind": "title_pick",
+      "group": "click",
+      "grade": "C",
+      "label": "제목 추천",
+      "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
+      "templates": [],
+      "draft_spans": [],
+      "suggest": {
+       "field": "title",
+       "text": "[체험] 전포동 카페 ○○ ○○ 좋았던 후기"
+      }
      }
-    ]
+    ],
+    "keyword_view": {
+     "rows": [
+      {
+       "word": "전포동 카페",
+       "source": "guide",
+       "title": 0,
+       "body": 3,
+       "heads": 0,
+       "tags": 0
+      }
+     ],
+     "unused": [
+      "전포동 카페"
+     ]
+    }
    }
   },
   {
@@ -910,7 +954,7 @@ const MOCK = {
        "expected": 1,
        "actual": 1,
        "unit": "개",
-       "note": "제목에 \"바다숲녹차\" 있어요. 제목 앞쪽에 있어요(안내, 우리 기준)",
+       "note": "제목에 \"바다숲녹차\" 있어요",
        "draft_spans": [
         {
          "start": 0,
@@ -1103,7 +1147,47 @@ const MOCK = {
        "draft_spans": []
       }
      ],
-     "tips": []
+     "tips": [],
+     "keyword_view": {
+      "rows": [
+       {
+        "word": "녹차스틱",
+        "source": "guide",
+        "title": 0,
+        "body": 0,
+        "heads": 0,
+        "tags": 0
+       },
+       {
+        "word": "바다숲녹차",
+        "source": "guide",
+        "title": 1,
+        "body": 5,
+        "heads": 0,
+        "tags": 1
+       },
+       {
+        "word": "간편녹차",
+        "source": "guide",
+        "title": 0,
+        "body": 1,
+        "heads": 0,
+        "tags": 1
+       },
+       {
+        "word": "사무실차",
+        "source": "guide",
+        "title": 0,
+        "body": 0,
+        "heads": 0,
+        "tags": 0
+       }
+      ],
+      "unused": [
+       "녹차스틱",
+       "사무실차"
+      ]
+     }
     }
    },
    "result": {
@@ -1121,7 +1205,7 @@ const MOCK = {
       "expected": 1,
       "actual": 1,
       "unit": "개",
-      "note": "제목에 \"바다숲녹차\" 있어요. 제목 앞쪽에 있어요(안내, 우리 기준)",
+      "note": "제목에 \"바다숲녹차\" 있어요",
       "draft_spans": [
        {
         "start": 0,
@@ -1380,7 +1464,47 @@ const MOCK = {
       "draft_spans": []
      }
     ],
-    "tips": []
+    "tips": [],
+    "keyword_view": {
+     "rows": [
+      {
+       "word": "녹차스틱",
+       "source": "guide",
+       "title": 0,
+       "body": 0,
+       "heads": 0,
+       "tags": 0
+      },
+      {
+       "word": "바다숲녹차",
+       "source": "guide",
+       "title": 1,
+       "body": 5,
+       "heads": 0,
+       "tags": 1
+      },
+      {
+       "word": "간편녹차",
+       "source": "guide",
+       "title": 0,
+       "body": 1,
+       "heads": 0,
+       "tags": 1
+      },
+      {
+       "word": "사무실차",
+       "source": "guide",
+       "title": 0,
+       "body": 0,
+       "heads": 0,
+       "tags": 0
+      }
+     ],
+     "unused": [
+      "녹차스틱",
+      "사무실차"
+     ]
+    }
    }
   },
   {
@@ -1998,7 +2122,59 @@ const MOCK = {
        "draft_spans": []
       }
      ],
-     "tips": []
+     "tips": [
+      {
+       "tip_id": "a1",
+       "kind": "heads",
+       "group": "search",
+       "grade": "A",
+       "label": "소제목으로 나누기",
+       "note": "소제목이 없어요. 글이 813자라 소제목 2~3개로 나누는 걸 권해요. 네이버는 소제목과 문단 나누기를 쓰라고 안내해요. 600자라는 숫자는 우리 기준이에요",
+       "templates": [],
+       "draft_spans": []
+      }
+     ],
+     "keyword_view": {
+      "rows": [
+       {
+        "word": "수분크림 추천",
+        "source": "guide",
+        "title": 0,
+        "body": 0,
+        "heads": 0,
+        "tags": 0
+       },
+       {
+        "word": "이슬결 크림",
+        "source": "guide",
+        "title": 0,
+        "body": 0,
+        "heads": 0,
+        "tags": 0
+       },
+       {
+        "word": "건성 수분크림",
+        "source": "guide",
+        "title": 0,
+        "body": 1,
+        "heads": 0,
+        "tags": 0
+       },
+       {
+        "word": "겨울 수분크림",
+        "source": "guide",
+        "title": 0,
+        "body": 4,
+        "heads": 0,
+        "tags": 1
+       }
+      ],
+      "unused": [
+       "수분크림 추천",
+       "이슬결 크림",
+       "건성 수분크림"
+      ]
+     }
     }
    },
    "result": {
@@ -2228,7 +2404,60 @@ const MOCK = {
       "draft_spans": []
      }
     ],
-    "tips": []
+    "tips": [
+     {
+      "tip_id": "a1",
+      "kind": "heads",
+      "group": "search",
+      "grade": "A",
+      "label": "소제목으로 나누기",
+      "note": "소제목이 없어요. 글이 813자라 소제목 2~3개로 나누는 걸 권해요. 네이버는 소제목과 문단 나누기를 쓰라고 안내해요. 600자라는 숫자는 우리 기준이에요",
+      "templates": [],
+      "draft_spans": []
+     }
+    ],
+    "keyword_view": {
+     "rows": [
+      {
+       "word": "수분크림 추천",
+       "source": "guide",
+       "title": 0,
+       "body": 0,
+       "heads": 0,
+       "tags": 0
+      },
+      {
+       "word": "이슬결 크림",
+       "source": "guide",
+       "title": 0,
+       "body": 0,
+       "heads": 0,
+       "tags": 0
+      },
+      {
+       "word": "건성 수분크림",
+       "source": "guide",
+       "title": 0,
+       "body": 1,
+       "heads": 0,
+       "tags": 0
+      },
+      {
+       "word": "겨울 수분크림",
+       "source": "guide",
+       "title": 0,
+       "body": 4,
+       "heads": 0,
+       "tags": 1
+      }
+     ],
+     "unused": [
+      "수분크림 추천",
+      "이슬결 크림",
+      "건성 수분크림",
+      "이슬결 수분크림"
+     ]
+    }
    }
   },
   {
@@ -2735,7 +2964,7 @@ const MOCK = {
        "expected": 1,
        "actual": 2,
        "unit": "개",
-       "note": "제목에 \"아침 선식\", \"새벽곡물\" 있어요. 제목 앞쪽에 있어요(안내, 우리 기준)",
+       "note": "제목에 \"아침 선식\", \"새벽곡물\" 있어요",
        "draft_spans": [
         {
          "start": 13,
@@ -2920,8 +3149,50 @@ const MOCK = {
          "end": 1445
         }
        ]
+      },
+      {
+       "tip_id": "a1",
+       "kind": "heads",
+       "group": "search",
+       "grade": "A",
+       "label": "소제목으로 나누기",
+       "note": "소제목이 없어요. 글이 1,005자라 소제목 2~3개로 나누는 걸 권해요. 네이버는 소제목과 문단 나누기를 쓰라고 안내해요. 600자라는 숫자는 우리 기준이에요",
+       "templates": [],
+       "draft_spans": []
       }
-     ]
+     ],
+     "keyword_view": {
+      "rows": [
+       {
+        "word": "아침 선식",
+        "source": "guide",
+        "title": 1,
+        "body": 0,
+        "heads": 0,
+        "tags": 0
+       },
+       {
+        "word": "새벽곡물",
+        "source": "guide",
+        "title": 1,
+        "body": 2,
+        "heads": 0,
+        "tags": 1
+       },
+       {
+        "word": "간편 아침식사",
+        "source": "guide",
+        "title": 0,
+        "body": 2,
+        "heads": 0,
+        "tags": 0
+       }
+      ],
+      "unused": [
+       "아침 선식",
+       "간편 아침식사"
+      ]
+     }
     }
    },
    "result": {
@@ -2939,7 +3210,7 @@ const MOCK = {
       "expected": 1,
       "actual": 2,
       "unit": "개",
-      "note": "제목에 \"아침 선식\", \"새벽곡물\" 있어요. 제목 앞쪽에 있어요(안내, 우리 기준)",
+      "note": "제목에 \"아침 선식\", \"새벽곡물\" 있어요",
       "draft_spans": [
        {
         "start": 13,
@@ -3194,8 +3465,50 @@ const MOCK = {
         "end": 1445
        }
       ]
+     },
+     {
+      "tip_id": "a1",
+      "kind": "heads",
+      "group": "search",
+      "grade": "A",
+      "label": "소제목으로 나누기",
+      "note": "소제목이 없어요. 글이 1,005자라 소제목 2~3개로 나누는 걸 권해요. 네이버는 소제목과 문단 나누기를 쓰라고 안내해요. 600자라는 숫자는 우리 기준이에요",
+      "templates": [],
+      "draft_spans": []
      }
-    ]
+    ],
+    "keyword_view": {
+     "rows": [
+      {
+       "word": "아침 선식",
+       "source": "guide",
+       "title": 1,
+       "body": 0,
+       "heads": 0,
+       "tags": 0
+      },
+      {
+       "word": "새벽곡물",
+       "source": "guide",
+       "title": 1,
+       "body": 2,
+       "heads": 0,
+       "tags": 1
+      },
+      {
+       "word": "간편 아침식사",
+       "source": "guide",
+       "title": 0,
+       "body": 2,
+       "heads": 0,
+       "tags": 0
+      }
+     ],
+     "unused": [
+      "아침 선식",
+      "간편 아침식사"
+     ]
+    }
    }
   }
  ]

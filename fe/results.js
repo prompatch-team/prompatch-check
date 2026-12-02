@@ -36,7 +36,7 @@ const BASIS_GROUPS = [['draft', 'AI 초안 예시'], ['guide', '가이드 항목
 const BASIS_TAGS = {
   p1: ['공정위', '네이버 안내'], p2: ['공정위'], p3: ['네이버 안내', '우리 기준(반복 횟수)'], p4: ['네이버 안내', '우리 기준(3개)'],
   p5: ['네이버 안내', '우리 기준(30자)'], p6: ['체험단 가이드', '공정위'], p7: ['참고', '우리 기준'], p8: ['네이버 안내', '우리 기준(20자)'],
-  p9: ['우리 기준(초안 예시)'],
+  p9: ['우리 기준(초안 예시)'], p10: ['네이버 안내', '우리 기준(키워드 3개)'],
 };
 // 이름표들은 한 줄에 나란히 (없으면 줄도 없어요)
 const tagRow = (...tags) => { const list = tidy(tags); return list.length ? h('span', { class: 'tags' }, list) : null; };
@@ -165,16 +165,18 @@ function noteCard(kind, r, { n = null, whole = false, onPick = null, foot = null
 
 // 팁 한 줄 (점검 결과의 tips). 판정이 아니라서 고칠 것 개수에 넣지 않아요. 관련 항목 카드 바로 밑에 작게 붙여요.
 // 틀은 글자로만 보여 주고 복사 단추를 두지 않아요. 문장은 블로거가 직접 써요. onShow(i): 내 글에 자리를 연한 색으로 표시
-function tipItem(t, i, onShow) {
+function tipItem(t, i, onShow, onApply = null, onTitle = null) {
   const parts = splitNote(t.note);
   const all = [...parts.head, ...parts.rest];
   const say = all.slice(0, all[1] && all[1].length <= 25 ? 2 : 1);
   const rest = all.slice(say.length);
   return h('li', { class: 'tip', 'data-tip': t.tip_id },
-    h('span', { class: 'tag tip-tag', text: '팁' }),
+    h('span', { class: 'tag tip-tag', text: t.group && t.group !== 'guide' ? '조언' : '팁' }),
+    t.grade ? h('span', { class: 'tag grade-tag', 'data-grade': t.grade, text: GRADE[t.grade] }) : null,
     h('span', { class: 'tip-say', text: say.join('. ') }),
     (t.templates || []).length ? h('ul', { class: 'tip-frames', 'aria-label': '짧은 틀' }, t.templates.map(f => h('li', { text: f }))) : null,
     t.draft_spans.length ? button('자리 보기', 'link', () => onShow(i), { 'data-tip-show': t.tip_id }) : null,
+    suggestBox(t, onApply, onTitle),
     rest.length ? h('details', { class: 'more tip-more' }, h('summary', { text: '자세히' }), h('p', { class: 'note', text: rest.join('. ') })) : null);
 }
 
@@ -228,4 +230,82 @@ function keywordLinks(doc) {
     h('ul', { class: 'kw-list' }, words.map(k => h('li', {}, out(NAVER_SEARCH + encodeURIComponent(k), k, { 'data-keyword': k })))),
     h('p', { class: 'hint' }, '검색량 흐름은 ', out(NAVER_DATALAB, '네이버 데이터랩 검색어트렌드', { id: 'datalab-link' }),
       '에서 키워드를 직접 넣어 보세요. 상댓값이라 실제 검색 횟수와 달라요.'));
+}
+
+// 결과 화면 ②③ 묶음 (2026-12-02 밤 카티 결정): 업계 조언이에요. 판정이 아니라서 고칠 것 개수에 넣지 않아요.
+// 카드는 내 글에서 짚을 곳이 있을 때만 서버가 줘요(tips의 group). 일반 조언은 묶음마다 한 줄로만 둬요
+const ADVICE_LINE = '업계에서 많이 권하는 방법이에요. 효과가 확인된 건 아니에요.';
+const GRADE = { A: 'A · 네이버 안내', C: 'C · 업계 글' };
+const ADVICE = [['search', '검색에 잘 뜨게', '흔히 권하는 것: 제목 앞쪽 키워드, 소제목, 짧은 문단.'],
+                ['click', '더 많이 눌리게', '흔히 권하는 것: 첫 줄에 결론, 첫 사진은 대표 사진.']];
+const isAdvice = t => t.group === 'search' || t.group === 'click';
+
+// 묶음마다 먼저 펼칠 차례 (2026-12-02 밤 카티 결정: 두세 개만 펼치고 나머지와 일반 조언은 접어요. 화면이 길어지지 않게)
+const ADVICE_FIRST = ['title_pick', 'title_front', 'first_lines', 'cover_photo', 'heads', 'title_number', 'paragraphs'];
+const ADVICE_OPEN = 2;
+const adviceRank = t => { const r = ADVICE_FIRST.indexOf(t.kind); return r < 0 ? ADVICE_FIRST.length : r; };
+
+// "이렇게 바꿔 볼 수도 있어요" (조언의 suggest). 자동으로 바꾸지 않고, 누를 때만 onApply(팁, 단추)
+function suggestBox(t, onApply, onTitle = null) {
+  const s = t.suggest;
+  if (!s || !s.text) return null;
+  // 제목 추천 (2026-12-02 밤): 틀은 복사만 해요. "추천 제목 받기"를 누를 때만 AI가 내 글에 맞는 제목 하나를 줘요 (AI 금지 캠페인에서는 단추가 없어요)
+  if (t.kind === 'title_pick') {
+    const text = h('p', { class: 'suggest-text', id: 'title-pick-text', text: s.text });
+    const hint = h('p', { class: 'hint', id: 'title-pick-hint', text: '제목 틀 (○○는 내 글에 맞게 채워요)' });
+    const copy = onApply ? button('복사하기', 'quiet', e => onApply({ ...t, suggest: { ...s, text: text.textContent } }, e.currentTarget), { id: 'title-pick-copy' }) : null;
+    const ask = onTitle ? button('추천 제목 받기', 'quiet', async e => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      hint.textContent = '내 글에 맞는 제목을 받고 있어요';
+      try {
+        const got = await onTitle();
+        if (got && got.title) { text.textContent = got.title; hint.textContent = '추천 제목 (복사해서 쓰세요)'; btn.remove(); }
+        else { hint.textContent = (got && got.note) || '제목을 받지 못했어요'; btn.disabled = false; }
+      } catch (err) { hint.textContent = err.message || '제목을 받지 못했어요'; btn.disabled = false; }
+    }, { id: 'title-pick-ask' }) : null;
+    return h('div', { class: 'suggest', 'data-suggest': 'title_pick' }, hint, text, copy, ask,
+      onTitle ? h('p', { class: 'hint', text: '누르면 내 글과 가이드를 AI로 보내 제목 하나를 받아요. 저장하지 않아요.' }) : null);
+  }
+  return h('div', { class: 'suggest', 'data-suggest': s.field },
+    h('p', { class: 'hint', text: '이렇게 바꿔 볼 수도 있어요' }),
+    h('p', { class: 'suggest-text', text: s.text }),
+    onApply ? button(s.field === 'title' ? '이 제목으로 바꾸기' : '이 줄 넣기', 'quiet', e => onApply(t, e.currentTarget), { 'data-apply': t.tip_id || t.kind }) : null);
+}
+
+// items: [[팁, 번호]] (번호는 원고의 자리 표시와 같아요)
+function adviceGroups(items, onShow, onApply = null, onTitle = null) {
+  return ADVICE.map(([key, name, general]) => {
+    const mine = items.filter(([t]) => t.group === key).sort((a, b) => adviceRank(a[0]) - adviceRank(b[0]));
+    const open = mine.slice(0, ADVICE_OPEN), more = mine.slice(ADVICE_OPEN);
+    return h('section', { class: 'side-group advice', id: `advice-${key}`, 'aria-labelledby': `advice-${key}-title` },
+      h('h2', { id: `advice-${key}-title`, text: mine.length ? `${name} ${mine.length}개` : name }),
+      h('p', { class: 'hint', text: ADVICE_LINE }),
+      open.length ? h('ul', { class: 'tip-list' }, open.map(([t, i]) => tipItem(t, i, onShow, onApply, onTitle)))
+        : h('p', { class: 'clean', text: '내 글에서 짚을 곳은 없어요.' }),
+      h('details', { class: 'more advice-more', id: `advice-${key}-more` },
+        h('summary', { text: more.length ? `조언 ${more.length}개 더` : '흔히 권하는 것' }),
+        more.length ? h('ul', { class: 'tip-list' }, more.map(([t, i]) => tipItem(t, i, onShow, onApply, onTitle))) : null,
+        h('p', { class: 'hint general', text: general })));
+  });
+}
+
+// 키워드 보기 (2026-12-02 밤): 가이드 키워드와 내가 적은 키워드가 제목·본문·소제목·태그에 몇 번 있는지. 세기만 해요.
+// 바깥 데이터(검색량 등)는 쓰지 않고, 이 키워드를 넣으라는 추천도 아니에요. 적은 키워드는 저장하지 않아요
+const MY_KEYWORDS_MAX = 10;
+function keywordView(view, mine, onCount) {
+  const input = h('input', { type: 'text', id: 'my-keywords', value: mine, placeholder: '쉼표로 나눠 적어요', autocomplete: 'off' });
+  const rows = (view && view.rows) || [];
+  return h('details', { class: 'fold', id: 'keyword-view', open: rows.length ? '' : null },
+    h('summary', { text: '키워드 보기' }),
+    h('p', { class: 'hint', text: '센 숫자만 보여 줘요. 넣으라는 추천은 아니에요.' }),
+    rows.length ? h('table', { class: 'kw-table' },
+      h('thead', {}, h('tr', {}, ['키워드', '제목', '본문', '소제목', '태그'].map(t => h('th', { scope: 'col', text: t })))),
+      h('tbody', {}, rows.map(r => h('tr', { 'data-word': r.word },
+        h('th', { scope: 'row' }, r.word, r.source === 'mine' ? h('small', { text: ' 내 키워드' }) : null),
+        ...[r.title, r.body, r.heads, r.tags].map(n => h('td', { text: String(n) })))))) : null,
+    view && view.unused.length ? h('p', { class: 'line', id: 'kw-unused', text: `소제목·태그에 아직 없는 가이드 말: ${view.unused.join(', ')}` }) : null,
+    h('label', { for: 'my-keywords', text: `더 넣고 싶은 키워드 (${MY_KEYWORDS_MAX}개까지)` }),
+    h('div', { class: 'row-input' }, input, button('다시 세기', 'quiet', () => onCount(input.value), { id: 'count-mine' })),
+    h('p', { class: 'hint', text: '적은 키워드는 저장하지 않아요.' }));
 }

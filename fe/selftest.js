@@ -423,7 +423,7 @@
     ok('말투 카드를 만들면 카드만 이 브라우저에 남고, 원문 문장은 남지 않음',
       await until(() => !!$('voice-summary')) && !!localStorage.getItem('pp.style') && !localStorage.getItem('pp.style').includes('동네 카페'));
     ok('만든 말투 카드는 갈래 다섯(끝맺음, 인사·마무리, 이모지·웃음, 문장 길이·문단, 표현)의 칩으로 보이고, 다시 만들기·지우기는 카드 옆에 작게',
-      all('#voice-card .voice-group-name').map(e => e.textContent).join() === '끝맺음,자주 쓰는 인사·마무리,이모지·웃음 습관,문장 길이·문단,자주 쓰는 표현,제목 습관'
+      all('#voice-card .voice-group-name').map(e => e.textContent).join() === '끝맺음,자주 쓰는 인사·마무리,이모지·웃음 습관,문장 길이·문단,자주 쓰는 표현,제목 습관,태그 습관'
       && all('#voice-card .chip').length >= 5 && !!q('#voice-card .voice-card-tools #voice-again') && !!q('#voice-card .voice-card-tools #voice-drop')
       && !q('#voice-card .voice-fix').open && !$('voice-card').textContent.includes('동네 카페'));
     {
@@ -676,7 +676,7 @@
 
   // ── 도움이 될 팁: 결과와 고칠 것 개수를 바꾸지 않아요. 관련 항목 카드 바로 밑에 작게, "자리 보기"를 누르면 내 글에 차분한 색으로 ──
   {
-    const tipN = S.res.result.tips.length;
+    const tipN = S.res.result.tips.filter(t => !t.group || t.group === 'guide').length;      // 조언 카드(제목 추천 등)는 조언 묶음에 따로 있어요
     const verdict = () => [$('summary').textContent, all('#notes [data-key]').length,
       all('#manuscript mark.m-miss').length, all('#manuscript sup.n').length].join('|');
     const before = verdict();

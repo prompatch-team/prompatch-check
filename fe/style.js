@@ -6,6 +6,8 @@
 // - 받는 글은 analyze.js가 만든 본문 글자예요. 사진·동영상·지도 자리는 "[사진]" 같은 한 줄로 와요.
 // - 제목 습관 (2026-12-02 카티 결정): 붙여 넣은 글에 제목이 있으면 제목에서 습관만 모아요. 대괄호를 쓴 비율, 이모지를 쓴 비율,
 //   정해 둔 구분 기호(TITLE_SEPARATORS)와 정해 둔 끝맺음(TITLE_TAILS) 가운데 쓴 것만 남겨요. 제목 글자는 카드에 남지 않아요.
+//   2026-12-02 밤: 길이 범위, 대괄호 안의 종류, 조각 차례, 이어 붙인 키워드 수와 자리, 끝 괄호, 느낌표·물음표도 세요.
+//   모두 숫자와 정해 둔 종류 이름(TITLE_PIECES, BRACKET_KINDS)이에요. 본문은 키워드(본문에 3번 이상 나온 낱말)를 가려낼 때만 봐요.
 'use strict';
 
 const Style = (() => {
@@ -16,7 +18,18 @@ const Style = (() => {
   const PLACE = new Set(['[사진]', '[동영상]', '[지도]']);
   // 제목 습관으로 모으는 것 (정해 둔 목록 안에서만). "내돈내산" 같은 말도 습관으로는 모으지만, 협찬 글 초안에는 쓰지 않아요 (ai/draft.py가 막아요)
   const TITLE_SEPARATORS = ['|', '·', ':', '/', '~', '-'];
-  const TITLE_TAILS = ['솔직 후기', '솔직 리뷰', '내돈내산', '후기', '리뷰', '방문기', '사용기', '체험기', '다녀왔어요', '추천'];
+  const TITLE_TAILS = ['솔직 후기', '솔직 리뷰', '내돈내산', '후기', '리뷰', '방문기', '사용기', '체험기', '다녀왔어요', '추천', '활용법', '사용법', '총정리', '정리', '꿀팁'];
+  // 제목 조각의 종류와 대괄호 안의 종류 (이 이름만 카드에 남아요)
+  const TITLE_PIECES = ['대괄호', '지역', '키워드', '누구', '어떻게', '좋은 점', '숫자', '이름', '글 종류', '괄호'];
+  const BRACKET_KINDS = ['지역', '분야', '키워드', '이름', '기타'];
+  // 낱말 무늬 (우리 기준). ponytail: 목록 밖의 말은 못 알아봐요. 본문에 한두 번 나온 낱말은 이름(제품·가게)으로 봐요
+  const T_REGION = /^[가-힣]{2,5}(동|구|역|시|군|읍|면|리)$/;      // 앞이 두 글자 이상 ("자리", "요리"는 지역이 아니에요)
+  const T_FIELD = /^(맛집|카페|뷰티|육아|여행|교육|리빙|살림|운동|헬스|패션|반려|캠핑|제품|체험|일상|요리|디저트|화장품|영어|공부)$/;
+  const T_KIND = /^(솔직|후기|리뷰|추천|방문기|사용기|체험기|활용법|사용법|정리|총정리|꿀팁|내돈내산|다녀왔어요|방문|사용)$/;
+  const T_WHO = /(분께|분들|초보|입문|직장인|자취생|엄마|아빠|아이와|혼자|커플|부모님|건성|지성|민감|노베이스|학생|주부)/;
+  const T_HOW = /(법$|방법|팁|코스|비교|루틴|순서|쓰는|고르는|하는|만드는|먹는|가는)/;
+  const T_GOOD = /(좋았|좋은|만족|맛있|예쁜|편한|촉촉|깔끔|딱|반한|최고|추천템|좋아)/;
+  const T_JOSA = /(으로|에서|이랑|에게|까지|부터|은|는|이|가|을|를|의|에|도|와|과|로|랑)$/;
   const EMOJI = /\p{Extended_Pictographic}/gu;
   const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
   const per100 = (n, total) => (total ? Math.round(n * 100 / total) : 0);
@@ -75,28 +88,103 @@ const Style = (() => {
     return hit && hit[1] >= 2 ? hit[0] : '';
   }
 
-  // 제목들 → 제목 습관 (없으면 null). 글 절반 이상(1개면 그 1개)에 나온 구분 기호·끝맺음만 남겨요
-  function titleHabits(titles) {
-    const ts = (Array.isArray(titles) ? titles : []).map(s => String(s || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  // 제목 하나 → 조각 차례와 대괄호 종류, 키워드 수 (본문은 키워드·이름을 가려내는 데만)
+  function titleShape(title, body) {
+    const inBody = w => (w.length >= 2 ? String(body || '').split(w).length - 1 : 0);
+    const kindOf = w => (/\d/.test(w) ? '숫자' : T_KIND.test(w) ? '글 종류' : T_WHO.test(w) ? '누구' : T_HOW.test(w) ? '어떻게'
+      : T_GOOD.test(w) ? '좋은 점' : T_REGION.test(w) ? '지역' : inBody(w) >= 3 ? '키워드' : inBody(w) ? '이름' : '');
+    let rest = title.replace(EMOJI, ' ');
+    const out = [], brackets = [];
+    const lead = rest.match(/^\s*[\[【]([^\]】]+)[\]】]/);
+    if (lead) {
+      out.push('대괄호');
+      const words = lead[1].split(/\s+/).filter(Boolean);
+      brackets.push(...new Set(words.map(w => (T_REGION.test(w) ? '지역' : T_FIELD.test(w) ? '분야' : inBody(w) >= 3 ? '키워드' : inBody(w) ? '이름' : '기타'))));
+      rest = rest.slice(lead[0].length);
+    }
+    const paren = /[(（][^)）]*[)）]\s*[.!?~]*\s*$/.test(rest);
+    if (paren) rest = rest.replace(/[(（][^)）]*[)）]\s*[.!?~]*\s*$/, ' ');
+    const kinds = rest.split(/[\s|·:/~,\-!?]+/).map(w => w.replace(/[^가-힣A-Za-z0-9]/g, '')).filter(w => w.length >= 2)
+      .map(w => (w.length > 2 && !T_KIND.test(w) ? w.replace(T_JOSA, '') : w)).map(kindOf).filter(Boolean);
+    for (const k of kinds) if (out[out.length - 1] !== k) out.push(k);
+    if (paren) out.push('괄호');
+    const head = kinds.find(k => k !== '지역') || '';
+    return { order: out, brackets, keywords: kinds.filter(k => k === '키워드').length, front: head === '키워드', paren };
+  }
+
+  // 제목들 → 제목 습관 (없으면 null). 글 절반 이상(1개면 그 1개)에 나온 구분 기호·끝맺음만 남겨요.
+  // bodies: 제목과 같은 차례의 본문 (없으면 키워드·이름을 가려내지 못해요)
+  function titleHabits(titles, bodies = []) {
+    const pairs = (Array.isArray(titles) ? titles : []).map((s, i) => [String(s || '').replace(/\s+/g, ' ').trim(), bodies[i] || '']).filter(([s]) => s);
+    const ts = pairs.map(([s]) => s);
     if (!ts.length) return null;
     const need = Math.max(1, Math.ceil(ts.length / 2)), share = n => Math.round(n * 100 / ts.length) / 100;
     const bare = s => s.replace(EMOJI, '').replace(/[\s.!~]+$/u, '');
+    const shapes = pairs.map(([s, b]) => titleShape(s, b));
+    const sizes = ts.map(s => Array.from(s).length).sort((a, b) => a - b);
+    // 조각 차례: 제목 절반 이상에 나온 조각만, 제목 안에서의 평균 자리(앞 0 ~ 끝 1) 차례로
+    const at = {};
+    for (const sh of shapes) sh.order.forEach((k, i) => { if (sh.order.indexOf(k) !== i) return; const v = at[k] = at[k] || { n: 0, sum: 0 }; v.sum += sh.order.length > 1 ? i / (sh.order.length - 1) : 0; v.n += 1; });
+    const order = Object.entries(at).filter(([, v]) => v.n >= need).sort((a, b) => a[1].sum / a[1].n - b[1].sum / b[1].n).map(([k]) => k);
+    const kindCount = {};
+    for (const sh of shapes) for (const k of sh.brackets) kindCount[k] = (kindCount[k] || 0) + 1;
     return cleanTitle({
       made_from: ts.length,
+      length: { min: sizes[0], median: median(sizes), max: sizes[sizes.length - 1] },
+      bracket_kinds: top(kindCount, 2).map(([k]) => k),
+      order,
+      keywords: median(shapes.map(sh => sh.keywords)),
+      keyword_front: share(shapes.filter(sh => sh.front).length),
+      paren_end: share(shapes.filter(sh => sh.paren).length),
+      exclaim: share(ts.filter(s => s.includes('!')).length),
+      question: share(ts.filter(s => s.includes('?')).length),
       bracket: share(ts.filter(s => /[\[【]/.test(s)).length),
       emoji: share(ts.filter(s => count(s, EMOJI) > 0).length),
       separators: TITLE_SEPARATORS.filter(sep => ts.filter(s => s.includes(` ${sep} `) || (sep === '|' && s.includes('|'))).length >= need),
       tails: TITLE_TAILS.filter(w => ts.filter(s => bare(s).endsWith(w)).length >= need).filter((w, i, all) => !all.some(o => o !== w && o.endsWith(w) && o.length > w.length)),
     });
   }
+  // 글들 → 태그 습관 (태그가 있는 글이 없으면 null). 태그 글자는 남기지 않아요: 수, 긴 태그 비율, 글 끝에 모아 쓴 비율뿐이에요 (2026-12-02 밤)
+  const TAG = /(?<![\w&/#])#[0-9A-Za-z가-힣_]+/g;
+  function tagHabits(texts) {
+    const posts = (Array.isArray(texts) ? texts : []).map(t => String(t || '').replace(/\r\n?/g, '\n'));
+    const found = posts.map(t => t.match(TAG) || []);
+    const withTags = posts.filter((t, i) => found[i].length);
+    if (!withTags.length) return null;
+    const all = found.flat();
+    const atEnd = withTags.filter(t => {                  // 마지막 태그 줄 뒤에 글 문장이 없고, 태그가 글 문장 사이에 없으면 끝에 모아 쓴 거예요
+      const lines = t.split('\n').map(l => l.trim()).filter(l => l && !PLACE.has(l));
+      const tagLine = l => /^(#[^\s#]+\s*)+$/.test(l);
+      const first = lines.findIndex(tagLine);
+      return first >= 0 && lines.slice(first).every(tagLine) && !lines.slice(0, first).some(l => TAG.test(l) && (TAG.lastIndex = 0, true));
+    }).length;
+    return cleanTags({ made_from: withTags.length, count: median(found.map(f => f.length)),
+      long: all.filter(t => Array.from(t).length - 1 >= 6).length / all.length, end: atEnd / withTags.length });
+  }
+  function cleanTags(h) {
+    if (!h || typeof h !== 'object') return null;
+    const n = Math.round(Number(h.made_from) || 0);
+    if (n < 1) return null;
+    const ratio = v => Math.min(1, Math.max(0, Math.round((Number(v) || 0) * 100) / 100));
+    return { made_from: n, count: Math.min(30, Math.max(0, Math.round(Number(h.count) || 0))), long: ratio(h.long), end: ratio(h.end) };
+  }
   function cleanTitle(h) {
     if (!h || typeof h !== 'object') return null;
     const ratio = v => Math.min(1, Math.max(0, Math.round((Number(v) || 0) * 100) / 100));
     const n = Number.isFinite(Number(h.made_from)) && Number(h.made_from) > 0 ? Math.round(Number(h.made_from)) : 0;
     if (!n) return null;
-    return { made_from: n, bracket: ratio(h.bracket), emoji: ratio(h.emoji),
+    const int = v => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.min(200, Math.round(Number(v))) : 0);
+    const size = h.length && typeof h.length === 'object' ? { min: int(h.length.min), median: int(h.length.median), max: int(h.length.max) } : null;
+    const out = { made_from: n, bracket: ratio(h.bracket), emoji: ratio(h.emoji),
       separators: (Array.isArray(h.separators) ? h.separators : []).filter(s => TITLE_SEPARATORS.includes(s)).slice(0, 3),
       tails: (Array.isArray(h.tails) ? h.tails : []).filter(s => TITLE_TAILS.includes(s)).slice(0, 3) };
+    // 2026-12-02 밤에 더한 칸: 예전 카드에는 없어서, 있을 때만 남겨요
+    if (size && size.min && size.max >= size.min) out.length = { min: size.min, median: Math.min(size.max, Math.max(size.min, size.median || size.min)), max: size.max };
+    if (Array.isArray(h.bracket_kinds)) out.bracket_kinds = [...new Set(h.bracket_kinds.filter(k => BRACKET_KINDS.includes(k)))].slice(0, 2);
+    if (Array.isArray(h.order)) out.order = h.order.filter(k => TITLE_PIECES.includes(k)).slice(0, 10);
+    if (h.keywords != null) out.keywords = Math.min(10, Math.max(0, Math.round(Number(h.keywords) || 0)));
+    for (const k of ['keyword_front', 'paren_end', 'exclaim', 'question']) if (h[k] != null) out[k] = ratio(h[k]);
+    return out;
   }
 
   // 한도를 넘는 값은 잘라요. 블로거가 카드를 고친 뒤와, 초안 요청에 싣기 전에 한 번 더 거쳐요
@@ -118,11 +206,12 @@ const Style = (() => {
         period_per_100: m.period_per_100 == null ? null : num(m.period_per_100), emoji_body_per_100: m.emoji_body_per_100 == null ? null : num(m.emoji_body_per_100) },
       phrases: list(card.phrases, PHRASES, PHRASE), opening: cut(card.opening, LINE), closing: cut(card.closing, LINE),
       ...(cleanTitle(card.title) ? { title: cleanTitle(card.title) } : {}),
+      ...(cleanTags(card.tags) ? { tags: cleanTags(card.tags) } : {}),
     };
   }
 
   return {
-    VERSION, PHRASE, PHRASES, LINE, TITLE_SEPARATORS, TITLE_TAILS, measure, clean, titleHabits,
+    VERSION, PHRASE, PHRASES, LINE, TITLE_SEPARATORS, TITLE_TAILS, TITLE_PIECES, BRACKET_KINDS, measure, clean, titleHabits, titleShape, tagHabits,
 
     // 글이 카드와 얼마나 다른지 (0이면 같고 1이면 아주 달라요). 초안의 말투를 숫자로 볼 때 써요. 빈칸(○○) 문장은 빼고 봐요.
     // 네 가지의 평균이에요: 어미(문장 끝 글자의 비율 차이), 문장 길이, 이모지, ㅋㅋ (뒤의 셋은 카드 숫자와의 차이)
@@ -145,7 +234,7 @@ const Style = (() => {
         emoji: round(parts.emoji), laugh: round(parts.laugh) };
     },
 
-    // 본인 글들(글자) → 말투 카드. 글이 없거나 문장이 없으면 null. titles: 그 글들의 제목(있는 것만). 제목 습관만 모아요
+    // 본인 글들(글자) → 말투 카드. 글이 없거나 문장이 없으면 null. titles: 그 글들의 제목(글과 같은 차례, 없으면 빈 글자). 제목 습관만 모아요
     card(texts, titles = []) {
       const ms = texts.map(measure).filter(m => m.sentences);
       if (!ms.length) return null;
@@ -178,7 +267,7 @@ const Style = (() => {
         marks: { emoji_per_100: per100(marks.emoji, total), laugh_per_100: per100(marks.laugh, total), exclaim_per_100: per100(marks.exclaim, total),
           tilde_per_100: per100(marks.tilde, total), cry_per_100: per100(marks.cry, total), favorite_emoji: top(sum('emojis'), 3).map(([e]) => e),
           period_per_100: per100(bodyMarks.period, bodyTotal), emoji_body_per_100: per100(bodyMarks.emoji, bodyTotal) },
-        phrases, opening, closing, title: titleHabits(titles),
+        phrases, opening, closing, title: titleHabits(titles, texts), tags: tagHabits(texts),
       });
     },
   };
