@@ -173,13 +173,14 @@ TAG = re.compile(r"(?<![\w&/#])#\w+")
 # 협찬 문구가 가이드에 정해져 있지 않을 때 넣는 고정 문구. fe/app.js의 DISCLOSURE_EXAMPLE과 같아요 (AI가 만들지 않아요)
 DISCLOSURE_EXAMPLE = "본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다."
 # 협찬을 알리는 말 (2026-12-02 저녁): 가이드 협찬 문구에 이 말이 하나라도 있으면 분명한 문구로 보고 가이드 문구 한 줄만 넣어요.
-# 하나도 없을 때('체험단'·'체험 후기'만)만 고정 문구를 위에 한 줄 더 넣어요
-SPONSOR_WORDS = re.compile(r"제공|지원|협찬|원고료|소정|무상|후원|대가|광고|파트너스|수수료")
+# 하나도 없을 때('체험단'·'체험 후기'만)만 고정 문구를 위에 한 줄 더 넣어요. "체험단에 지원해"의 '지원'은 세지 않아요 ('지원받'만)
+SPONSOR_WORDS = re.compile(r"제공\s*받|지원\s*받|협찬|원고료|소정|무상|후원|대가|광고|파트너스|수수료")
 # 말투 카드의 문장 끝에 따라 고르는 키워드 예시 틀 (2026-12-02 저녁: 해요체 한 줄만 따로 떨어져 있었어요)
 KEYWORD_EXAMPLE_SETS = {
     "해요": ("{w} 찾다가 알게 됐어요.", "{w} 고를 때 참고가 되면 좋겠어요.", "{w} 고민하는 분께 제 경험을 적어 봐요."),
     "음": ("{w} 찾다가 알게 됨.", "{w} 고를 때 참고되면 좋겠음.", "{w} 고민하는 사람한테 적어 둠."),
     "다": ("{w} 찾다가 알게 됐다.", "{w} 고를 때 참고가 되면 좋겠다.", "{w} 고민하는 사람에게 적어 둔다."),
+    "니다": ("{w} 찾다가 알게 되었습니다.", "{w} 고를 때 참고가 되면 좋겠습니다.", "{w} 고민하는 분께 제 경험을 적어 봅니다."),
 }
 # 소제목으로 보는 글: 마침표·물음표 같은 끝이 없고 30자 안인 한 줄 (우리 기준). AI가 소제목을 다음 문장들과 한 문단에 넣을 때가 있어서 따로 떼요
 HEAD_MAX = 30
@@ -447,9 +448,9 @@ def card_habit(sentence: str, card: dict | None) -> str:
 
 
 def title_is_example(title: str, rest: str, memo_text: str, known: set) -> bool:
-    """제목에 [예시]를 붙이는 규칙 하나 (2026-12-02 저녁 카티 결정: 초안마다 달랐어요). 평가 낱말(메모에 없는 것), 권유, 가이드·메모에 없는 숫자가
-    있을 때만이에요. "다녀온 후기", "써 본 후기" 같은 틀은 경험을 지어낸 말이 아니라서 붙이지 않아요."""
-    return bool(title) and (any(w in rest and w not in memo_text for w in CLAIMS) or bool(ADVICE.search(rest))
+    """제목에 [예시]를 붙이는 규칙 하나 (2026-12-02 저녁 카티 결정: 초안마다 달랐어요). 경험 말(지난 일을 말하는 어미)이나
+    평가 말(메모에 없는 것), 권유, 가이드·메모에 없는 숫자가 있을 때만이에요. "다녀온 후기", "써 본 후기" 같은 틀은 지난 일 어미가 아니라서 붙이지 않아요."""
+    return bool(title) and (bool(EXPERIENCE.search(rest)) or any(w in rest and w not in memo_text for w in CLAIMS) or bool(ADVICE.search(rest))
                             or any(n not in known for n in NUMBER.findall(title)))
 
 
@@ -641,10 +642,15 @@ def vague_disclosure(phrase: str) -> bool:
 
 
 def card_tone(card: dict | None) -> str:
-    """말투 카드의 문장 끝 (키워드 예시 틀을 고를 때): 음슴체("음"·"함"·"임"·"됨"), 다체("다"), 아니면 해요체."""
+    """말투 카드의 문장 끝 (키워드 예시 틀을 고를 때): 음슴체("음"·"함"·"임"·"됨"), 합쇼체(어미 "니다"), 다체("다"), 아니면 해요체."""
     tails = sorted((card or {}).get("tails") or [], key=lambda e: -(e.get("share") or 0))
+    endings = sorted((card or {}).get("endings") or [], key=lambda e: -(e.get("share") or 0))
     top = tails[0]["form"] if tails else ""
-    return "음" if top in ("음", "함", "임", "됨", "듯") else "다" if top == "다" else "해요"
+    if top in ("음", "함", "임", "됨", "듯"):
+        return "음"
+    if top == "다":
+        return "니다" if endings and endings[0]["form"].endswith("니다") else "다"
+    return "해요"
 
 
 def counted_body(draft: dict, conditions: dict) -> str:

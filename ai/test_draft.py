@@ -569,6 +569,11 @@ class ResearchRules(unittest.TestCase):
                                 {"version": "0.4", "conditions": vague}, card)
         self.assertEqual(made["blocks"][0]["text"], draft.DISCLOSURE_EXAMPLE + "\n달빛정원 체험단")
         self.assertTrue(draft.vague_disclosure("달빛정원 체험단") and not draft.vague_disclosure(phrase))
+        self.assertTrue(draft.vague_disclosure("달빛정원 체험단에 지원해 쓴 글"))           # '지원해'는 협찬을 알리는 말이 아니에요 ('지원받'만)
+        self.assertFalse(draft.vague_disclosure("달빛정원에서 음료를 지원받아 쓴 글"))
+        # 합쇼체 카드(어미 "니다")에는 합쇼체 키워드 예시
+        self.assertEqual(draft.card_tone({"tails": [{"form": "다", "share": 1}], "endings": [{"form": "니다", "share": 1}]}), "니다")
+        self.assertEqual(draft.card_tone({"tails": [{"form": "다", "share": 1}], "endings": [{"form": "었다", "share": 1}]}), "다")
 
     def test_keyword_dropped_below_the_guide_count_is_caught(self):
         """블로거가 [예시]를 바꿔 쓰다 키워드를 지워서 가이드 횟수 밑으로 내려가면 점검이 "빠짐"으로 알려요 (가이드 협찬 문구 안의 키워드는 안 세요)."""
@@ -592,6 +597,8 @@ class ResearchRules(unittest.TestCase):
         made = draft.tidy({"title": "달빛정원 최고의 라떼", "blocks": [block("text", part("라떼가 고소했음", "example"))]}, DOC, dotted)
         self.assertEqual([p["text"] for b in made["blocks"] for p in b["parts"]], [EX + "라떼가 고소했음."])
         self.assertTrue(made["title"].startswith(EX))                                      # 평가 말("최고")이 있으면 [예시]
+        made = draft.tidy({"title": "달빛정원에서 케이크 먹었어요", "blocks": [block("text", part("라떼가 고소했음", "example"))]}, DOC, CARD)
+        self.assertTrue(made["title"].startswith(EX))                                      # 경험 말(지난 일 어미)이 있어도 [예시]
         made = draft.tidy({"title": "", "blocks": [block("text", part("맛있었던 메뉴", "example"))]}, DOC, CARD)
         self.assertTrue(made["blocks"][0]["parts"][0]["text"].startswith(EX))              # 평가가 든 소제목은 [예시]
 
