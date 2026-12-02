@@ -28,8 +28,8 @@
               "additionalProperties": false,
               "properties": {
                 "text": {"type": "string"},
-                "from": {"type": "array", "items": {"type": "string"}, "description": "guide(가이드 항목을 안내하는 문장), style(말투 카드의 인사·마무리), example(고쳐 쓸 예시)"},
-                "example": {"type": "boolean", "description": "블로거가 자기 경험으로 바꿔 쓸 예시 문장인지. 코드가 정해요: 가이드 안내 문장과 말투 카드의 인사·마무리만 false"}
+                "from": {"type": "array", "items": {"type": "string"}, "description": "guide(가이드 항목을 안내하는 문장), style(말투 카드의 인사·마무리), memo(블로거가 적은 메모와 맞는 문장. 코드가 메모와 대조해서 정해요), example(고쳐 쓸 예시)"},
+                "example": {"type": "boolean", "description": "블로거가 자기 경험으로 바꿔 쓸 예시 문장인지. 코드가 정해요: 가이드 안내 문장, 말투 카드의 인사·마무리, 메모와 맞는 문장만 false"}
               }
             }
           }
