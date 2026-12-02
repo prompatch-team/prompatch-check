@@ -92,6 +92,17 @@ class LeakCheck(unittest.TestCase):
         self.assertEqual(self.kinds(FAKE_BLOG + NL + FAKE_KEY), {"블로그 주소", "키 모양"})
         self.assertEqual(L.scan("https://blog.naver.com/naver_search/1", set(), set(), set()), [])   # 공식 블로그는 괜찮아요
 
+    def test_short_names_are_blocked_unless_they_sit_inside_a_hangul_word(self):
+        """2026-12-02 밤 카티 결정 (C안): 4글자 미만 고유 낱말("가나다")은 바로 앞 글자가 한글이 아닐 때만 막아요. 뒤에 무엇이 붙든 막아요."""
+        for text in ("가나다", "가나다님", "가나다님이 쓴 글", "작성자 가나다", "가나다 ・ 2026. 1. 2. 10:00", "[출처] 제목|작성자 가나다",
+                     "프로필" + NL + "가나다", "오늘 가나다님 글을 봤어요", "가나다의 블로그", "가나다가 추천한 곳", "(가나다)", '"가나다"',
+                     "가나다, 고마워요", "가나다12", "가나다blog", "가나다블로그 다녀왔어요", "가 나다님", "가나 다님"):
+            self.assertEqual(self.kinds(text), {"낱말"}, text)
+        self.assertEqual(self.kinds("하가나다요"), set())                                 # 흔한 낱말 속 조각
+        self.assertEqual(self.kinds("오늘의 하가 나다운 하루"), set())                     # 띄어 쓴 두 낱말이 붙어 생긴 조각
+        self.assertEqual(self.kinds("오늘가나다님"), set())                               # 받아들인 빈틈: 앞 낱말에 붙여 쓴 짧은 이름
+        self.assertEqual(self.kinds("주소 하솔바람상회.co.kr"), {"낱말"})                  # 4글자 이상은 전처럼 어디에 있든 막아요
+
     def test_allowlist(self):
         self.assertEqual(self.kinds("창가 자리에서 녹차를 천천히", {"창가 자리에서 녹차를 천천히"}), set())
         self.assertEqual(self.kinds("작성자 가나다", {"가나다"}), set())
