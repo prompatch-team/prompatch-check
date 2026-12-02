@@ -605,6 +605,7 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None) -> dict:
         tags += [t for t in want if t not in have_tags] if p.get("pick") != "any" else ([] if have_tags & set(want) else want[:1])
     if tags:
         blocks.insert(tail(), text_block(" ".join(dict.fromkeys(tags)), "guide"))
+    names = title_names(conditions)                   # 가이드가 제목에 그대로 넣으라고 한 말: 코드가 쪼개거나 바꾸지 않아요 (2026-12-02 밤)
     for p in of("title_keyword"):
         words = [w for w in p.get("keywords") or [] if isinstance(w, str) and w.strip()]
         missing = [w for w in words if w not in draft["title"]]
@@ -615,9 +616,11 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None) -> dict:
         else:
             # 하나를 골라 (2026-12-02 저녁): 제목 낱말 반복이 생기지 않게 넣어요. 1) 앞에 붙여도 반복이 없는 키워드,
             # 2) 제목에 이미 있는 낱말 옆에 모자란 낱말만 끼우기("이슬결 수분크림" + "수분크림 추천" → "이슬결 수분크림 추천"), 3) 안 되면 첫 키워드를 앞에
+            # 가이드가 정한 말(제품명 등)을 쪼개는 후보는 버려요. 같은 낱말이 아예 없는 후보를 먼저, 없으면 정한 말끼리만 낱말을 나눈 후보
             body = unmark(draft["title"])
-            joined = next((f"{w} {body}" for w in words if not title_repeats({"title": f"{w} {body}"})), None) or next(
-                (merged for w in words if (merged := merge_keyword(body, w)) and not title_repeats({"title": merged})), None)
+            cands = [f"{w} {body}" for w in words] + [merge_keyword(body, w) for w in words]
+            fits = lambda t, strict: bool(t) and keeps_names(t, body, names) and not title_repeats({"title": t}, () if strict else names)
+            joined = next((t for t in cands if fits(t, True)), None) or next((t for t in cands if fits(t, False)), None)
             if joined:
                 draft["title"] = (EXAMPLE_MARK if draft["title"].startswith(EXAMPLE_MARK) else "") + joined.strip()
                 add = []
@@ -626,7 +629,7 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None) -> dict:
         if add:
             marked = draft["title"].startswith(EXAMPLE_MARK)
             draft["title"] = (EXAMPLE_MARK if marked else "") + " ".join([*add, unmark(draft["title"])]).strip()
-    draft["title"] = unbracket(draft["title"], [w for p in of("title_keyword") for w in p.get("keywords") or [] if isinstance(w, str) and w.strip()])
+    draft["title"] = unbracket(draft["title"], [w for p in of("title_keyword") for w in p.get("keywords") or [] if isinstance(w, str) and w.strip()], names)
     if low and blocks[-1]["text"] != (asked or top):       # 맨 아래: 이 줄 뒤에 글이 있으면 점검기가 맨 아래로 보지 않아서, 마무리 인사보다도 뒤에 둬요
         blocks.append(text_block(asked or top, "guide"))
     # 가이드가 "하단에 지도"를 정했으면 지도 줄을 맨 끝으로 옮겨요: 마무리 인사·태그 줄·맨 아래 협찬 문구보다도 뒤 (2026-12-02 카티 결정).
@@ -640,22 +643,50 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None) -> dict:
 BRACKET = re.compile(r"[\[【]([^\]】]+)[\]】]")
 
 
-def unbracket(title: str, keywords: list[str]) -> str:
+def unbracket(title: str, keywords: list[str], names: list[str] | tuple = ()) -> str:
     """2026-12-02 밤 카티 결정 (가): 대괄호 안 낱말이 제목 뒤에 또 나오면("[건성 수분크림] 이슬결 수분크림…") 대괄호를 빼고,
     대괄호 안에 있던 키워드는 겹치는 낱말 옆에 끼워요("이슬결 건성 수분크림…"). 겹치는 낱말이 없으면 대괄호 습관은 그대로예요.
-    못 끼우면 제목을 그대로 두고, 제목 낱말 반복으로 "더 다듬기"에 들어가요."""
+    못 끼우면 제목을 그대로 두고, 제목 낱말 반복으로 "더 다듬기"에 들어가요.
+    가이드가 제목에 그대로 넣으라고 한 말(names)끼리만 낱말을 나누면 반복이 아니라서 그대로 둬요("[건성 수분크림] 이슬결 수분크림"에
+    제품명 '이슬결 수분크림'을 정한 가이드). 고칠 때도 정한 말은 쪼개지 않아요 (2026-12-02 밤 카티 결정)."""
     mark = EXAMPLE_MARK if title.startswith(EXAMPLE_MARK) else ""
     body = unmark(title)                              # "[예시] "도 대괄호라서 떼고 봐요
     m = BRACKET.search(body)
     rest = " ".join((body[:m.start()] + " " + body[m.end():]).split()) if m else ""
-    if not m or not set(title_words(m.group(1))) & set(title_words(rest)):
+    if not m or not set(title_words(m.group(1))) & set(repeated_words(body, names)):
         return title
     inner = [w for w in keywords if w in m.group(1)]
     for w in inner:
         merged = rest if w in rest else merge_keyword(rest, w)
-        if merged and not title_repeats({"title": merged}):
+        if merged and keeps_names(merged, body, names) and not title_repeats({"title": merged}, names):
             return mark + merged
-    return title if inner else mark + rest
+    return mark + rest if not inner and keeps_names(rest, body, names) else title
+
+
+TITLE_SCOPES = ("title", "title_and_body", "title_body_tags")
+
+
+def title_names(conditions: dict | None) -> list[str]:
+    """가이드가 제목에 그대로 넣으라고 한 말 (2026-12-02 밤 카티 결정): 제목 키워드, 제목이 범위에 든 본문 키워드,
+    표기를 정한 말(exact_phrase의 allowed), 제목이 범위에 든 꼭 넣을 문구. 표기 조건은 "제품명을 쓸 때는 반드시 ○○로"라서
+    제목에 그대로 넣으라는 말인지 애매하지만, 애매하면 쪼개지 않는 쪽으로 봐요. 긴 말부터예요."""
+    out = []
+    for c in (conditions or {}).get("conditions") or []:
+        p, kind = c.get("params") or {}, c.get("type")
+        if c.get("countable") is False:
+            continue
+        if kind == "title_keyword" or (kind == "keyword_count" and p.get("scope") in TITLE_SCOPES):
+            out += p.get("keywords") or []
+        elif kind == "exact_phrase" and p.get("scope", "title_and_body") in TITLE_SCOPES:
+            out.append(p.get("allowed"))
+        elif kind == "required_phrase" and p.get("scope", "body") in TITLE_SCOPES:
+            out.append(p.get("phrase"))
+    return sorted({w.strip() for w in out if isinstance(w, str) and w.strip()}, key=len, reverse=True)
+
+
+def keeps_names(new: str, old: str, names: list[str] | tuple) -> bool:
+    """고친 제목에도 고치기 전 제목에 있던 정한 말이 모두 그대로 있는지 (쪼개거나 바꾸지 않았는지)."""
+    return all(n in new for n in names if n in old)
 
 
 def merge_keyword(title: str, keyword: str) -> str | None:
@@ -796,11 +827,30 @@ def title_words(title: str) -> list[str]:
     return [JOSA.sub("", w) if len(w) > 2 else w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", unmark(title))]
 
 
-def title_repeats(draft: dict) -> list[dict]:
+def repeated_words(title: str, names: list[str] | tuple = ()) -> list[str]:
+    """제목에 두 번 이상 나오는 낱말. 가이드가 제목에 그대로 넣으라고 한 말(names)끼리 같은 낱말을 나눈 것은 세지 않아요
+    (2026-12-02 밤 카티 결정: 키워드 "건성 수분크림" + 제품명 "이슬결 수분크림"). 정한 말 밖의 낱말이 정한 말의 낱말과 같거나,
+    같은 정한 말이 두 번 나오면 세요."""
+    title = unmark(title)
+    spans = []
+    for n in sorted(names, key=len, reverse=True):
+        spans += [(m.start(), m.end(), n) for m in re.finditer(re.escape(n), title)
+                  if not any(a < m.end() and m.start() < b for a, b, _ in spans)]
+    outside = title
+    for a, b, _ in sorted(spans, reverse=True):
+        outside = outside[:a] + " " + outside[b:]
+    words = title_words(outside)
+    inside = {w for _, _, n in spans for w in title_words(n)}
+    used = [n for _, _, n in spans]
+    twice = [w for w in dict.fromkeys(words) if words.count(w) > 1 or w in inside]
+    return twice + [w for n in dict.fromkeys(used) if used.count(n) > 1 for w in title_words(n) if w not in twice]
+
+
+def title_repeats(draft: dict, names: list[str] | tuple = ()) -> list[dict]:
     """제목에 같은 낱말이 두 번 이상 나오는지 (2026-12-02 저녁 카티 결정). 걸리면 "더 다듬기" 목록과 초안 점검의 "직접 볼 것"에 넣어요.
-    두 글자 이상 낱말을 뒤의 조사를 떼고 비교해요. ponytail: 뜻이 같은 다른 낱말("카페"와 "커피집")은 못 봐요"""
-    words = title_words(draft.get("title") or "")
-    twice = [w for w in dict.fromkeys(words) if len(w) >= 2 and words.count(w) > 1]
+    두 글자 이상 낱말을 뒤의 조사를 떼고 비교해요. names(title_names)를 주면 정한 말끼리 나눈 낱말은 빼요.
+    ponytail: 뜻이 같은 다른 낱말("카페"와 "커피집")은 못 봐요"""
+    twice = repeated_words(draft.get("title") or "", names)
     return [{"label": "제목 낱말 반복", "note": f'제목에 "{w}"{rules.josa(w, "ga")} 두 번 나와요. 한 번만 쓰고 읽히는 한 문장으로 고쳐 주세요'} for w in twice]
 
 
@@ -832,7 +882,7 @@ def fixable(result: dict, draft: dict | None = None, conditions: dict | None = N
              if (r["status"] == "missing" and r.get("unit") != "자" and r.get("rule_id") != "p9")
              or (r.get("rule_id") in ("p3", "p8") and r["status"] == "hold")]
     # 초안과 가이드 항목을 함께 주면, 키워드를 정한 횟수보다 많이 쓴 것과 제목 낱말 반복도 넣어요 (점검에서는 고칠 것이 아니라서 따로 세요)
-    return found + (too_many(draft, conditions) + title_repeats(draft) + memo_copied(draft, memo) + prompt_leaks(draft) if draft and conditions else [])
+    return found + (too_many(draft, conditions) + title_repeats(draft, title_names(conditions)) + memo_copied(draft, memo) + prompt_leaks(draft) if draft and conditions else [])
 
 
 def left(result: dict, draft: dict | None = None, conditions: dict | None = None, memo: str | None = None) -> list[dict]:
@@ -841,7 +891,7 @@ def left(result: dict, draft: dict | None = None, conditions: dict | None = None
     out = [{"label": r["label"], "status": r["status"], "note": r["note"], **({"rule_id": r["rule_id"]} if r.get("rule_id") else {})}
            for r in result["results"] + result["principles"] if r["status"] in ("missing", "hold")]
     out.sort(key=lambda x: x.get("rule_id") != "p9")          # 블로거가 먼저 할 일이라서요 (나머지 차례는 그대로)
-    return out + [{"label": f["label"], "status": "hold", "note": f["note"]} for f in (too_many(draft, conditions) + title_repeats(draft) + memo_copied(draft, memo) + prompt_leaks(draft) if draft and conditions else [])]
+    return out + [{"label": f["label"], "status": "hold", "note": f["note"]} for f in (too_many(draft, conditions) + title_repeats(draft, title_names(conditions)) + memo_copied(draft, memo) + prompt_leaks(draft) if draft and conditions else [])]
 
 
 def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, previous: dict | None = None,
