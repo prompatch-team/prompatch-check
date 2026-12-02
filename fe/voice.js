@@ -144,10 +144,34 @@ const PromPatchVoice = (() => {
       redraw();
     };
     return h('div', { class: 'edit-box', id: 'voice-edit' }, endsRow, phrasesRow, emojiRow, openingRow, closingRow, numbers.map(n => n[3]),
-      h('div', { class: 'edit-actions' }, button('고친 대로 저장', 'quiet', save, { id: 'voice-save' }), button('말투 카드 지우기', 'link', drop, { id: 'voice-drop' })));
+      h('div', { class: 'edit-actions' }, button('고친 대로 저장', 'quiet', save, { id: 'voice-save' })));      // 지우기는 카드 머리에 (voice-drop)
   }
   const summary = () => [`글 ${card.made_from}개로 만들었어요`, card.endings.length ? `어미 ${card.endings.slice(0, 3).map(e => e.form).join('·')}` : '',
     `문장 ${card.sentence_length.median}자쯤`, card.marks.emoji_per_100 ? '이모지 씀' : '이모지 안 씀'].filter(Boolean).join(' · ');
+  // 카드를 한눈에: 지금 카드에 있는 항목을 갈래 다섯으로 묶어 작은 칩으로 보여 줘요 (2026-12-02 카티 결정. 값이 없는 칩은 "없음")
+  const per100 = n => (n ? `문장 100개에 ${n}번` : '안 씀');
+  function groups() {
+    const m = card.marks || {}, pct = e => `${e.form} ${Math.round(e.share * 100)}%`;
+    return [
+      ['끝맺음', [...card.endings.slice(0, 3).map(pct), ...(card.tails || []).slice(0, 2).map(e => `끝 글자 ${pct(e)}`)]],
+      ['자주 쓰는 인사·마무리', [card.opening ? `인사: ${card.opening}` : '', card.closing ? `마무리: ${card.closing}` : '']],
+      ['이모지·웃음 습관', [`이모지 ${per100(m.emoji_per_100)}`, ...(m.favorite_emoji || []), `ㅋㅋ·ㅎㅎ ${per100(m.laugh_per_100)}`, `느낌표 ${per100(m.exclaim_per_100)}`]],
+      ['문장 길이·문단', [`한 문장 ${card.sentence_length.median}자쯤`, (card.paragraph || {}).sentences_median ? `한 문단 ${card.paragraph.sentences_median}문장쯤` : '',
+        (card.between_photos || {}).chars_median ? `사진 사이 ${card.between_photos.chars_median}자쯤` : '']],
+      ['자주 쓰는 표현', card.phrases || []],
+    ].map(([name, chips]) => [name, chips.filter(Boolean)]);
+  }
+  function cardView() {
+    const again = () => { note = '내 글을 위 칸에 다시 붙여 넣으면 새 카드로 바꿔요.'; redraw(); const p = document.getElementById('voice-paste'); if (p) p.focus(); };
+    return h('section', { class: 'voice-card', id: 'voice-card', 'aria-labelledby': 'voice-card-title' },
+      h('div', { class: 'voice-card-head' },
+        h('div', {}, h('h3', { id: 'voice-card-title', text: '내 말투 카드' }), h('p', { class: 'hint', id: 'voice-summary', text: summary() })),
+        h('div', { class: 'voice-card-tools' }, button('다시 만들기', 'link', again, { id: 'voice-again' }), button('지우기', 'link', drop, { id: 'voice-drop' }))),
+      h('div', { class: 'voice-groups' }, groups().map(([name, chips]) => h('div', { class: 'voice-group' },
+        h('p', { class: 'voice-group-name', text: name }),
+        h('ul', { class: 'chips' }, (chips.length ? chips : ['없음']).map(text => h('li', { class: 'chip', text })))))),
+      h('details', { class: 'voice-fix' }, h('summary', { text: '카드 고치기' }), editor()));
+  }
 
   function view() {
     const paste = h('textarea', { id: 'voice-paste', class: 'paper-input voice-paste', spellcheck: 'false', 'aria-label': '내 글 붙여 넣기',
@@ -162,20 +186,24 @@ const PromPatchVoice = (() => {
     const agree = h('input', { type: 'checkbox', id: 'voice-agree' });
     agree.checked = agreed;
     agree.addEventListener('change', () => { agreed = agree.checked; });
+    // 맨 위에 붙여 넣는 칸, 표시, 만들기 단추 (2026-12-02 카티 결정: 탭을 열자마자 바로 붙여 넣게). 설명은 아래로 짧게, 나머지는 "자세히"에
     return h('details', { class: 'fold voice', id: 'voice' },
       h('summary', { text: card ? '내 말투 카드' : '내 말투 카드 만들기' }),
-      card ? h('p', { class: 'hint', id: 'voice-summary', text: summary() })
-        : h('p', { class: 'hint', text: `내 글 ${GOOD}~${MAX}개에서 말투만 세어 카드로 만들어요. 글은 이 기기 밖으로 나가지 않고, 카드를 만든 뒤 버려요.` }),
-      card ? editor() : null,
       h('div', { class: 'voice-add' },
-        h('p', { class: 'hint', text: card ? '글을 다시 넣어 카드를 새로 만들 수 있어요.'
-          : TABS ? '방법은 둘이에요. 내 블로그 글을 연 탭에서 읽거나, 글을 복사해 붙여 넣어요.' : '내 블로그 글을 복사해서 아래 칸에 붙여 넣어요.' }),
         TABS ? button('지금 보는 내 글 읽기', 'quiet', readHere, { id: 'voice-read', disabled: !here.can }) : null,
         TABS ? h('p', { class: 'hint', id: 'voice-here', text: here.why }) : null,
-        h('label', { class: 'opt', for: 'voice-agree' }, agree, h('span', { text: '내가 쓴 글만 넣었어요' })),
         paste,
-        h('p', { class: 'hint', id: 'voice-note', role: 'status', text: note }),
-        button('말투 카드 만들기', 'quiet', make, { id: 'voice-make', disabled: !texts.length })));
+        h('label', { class: 'opt', for: 'voice-agree' }, agree, h('span', { text: '내가 쓴 글만 넣었어요' })),
+        h('div', { class: 'voice-go' },
+          button('말투 카드 만들기', 'primary', make, { id: 'voice-make', disabled: !texts.length }),
+          h('p', { class: 'hint', id: 'voice-note', role: 'status', text: note }))),
+      card ? cardView() : null,
+      h('p', { class: 'hint voice-about', text: `내 글 ${GOOD}~${MAX}개에서 말투만 세어 카드로 만들어요. 초안을 이 말투로 써요.` }),
+      h('details', { class: 'voice-more' }, h('summary', { text: '자세히' }),
+        h('p', { class: 'hint', text: '붙여 넣은 글은 화면에 보이지 않고, 이 기기 밖으로 나가지 않아요. 카드를 만든 뒤 버려요. 이 브라우저에는 카드만 남아요.' }),
+        h('p', { class: 'hint', text: TABS ? '방법은 둘이에요. 내 블로그 글을 연 탭에서 "지금 보는 내 글 읽기"를 누르거나, 글을 복사해 붙여 넣어요.'
+          : '내 블로그 글을 복사해서 위 칸에 붙여 넣어요. 글 하나씩 넣고, 다 넣으면 "말투 카드 만들기"를 눌러요.' }),
+        h('p', { class: 'hint', text: '보관함 파일로 내보내기와 이 브라우저에서 모두 지우기에 말투 카드도 함께 들어가요.' })));
   }
 
   // 다른 탭으로 가거나 주소가 바뀌면 버튼을 다시 켜고 꺼요. 탭의 주소만 봐요 (페이지는 누를 때만 읽어요)
