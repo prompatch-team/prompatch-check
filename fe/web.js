@@ -75,6 +75,7 @@ const PromPatchWeb = (() => {
   // 보관함에서 캠페인을 지울 때(forgetSaved)는 내 글을 그대로 둬요
   function clearFields() {
     Object.assign(S, { draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, extra: fresh() });
+    if (typeof Draft === 'object') Draft.forget(true);        // 적던 경험 메모도 비워요
     forgetSaved(S.campaign);
     $('guide').focus();
   }
@@ -238,8 +239,10 @@ const PromPatchWeb = (() => {
       h('section', { class: 'w-card draft-start', id: 'draft-start', 'aria-labelledby': 'draft-start-title' },
         h('h2', { class: 'w-title', id: 'draft-start-title', text: '이 가이드로 초안 만들기' }),
         h('p', { class: 'hint', text: '가이드에 맞춘 초안을 만들어요. 경험 부분은 [예시]로 채워 둬요. 내 경험으로 바꿔 써 주세요.' }),
+        Draft.memoBox(),                              // 경험 메모 (선택). 초안 칸과 같은 메모를 써요 (2026-12-02 저녁)
         h('button', { type: 'button', class: 'primary', id: 'draft-start-go', onclick: go }, icon('pencil'), h('span', { text: 'AI 초안 만들기' })),
-        h('p', { class: 'hint', text: '가이드를 읽어 보관함에 저장한 뒤 초안을 만들어요. 가이드 항목과 말투 카드가 AI 서비스(Anthropic)로 전송돼요.' }))];
+        h('p', { class: 'hint', text: '가이드를 읽어 보관함에 저장한 뒤 초안을 만들어요.' }),
+        h('p', { class: 'hint', id: 'draft-ai-help', text: Draft.sentLine() }))];
   }
 
   // 가이드 칸: 점검하기 탭과 초안 만들기 탭이 같은 칸(p.guide)을 써요 (한 번 붙여 넣으면 두 탭 모두에서 보여요). 한 번에 한 탭만 그려요

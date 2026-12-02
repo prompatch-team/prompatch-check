@@ -4,6 +4,8 @@
 // - 카드에는 숫자와 짧은 조각만 남아요: 어미 버릇, 문장 길이, 이모지·ㅋㅋ·느낌표, 자주 쓰는 짧은 표현, 문단 방식,
 //   사진 사이 글 길이, 인사·마무리(여러 글에 똑같이 나온 첫 줄·끝 줄만). 길이 한도(PHRASE, LINE)로 긴 문장은 못 들어가요.
 // - 받는 글은 analyze.js가 만든 본문 글자예요. 사진·동영상·지도 자리는 "[사진]" 같은 한 줄로 와요.
+// - 제목 습관 (2026-12-02 카티 결정): 붙여 넣은 글에 제목이 있으면 제목에서 습관만 모아요. 대괄호를 쓴 비율, 이모지를 쓴 비율,
+//   정해 둔 구분 기호(TITLE_SEPARATORS)와 정해 둔 끝맺음(TITLE_TAILS) 가운데 쓴 것만 남겨요. 제목 글자는 카드에 남지 않아요.
 'use strict';
 
 const Style = (() => {
@@ -12,6 +14,9 @@ const Style = (() => {
   const LINE = 30;                     // 인사·마무리: 30자까지
   const ENDINGS = 5, TAILS = 3;        // 어미 버릇: 끝 두 글자는 5개까지, 끝 한 글자는 3개까지
   const PLACE = new Set(['[사진]', '[동영상]', '[지도]']);
+  // 제목 습관으로 모으는 것 (정해 둔 목록 안에서만). "내돈내산" 같은 말도 습관으로는 모으지만, 협찬 글 초안에는 쓰지 않아요 (ai/draft.py가 막아요)
+  const TITLE_SEPARATORS = ['|', '·', ':', '/', '~', '-'];
+  const TITLE_TAILS = ['솔직 후기', '솔직 리뷰', '내돈내산', '후기', '리뷰', '방문기', '사용기', '체험기', '다녀왔어요', '추천'];
   const EMOJI = /\p{Extended_Pictographic}/gu;
   const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
   const per100 = (n, total) => (total ? Math.round(n * 100 / total) : 0);
@@ -69,6 +74,30 @@ const Style = (() => {
     return hit && hit[1] >= 2 ? hit[0] : '';
   }
 
+  // 제목들 → 제목 습관 (없으면 null). 글 절반 이상(1개면 그 1개)에 나온 구분 기호·끝맺음만 남겨요
+  function titleHabits(titles) {
+    const ts = (Array.isArray(titles) ? titles : []).map(s => String(s || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    if (!ts.length) return null;
+    const need = Math.max(1, Math.ceil(ts.length / 2)), share = n => Math.round(n * 100 / ts.length) / 100;
+    const bare = s => s.replace(EMOJI, '').replace(/[\s.!~]+$/u, '');
+    return cleanTitle({
+      made_from: ts.length,
+      bracket: share(ts.filter(s => /[\[【]/.test(s)).length),
+      emoji: share(ts.filter(s => count(s, EMOJI) > 0).length),
+      separators: TITLE_SEPARATORS.filter(sep => ts.filter(s => s.includes(` ${sep} `) || (sep === '|' && s.includes('|'))).length >= need),
+      tails: TITLE_TAILS.filter(w => ts.filter(s => bare(s).endsWith(w)).length >= need).filter((w, i, all) => !all.some(o => o !== w && o.endsWith(w) && o.length > w.length)),
+    });
+  }
+  function cleanTitle(h) {
+    if (!h || typeof h !== 'object') return null;
+    const ratio = v => Math.min(1, Math.max(0, Math.round((Number(v) || 0) * 100) / 100));
+    const n = Number.isFinite(Number(h.made_from)) && Number(h.made_from) > 0 ? Math.round(Number(h.made_from)) : 0;
+    if (!n) return null;
+    return { made_from: n, bracket: ratio(h.bracket), emoji: ratio(h.emoji),
+      separators: (Array.isArray(h.separators) ? h.separators : []).filter(s => TITLE_SEPARATORS.includes(s)).slice(0, 3),
+      tails: (Array.isArray(h.tails) ? h.tails : []).filter(s => TITLE_TAILS.includes(s)).slice(0, 3) };
+  }
+
   // 한도를 넘는 값은 잘라요. 블로거가 카드를 고친 뒤와, 초안 요청에 싣기 전에 한 번 더 거쳐요
   function clean(card) {
     const num = v => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v)) : 0);
@@ -85,11 +114,12 @@ const Style = (() => {
       marks: { emoji_per_100: num(m.emoji_per_100), laugh_per_100: num(m.laugh_per_100), exclaim_per_100: num(m.exclaim_per_100),
         tilde_per_100: num(m.tilde_per_100), cry_per_100: num(m.cry_per_100), favorite_emoji: list(m.favorite_emoji, 3, 2) },
       phrases: list(card.phrases, PHRASES, PHRASE), opening: cut(card.opening, LINE), closing: cut(card.closing, LINE),
+      ...(cleanTitle(card.title) ? { title: cleanTitle(card.title) } : {}),
     };
   }
 
   return {
-    VERSION, PHRASE, PHRASES, LINE, measure, clean,
+    VERSION, PHRASE, PHRASES, LINE, TITLE_SEPARATORS, TITLE_TAILS, measure, clean, titleHabits,
 
     // 글이 카드와 얼마나 다른지 (0이면 같고 1이면 아주 달라요). 초안의 말투를 숫자로 볼 때 써요. 빈칸(○○) 문장은 빼고 봐요.
     // 네 가지의 평균이에요: 어미(문장 끝 글자의 비율 차이), 문장 길이, 이모지, ㅋㅋ (뒤의 셋은 카드 숫자와의 차이)
@@ -112,8 +142,8 @@ const Style = (() => {
         emoji: round(parts.emoji), laugh: round(parts.laugh) };
     },
 
-    // 본인 글들(글자) → 말투 카드. 글이 없거나 문장이 없으면 null
-    card(texts) {
+    // 본인 글들(글자) → 말투 카드. 글이 없거나 문장이 없으면 null. titles: 그 글들의 제목(있는 것만). 제목 습관만 모아요
+    card(texts, titles = []) {
       const ms = texts.map(measure).filter(m => m.sentences);
       if (!ms.length) return null;
       const total = ms.reduce((n, m) => n + m.sentences, 0);
@@ -135,7 +165,7 @@ const Style = (() => {
         between_photos: { chars_median: median(ms.flatMap(m => m.between)) },
         marks: { emoji_per_100: per100(marks.emoji, total), laugh_per_100: per100(marks.laugh, total), exclaim_per_100: per100(marks.exclaim, total),
           tilde_per_100: per100(marks.tilde, total), cry_per_100: per100(marks.cry, total), favorite_emoji: top(sum('emojis'), 3).map(([e]) => e) },
-        phrases, opening, closing,
+        phrases, opening, closing, title: titleHabits(titles),
       });
     },
   };

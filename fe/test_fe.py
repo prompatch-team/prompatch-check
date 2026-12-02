@@ -1235,8 +1235,18 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertLess(make.index("if (remembers && !notice.seen())"), make.index("tools.draft("))      # 안내를 보기 전에는 AI를 부르지 않아요
         self.assertIn("가이드 항목과 말투 카드가 AI 서비스(Anthropic)로 가요.", code)
         self.assertIn("AI 말투 초안을 만들면 가이드 항목과 말투 카드가 AI 서비스(Anthropic)로 전송돼요. 내 글은 보내지 않아요.", code)
-        for word in ("memo", "메모"):                                             # 메모 칸은 없어요 (2026-12-02)
-            self.assertNotIn(word, code, word)
+        # 경험 메모 칸 (2026-12-02 저녁): 접혀 있다가 누르면 펼쳐져요. 적었을 때만 메모도 간다고 말해요
+        self.assertIn("const box = h('details', { class: 'draft-memo', id: 'draft-memo', open: memoOpen },", code)
+        self.assertIn("let memo = '', memoOpen = false;", code)
+        self.assertIn("'AI 말투 초안을 만들면 가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 전송돼요. 내 글은 보내지 않아요.'", code)
+        self.assertIn("hasMemo() ? '가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 가요.'", code)
+        self.assertIn("requestOf(card, memoPart())", code)
+        self.assertIn("forget(all = false) { made = null; error = ''; busy = ''; aiAsk = false; if (all) { memo = ''; memoOpen = false; } }", code)      # 가이드를 읽어 보관함에 넣어도 메모는 남아요
+        self.assertIn("if (typeof Draft === 'object') Draft.forget(true);", read("web.js"))      # 칸 비우기는 메모도 비워요
+        self.assertIn("경험 메모를 적었으면 그 메모도", read("privacy.html"))
+        voice = read("voice.js")
+        self.assertIn("(협찬 글에는 안 써요)", voice)                              # 내돈내산 같은 제목 습관은 모아도 협찬 글에 안 써요
+        self.assertIn("const made = Style.card(texts, titles);", voice)
         # 예시 문장: 노란색 표시, 복사 글에 "[예시]"가 남고, 남았으면 복사할 때 한 줄 더 알려요
         self.assertIn("p.example ? h('mark', { class: 'example', title: EXAMPLE_NOTE, text: p.text }) : p.text", code)
         self.assertIn("if (d.examples) still.textContent = examplesLeft(d.examples);", code)

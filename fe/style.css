@@ -578,6 +578,10 @@ sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-heig
 .chip { padding: 2px var(--s-2); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 999px; font-size: var(--t-sm); overflow-wrap: anywhere; }
 .voice-about { margin-top: var(--s-3); }
 .voice-more > summary, .voice-fix > summary { color: var(--c-text-2); min-height: 44px; display: inline-flex; align-items: center; width: max-content; }
+/* 초안의 경험 메모 칸 (접혀 있다가 누르면 펼쳐져요) */
+.draft-memo { margin-top: var(--s-3); width: 100%; }
+.draft-memo > summary { color: var(--c-text-2); min-height: 44px; display: inline-flex; align-items: center; width: max-content; font-weight: 700; }
+.draft-memo .memo-input { width: 100%; min-height: 72px; margin-top: var(--s-1); }
 /* 초안 틀 잡기 */
 .draft-box { margin-bottom: var(--s-4); }
 .draft-out { margin-top: var(--s-3); display: grid; gap: var(--s-2); justify-items: start; }

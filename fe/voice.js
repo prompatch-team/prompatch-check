@@ -13,14 +13,15 @@
 // doc은 시험에서만 넘겨요.
 function grabPost(doc = document) {
   const body = doc.querySelector('.se-viewer .se-main-container');
-  return body ? { body: body.outerHTML } : null;
+  const title = doc.querySelector('.se-viewer .se-title-text');      // 제목 습관을 모으려고 (2026-12-02 저녁). 제목 글자는 카드에 남지 않아요
+  return body ? { body: body.outerHTML, title: title ? title.textContent : '' } : null;
 }
 
 const PromPatchVoice = (() => {
   const KEY = 'pp.style', ME = 'pp.me';
   const GOOD = 3, MAX = 5;            // 글 3개부터 권해요. 5개까지 받아요 (1개로도 만들 수 있지만 덜 정확해요)
   let card = null, mine = null;       // 말투 카드, 내 블로그 아이디
-  let texts = [];                     // 읽은 본인 글. 메모리에만 있고, 카드를 만들면 비워요
+  let texts = [], titles = [];        // 읽은 본인 글과 그 제목(있으면). 메모리에만 있고, 카드를 만들면 비워요
   let here = { can: false, why: '' }; // 지금 탭에서 "지금 보는 내 글 읽기"를 쓸 수 있는지
   let note = '', agreed = false;
   const TABS = typeof chrome === 'object' && chrome.tabs && chrome.scripting ? chrome.tabs : null;   // 확장에서만 있어요
@@ -72,10 +73,20 @@ const PromPatchVoice = (() => {
     await refresh();
   }
 
-  function add(text) {
+  // 보기 화면에서 복사한 글의 머리(카테고리·제목·프로파일·작성자·"URL 복사" 줄)와 [출처] 꼬리 줄을 빼요 (2026-12-02 저녁:
+  // 카테고리 줄이 글마다 같아서 말투 카드의 "인사"로 잡혔어요). 머리는 글 맨 위 12줄 안에서만 찾아요
+  const VIEW_LINES = new Set(['프로파일', '프로필', 'URL 복사 이웃추가', '본문 기타 기능', '이웃추가', '이웃추가본문 기타 기능']);
+  function bodyOnly(text) {
+    const lines = String(text || '').split('\n'), flat = l => l.split(/\s+/).filter(Boolean).join(' ');
+    const head = lines.slice(0, 12).reduce((at, l, i) => (VIEW_LINES.has(flat(l)) || Reader.AUTHOR_DATE.test(flat(l)) ? i : at), -1);
+    return lines.slice(head + 1).filter(l => !(flat(l).startsWith('[출처]') && l.includes('|작성자'))).join('\n');
+  }
+  function add(text, title = '') {
+    text = bodyOnly(text);
     if (texts.length >= MAX) { note = `글은 ${MAX}개까지 받아요. "말투 카드 만들기"를 눌러 주세요.`; return redraw(); }
     if (!Style.measure(text).sentences) { note = '글에서 문장을 찾지 못했어요.'; return redraw(); }
     texts.push(text);
+    if (title && String(title).trim()) titles.push(String(title).trim());
     note = `글 ${texts.length}개를 읽었어요.${texts.length < GOOD ? ` ${GOOD}개부터 더 정확해요.` : ''}`;
     redraw();
   }
@@ -94,11 +105,12 @@ const PromPatchVoice = (() => {
     const found = frames.map(f => f.result).find(Boolean);
     const got = found ? Reader.fromPaste(found.body, '') : null;
     if (!got || got.error) { note = '이 글은 읽지 못했어요. 글을 복사해서 아래 칸에 붙여 넣어 주세요.'; return redraw(); }
-    add(got.request.draft_text);
+    add(got.request.draft_text, found.title || got.request.title);
   }
   async function make() {
-    const made = Style.card(texts);
+    const made = Style.card(texts, titles);
     texts = [];                                           // 원문은 여기서 버려요
+    titles = [];
     if (!made) { note = '글에서 문장을 찾지 못했어요.'; return redraw(); }
     card = made;
     note = '말투 카드를 만들었어요. 읽은 글은 버렸어요.';
@@ -108,6 +120,7 @@ const PromPatchVoice = (() => {
   async function drop() {
     card = null;
     texts = [];
+    titles = [];
     note = '';
     await Store.set({ [KEY]: null });
     redraw();
@@ -159,7 +172,16 @@ const PromPatchVoice = (() => {
       ['문장 길이·문단', [`한 문장 ${card.sentence_length.median}자쯤`, (card.paragraph || {}).sentences_median ? `한 문단 ${card.paragraph.sentences_median}문장쯤` : '',
         (card.between_photos || {}).chars_median ? `사진 사이 ${card.between_photos.chars_median}자쯤` : '']],
       ['자주 쓰는 표현', card.phrases || []],
+      ['제목 습관', titleChips()],
     ].map(([name, chips]) => [name, chips.filter(Boolean)]);
+  }
+  // 제목 습관 칩 (2026-12-02 저녁). 대가를 받지 않았다는 끝맺음(내돈내산 등)은 모아도 협찬 글에는 안 쓴다고 같이 적어요
+  function titleChips() {
+    const t = card.title;
+    if (!t) return ['제목을 함께 붙여 넣으면 모아요'];
+    return [t.bracket >= 0.5 ? '대괄호 [ ]로 시작' : '', ...t.separators.map(s => `구분 기호 ${s}`),
+      ...t.tails.map(w => (/내\s*돈\s*내\s*산/.test(w) ? `끝맺음 "${w}" (협찬 글에는 안 써요)` : `끝맺음 "${w}"`)), t.emoji >= 0.5 ? '이모지 씀' : '',
+      `제목 ${t.made_from}개에서`];
   }
   function cardView() {
     const again = () => { note = '내 글을 위 칸에 다시 붙여 넣으면 새 카드로 바꿔요.'; redraw(); const p = document.getElementById('voice-paste'); if (p) p.focus(); };
@@ -181,7 +203,7 @@ const PromPatchVoice = (() => {
       if (!agreed) { note = '먼저 "내가 쓴 글만 넣었어요"에 표시해 주세요.'; return redraw(); }
       const got = Reader.fromPaste(e.clipboardData.getData('text/html'), e.clipboardData.getData('text/plain'));
       if (got.error) { note = got.error; return redraw(); }
-      add(got.request.draft_text);
+      add(got.request.draft_text, got.request.title);
     });
     const agree = h('input', { type: 'checkbox', id: 'voice-agree' });
     agree.checked = agreed;
@@ -203,6 +225,7 @@ const PromPatchVoice = (() => {
         h('p', { class: 'hint', text: '붙여 넣은 글은 화면에 보이지 않고, 이 기기 밖으로 나가지 않아요. 카드를 만든 뒤 버려요. 이 브라우저에는 카드만 남아요.' }),
         h('p', { class: 'hint', text: TABS ? '방법은 둘이에요. 내 블로그 글을 연 탭에서 "지금 보는 내 글 읽기"를 누르거나, 글을 복사해 붙여 넣어요.'
           : '내 블로그 글을 복사해서 위 칸에 붙여 넣어요. 글 하나씩 넣고, 다 넣으면 "말투 카드 만들기"를 눌러요.' }),
+        h('p', { class: 'hint', text: '글을 보기 화면에서 복사하면 제목도 함께 와서 제목 습관을 모아요. 제목 글자는 카드에 남지 않아요.' }),
         h('p', { class: 'hint', text: '보관함 파일로 내보내기와 이 브라우저에서 모두 지우기에 말투 카드도 함께 들어가요.' })));
   }
 

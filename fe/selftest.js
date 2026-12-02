@@ -339,13 +339,32 @@
     $('ai-notice-ok').click();
     ok('"알겠어요"를 누르면 안내를 본 것만 이 기기에 기억하고, 예시 모드에서는 AI 초안을 만들 수 없다고 알려 줌',
       await until(() => !!$('draft-fail')) && $('draft-fail').textContent.includes('예시 모드') && localStorage.getItem('pp.aiNotice') === 'true' && !$('ai-notice'));
+    // 경험 메모 칸 (2026-12-02 저녁): 처음엔 접혀 있고, 누르면 펼쳐져요. 적으면 안내 문구가 "적은 메모"까지 말하고, 요청에 메모가 실려요
+    {
+      const closedFirst = !!$('draft-memo') && !$('draft-memo').open && !$('draft-ai-help').textContent.includes('메모');
+      q('#draft-memo > summary').click();
+      await wait();
+      const opened = $('draft-memo').open;
+      type($('draft-memo-text'), '라떼 고소했음, 직원 친절');
+      let sent = null;
+      const realDraft = Api.draft;
+      Api.draft = async (doc, request) => { sent = request; throw new Error('지어낸 실패'); };
+      $('draft-ai').click();
+      await until(() => !!$('draft-fail'));
+      Api.draft = realDraft;
+      ok('경험 메모 칸은 접혀 있다가 누르면 펼쳐지고, 적으면 "적은 메모"도 간다고 알리고 요청에 실림 (다시 그려도 펼친 채)',
+        closedFirst && opened && $('draft-memo').open && $('draft-ai-help').textContent.includes('적은 메모가 AI 서비스(Anthropic)로 전송돼요')
+        && !!sent && sent.memo === '라떼 고소했음, 직원 친절' && sent.version === '0.6');
+      type($('draft-memo-text'), '');
+    }
     // AI 초안 화면: 서버 대신 지어낸 초안 결과(0.6)를 돌려주게 하고 그려 봐요 (안내는 위에서 이미 봤어요)
     {
       const realDraft = Api.draft, top = '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.';
       const a = '[예시] 라떼를 마셨어요.', b = '[예시] 직원분이 친절했어요.';
       Api.draft = async () => ({ version: '0.6', model: 'claude-sonnet-5-5', title: '시험 제목', examples: 2,
         blocks: [{ kind: 'text', text: top, fixed: true, parts: [{ text: top, from: ['guide'], example: false }] },
-          { kind: 'text', text: `${a} ${b}`, parts: [{ text: a, from: ['example'], example: true }, { text: b, from: ['example'], example: true }] }],
+          { kind: 'text', text: `${a} ${b}`, parts: [{ text: a, from: ['example'], example: true }, { text: b, from: ['example'], example: true }] },
+          { kind: 'text', text: '주차가 불편했어요.', parts: [{ text: '주차가 불편했어요.', from: ['memo'], example: false }] }],
         progress: { items: 3, kept: 2, examples: 2, chars_short: 120, photos: 0 },
         fix: [{ label: '사진 10장 이상', note: '사진을 10장 더 넣어 주세요' }],
         left: [{ label: '예시 문장이 남아 있음', status: 'missing', rule_id: 'p9', note: '예시 문장이 2곳 남아 있어요. 내 경험으로 바꿔 주세요' },
@@ -357,6 +376,7 @@
         await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.'
         && $('draft-progress').textContent === '가이드 항목 3개 중 2개 반영 · 남은 일: 예시 문장 2곳 바꾸기, 글 120자 더'
         && all('#draft-text mark.example').map(m => m.textContent).join('|') === `${a}|${b}`
+        && $('draft-text').textContent.includes('주차가 불편했어요.') && !all('#draft-text mark').some(m => m.textContent.includes('주차'))      // 메모에서 온 문장은 표시 없이
         && $('draft-check').open && $('draft-check').querySelector('summary').textContent === '초안을 점검한 결과 · 고칠 것 2 · 직접 볼 것 2'
         && items().length === 4 && items()[0].startsWith('고칠 것 · 예시 문장이 남아 있음') && !items()[0].includes('우리 기준')
         && items()[3].startsWith('직접 볼 것 · 같은 키워드 반복 없음 · 참고 (우리 기준)')
@@ -383,11 +403,14 @@
       && !!(($('voice-paste').compareDocumentPosition($('voice-agree')) & Node.DOCUMENT_POSITION_FOLLOWING)) && !!q('#voice .voice-go #voice-make')
       && !q('#voice .voice-more').open);
     const mine = '안녕하세요 모카예요. 오늘은 동네 카페에서 라떼를 마셨어요. 진짜 고소했어요. 다음에 또 갈 거예요.';
+    // 보기 화면에서 복사한 모양(제목이 [출처] 줄에 있어요)으로 붙여 넣어 제목 습관도 모아요 (지어낸 글과 제목)
+    const titled = '[서면 카페] 봄날 라떼 솔직 후기 ☕';
+    const viewCopy = ['일상 기록', titled, '', '프로파일', '가나다 ・ 2026. 1. 2. 10:00', 'URL 복사  이웃추가', '본문 기타 기능', '', mine, `[출처] ${titled}|작성자 가나다`].join('\n');
     paste($('voice-paste'), '', mine);
     await wait();
     ok('표시하지 않고 붙여 넣으면 받지 않음', $('voice-note').textContent.includes('내가 쓴 글만 넣었어요') && $('voice-make').disabled);
     $('voice-agree').click();
-    paste($('voice-paste'), '', mine);
+    paste($('voice-paste'), '', viewCopy);
     await wait();
     ok('표시한 뒤 붙여 넣으면 글 수만 알려 주고, 붙여 넣은 글은 화면에 보이지 않음',
       $('voice-note').textContent.includes('글 1개를 읽었어요') && $('voice-paste').value === '' && !$('voice').textContent.includes('동네 카페'));
@@ -395,9 +418,16 @@
     ok('말투 카드를 만들면 카드만 이 브라우저에 남고, 원문 문장은 남지 않음',
       await until(() => !!$('voice-summary')) && !!localStorage.getItem('pp.style') && !localStorage.getItem('pp.style').includes('동네 카페'));
     ok('만든 말투 카드는 갈래 다섯(끝맺음, 인사·마무리, 이모지·웃음, 문장 길이·문단, 표현)의 칩으로 보이고, 다시 만들기·지우기는 카드 옆에 작게',
-      all('#voice-card .voice-group-name').map(e => e.textContent).join() === '끝맺음,자주 쓰는 인사·마무리,이모지·웃음 습관,문장 길이·문단,자주 쓰는 표현'
+      all('#voice-card .voice-group-name').map(e => e.textContent).join() === '끝맺음,자주 쓰는 인사·마무리,이모지·웃음 습관,문장 길이·문단,자주 쓰는 표현,제목 습관'
       && all('#voice-card .chip').length >= 5 && !!q('#voice-card .voice-card-tools #voice-again') && !!q('#voice-card .voice-card-tools #voice-drop')
       && !q('#voice-card .voice-fix').open && !$('voice-card').textContent.includes('동네 카페'));
+    {
+      const chips = all('#voice-card .voice-group')[5].textContent;
+      ok('제목 습관 칩: 대괄호, 끝맺음, 이모지를 모으고 제목 글자는 카드에 남기지 않음', chips.includes('대괄호 [ ]로 시작') && chips.includes('끝맺음 "솔직 후기"')
+        && chips.includes('이모지 씀') && !localStorage.getItem('pp.style').includes('봄날') && !$('voice-card').textContent.includes('봄날'));
+      const saved = JSON.parse(localStorage.getItem('pp.style'));
+      ok('보기 화면 복사의 머리 줄(카테고리·프로파일·작성자)은 말투 카드에 들어가지 않음', saved.opening !== '일상 기록' && !localStorage.getItem('pp.style').includes('프로파일'));
+    }
     const realConfirm = window.confirm;
     window.confirm = () => true;
     $('vault-clear').click();
