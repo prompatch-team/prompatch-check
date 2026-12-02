@@ -411,7 +411,7 @@ class AnswerKeyRules(unittest.TestCase):
         """p3: 사이에 [사진] 줄이 있어도 이어진 두 문장으로 봐요."""
         kw = cond("keyword_count", {"keywords": ["녹차"], "min": 5, "pick": "any", "scope": "body"})
         split = rule(run(kw, req("오늘은 녹차 이야기예요.\n\n[사진]\n[사진]\n\n녹차는 물에 잘 녹아요.")), "p3")
-        self.assertEqual(split["status"], "missing")
+        self.assertEqual(split["status"], "hold")
         self.assertIn("이어진 두 문장", split["note"])
         apart = rule(run(kw, req("오늘은 녹차 이야기예요.\n\n[사진]\n\n맛있어요.\n\n녹차는 물에 잘 녹아요.")), "p3")
         self.assertEqual(apart["status"], "kept")
@@ -613,11 +613,11 @@ class Principles(unittest.TestCase):
     def test_p3(self):
         kw = cond("keyword_count", {"keywords": ["녹차"], "min": 1, "pick": "any", "scope": "body"})
         many = rule(run(kw, req("녹차 좋아요.\n\n맛있어요.\n\n녹차 또.\n\n그래요.\n\n녹차 끝.")), "p3")
-        self.assertEqual((many["status"], len(many["draft_spans"])), ("missing", 3))
+        self.assertEqual((many["status"], len(many["draft_spans"])), ("hold", 3))
         self.assertIn("2배", many["note"])
         kw5 = cond("keyword_count", {"keywords": ["녹차"], "min": 5, "pick": "any", "scope": "body"})
         twice = rule(run(kw5, req("녹차 좋아요. 녹차 맛있어요.")), "p3")
-        self.assertEqual(twice["status"], "missing")
+        self.assertEqual(twice["status"], "hold")
         self.assertIn("이어진 두 문장", twice["note"])
         self.assertEqual(rule(run(kw5, req("녹차 좋아요. 맛있어요. 녹차 또.")), "p3")["status"], "kept")
         self.assertEqual(rule(run([], req("녹차 좋아요.")), "p3")["status"], "hold")
@@ -638,7 +638,7 @@ class Principles(unittest.TestCase):
         # 가이드가 자리를 "맨 위"로 정했거나 협찬 항목이 없으면, 첫 문단 밖의 협찬 문장은 인정한 문장이 아니라서 전처럼 세요
         for conds in ([cond("disclosure", {"phrase": None, "position": "top"}), kw], [kw]):
             p = rule(run(conds, req(text)), "p3")
-            self.assertEqual((p["status"], len(p["draft_spans"])), ("missing", 2), len(conds))
+            self.assertEqual((p["status"], len(p["draft_spans"])), ("hold", 2), len(conds))
 
     def test_p3_title_repeat_is_something_to_look_at(self):
         """p3: 제목 안에서 같은 키워드를 되풀이하면 "직접 볼 것"으로 알려요 (2번 이상은 우리 기준, 지어낸 글)."""
@@ -663,9 +663,9 @@ class Principles(unittest.TestCase):
         self.assertEqual(rule(run([in_title, short], req("카페에 다녀왔어요.", title="부산대 카페, 조용한 카페, 예쁜 카페")), "p3")["status"], "hold")
         # 제목을 모르면 보지 않아요
         self.assertEqual(rule(run([in_title, kw], req(body)), "p3")["status"], "kept")
-        # 본문 반복이 함께 있으면 고칠 것이고, 제목 이야기를 뒤에 붙여요
+        # 본문 반복이 함께 있어도 직접 볼 것이에요 (2026-12-02 카티 결정). 제목 이야기를 뒤에 붙여요
         both = rule(run([in_title, kw], req("달빛정원 좋아요. 달빛정원 또 가요.", title=twice)), "p3")
-        self.assertEqual((both["status"], [s.get("field") for s in both["draft_spans"]]), ("missing", ["title", "title", None, None]))
+        self.assertEqual((both["status"], [s.get("field") for s in both["draft_spans"]]), ("hold", ["title", "title", None, None]))
         self.assertIn("이어진 두 문장", both["note"])
         self.assertIn("제목에", both["note"])
 
@@ -681,7 +681,7 @@ class Principles(unittest.TestCase):
             self.assertIn('"달빛정원" 1번', p["note"])
         # 문구 밖에서 이어지면 전처럼 알려요. 조사는 받침에 맞춰요
         both = rule(run([top, kw], req(text.replace("조용해서", "달빛정원은 조용해서"))), "p3")
-        self.assertEqual((both["status"], len(both["draft_spans"])), ("missing", 2))
+        self.assertEqual((both["status"], len(both["draft_spans"])), ("hold", 2))
         self.assertIn('"달빛정원"이 반복돼요', both["note"])
         # 가이드가 정한 문구를 글에 그대로 쓰지 않았으면, 협찬 표시로 알아본 문장을 빼요 (2026-12-01 카티 결정. 전에는 반복으로 셌어요)
         other = cond("disclosure", {"phrase": "달빛정원 협찬을 받아 쓴 글입니다.", "position": "top"})
@@ -704,9 +704,9 @@ class Principles(unittest.TestCase):
             self.assertEqual((shown["status"], [cut(text, s) for s in shown["draft_spans"]]), ("kept", [first]))
         # 하나만 빼요: 협찬 표현이 든 문장이 더 있으면 그 문장부터는 전처럼 세요
         two = rule(run([kw], req(text.replace("\n\n", " 달빛정원 협찬으로 다녀왔어요.\n\n", 1))), "p3")
-        self.assertEqual((two["status"], len(two["draft_spans"])), ("missing", 2))
+        self.assertEqual((two["status"], len(two["draft_spans"])), ("hold", 2))
         # 협찬 표시가 아닌 문장은 전과 같아요
-        self.assertEqual(rule(run([kw], req("달빛정원에 다녀왔어요.\n\n달빛정원은 조용해요.")), "p3")["status"], "missing")
+        self.assertEqual(rule(run([kw], req("달빛정원에 다녀왔어요.\n\n달빛정원은 조용해요.")), "p3")["status"], "hold")
         # 협찬 표시가 제목에 있어도, 본문 첫 문단에 협찬 표현이 든 문장이 있으면 그 문장은 빼요
         titled = run([kw], req(text, title="달빛정원 협찬 후기"))
         self.assertEqual([s.get("field") for s in rule(titled, "p1")["draft_spans"]], ["title"])       # 카드는 제목을 보여 줘요
@@ -714,9 +714,9 @@ class Principles(unittest.TestCase):
         # 첫 문단 밖의 협찬 문장은 건드리지 않아요 (제목에 협찬 표시가 있고 본문 첫 문단은 보통 문장일 때)
         later = "달빛정원에 다녀왔어요.\n\n맛있어요.\n\n달빛정원에서 음료를 제공받았어요.\n\n달빛정원은 조용해요."
         out = rule(run([kw], req(later, title="달빛정원 협찬 후기")), "p3")
-        self.assertEqual((out["status"], starts(out)), ("missing", [later.index("달빛정원에서"), later.rindex("달빛정원")]))
+        self.assertEqual((out["status"], starts(out)), ("hold", [later.index("달빛정원에서"), later.rindex("달빛정원")]))
         plain = run([kw], req("달빛정원에 다녀왔어요.\n\n달빛정원은 조용해요.", title="달빛정원 협찬 후기"))
-        self.assertEqual((rule(plain, "p1")["status"], rule(plain, "p3")["status"]), ("kept", "missing"))
+        self.assertEqual((rule(plain, "p1")["status"], rule(plain, "p3")["status"]), ("kept", "hold"))
 
     def test_p4_counts_addresses_once_and_skips_required_links(self):
         def links(n):
@@ -756,7 +756,8 @@ class Principles(unittest.TestCase):
         self.assertTrue(rule(run([], req("글", links=as_links(fake))), "p4")["note"].startswith("바깥 링크가 4개예요. "))
 
     def test_p5(self):
-        self.assertEqual(rule(run([], req("가" * 59, photo_count=2)), "p5")["status"], "missing")
+        self.assertEqual(rule(run([], req("가" * 59, photo_count=2)), "p5")["status"], "hold")
+        self.assertIn("글을 더 쓸지 직접 확인해 주세요", rule(run([], req("가" * 59, photo_count=2)), "p5")["note"])      # 직접 볼 것 (2026-12-02 카티 결정)
         self.assertEqual(rule(run([], req("가" * 60, photo_count=2)), "p5")["status"], "kept")
         self.assertEqual(rule(run([], req("가")), "p5")["status"], "hold")
         self.assertEqual(rule(run([], req("가", photo_count=0)), "p5")["status"], "kept")
@@ -952,8 +953,8 @@ class KeywordGuide(unittest.TestCase):
     def test_repeat_warning_uses_the_official_sentence_and_no_number_claim(self):
         text = "녹차를 마셨어요. 오늘은 날이 맑아요. " * 4
         p = rule(run(cond("keyword_count", {"keywords": ["녹차"], "min": 1}), req(text)), "p3")
-        self.assertEqual(p["status"], "missing")
-        self.assertIn("네이버는 관련 없는 키워드를 억지로 넣지 말라고 안내해요. 확인해 보세요", p["note"])
+        self.assertEqual(p["status"], "hold")
+        self.assertIn("줄일지 직접 확인해 주세요. 네이버는 관련 없는 키워드를 억지로 넣지 말라고 안내해요", p["note"])
         self.assertIn("억지로 끼워 넣지 마세요", p["basis"])
         self.assertNotIn("반복적인 키워드 나열", p["note"] + p["basis"])
 
@@ -965,7 +966,7 @@ class KeywordGuide(unittest.TestCase):
                 self.assertEqual(engine._setting("PROMPATCH_KEYWORD_REPEAT_FACTOR", 2), want)
         text = "녹차 하나. 다른 문장. 녹차 둘. 다른 문장. 녹차 셋. 다른 문장."
         conds = cond("keyword_count", {"keywords": ["녹차"], "min": 1})
-        self.assertEqual(rule(run(conds, req(text)), "p3")["status"], "missing")      # 3회 > 1회 × 2
+        self.assertEqual(rule(run(conds, req(text)), "p3")["status"], "hold")      # 3회 > 1회 × 2
         with mock.patch.object(engine, "KEYWORD_REPEAT_FACTOR", 3):
             self.assertEqual(rule(run(conds, req(text)), "p3")["status"], "kept")     # 3회 ≤ 1회 × 3
 
@@ -1686,7 +1687,7 @@ class HunCheck(unittest.TestCase):
         # 협찬 문장 밖에서 이어지면 지금처럼 알려요
         twice = body.replace("창가 자리가 넓었어요.", "달빛정원 창가 자리가 넓었어요.").replace("\n\n창가", " 창가")
         again = body + "\n\n달빛정원은 조용해요. 달빛정원은 넓어요."
-        self.assertEqual(rule(run([kw, guide], req(again)), "p3")["status"], "missing")
+        self.assertEqual(rule(run([kw, guide], req(again)), "p3")["status"], "hold")
         self.assertTrue(twice)
 
     def test_strict_keywords_use_one_rule_everywhere(self):
@@ -1709,12 +1710,12 @@ class HunCheck(unittest.TestCase):
         spaced = run(conds, req(body.replace("성수동", "성수동 "), title="성수동 맛집 달빛정원 후기", tag_area=["#달빛정원"]))
         self.assertEqual([(r["status"], r["actual"]) for r in spaced["results"]], [("kept", 1), ("kept", 8)])
         self.assertNotIn("붙여 쓴 말", spaced["results"][0]["note"] + spaced["results"][1]["note"])
-        self.assertEqual(rule(spaced, "p3")["status"], "missing")
+        self.assertEqual(rule(spaced, "p3")["status"], "hold")
         # 다른 가이드(같은 낱말만 세지 않는 키워드)는 지금처럼 글자가 들어 있으면 세요
         loose = [conds[0], cond("keyword_count", {"keywords": ["성수동"], "min": 3, "pick": "any", "scope": "body"}, cid="c2")]
         plain = run(loose, req(body, title="성수동맛집 달빛정원 후기"))
         self.assertEqual([(r["status"], r["actual"]) for r in plain["results"]], [("kept", 1), ("kept", 7)])
-        self.assertEqual(rule(plain, "p3")["status"], "missing")
+        self.assertEqual(rule(plain, "p3")["status"], "hold")
 
     def test_banner_item_uses_the_same_banner_as_the_principle(self):
         """가이드의 "스폰서 배너 최상단" 항목(params.banner)은 원칙 점검 p1과 같은 배너 판정을 써요. 못 찾아도 고칠 것은 아니에요."""
@@ -1863,15 +1864,15 @@ class OursNumberNotes(unittest.TestCase):
     def test_repeat_links_and_photo_text_say_both(self):
         kw = cond("keyword_count", {"keywords": ["달빛정원"], "min": 1, "pick": "any", "scope": "body"})
         p3 = rule(run(kw, req("달빛정원 좋아요. 달빛정원 또 가요.\n\n맛있어요.")), "p3")
-        self.assertEqual(p3["status"], "missing")
-        self.assertTrue(p3["note"].startswith('이어진 두 문장에 "달빛정원"이 반복돼요. 네이버는 관련 없는 키워드를 억지로 넣지 말라고 안내해요. '
-                                              "확인해 보세요. 횟수 기준은 우리 기준이에요"), p3["note"])
+        self.assertEqual(p3["status"], "hold")
+        self.assertTrue(p3["note"].startswith('이어진 두 문장에 "달빛정원"이 반복돼요. 줄일지 직접 확인해 주세요. '
+                                              "네이버는 관련 없는 키워드를 억지로 넣지 말라고 안내해요. 횟수 기준은 우리 기준이에요"), p3["note"])
         links = [{"url": f"https://example.invalid/{i}", "start": None} for i in range(5)]
         p4 = rule(run([], req("다녀왔어요.", links=links)), "p4")
         self.assertEqual((p4["status"], p4["note"]), ("hold", "바깥 링크가 5개예요. 줄일지 직접 확인해 주세요. 네이버는 홍보만을 위한 바깥 링크를 지나치게 넣지 말라고 안내해요. "
                                                             "가이드에 없는 링크가 3개를 넘으면 알려요. 이 숫자는 우리 기준이에요"))
         p5 = rule(run([], req("짧은 글이에요.", photo_count=10)), "p5")
-        self.assertEqual((p5["status"], p5["note"]), ("missing", "사진 1장당 글이 약 1자예요. 네이버는 핵심 내용을 글로도 적으라고 안내해요. "
+        self.assertEqual((p5["status"], p5["note"]), ("hold", "사진 1장당 글이 약 1자예요. 글을 더 쓸지 직접 확인해 주세요. 네이버는 핵심 내용을 글로도 적으라고 안내해요. "
                                                                "사진 1장당 30자보다 적으면 알려요. 이 숫자는 우리 기준이에요"))
         for item in (p3, p4, p5):
             self.assertNotIn("불리하다고 밝힌 패턴", item["note"])

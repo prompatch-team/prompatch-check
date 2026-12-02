@@ -439,11 +439,12 @@ class ResearchRules(unittest.TestCase):
                                cond("o", "outside_draft", countable=False, what="기간")], say)
         _, result = self.verdict(doc, made)
         got = draft.left(result, made, doc)
-        # 글자 수(고칠 것), 글 밖에서 볼 것(직접 볼 것), 키워드를 정한 횟수보다 많이 쓴 것(직접 볼 것). 이어진 문장의 키워드 반복(p3)도 함께 나와요
+        # 글자 수(고칠 것), 글 밖에서 볼 것(직접 볼 것), 키워드를 정한 횟수보다 많이 쓴 것(직접 볼 것). 이어진 문장의 키워드 반복(p3, 직접 볼 것)도 함께 나와요
         self.assertEqual({(x["label"], x["status"]) for x in got},
-                         {("항목 n", "missing"), ("항목 o", "hold"), ("항목 k", "hold"), ("같은 키워드 반복 없음", "missing")})
+                         {("항목 n", "missing"), ("항목 o", "hold"), ("항목 k", "hold"), ("같은 키워드 반복 없음", "hold")})
         self.assertTrue(all(set(x) - {"rule_id"} == {"label", "note", "status"} and x["note"] for x in got))
         self.assertEqual({x["label"]: x.get("rule_id") for x in got}["같은 키워드 반복 없음"], "p3")      # 원칙 점검에서 온 항목은 번호를 달아요
+        self.assertIn("같은 키워드 반복 없음", [f["label"] for f in draft.fixable(result)])      # 직접 볼 것이어도 "더 다듬기"에서는 고쳐 달라고 해요 (2026-12-02)
         self.assertEqual([x.get("rule_id") for x in got if x["label"].startswith("항목")], [None, None, None])
         made_doc = self.made([cond("k", "keyword_count", keywords=["하늘계단"], min=1, pick="any", scope="body")],
                              [block("text", part("하늘계단이에요. 하늘계단 좋아요.", "m1"))])

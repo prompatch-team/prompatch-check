@@ -74,7 +74,7 @@
   if (location.hash === '#selftest-server') {
     const two = MOCK.scenarios.find(s => s.id === 'sample-2');
     ok('서버 모드에서는 예시 모드 안내와 예시 버튼이 없고, AI 설정을 켤 수 있음', !Api.mock && $('mode').hidden && !q('[data-sample]') && !$('use-ai').disabled);
-    ok('웹에서는 "확장 프로그램 받기" 링크와 설치하는 법 여섯 줄이 점검하기 아래에 보임', !!$('get-ext-link') && $('get-ext-link').getAttribute('href') === 'extension.zip'
+    ok('웹에서는 "크롬 확장 프로그램 설치" 링크와 설치하는 법 여섯 줄이 점검하기 아래에 보임', !!$('get-ext-link') && $('get-ext-link').getAttribute('href') === 'extension.zip'
       && all('#get-ext-steps li').length === 6 && !$('get-ext-steps').open
       && !!($('check').compareDocumentPosition($('get-ext')) & Node.DOCUMENT_POSITION_FOLLOWING));
     type($('guide'), two.guide);
@@ -183,6 +183,20 @@
     $('recheck').click();
     ok('강남맛집: 적은 태그는 tag_area로 가고 지킴', await until(() => S.view === 'result' && !S.checking
       && (S.res.request.tag_area || []).includes('#지어낸태그말')) && row('c98').classList.contains('kept'));
+    // "예시로 해 보기": 진짜 서버에서도 AI를 부르지 않아요. AI 확인을 켜 두고 눌러도, 서버로 가는 요청은 점검 한 번뿐이에요
+    {
+      const sent = name => performance.getEntriesByType('resource').filter(e => e.name.endsWith('/api/' + name)).length;
+      const before = { extract: sent('extract'), judge: sent('judge'), check: sent('check'), draft: sent('draft') }, kept = PromPatchVault.all().length;
+      S.ai = true;
+      show('input', 'page-title');
+      $('try-sample').click();
+      const shown = await until(() => S.view === 'result' && !S.checking && S.sampleGuide === S.readGuide && all('#conds-list .cond').length > 0);
+      await settle();
+      ok('예시로 해 보기는 미리 만들어 둔 항목으로 바로 결과를 보여 주고, 가이드 읽기·AI 확인을 한 번도 부르지 않음 (점검 한 번뿐)', shown && S.aiState === 'done'
+        && sent('extract') === before.extract && sent('judge') === before.judge && sent('draft') === before.draft && sent('check') === before.check + 1
+        && PromPatchVault.all().length === kept && !S.campaign);
+      S.ai = false;
+    }
     const local = location.origin;
     ok('우리 서버 말고는 요청이 없음', performance.getEntriesByType('resource').every(e => e.name.startsWith(local)));
     const pass = checks.filter(c => c[1]).length;
@@ -199,13 +213,13 @@
   const stray = () => /(^|[^가-힣\w])(false|null|undefined|NaN)([^가-힣\w]|$)/.test($('main').textContent);
 
   // ── 1. 처음 화면: 두 칸과 버튼 하나 ──
-  // 2026-11-29: 웹에도 보관함이 생겨서, 점검 칸(.desk) 안만 봐요
+  // 2026-12-01 새 시안: 점검 카드(.work) 안만 봐요. 숫자 칸은 직접 적는 사진 수 하나예요
   ok('점검 칸에는 가이드·원고 두 칸과 점검하기 버튼 하나만 보임',
-    all('.desk textarea').length === 2 && all('main .primary').length === 1 && $('check').textContent === '점검하기'
-    && all('main input[type="number"], main select').length === 0);
+    all('.pair textarea').length === 2 && all('.work .primary').length === 1 && $('check').textContent === '점검하기'
+    && all('.work input[type="number"], .work select').map(i => i.id).join() === 'post-photos');
   // 2026-11-27: 글쓰기 화면 복사에는 제목이 오지 않아서 원고 칸 위에 제목 한 줄 (필수 아님)
   ok('원고 칸 위에 제목 한 줄 입력칸이 있고 비워도 됨',
-    all('.desk input[type="text"]:not(#vault-name)').map(i => i.id).join() === 'post-title' && !$('post-title').required
+    all('.pair input[type="text"]:not(#vault-name)').map(i => i.id).join() === 'post-title' && !$('post-title').required
     && !!($('post-title').compareDocumentPosition($('draft')) & Node.DOCUMENT_POSITION_FOLLOWING));
   // 첫 사용 안내: 처음에는 세 단계를 보이고, "알겠어요"를 누르면 이 기기에 기억해서 다시 안 보여요 (다시 보기 단추는 있어요)
   await until(() => !!$('onboard'));
@@ -226,6 +240,48 @@
     $('vault-file').dispatchEvent(new Event('change'));
     ok('보관함 파일을 가져오면 맞는 캠페인 하나만 들어감', await until(() => all('#vault-list [data-campaign]').length === 1
       && !!q('[data-campaign="cselftest1"]') && $('vault-file-note').textContent.includes('캠페인 1개')));
+    // 새 틀 (2026-12-01 시안): 위쪽 탭, 왼쪽 메뉴, 보관함 목록, 사진 수 칸
+    ok('위쪽 탭 셋과 왼쪽 메뉴가 있고, 로그인·알림·프로필은 없음', all('#tabs .tab').map(b => b.textContent).join() === '캠페인 관리,데이터,설정'
+      && q('#tabs .tab.on').dataset.tab === 'campaign' && !!$('new-campaign') && !!$('side-vault') && !!$('try-sample') && !!$('onboard-open')
+      && !q('[id*="login"], [id*="profile"], [id*="bell"], [id*="account"]'));
+    // 좁은 창(휴대폰 너비)에서는 메뉴와 보관함이 접혀 있고 단추로 펼쳐요. 넓은 창(PC)에서는 단추가 안 보이고 둘 다 늘 보여요
+    const narrow = matchMedia('(max-width: 860px)').matches, seen = id => getComputedStyle($(id)).display !== 'none';
+    $('fold-shelf').click();
+    const opened = $('web').dataset.open === 'shelf' && $('fold-shelf').getAttribute('aria-expanded') === 'true' && $('fold-side').getAttribute('aria-expanded') === 'false'
+      && seen('vault') && seen('side') === !narrow;
+    $('fold-shelf').click();
+    ok('좁은 창에서는 단추 둘로 메뉴와 보관함을 펼치고 접고, 넓은 창에서는 단추 없이 둘 다 늘 보임', opened && !$('web').dataset.open
+      && (getComputedStyle(q('.web-toggles')).display !== 'none') === narrow && seen('side') === !narrow && seen('vault') === !narrow && seen('work'));
+    $('vault-find').value = '없는 이름';
+    $('vault-find').dispatchEvent(new Event('input'));
+    const none = !!$('vault-none') && !$('vault-list');
+    $('vault-find').value = '시험';
+    $('vault-find').dispatchEvent(new Event('input'));
+    ok('보관함 목록은 진짜 보관함 내용이고, 이름으로 찾을 수 있음 (총 1개, 저장한 날과 마감)', none && $('vault-count').textContent === '총 1개'
+      && all('#vault-list [data-campaign]').length === 1 && q('[data-campaign="cselftest1"] .shelf-day').textContent.endsWith('마감일 모름')
+      && all('#vault-sort option').map(o => o.textContent).join() === '최신순,마감 빠른 순' && !!q('[data-campaign="cselftest1"] .shelf-more [data-drop]'));
+    $('vault-find').value = '';
+    $('vault-find').dispatchEvent(new Event('input'));
+    type($('post-photos'), '3');
+    const three = S.extra.photo === 3;
+    type($('post-photos'), '');
+    ok('사진 수는 직접 적는 칸이고, 비우면 모르는 것으로 둠 (0으로 보내지 않음)', three && S.extra.photo === null && !$('post-photos').disabled
+      && $('guide-count').textContent === '0 / 20,000' && $('draft-count').textContent === '0 / 60,000');
+    q('[data-tab="data"]').click();
+    const data = !!$('web-data') && !$('web') && !!$('vault-export') && !!$('vault-import') && !!$('vault-clear') && q('#tabs .tab.on').dataset.tab === 'data';
+    q('[data-tab="settings"]').click();
+    const settings = !!$('web-settings') && !!$('opt-captions') && !!$('opt-tips') && all('#web-settings input').length === 2;
+    q('[data-tab="campaign"]').click();
+    ok('데이터 탭은 내보내기·가져오기·지우기, 설정 탭은 점검 설정 두 가지로만 이어짐', data && settings && !!$('web') && !!$('vault-export'));
+    type($('guide'), '지어낸 가이드 한 줄');
+    $('new-campaign').click();
+    ok('새 캠페인 만들기를 누르면 가이드 칸이 비고 그 칸으로 감', $('guide').value === '' && S.guide === '' && document.activeElement === $('guide'));
+    type($('post-title'), '지어낸 제목');
+    type($('draft'), '지어낸 내 글 한 줄');
+    type($('post-photos'), '5');
+    $('new-campaign').click();
+    ok('새 캠페인 만들기를 누르면 내 글 칸(제목·본문·사진 수)도 빔 (2026-12-02)', $('draft').value === '' && S.draft === '' && $('post-title').value === ''
+      && S.extra.title === '' && $('post-photos').value === '' && S.extra.photo === null && !S.base);
     // 초안 틀 잡기: 보관함의 캠페인을 열면 보여요. 뼈대는 AI 없이 만들고, AI 말투 초안은 생성형 AI 안내를 본 뒤에만 불러요
     ok('캠페인을 열기 전에는 초안 틀이 없고, 말투 카드 칸은 늘 있음', !$('draft-box') && !!$('voice') && !$('voice-read'));
     q('[data-campaign="cselftest1"] .vault-name').click();
@@ -258,15 +314,15 @@
         progress: { items: 3, kept: 2, blanks: 0, chars_short: 120, photos: 0, unsure: 1 },
         fix: [{ label: '사진 10장 이상', note: '사진을 10장 더 넣어 주세요' }],
         left: [{ label: '사진 10장 이상', status: 'missing', note: '사진을 10장 더 넣어 주세요' }, { label: '리뷰 등록기간', status: 'hold', note: '글 밖에서 확인할 것이에요' },
-          { label: '같은 키워드 반복 없음', status: 'missing', rule_id: 'p3', note: '이어진 두 문장에 같은 키워드가 반복돼요' },
+          { label: '같은 키워드 반복 없음', status: 'hold', rule_id: 'p3', note: '이어진 두 문장에 같은 키워드가 반복돼요' },
           ] });
       $('draft-ai').click();
-      ok('AI 초안 화면: "AI로 만든 초안이에요", 반영 한 줄, 노란 표시 하나, 초안을 점검한 결과(고칠 것 2 · 직접 볼 것 1, 우리 기준 이름표), 더 다듬기, 경험 확인 목록',
+      ok('AI 초안 화면: "AI로 만든 초안이에요", 반영 한 줄, 노란 표시 하나, 초안을 점검한 결과(고칠 것 1 · 직접 볼 것 2, 우리 기준 이름표), 더 다듬기, 경험 확인 목록',
         await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.'
         && $('draft-progress').textContent.startsWith('가이드 항목 3개 중 2개 반영') && all('#draft-text mark.unsure').length === 1
-        && $('draft-check').querySelector('summary').textContent === '초안을 점검한 결과 · 고칠 것 2 · 직접 볼 것 1'
+        && $('draft-check').querySelector('summary').textContent === '초안을 점검한 결과 · 고칠 것 1 · 직접 볼 것 2'
         && all('#draft-check .draft-left li').length === 3 && all('#draft-check .draft-left li')[0].textContent.startsWith('고칠 것 · 사진 10장 이상')
-        && all('#draft-check .draft-left li')[2].textContent.startsWith('고칠 것 · 같은 키워드 반복 없음 · 참고 (우리 기준)')
+        && all('#draft-check .draft-left li')[2].textContent.startsWith('직접 볼 것 · 같은 키워드 반복 없음 · 참고 (우리 기준)')
         && !all('#draft-check .draft-left li')[0].textContent.includes('우리 기준')
         && !!$('draft-polish') && !$('draft-shape') && all('#draft-out #experience input[type="checkbox"]').length === 6);
       let copied = '';
@@ -322,7 +378,7 @@
       && evidenceOf({ ...seen, note: '직접 확인해 주세요' }, { draft_text: '가나다 라마바사아 자차' }) === ''
       && evidenceOf({ ...seen, draft_spans: [] }, { draft_text: '가나다' }) === '');
   }
-  ok('예시 모드에서는 "확장 프로그램 받기"가 보이지 않음 (받을 서버가 없어요)', !$('get-ext'));
+  ok('예시 모드에서는 "크롬 확장 프로그램 설치"가 보이지 않음 (받을 서버가 없어요)', !$('get-ext') && !$('side-ext'));
   ok('AI로 살펴보기 체크와 안내는 설정 밖, 점검하기 옆에 보임', !$('use-ai').closest('details') && !!$('use-ai').closest('.go')
     && $('use-ai').closest('label').textContent.includes('켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.'));
   ok('주소(URL) 입력칸이 없음', !q('input[type="url"]'));
@@ -431,7 +487,9 @@
   }
   ok('고칠 곳 메모에 번호가 있으면 원고에도 같은 번호가 붙음',
     all('#notes .note-card[data-n]').every(c => !!q(`#manuscript sup.n[data-n="${c.dataset.n}"]`)));
-  ok('원고의 고칠 곳은 빨간 표시로 보임 (키워드 과다 3곳)', all('#ms-body mark.m-miss').length === 3);
+  // 2026-12-02 카티 결정: 숫자를 우리가 정한 원칙 점검(키워드 반복 등)은 직접 볼 것이라 빨간 표시를 하지 않아요
+  ok('키워드 반복(우리 기준)은 직접 볼 것이고 원고에 빨간 표시가 없음', all('#ms-body mark.m-miss').length === 0
+    && !!q('#look [data-key="principle:p3"]') && !q('#notes [data-key="principle:p3"]'));
   ok('통과한 항목은 접혀 있음', $('kept-list') && !$('kept-list').open && all('#kept .row').length === S.res.result.results.filter(r => r.status === 'kept').length
     + S.res.result.principles.filter(p => p.status === 'kept').length);
   ok('원고 밖 조건은 따로 접어 두고 개수에서 뺌', $('outside-list') && !$('outside-list').open
@@ -539,6 +597,7 @@
   await run('sample-1');
   ok('예시 1 (글만 붙여 넣은 원고): 안내 없이 고칠 곳 4개, 숫자를 이미 넣었으면 더 묻지 않음',
     !$('mock-banner') && $('summary').textContent.startsWith('고칠 것 4개 ·') && !$('needs'));
+  ok('원고의 고칠 곳은 빨간 표시로 보임 (예시 1의 키워드 3곳)', all('#ms-body mark.m-miss').length === 3);
   ok('예시 1: 형식을 못 알아보면 묻지 않고 일반 가이드로 점검함', $('form-line').textContent.startsWith('일반 가이드로 읽었어요')
     && !$('form-pick') && !q('select'));
   ok('예시 1: 가이드에 등록기간이 없으면 캘린더 버튼이 없음', !$('due-line') && !q('[data-cal]'));
@@ -728,6 +787,34 @@
   ok('결과에도 "링크 카드 N개 (도메인)"이 보이고, 아래 태그가 접혀 있으면 "하단 태그는 직접 붙여 넣어 주세요"와 태그 칸을 보여 줌',
     S.view === 'result' && $('paste-line').textContent === 'GIF 1개 (사진 수에 포함) · 링크 카드 1개 (example.invalid)' && !!$('need-tags')
     && $('needs').textContent.includes('하단 태그는 직접 붙여 넣어 주세요'));
+
+  // ── 2026-12-02: 예시는 보관함에 남지 않고, "이 가이드로 초안 틀 잡기"로 초안 칸을 찾아요. 가이드를 고치면 한 줄을 남겨요 ──
+  {
+    $('reset').click();
+    await settle();
+    const kept = PromPatchVault.all().length;
+    $('try-sample').click();
+    await until(() => S.view === 'result' && !S.checking && S.sampleGuide === S.readGuide);
+    await settle();
+    ok('예시로 해 보기의 결과는 보관함에 남지 않음', PromPatchVault.all().length === kept && !S.campaign
+      && !Object.values(JSON.parse(localStorage.getItem('pp.campaigns') || '{}')).some(c => c.guide === S.readGuide));
+    $('draft-go-result').click();
+    await settle();
+    ok('결과 화면의 "이 가이드로 초안 틀 잡기"는 처음 화면으로 돌아가 말투 카드와 초안 칸을 펼침 (예시는 저장하지 않고)', S.view === 'input'
+      && !!$('draft-box') && $('draft-box').open && $('voice').open && PromPatchVault.all().length === kept);
+    type($('guide'), S.guide + '\n지어낸 한 줄');
+    ok('가이드를 고치면 초안 칸 대신 "가이드가 바뀌었어요" 한 줄이 보임', !$('draft-box') && $('draft-stale').textContent === '가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.');
+    render();
+    ok('화면을 다시 그려도 그 한 줄이 남음', !$('draft-box') && !!$('draft-stale'));
+    $('new-campaign').click();
+    const hiddenWhenEmpty = $('draft-go').hidden && !$('draft-stale');
+    type($('guide'), Api.scenarios.find(x => x.id === 'sample-2').guide);
+    const shownWhenTyped = !$('draft-go').hidden;
+    $('draft-go').click();
+    await until(() => S.campaign && $('draft-box') && $('draft-box').open);
+    ok('가이드 칸에 글이 있을 때만 "이 가이드로 초안 틀 잡기"가 보이고, 저장하지 않은 가이드면 가이드를 읽어 보관함에 넣은 뒤 초안 칸을 펼침',
+      hiddenWhenEmpty && shownWhenTyped && !!S.campaign && PromPatchVault.get(S.campaign).guide === S.readGuide && $('draft-box').open && !$('draft-stale'));
+  }
 
   const local = location.protocol === 'file:' ? 'file:' : location.origin;
   ok('밖으로 나간 요청이 없음', performance.getEntriesByType('resource').every(e => e.name.startsWith(local)));
