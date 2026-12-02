@@ -517,6 +517,18 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None) -> dict:
     if not (blocks and blocks[0].get("fixed") and blocks[0]["text"] == "\n".join(lead)):
         blocks.insert(0, {"kind": "text", "text": "\n".join(lead), "fixed": True,      # 한 문단에 줄을 나눠 넣어요 (둘 다 첫 문단이어야 점검기가 "맨 위"로 봐요)
                           "parts": [{"text": s, "from": ["guide"], "example": False} for s in lead]})
+    # 예시 문단 (소제목 한 줄은 아니에요). 혼자 떨어진 한 문장과 코드가 넣는 키워드 예시를 여기에 이어 붙여요
+    home = lambda b: b and b["kind"] == "text" and not b.get("fixed") and any(q.get("example") for q in b["parts"]) \
+        and not (len(b["parts"]) == 1 and is_head(b["text"]))
+    # 2026-12-02 밤 카티 결정: 한 문장짜리 [예시] 문단이 혼자 떨어져 있으면(AI가 쓴 것도) 바로 앞 예시 문단에 이어 붙여요.
+    # 소제목, 말투 카드의 인사·마무리, 코드가 넣은 줄, 사진 바로 뒤 문단은 (키워드 예시를 넣기 전에 봐요) 그대로 둬요
+    for i in range(len(blocks) - 1, 0, -1):
+        b = blocks[i]
+        if (b["kind"] == "text" and not b.get("fixed") and len(b["parts"]) == 1 and b["parts"][0].get("example")
+                and not is_head(unmark(b["text"])) and home(blocks[i - 1])):
+            blocks[i - 1]["parts"] += b["parts"]
+            blocks[i - 1]["text"] = " ".join(q["text"] for q in blocks[i - 1]["parts"])
+            del blocks[i]
     templates = KEYWORD_EXAMPLE_SETS[card_tone(card)]
     made = 0                                          # 넣은 키워드 예시 문단 수 (틀을 차례로 돌려 써요)
     for p in of("keyword_count"):
@@ -553,8 +565,6 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None) -> dict:
                                    "parts": [{"text": sentence, "from": ["example"], "example": True}]})
     # 2026-12-02 저녁 (훈님 확인): 키워드 예시가 따로 떨어진 한 줄이었어요. 자리를 고른 뒤 바로 앞(없으면 바로 뒤)의 예시 문단에 이어 붙여요.
     # 문장 차례는 그대로라서 같은 키워드가 이어진 문장에 오는지(p3)는 달라지지 않아요
-    home = lambda b: b and b["kind"] == "text" and not b.get("fixed") and any(q.get("example") for q in b["parts"]) \
-        and not (len(b["parts"]) == 1 and is_head(b["text"]))
     i = 0
     while i < len(blocks):
         b = blocks[i]
@@ -772,6 +782,15 @@ def memo_copied(draft: dict, memo: str | None = None) -> list[dict]:
     return [{"label": "메모를 그대로 옮긴 줄", "note": f"메모를 그대로 옮긴 줄이 {n}곳 있어요. 문장으로 다듬어 주세요"}] if n else []
 
 
+# 예시 문장에 지시문이 샌 말 (2026-12-02 밤: "입구 쪽 소제목이 따로 필요 없을 만큼…"). 찾으면 "더 다듬기"에 넣어요
+PROMPT_LEAK = re.compile(r"소제목|가이드|지시|예시 ?문장|말투 ?카드|<[a-z_]+>")
+
+
+def prompt_leaks(draft: dict) -> list[dict]:
+    n = sum(1 for b in draft.get("blocks") or [] for p in b.get("parts") or [] if p.get("example") and PROMPT_LEAK.search(unmark(p["text"])))
+    return [{"label": "지시문이 섞인 예시 문장", "note": f"글에 맞지 않는 말이 섞인 예시 문장이 {n}곳 있어요. 글 문장으로 고쳐 주세요"}] if n else []
+
+
 def fixable(result: dict, draft: dict | None = None, conditions: dict | None = None, memo: str | None = None) -> list[dict]:
     """AI에게 고쳐 달라고 할 것: 코드 점검에서 "고칠 것"으로 나온 항목의 이름과 설명.
     글자 수는 빼요. 남은 예시 문장(p9)도 빼요: 블로거가 자기 경험으로 바꿀 몫이라 AI가 고칠 수 없어요.
@@ -782,7 +801,7 @@ def fixable(result: dict, draft: dict | None = None, conditions: dict | None = N
              if (r["status"] == "missing" and r.get("unit") != "자" and r.get("rule_id") != "p9")
              or (r.get("rule_id") in ("p3", "p8") and r["status"] == "hold")]
     # 초안과 가이드 항목을 함께 주면, 키워드를 정한 횟수보다 많이 쓴 것과 제목 낱말 반복도 넣어요 (점검에서는 고칠 것이 아니라서 따로 세요)
-    return found + (too_many(draft, conditions) + title_repeats(draft) + memo_copied(draft, memo) if draft and conditions else [])
+    return found + (too_many(draft, conditions) + title_repeats(draft) + memo_copied(draft, memo) + prompt_leaks(draft) if draft and conditions else [])
 
 
 def left(result: dict, draft: dict | None = None, conditions: dict | None = None, memo: str | None = None) -> list[dict]:
@@ -791,7 +810,7 @@ def left(result: dict, draft: dict | None = None, conditions: dict | None = None
     out = [{"label": r["label"], "status": r["status"], "note": r["note"], **({"rule_id": r["rule_id"]} if r.get("rule_id") else {})}
            for r in result["results"] + result["principles"] if r["status"] in ("missing", "hold")]
     out.sort(key=lambda x: x.get("rule_id") != "p9")          # 블로거가 먼저 할 일이라서요 (나머지 차례는 그대로)
-    return out + [{"label": f["label"], "status": "hold", "note": f["note"]} for f in (too_many(draft, conditions) + title_repeats(draft) + memo_copied(draft, memo) if draft and conditions else [])]
+    return out + [{"label": f["label"], "status": "hold", "note": f["note"]} for f in (too_many(draft, conditions) + title_repeats(draft) + memo_copied(draft, memo) + prompt_leaks(draft) if draft and conditions else [])]
 
 
 def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, previous: dict | None = None,

@@ -575,6 +575,28 @@ class ResearchRules(unittest.TestCase):
         self.assertEqual(draft.card_tone({"tails": [{"form": "다", "share": 1}], "endings": [{"form": "니다", "share": 1}]}), "니다")
         self.assertEqual(draft.card_tone({"tails": [{"form": "다", "share": 1}], "endings": [{"form": "었다", "share": 1}]}), "다")
 
+    def test_lone_one_sentence_example_joins_the_paragraph_before(self):
+        """2026-12-02 밤 카티 결정: 한 문장짜리 [예시] 문단이 혼자 떨어지면 앞 예시 문단에 이어 붙여요. 소제목·인사·마무리는 그대로."""
+        card = {**CARD, "opening": "안녕 다들", "closing": "오늘 기록 끝 ✌️"}
+        made = draft.fill_fixed(draft.tidy({"title": "", "blocks": [
+            block("text", part("안녕 다들", "style")), block("text", part("음료 주문", "example")),
+            block("text", part("라떼를 시켰음", "example"), part("오 분쯤 뒤에 나왔음", "example")),
+            block("text", part("다음엔 다른 음료도 마셔보고 싶음", "example")), block("text", part("오늘 기록 끝 ✌️", "style"))]}, DOC, card), DOC, card)
+        texts = [draft.unmark(b["text"]).replace(EX, "") for b in made["blocks"]]
+        self.assertIn("음료 주문", texts)                                                   # 소제목은 그대로 한 줄
+        joined = next(b for b in made["blocks"] if any("다음엔" in p["text"] for p in b["parts"]))
+        self.assertIn(EX + "라떼를 시켰음", [p["text"] for p in joined["parts"]])            # 혼자 떨어진 한 문장이 앞 예시 문단에 붙었어요
+        self.assertEqual(texts[-1], "오늘 기록 끝 ✌️")
+
+    def test_prompt_words_in_examples_go_to_the_polish_list(self):
+        """2026-12-02 밤 카티 결정: 예시 문장에 "소제목", "가이드", "지시", "예시 문장" 같은 지시문이 샌 말이 있으면 "더 다듬기"에 넣어요."""
+        made = draft.tidy({"title": "", "blocks": [block("text", part("입구 쪽 소제목이 따로 필요 없을 만큼 아늑했어요.", "example"),
+                                                             part("라떼가 고소했어요.", "example"))]}, DOC, CARD)
+        self.assertEqual(draft.prompt_leaks(made), [{"label": "지시문이 섞인 예시 문장", "note": "글에 맞지 않는 말이 섞인 예시 문장이 1곳 있어요. 글 문장으로 고쳐 주세요"}])
+        self.assertIn(draft.prompt_leaks(made)[0], draft.fixable({"results": [], "principles": []}, made, DOC))
+        clean = draft.tidy({"title": "", "blocks": [block("text", part("라떼가 고소했어요.", "example"))]}, DOC, CARD)
+        self.assertEqual(draft.prompt_leaks(clean), [])
+
     def test_keyword_dropped_below_the_guide_count_is_caught(self):
         """블로거가 [예시]를 바꿔 쓰다 키워드를 지워서 가이드 횟수 밑으로 내려가면 점검이 "빠짐"으로 알려요 (가이드 협찬 문구 안의 키워드는 안 세요)."""
         phrase = "달빛정원에서 음료를 무상으로 받아 쓴 글입니다"
