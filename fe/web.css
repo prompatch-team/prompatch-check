@@ -169,6 +169,12 @@ body[data-view="input"] main { display: block; }      /* style.css의 다이어�
 .page, #manuscript { background-image: none; border-radius: var(--r-md); box-shadow: var(--shadow-1); }
 .foot { font-size: var(--t-xs); }
 
+/* ── PC: 왼쪽 메뉴는 화면에 붙여 둬요 (스크롤해도 보여요). 메뉴가 화면보다 길면 메뉴 안에서만 스크롤해요 (2026-12-02 카티 결정).
+   휴대폰(860px 이하)의 접기 규칙과 결과 화면의 결과 칸에는 걸리지 않아요 ── */
+@media (min-width: 861px) {
+  .web-side { position: sticky; top: var(--s-4); max-height: calc(100vh - var(--s-6)); overflow-y: auto; }
+}
+
 /* ── 좁은 화면: 한 칸씩 차례로 (메뉴 → 점검 카드 → 보관함) ── */
 @media (max-width: 1200px) {
   .web { grid-template-columns: var(--side-col) minmax(0, 1fr); }

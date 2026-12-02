@@ -1310,6 +1310,12 @@ class WebShell(unittest.TestCase):
         # 왼쪽 메뉴는 .web-side예요. 결과 화면의 결과 칸(app.js의 .side)과 같은 이름이면 휴대폰에서 결과 칸까지 숨어요 (2026-12-02에 찾은 버그)
         self.assertIsNone(re.search(r"\.side(?![-\w])", css))
         self.assertIn("h('aside', { class: 'web-side', id: 'side',", code)
+        # PC에서는 메뉴를 화면에 붙여 두고, 길면 메뉴 안에서만 스크롤해요 (2026-12-02 카티 결정). 휴대폰 칸에는 없어요
+        sticky = ".web-side { position: sticky; top: var(--s-4); max-height: calc(100vh - var(--s-6)); overflow-y: auto; }"
+        pc = css[css.index("@media (min-width: 861px)"):css.index("@media (max-width: 1200px)")]
+        self.assertIn(sticky, pc)
+        self.assertEqual(css.count(sticky), 1)
+        self.assertNotIn("sticky", narrow)
         self.assertIn("h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },", read("app.js"))
 
     def test_try_a_sample_never_calls_the_ai(self):
