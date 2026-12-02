@@ -69,8 +69,10 @@ const PromPatchWeb = (() => {
     }
     return files;
   }
-  // "새 캠페인 만들기": 고른 캠페인을 내려놓고 빈 가이드 칸으로 가요
+  // "새 캠페인 만들기": 고른 캠페인을 내려놓고 빈 가이드 칸으로 가요. 내 글 칸(제목·본문·사진 수)도 비워요 (2026-12-02 카티 결정)
+  // 보관함에서 캠페인을 지울 때(forgetSaved)는 내 글을 그대로 둬요
   function newCampaign() {
+    Object.assign(S, { draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, extra: fresh() });
     forgetSaved(S.campaign);
     $('guide').focus();
   }
@@ -87,7 +89,7 @@ const PromPatchWeb = (() => {
   }
 
   function side() {
-    return h('aside', { class: 'side', id: 'side', 'aria-label': '캠페인 메뉴' },
+    return h('aside', { class: 'web-side', id: 'side', 'aria-label': '캠페인 메뉴' },      // 결과 화면의 결과 칸(app.js의 .side)과 다른 이름이에요
       h('button', { type: 'button', class: 'primary side-new', id: 'new-campaign', onclick: newCampaign }, icon('plus'), h('span', { text: '새 캠페인 만들기' })),
       h('div', { class: 'side-menu' },
         item('folder', '캠페인 보관함', () => $('vault-find').focus(), { class: 'side-item on', id: 'side-vault' }),

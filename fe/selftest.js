@@ -276,6 +276,12 @@
     type($('guide'), '지어낸 가이드 한 줄');
     $('new-campaign').click();
     ok('새 캠페인 만들기를 누르면 가이드 칸이 비고 그 칸으로 감', $('guide').value === '' && S.guide === '' && document.activeElement === $('guide'));
+    type($('post-title'), '지어낸 제목');
+    type($('draft'), '지어낸 내 글 한 줄');
+    type($('post-photos'), '5');
+    $('new-campaign').click();
+    ok('새 캠페인 만들기를 누르면 내 글 칸(제목·본문·사진 수)도 빔 (2026-12-02)', $('draft').value === '' && S.draft === '' && $('post-title').value === ''
+      && S.extra.title === '' && $('post-photos').value === '' && S.extra.photo === null && !S.base);
     // 초안 틀 잡기: 보관함의 캠페인을 열면 보여요. 뼈대는 AI 없이 만들고, AI 말투 초안은 생성형 AI 안내를 본 뒤에만 불러요
     ok('캠페인을 열기 전에는 초안 틀이 없고, 말투 카드 칸은 늘 있음', !$('draft-box') && !!$('voice') && !$('voice-read'));
     q('[data-campaign="cselftest1"] .vault-name').click();

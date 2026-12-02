@@ -1304,9 +1304,13 @@ class WebShell(unittest.TestCase):
         self.assertIn("one('side', 'sliders', '메뉴', 'side'), one('shelf', 'folder', `보관함 ${VAULT.all().length}개`, 'vault')", code)
         wide, narrow = css[:css.index("@media (max-width: 860px)")], css[css.index("@media (max-width: 860px)"):]
         self.assertIn(".web-toggles { display: none; }", wide)
-        for rule in (".side, .shelf { display: none; }", '.web[data-open="side"] .side { display: flex; }', '.web[data-open="shelf"] .shelf { display: grid; }'):
+        for rule in (".web-side, .shelf { display: none; }", '.web[data-open="side"] .web-side { display: flex; }', '.web[data-open="shelf"] .shelf { display: grid; }'):
             self.assertIn(rule, narrow)
             self.assertNotIn(rule, wide)
+        # 왼쪽 메뉴는 .web-side예요. 결과 화면의 결과 칸(app.js의 .side)과 같은 이름이면 휴대폰에서 결과 칸까지 숨어요 (2026-12-02에 찾은 버그)
+        self.assertIsNone(re.search(r"\.side(?![-\w])", css))
+        self.assertIn("h('aside', { class: 'web-side', id: 'side',", code)
+        self.assertIn("h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },", read("app.js"))
 
     def test_try_a_sample_never_calls_the_ai(self):
         """2026-12-02 카티 결정: "예시로 해 보기"는 미리 만들어 둔 예시 가이드 항목으로 바로 결과를 보여 줘요. 진짜 서버에서도 AI를 부르지 않아요.
