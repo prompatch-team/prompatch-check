@@ -170,6 +170,35 @@
           "end": 339
         }
       ]
+    },
+    {
+      "tip_id": "a1",
+      "kind": "title_pick",
+      "group": "click",
+      "grade": "C",
+      "label": "제목 추천",
+      "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
+      "templates": [],
+      "draft_spans": [],
+      "suggest": {
+        "field": "title",
+        "text": "[체험] 전포동 카페 ○○ ○○ 좋았던 후기"
+      }
     }
-  ]
+  ],
+  "keyword_view": {
+    "rows": [
+      {
+        "word": "전포동 카페",
+        "source": "guide",
+        "title": 0,
+        "body": 3,
+        "heads": 0,
+        "tags": 0
+      }
+    ],
+    "unused": [
+      "전포동 카페"
+    ]
+  }
 }
