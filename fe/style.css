@@ -224,9 +224,7 @@ input.title-input:focus { background: var(--c-surface); }
 .settings, .samples, .ext-more { font-size: var(--t-sm); }
 .settings > summary, .samples > summary, .ext-more > summary { color: var(--c-text-2); min-height: 44px; display: inline-flex; align-items: center; width: max-content; }
 .settings > summary:hover, .samples > summary:hover, .ext-more > summary:hover { color: var(--c-text); }
-/* 웹에서만: 크롬 확장 받기 (점검하기 아래) */
-.get-ext { margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--c-line); }
-.get-ext h2 { font-size: var(--t-md); }
+/* 웹에서만: 크롬 확장 받기 창 (모양은 fe/web.css) */
 .ext-more { margin-top: var(--s-2); max-width: 40em; }
 .settings[open] { flex-basis: 100%; order: 3; max-width: 40em; }
 .opt { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-2) 0; cursor: pointer; }
@@ -566,18 +564,17 @@ sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-heig
 .voice { margin-bottom: var(--s-4); }
 .voice-add { margin-top: var(--s-3); display: grid; gap: var(--s-2); justify-items: start; }
 .voice-paste { min-height: 72px; width: 100%; }
-.voice .hint:empty, #draft-copied:empty { display: none; }
+.voice .hint:empty, #draft-copied:empty, #draft-copied-examples:empty { display: none; }
 /* 초안 틀 잡기 */
 .draft-box { margin-bottom: var(--s-4); }
-.memo-input { min-height: 64px; width: 100%; }
 .draft-out { margin-top: var(--s-3); display: grid; gap: var(--s-2); justify-items: start; }
 .draft-title { font-weight: 700; }
 .draft-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
 .draft-progress { font-weight: 700; }
 .draft-block { margin: 0 0 var(--s-3); }
 .draft-block:last-child { margin-bottom: 0; }
-/* 메모에 없는 내용으로 본 문장: 노란색 */
-mark.unsure { background: #FFE98A; color: inherit; padding: 0 2px; border-radius: 2px; }
+/* AI 초안의 예시 문장: 노란색 ("[예시] " 글자도 함께 보여요. 2026-12-02) */
+mark.example { background: #FFE98A; color: inherit; padding: 0 2px; border-radius: 2px; }
 .draft-text { font: inherit; width: 100%; margin: 0; padding: var(--s-3); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); }
 /* 초안을 점검기로 본 결과 (잘 지킨 것이 아닌 항목만) */
 .draft-check { width: 100%; }

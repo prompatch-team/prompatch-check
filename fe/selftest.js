@@ -74,9 +74,12 @@
   if (location.hash === '#selftest-server') {
     const two = MOCK.scenarios.find(s => s.id === 'sample-2');
     ok('서버 모드에서는 예시 모드 안내와 예시 버튼이 없고, AI 설정을 켤 수 있음', !Api.mock && $('mode').hidden && !q('[data-sample]') && !$('use-ai').disabled);
-    ok('웹에서는 "크롬 확장 프로그램 설치" 링크와 설치하는 법 여섯 줄이 점검하기 아래에 보임', !!$('get-ext-link') && $('get-ext-link').getAttribute('href') === 'extension.zip'
-      && all('#get-ext-steps li').length === 6 && !$('get-ext-steps').open
-      && !!($('check').compareDocumentPosition($('get-ext')) & Node.DOCUMENT_POSITION_FOLLOWING));
+    // 2026-12-02 카티 결정: 점검하기 아래 칸 대신, 왼쪽 메뉴의 크롬 확장 카드를 누르면 설치 창이 떠요
+    const closedFirst = !!$('get-ext') && $('get-ext').tagName === 'DIALOG' && !$('get-ext').open;
+    $('side-ext').click();
+    ok('웹에서는 크롬 확장 카드를 누르면 설치 창이 뜨고, "크롬 확장 프로그램 설치" 링크와 설치하는 법 여섯 줄이 있음', closedFirst && $('get-ext').open
+      && $('get-ext-link').getAttribute('href') === 'extension.zip' && all('#get-ext-steps li').length === 6);
+    $('get-ext-close').click();
     type($('guide'), two.guide);
     // 글쓰기 화면 복사처럼 제목 없이 온 원고 + 처음 화면 제목 칸에 적은 제목
     const noTitle = JSON.parse(JSON.stringify(two.request));
@@ -226,8 +229,9 @@
   ok('처음 온 사람에게 첫 사용 안내 세 단계가 보임', !!$('onboard') && all('#onboard .onboard-steps li').length === 3);
   $('onboard-close').click();
   ok('"알겠어요"를 누르면 안내를 닫고 이 기기에 기억함', await until(() => !$('onboard') && localStorage.getItem('pp.onboarded') === 'true') && !!$('onboard-open'));
-  ok('웹에도 캠페인 보관함이 있고, 파일로 내보내기·가져오기와 이 브라우저에서 모두 지우기가 있음',
-    !!$('vault') && !!$('vault-export') && !!$('vault-import') && !!$('vault-clear') && Store.web);
+  // 2026-12-02 카티 결정: 왼쪽 메뉴에는 모두 지우기만 두고, 파일로 내보내기·가져오기는 위쪽 "데이터" 탭에만
+  ok('웹에도 캠페인 보관함이 있고, 왼쪽 메뉴에는 모두 지우기만 (내보내기·가져오기는 데이터 탭에)',
+    !!$('vault') && !$('vault-export') && !$('vault-import') && !$('vault-file') && !!$('vault-clear') && Store.web);
   // 가져오기: 내보내기 모양의 파일에서 맞는 캠페인만 넣고(모양이 다른 것은 버려요), 모두 지우기로 다시 비워요
   {
     const today = Calendar.today();
@@ -236,10 +240,14 @@
       bad: { id: 'bad id', name: 1 } } })], 'prompatch.json', { type: 'application/json' });
     const dt = new DataTransfer();
     dt.items.add(file);
+    q('[data-tab="data"]').click();
+    const inData = !!$('vault-export') && !!$('vault-import') && !!$('vault-file');
     $('vault-file').files = dt.files;
     $('vault-file').dispatchEvent(new Event('change'));
-    ok('보관함 파일을 가져오면 맞는 캠페인 하나만 들어감', await until(() => all('#vault-list [data-campaign]').length === 1
-      && !!q('[data-campaign="cselftest1"]') && $('vault-file-note').textContent.includes('캠페인 1개')));
+    const noted = await until(() => ($('vault-file-note') || {}).textContent.includes('캠페인 1개'));
+    q('[data-tab="campaign"]').click();
+    ok('데이터 탭에서 보관함 파일을 가져오면 맞는 캠페인 하나만 들어감', inData && noted && await until(() => all('#vault-list [data-campaign]').length === 1
+      && !!q('[data-campaign="cselftest1"]')));
     // 새 틀 (2026-12-01 시안): 위쪽 탭, 왼쪽 메뉴, 보관함 목록, 사진 수 칸
     ok('위쪽 탭 셋과 왼쪽 메뉴가 있고, 로그인·알림·프로필은 없음', all('#tabs .tab').map(b => b.textContent).join() === '캠페인 관리,데이터,설정'
       && q('#tabs .tab.on').dataset.tab === 'campaign' && !!$('new-campaign') && !!$('side-vault') && !!$('try-sample') && !!$('onboard-open')
@@ -272,7 +280,7 @@
     q('[data-tab="settings"]').click();
     const settings = !!$('web-settings') && !!$('opt-captions') && !!$('opt-tips') && all('#web-settings input').length === 2;
     q('[data-tab="campaign"]').click();
-    ok('데이터 탭은 내보내기·가져오기·지우기, 설정 탭은 점검 설정 두 가지로만 이어짐', data && settings && !!$('web') && !!$('vault-export'));
+    ok('데이터 탭은 내보내기·가져오기·지우기, 설정 탭은 점검 설정 두 가지로만 이어짐', data && settings && !!$('web') && !$('vault-export'));
     type($('guide'), '지어낸 가이드 한 줄');
     $('new-campaign').click();
     ok('새 캠페인 만들기를 누르면 가이드 칸이 비고 그 칸으로 감', $('guide').value === '' && S.guide === '' && document.activeElement === $('guide'));
@@ -282,62 +290,80 @@
     $('new-campaign').click();
     ok('새 캠페인 만들기를 누르면 내 글 칸(제목·본문·사진 수)도 빔 (2026-12-02)', $('draft').value === '' && S.draft === '' && $('post-title').value === ''
       && S.extra.title === '' && $('post-photos').value === '' && S.extra.photo === null && !S.base);
-    // 초안 틀 잡기: 보관함의 캠페인을 열면 보여요. 뼈대는 AI 없이 만들고, AI 말투 초안은 생성형 AI 안내를 본 뒤에만 불러요
-    ok('캠페인을 열기 전에는 초안 틀이 없고, 말투 카드 칸은 늘 있음', !$('draft-box') && !!$('voice') && !$('voice-read'));
+    // 점검 카드 위의 탭 (2026-12-02 카티 결정): 점검하기 | 초안 만들기 | 내 말투. 누른 탭만 보여요
+    const checkOnly = !$('draft-box') && !$('voice') && !!$('check') && $('pane-check').getAttribute('aria-selected') === 'true';
+    $('pane-voice').click();
+    const voiceOnly = !!$('voice') && $('voice').open && !$('check') && !$('guide') && !$('voice-read');
+    $('pane-draft').click();
+    const draftOnly = !!$('guide') && !$('check') && !$('draft') && !$('draft-box') && !!$('draft-start-go') && document.activeElement === $('pane-draft');
+    ok('탭 셋: 점검하기에는 가이드·내 글·점검하기만, 내 말투에는 말투 카드만, 초안 만들기에는 가이드와 "AI 초안 만들기" 단추만 (캠페인을 열기 전)',
+      checkOnly && voiceOnly && draftOnly && all('#work .pane-tab').map(b => b.textContent).join() === '점검하기,초안 만들기,내 말투');
+    $('pane-check').click();
     q('[data-campaign="cselftest1"] .vault-name').click();
     await settle();
-    ok('보관함의 캠페인을 열면 초안 틀이 보이고, 로그인·유료 안내는 없음',
-      !!$('draft-box') && !!$('draft-make') && !!$('draft-ai') && !$('pass-notice') && !$('draft-login') && !$('pass-notify'));
-    $('memo-what').value = '라떼를 마심';
-    $('memo-what').dispatchEvent(new Event('input'));
-    $('draft-make').click();
-    await wait();
-    ok('가이드 뼈대는 AI 없이 바로 만들어지고, 적은 메모 줄이 그대로 들어가며 AI 표시는 없음',
-      !!$('draft-out') && $('draft-out').dataset.kind === 'skeleton' && $('draft-out').textContent.includes('라떼를 마심') && !$('draft-ai-mark'));
-    ok('뼈대의 첫 줄은 분명한 협찬 문구이고, 아래에 경험 확인 목록 여섯 줄이 있음 (초안을 점검한 결과 칸은 AI 초안에만)',
-      $('draft-text').firstChild.textContent === '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.'
-      && all('#draft-out #experience input[type="checkbox"]').length === 6 && !!$('draft-shape') && !$('draft-check'));
+    $('pane-draft').click();
+    ok('보관함의 캠페인을 열고 초안 만들기 탭을 누르면 초안 칸이 펼쳐져 있고, 단추는 AI 말투 초안 하나 (뼈대는 AI 금지 캠페인에서만), 로그인·유료 안내는 없음',
+      !!$('draft-box') && $('draft-box').open && !$('draft-make') && !!$('draft-ai') && !q('[id^="memo-"]') && !$('pass-notice') && !$('draft-login') && !$('pass-notify'));
+    // AI 금지 캠페인: 가이드 글에 금지 문장이 있으면 AI 단추 대신 뼈대만 (2026-12-02 카티 결정: 뼈대는 이때만)
+    {
+      const kept = S.guide;
+      S.guide = `${kept}\n- 생성형 AI 이용 불가`;
+      render();
+      const banned = !!$('draft-ban') && !!$('draft-make') && !$('draft-ai');
+      $('draft-make').click();
+      await wait();
+      ok('AI 금지 캠페인은 뼈대 단추만 있고, 뼈대는 AI 없이 바로 만들어지며 첫 줄은 분명한 협찬 문구 (경험 확인 목록과 초안 점검 칸은 없음)',
+        banned && !!$('draft-out') && $('draft-out').dataset.kind === 'skeleton' && !$('draft-ai-mark') && !!$('draft-shape') && !$('draft-check')
+        && $('draft-text').firstChild.textContent === '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.' && !q('#draft-out #experience'));
+      S.guide = kept;
+      Draft.forget();
+      render();
+    }
     $('draft-ai').click();
     await settle();
     ok('AI 말투 초안을 처음 누르면 생성형 AI 안내부터 보여 주고, 아직 AI를 부르지 않음',
-      !!$('ai-notice') && $('ai-notice').textContent.includes('생성형 AI(Claude)') && !$('draft-busy') && !$('draft-fail') && !localStorage.getItem('pp.aiNotice'));
+      !!$('ai-notice') && $('ai-notice').textContent.includes('생성형 AI(Claude)') && $('ai-notice').textContent.includes('가이드 항목과 말투 카드')
+      && !$('draft-busy') && !$('draft-fail') && !localStorage.getItem('pp.aiNotice'));
     $('ai-notice-ok').click();
     ok('"알겠어요"를 누르면 안내를 본 것만 이 기기에 기억하고, 예시 모드에서는 AI 초안을 만들 수 없다고 알려 줌',
       await until(() => !!$('draft-fail')) && $('draft-fail').textContent.includes('예시 모드') && localStorage.getItem('pp.aiNotice') === 'true' && !$('ai-notice'));
-    // AI 초안 화면: 서버 대신 지어낸 초안 결과를 돌려주게 하고 그려 봐요 (안내는 위에서 이미 봤어요)
+    // AI 초안 화면: 서버 대신 지어낸 초안 결과(0.6)를 돌려주게 하고 그려 봐요 (안내는 위에서 이미 봤어요)
     {
       const realDraft = Api.draft, top = '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.';
-      Api.draft = async () => ({ version: '0.5', model: 'claude-sonnet-5-5', title: '시험 제목', title_unsure: null, blanks: 0, unsure: 1,
-        blocks: [{ kind: 'text', text: top, fixed: true, parts: [{ text: top, from: ['guide'], unsure: null }] },
-          { kind: 'text', text: '라떼를 마셨어요. 직원분이 친절했어요.',
-            parts: [{ text: '라떼를 마셨어요.', from: ['m1'], unsure: null }, { text: '직원분이 친절했어요.', from: ['m1'], unsure: 'claim' }] }],
-        progress: { items: 3, kept: 2, blanks: 0, chars_short: 120, photos: 0, unsure: 1 },
+      const a = '[예시] 라떼를 마셨어요.', b = '[예시] 직원분이 친절했어요.';
+      Api.draft = async () => ({ version: '0.6', model: 'claude-sonnet-5-5', title: '시험 제목', examples: 2,
+        blocks: [{ kind: 'text', text: top, fixed: true, parts: [{ text: top, from: ['guide'], example: false }] },
+          { kind: 'text', text: `${a} ${b}`, parts: [{ text: a, from: ['example'], example: true }, { text: b, from: ['example'], example: true }] }],
+        progress: { items: 3, kept: 2, examples: 2, chars_short: 120, photos: 0 },
         fix: [{ label: '사진 10장 이상', note: '사진을 10장 더 넣어 주세요' }],
-        left: [{ label: '사진 10장 이상', status: 'missing', note: '사진을 10장 더 넣어 주세요' }, { label: '리뷰 등록기간', status: 'hold', note: '글 밖에서 확인할 것이에요' },
-          { label: '같은 키워드 반복 없음', status: 'hold', rule_id: 'p3', note: '이어진 두 문장에 같은 키워드가 반복돼요' },
-          ] });
+        left: [{ label: '예시 문장이 남아 있음', status: 'missing', rule_id: 'p9', note: '예시 문장이 2곳 남아 있어요. 내 경험으로 바꿔 주세요' },
+          { label: '사진 10장 이상', status: 'missing', note: '사진을 10장 더 넣어 주세요' }, { label: '리뷰 등록기간', status: 'hold', note: '글 밖에서 확인할 것이에요' },
+          { label: '같은 키워드 반복 없음', status: 'hold', rule_id: 'p3', note: '이어진 두 문장에 같은 키워드가 반복돼요' }] });
       $('draft-ai').click();
-      ok('AI 초안 화면: "AI로 만든 초안이에요", 반영 한 줄, 노란 표시 하나, 초안을 점검한 결과(고칠 것 1 · 직접 볼 것 2, 우리 기준 이름표), 더 다듬기, 경험 확인 목록',
+      const items = () => all('#draft-check .draft-left li').map(li => li.textContent);
+      ok('AI 초안 화면: "AI로 만든 초안이에요", 반영 한 줄(예시 문장 바꾸기), 노란 [예시] 둘, 초안을 점검한 결과(맨 앞 고칠 것은 남은 예시 문장), 더 다듬기, 경험 확인 목록 없음',
         await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.'
-        && $('draft-progress').textContent.startsWith('가이드 항목 3개 중 2개 반영') && all('#draft-text mark.unsure').length === 1
-        && $('draft-check').querySelector('summary').textContent === '초안을 점검한 결과 · 고칠 것 1 · 직접 볼 것 2'
-        && all('#draft-check .draft-left li').length === 3 && all('#draft-check .draft-left li')[0].textContent.startsWith('고칠 것 · 사진 10장 이상')
-        && all('#draft-check .draft-left li')[2].textContent.startsWith('직접 볼 것 · 같은 키워드 반복 없음 · 참고 (우리 기준)')
-        && !all('#draft-check .draft-left li')[0].textContent.includes('우리 기준')
-        && !!$('draft-polish') && !$('draft-shape') && all('#draft-out #experience input[type="checkbox"]').length === 6);
+        && $('draft-progress').textContent === '가이드 항목 3개 중 2개 반영 · 남은 일: 예시 문장 2곳 바꾸기, 글 120자 더'
+        && all('#draft-text mark.example').map(m => m.textContent).join('|') === `${a}|${b}`
+        && $('draft-check').open && $('draft-check').querySelector('summary').textContent === '초안을 점검한 결과 · 고칠 것 2 · 직접 볼 것 2'
+        && items().length === 4 && items()[0].startsWith('고칠 것 · 예시 문장이 남아 있음') && !items()[0].includes('우리 기준')
+        && items()[3].startsWith('직접 볼 것 · 같은 키워드 반복 없음 · 참고 (우리 기준)')
+        && !!$('draft-polish') && !$('draft-shape') && !q('#draft-out #experience'));
       let copied = '';
       const realClip = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
       try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { copied = t; } } }); } catch { /* 바꿀 수 없는 브라우저 */ }
       $('draft-copy').click();
-      ok('AI 초안을 복사하면 안내가 뜨고, 복사한 글에는 "AI로 만든 초안이에요" 줄이 없음 (화면의 초안 위 표시는 그대로)',
+      ok('AI 초안을 복사하면 안내 두 줄(AI로 만든 초안, 남은 예시 문장)이 뜨고, 복사한 글에는 [예시] 표시가 남고 "AI로 만든" 줄은 없음',
         await until(() => $('draft-copied').textContent === 'AI로 만든 초안을 복사했어요. 내 경험으로 고쳐 쓴 뒤 올려 주세요.')
-        && !!$('draft-ai-mark') && (!copied || (copied.startsWith(top) && !copied.includes('AI로 만든'))));
+        && $('draft-copied-examples').textContent === '예시 문장이 2곳 남아 있어요. 내 경험으로 바꿔 주세요.'
+        && !!$('draft-ai-mark') && (!copied || (copied.startsWith(top) && copied.includes(a) && !copied.includes('AI로 만든'))));
       if (realClip) Object.defineProperty(navigator, 'clipboard', realClip); else delete navigator.clipboard;
       Api.draft = realDraft;
     }
     localStorage.removeItem('pp.aiNotice');
     S.aiNotice = false;
-    // 내 말투 카드: "내가 쓴 글만 넣었어요"에 표시해야 받고, 카드만 이 브라우저에 남겨요
+    // 내 말투 카드: "내가 쓴 글만 넣었어요"에 표시해야 받고, 카드만 이 브라우저에 남겨요 ("내 말투" 탭에서)
+    $('pane-voice').click();
     const mine = '안녕하세요 모카예요. 오늘은 동네 카페에서 라떼를 마셨어요. 진짜 고소했어요. 다음에 또 갈 거예요.';
     paste($('voice-paste'), '', mine);
     await wait();
@@ -358,6 +384,7 @@
     ok('모두 지우기는 말투 카드도 지우고, 열어 둔 캠페인의 초안 틀도 닫음',
       await until(() => !$('voice-summary')) && !localStorage.getItem('pp.style') && !$('draft-box'));
     window.confirm = realConfirm;
+    $('pane-check').click();
   }
   ok('설정은 접혀 있고 기본값으로 바로 쓸 수 있음 (사진 설명 넣기 켬, AI 끔)',
     !$('settings').open && $('opt-captions').checked && !$('use-ai').checked);
@@ -522,19 +549,7 @@
     ok('가이드 문장을 그대로 옮긴 곳은 근거 이름표가 "네이버 안내"와 "우리 기준(20자)"로 나뉨', !!copied
       && [...copied.querySelectorAll('.tag')].map(t => t.textContent).join() === '네이버 안내,우리 기준(20자)'
       && copied.querySelector('.tag.ours').textContent === '우리 기준(20자)' && !all('.tag').some(t => t.textContent === '네이버·공정위'));
-    // "내 경험이 들어갔나요": 정해진 여섯 줄. 체크해도 결과 개수는 그대로이고, 화면을 다시 그려도 체크가 남아요 (저장하지는 않아요)
-    const before = $('summary').textContent, stored = JSON.stringify(Object.keys(localStorage).sort());
-    const boxes = () => all('#experience input[type="checkbox"]');
-    const six = boxes().length === 6 && boxes().every(b => !b.checked);
-    boxes()[2].click();
-    render();
-    ok('"내 경험이 들어갔나요" 확인 목록은 여섯 줄이고, 체크해도 결과 개수가 그대로이며 저장하지 않음', six && boxes()[2].checked
-      && boxes().filter(b => b.checked).length === 1 && $('summary').textContent === before
-      && JSON.stringify(Object.keys(localStorage).sort()) === stored
-      && $('experience').textContent.includes('점검 결과가 아니에요') && !q('#experience [data-key]'));
-    boxes()[2].click();
-    // 체크는 그 글의 것이에요: 새 가이드를 읽거나 다른 캠페인을 열면 비워요 (코드의 약속은 fe/test_fe.py가 봐요)
-    ok('확인 목록의 체크를 풀면 남은 체크가 없음', boxes().every(b => !b.checked) && S.exp.size === 0);
+    ok('"내 경험이 들어갔나요" 목록은 없음 (2026-12-02 카티 결정: 남은 [예시] 안내가 그 일을 해요)', !$('experience') && !q('.experience'));
     // 서버의 안내(notices)는 결과 위에 한 줄로 보여요. 안내가 없으면 줄도 없어요
     const noNotice = !q('[data-notice]');
     S.res.result.notices = [{ kind: 'flat_paste', note: '줄바꿈과 사진 정보가 빠진 채로 붙여 넣어졌어요. 글쓰기 화면에서 다시 복사하거나 확장으로 점검해 주세요.' }];
@@ -800,13 +815,15 @@
       && !Object.values(JSON.parse(localStorage.getItem('pp.campaigns') || '{}')).some(c => c.guide === S.readGuide));
     $('draft-go-result').click();
     await settle();
-    ok('결과 화면의 "이 가이드로 초안 틀 잡기"는 처음 화면으로 돌아가 말투 카드와 초안 칸을 펼침 (예시는 저장하지 않고)', S.view === 'input'
-      && !!$('draft-box') && $('draft-box').open && $('voice').open && PromPatchVault.all().length === kept);
+    ok('결과 화면의 "이 가이드로 초안 틀 잡기"는 처음 화면의 초안 만들기 탭으로 가서 초안 칸을 펼침 (예시는 저장하지 않고)', S.view === 'input'
+      && WEBUI.pane() === 'draft' && $('pane-draft').getAttribute('aria-selected') === 'true'
+      && !!$('draft-box') && $('draft-box').open && PromPatchVault.all().length === kept);
     type($('guide'), S.guide + '\n지어낸 한 줄');
     ok('가이드를 고치면 초안 칸 대신 "가이드가 바뀌었어요" 한 줄이 보임', !$('draft-box') && $('draft-stale').textContent === '가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.');
     render();
     ok('화면을 다시 그려도 그 한 줄이 남음', !$('draft-box') && !!$('draft-stale'));
     $('new-campaign').click();
+    $('pane-check').click();                         // "이 가이드로 초안 틀 잡기"는 점검하기 탭의 가이드 칸 아래에 있어요
     const hiddenWhenEmpty = $('draft-go').hidden && !$('draft-stale');
     type($('guide'), Api.scenarios.find(x => x.id === 'sample-2').guide);
     const shownWhenTyped = !$('draft-go').hidden;

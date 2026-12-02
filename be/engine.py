@@ -81,6 +81,7 @@ BASIS = {
           "공정위 심사지침 개정(2026-06-01 시행)",
     "p8": "네이버 검색 공식블로그(2020-10-14) \"업체가 전달한 원고를 올리지 않습니다.\" "
           "몇 자부터 알릴지는 우리 기준이에요(공식 숫자 없음)",
+    "p9": "우리 기준, 공식 근거 아님: PromPatch AI 초안이 블로거가 자기 경험으로 바꿔 쓸 자리에 붙인 [예시] 표시가 남아 있어요 (2026-12-02 카티 결정)",
     "p7": "우리 기준, 공식 근거 아님: 체험단 가이드에 생성형 AI 이용을 막는 안내가 흔해요(레뷰 등). \"AI 활용\" 표시가 네이버가 붙이는 것인지는 확인 필요",
 }
 PATTERN_NOTE = "네이버·공정위가 불리하다고 밝힌 패턴이에요"     # p1 (근거가 둘 다)
@@ -1582,6 +1583,19 @@ def copied_spans(guide: str, d, conds: list[dict]) -> list[tuple[int, int]]:
     return [(at[a], at[b - 1] + 1) for a, b in runs if (b - a) - sum(wanted[a:b]) > COPY_CHARS]
 
 
+EXAMPLE_TAG = "[예시]"          # AI 초안의 예시 문장 표시 (ai/draft.py의 EXAMPLE_MARK)
+
+
+def p9(d):
+    """AI 초안의 [예시] 표시가 남아 있는지 (2026-12-02 카티 결정). 남았으면 고칠 것이에요: 블로거가 자기 경험으로 바꿔 쓸 자리라서요.
+    초안 점검과 점검 결과 모두 이 규칙을 써요. 남은 게 없으면 결과에 넣지 않아요."""
+    spans = [span("title", s, s + len(EXAMPLE_TAG)) for s in find_all(d.title or "", EXAMPLE_TAG)] \
+        + [body_span(s, s + len(EXAMPLE_TAG)) for s in find_all(d.text, EXAMPLE_TAG)]
+    if not spans:
+        return None
+    return principle("p9", "예시 문장이 남아 있음", "missing", f"예시 문장이 {len(spans)}곳 남아 있어요. 내 경험으로 바꿔 주세요", spans)
+
+
 def p8(conds, d, guide: str):
     """가이드 문장을 그대로 옮긴 곳. 고치라고 하지 않고 "직접 볼 것"으로만 알려요 (글자 수 기준이 우리 기준이라서)."""
     label = "가이드 문장을 그대로 옮긴 곳"
@@ -1827,6 +1841,9 @@ def check(conditions: dict, request: dict) -> dict:
     guide = request.get("guide_text")
     if isinstance(guide, str) and guide.strip():      # 가이드 글을 같이 보냈을 때만 (없으면 결과가 지금과 같아요)
         principles.append(p8(conds, d, guide))
+    left_over = p9(d)
+    if left_over:                                     # [예시] 표시가 남았을 때만 (없으면 결과가 지금과 같아요)
+        principles.append(left_over)
     if d.flat:
         flat_holds(conds, results, principles, d)
     # 링크 위치처럼 여러 항목이 같은 위치 객체를 나눠 쓰기도 해요. 객체마다 한 번만 바꿔요.

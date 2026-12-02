@@ -1,27 +1,5 @@
 {
-  "version": "0.5",
-  "memo": [
-    {
-      "kind": "what",
-      "text": "전포동 카페 하늘계단에서 라떼와 당근케이크를 먹음"
-    },
-    {
-      "kind": "good",
-      "text": "라떼가 고소했음"
-    },
-    {
-      "kind": "bad",
-      "text": "당근케이크는 내 입에는 조금 달았음"
-    },
-    {
-      "kind": "photo",
-      "text": "창가 자리"
-    },
-    {
-      "kind": "photo",
-      "text": "주문한 라떼"
-    }
-  ],
+  "version": "0.6",
   "style_card": {
     "version": "0.5",
     "made_from": 3,

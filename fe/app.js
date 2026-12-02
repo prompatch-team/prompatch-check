@@ -4,7 +4,7 @@
 // - 원고를 읽어 오는 부분은 reader.js, 결과를 그리는 부분은 results.js예요. 이 파일은 상태와 흐름만 맡아요.
 // - 붙여 넣은 글은 글자(textContent, value)로만 화면에 써요. 서식(HTML)으로 넣지 않고, 사진을 불러오지 않아요.
 // - 서버와 만나는 곳은 api.js뿐이에요. 이 파일에는 요청을 보내는 코드가 없어요.
-// - 경험은 대신 쓰지 않아요. 점검 결과는 무엇이 빠졌고 어디인지까지만 보여 줘요. 초안(draft.js)은 블로거의 메모와 말투로만 제안하고,
+// - 점검 결과는 무엇이 빠졌고 어디인지까지만 보여 줘요. 초안(draft.js)은 가이드와 말투 카드로 만들고, 경험 부분은 [예시]로 채워서 블로거가 자기 경험으로 바꿔 써요 (2026-12-02). 예전: 블로거의 메모와 말투로만 제안하고,
 //   메모에 없는 경험·평가는 만들지 않아요. 블로거가 직접 고쳐 써요.
 'use strict';
 
@@ -52,7 +52,6 @@ const S = {
   extra: fresh(),                   // 결과 화면의 "점검에 필요한 것"에서 받은 값
   judging: false, judgeMsg: '', judged: null, last: null, changed: null,
   aiNotice: false,                                    // 생성형 AI로 초안을 만든다는 안내를 본 적이 있는지 (저장소에서 읽어요)
-  exp: new Set(),                                     // "내 경험이 들어갔나요"에서 체크한 줄 (이 화면이 열려 있는 동안만. 저장하지 않아요)
   // 사진 확인(확장에서만): idle → running → done | need-icon(권한이 없어 건너뜀) | failed.
   // photoDone: 지난 사진 결과(패널이 열려 있는 동안만). 글의 사진이 그대로일 때만 써요 (사진을 넣거나 빼거나 바꾸면 버려요)
   photo: { state: 'idle' }, photoDone: null,
@@ -126,21 +125,23 @@ function onboard() {
     button('알겠어요', 'quiet', close, { id: 'onboard-close' }));
 }
 
-// 웹에서만: 크롬 확장 받기. 서버가 이 서버 주소를 넣어 만들어 둔 zip(/extension.zip)으로 가는 보통 링크예요 (화면 코드가 파일을 만들지 않아요).
-// 확장 패널 안(SOURCE)과 예시 모드(파일로 연 화면)에서는 보이지 않아요. 크롬 웹 스토어에는 아직 올리지 않아서 풀어서 설치해요
+// 웹에서만: 크롬 확장 받기 창. 서버가 이 서버 주소를 넣어 만들어 둔 zip(/extension.zip)으로 가는 보통 링크예요 (화면 코드가 파일을 만들지 않아요).
+// 확장 패널 안(SOURCE)과 예시 모드(파일로 연 화면)에서는 없어요. 크롬 웹 스토어에는 아직 올리지 않아서 풀어서 설치해요.
+// 2026-12-02 카티 결정: 점검하기 아래의 설치 칸을 빼고, 웹 왼쪽 메뉴의 크롬 확장 카드를 누르면 이 창이 떠요 (fe/web.js)
 const EXT_STEPS = ['받은 zip 파일을 풀어요. 푼 폴더는 지우지 말고 그대로 둬요.', '크롬 주소창에 chrome://extensions 를 입력해요.',
   '오른쪽 위의 "개발자 모드"를 켜요.', '"압축해제된 확장 프로그램을 로드합니다"를 누르고 푼 폴더를 골라요.',
   '주소창 오른쪽 퍼즐 모양을 눌러 PromPatch를 핀으로 고정해요.', '네이버 블로그 글쓰기 화면에서 PromPatch 아이콘을 눌러요.'];
 function getExtension() {
   if (SOURCE || Api.mock) return null;
-  return h('section', { class: 'get-ext', id: 'get-ext', 'aria-labelledby': 'get-ext-title' },
+  const box = h('dialog', { class: 'get-ext', id: 'get-ext', 'aria-labelledby': 'get-ext-title' },
     h('h2', { id: 'get-ext-title', text: '크롬 확장으로 쓰기' }),
     h('p', { class: 'hint', text: '네이버 블로그 글쓰기 화면 옆에서 바로 점검해요. 글을 복사해 붙여 넣지 않아도 돼요. PC 크롬에서 써요.' }),
-    h('a', { class: 'quiet', id: 'get-ext-link', href: 'extension.zip', text: '크롬 확장 프로그램 설치' }),
-    h('details', { class: 'ext-more', id: 'get-ext-steps' },
-      h('summary', { text: '설치하는 법' }),
-      h('ol', { class: 'onboard-steps' }, EXT_STEPS.map(text => h('li', { text }))),
-      h('p', { class: 'hint', text: '패널은 오른쪽 위 X로 닫아요. PromPatch 아이콘을 다시 눌러도 닫히지 않아요.' })));
+    h('a', { class: 'primary', id: 'get-ext-link', href: 'extension.zip', text: '크롬 확장 프로그램 설치' }),
+    h('h3', { text: '설치하는 법' }),
+    h('ol', { class: 'onboard-steps', id: 'get-ext-steps' }, EXT_STEPS.map(text => h('li', { text }))),
+    h('p', { class: 'hint', text: '패널은 오른쪽 위 X로 닫아요. PromPatch 아이콘을 다시 눌러도 닫히지 않아요.' }),
+    button('닫기', 'quiet', () => box.close(), { id: 'get-ext-close' }));
+  return box;
 }
 
 // 고른 캠페인의 머리: 이름, 마감일과 주요 항목, 큰 D-day (다이어리 화면). 고른 캠페인이 없으면 없어요
@@ -160,8 +161,7 @@ function openSaved(c) {
   if (typeof Draft === 'object') Draft.forget();         // 다른 캠페인의 뼈대를 보여 주지 않아요
   Object.assign(S, { original: clone(c.doc), doc: withEdits(c.doc), dropped: [], form: shownForm(c.form), readGuide: c.guide,
     aiState: c.full ? 'done' : 'failed', aiMsg: '', removed: c.doc.conditions.filter(x => S.gone.has(sig(x))).map(clone),
-    last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false, picking: false,
-    exp: new Set() });                                // 다른 캠페인의 글이라 "내 경험이 들어갔나요" 체크는 비워요
+    last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false, picking: false });
   show('input', 'check');
 }
 // 지운 캠페인이 지금 올려 둔 것이면 처음 화면을 비워요
@@ -295,7 +295,7 @@ function viewInput() {
   // 초안 칸: 보관함의 캠페인을 열었거나, 지금 가이드 칸의 가이드를 이미 읽었으면(점검했거나 예시로 해 보기) 보여 줘요 (2026-12-02).
   // 가이드를 고쳐서 닫았으면 그 자리에 "가이드가 바뀌었어요" 한 줄을 둬요
   const draftBox = typeof Draft === 'object' && VAULT && draftReady() ? Draft.view(S.doc, VOICE && VOICE.get(), {
-    copy: copyText, draft: request => Api.draft(S.doc, request), event: name => Api.event(name), guide: S.guide, experience: experienceList,
+    copy: copyText, draft: request => Api.draft(S.doc, request), event: name => Api.event(name), guide: S.guide,
     notice: { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } },
   }) : (S.draftStale && S.guide.trim() ? staleLine() : null);
   const samples = Api.mock && h('details', { class: 'samples', id: 'samples' },
@@ -315,8 +315,8 @@ function viewInput() {
   const page = [
     h('div', { class: 'intro' },
       h('h1', { id: 'page-title', tabindex: '-1', text: '내기 전에, 가이드와 내 글을 맞춰 봐요' }),
-      h('p', { class: 'lead', text: SOURCE ? '가이드를 붙여 넣고 "점검하기"를 누르면, 빠진 것과 그 자리를 짚어 드릴게요. 경험은 대신 쓰지 않아요. 초안은 내 메모로만 제안해요.'
-        : '두 칸에 붙여 넣으면, 빠진 것과 그 자리를 글 위에 짚어 드릴게요. 경험은 대신 쓰지 않아요. 초안은 내 메모로만 제안해요.' })),
+      h('p', { class: 'lead', text: SOURCE ? '가이드를 붙여 넣고 "점검하기"를 누르면, 빠진 것과 그 자리를 짚어 드릴게요. 초안은 가이드에 맞춰 만들고, 경험 부분은 [예시]로 채워 둬요.'
+        : '두 칸에 붙여 넣으면, 빠진 것과 그 자리를 글 위에 짚어 드릴게요. 초안은 가이드에 맞춰 만들고, 경험 부분은 [예시]로 채워 둬요.' })),
     S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
     onboard(),
     campHead(),
@@ -406,8 +406,7 @@ async function start() {
   if (typeof Draft === 'object') Draft.forget();         // 다른 가이드의 뼈대·초안을 보여 주지 않아요
   Object.assign(S, { doc: got.doc, original: clone(got.doc), dropped: got.dropped, form: shownForm(got.form), picking: false,
     scenario: got.scenario || S.scenario, removed: [], extra: { ...fresh(), title: S.extra.title, photo: WEBUI ? S.extra.photo : null }, last: null, changed: null, judged: null,
-    request: base.request || base, readGuide: guide, sampleGuide: null, draftStale: false, aiState: 'reading', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false,
-    exp: new Set() });                                // 새 가이드를 읽었으면 "내 경험이 들어갔나요" 체크도 비워요
+    request: base.request || base, readGuide: guide, sampleGuide: null, draftStale: false, aiState: 'reading', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false });
   await check();
   readRest({ t0, first: Math.round(performance.now() - t0) });   // 2단계: 가이드의 나머지는 AI가 읽고, 오면 이어 붙여요
 }
@@ -418,7 +417,8 @@ const staleLine = () => h('p', { class: 'hint draft-stale', id: 'draft-stale', r
 // "이 가이드로 초안 틀 잡기" (웹, 2026-12-02): 초안 칸(말투 카드 + 초안 틀 잡기)으로 내려가며 펼쳐요.
 // 이 가이드를 아직 읽지 않았으면 "보관함에 저장"과 같이 가이드를 읽어 보관함에 넣은 뒤에 펼쳐요 (가이드 읽기는 지금처럼 AI를 한 번 불러요).
 // AI 말투 초안은 지금처럼 생성형 AI 안내를 본 뒤에만 만들어요
-async function openDraftArea() {
+async function openDraftArea(then = null) {
+  if (WEBUI) WEBUI.pane('draft');                  // 웹: "초안 만들기" 탭으로 가요 (2026-12-02)
   const unfold = () => {
     show('input');
     const box = $('draft-box'), voice = $('voice');
@@ -427,6 +427,7 @@ async function openDraftArea() {
     if (voice) voice.open = true;
     ($('draft-area') || box).scrollIntoView({ block: 'start' });
     box.querySelector('summary').focus({ preventScroll: true });
+    if (then) then();
   };
   if (draftReady()) return unfold();
   if (!currentGuide().trim()) return show('input', 'guide');
@@ -442,7 +443,7 @@ async function runSample(s) {
   Object.assign(S, { guide: s.guide, base: clone(s.request), pasteInfo: null, info: null, draft: s.request.draft_text, pasted: s.request.draft_text,
     campaign: null, error: null, formPick: null, doc: clone(s.doc), original: clone(s.doc), dropped: [], form: shownForm(s.form), picking: false,
     scenario: s.id, removed: [], extra: { ...fresh(), title: s.request.title || '' }, last: null, changed: null, judged: null,
-    request: clone(s.request), readGuide: guide, sampleGuide: guide, draftStale: false, aiState: 'done', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false, exp: new Set() });
+    request: clone(s.request), readGuide: guide, sampleGuide: guide, draftStale: false, aiState: 'done', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false });
   if (typeof Draft === 'object') Draft.forget();
   S.busy = 'check';
   show('busy', 'busy-title');
@@ -1060,7 +1061,6 @@ function viewResult() {
             list => list.map(e => card(e.kind, e.r, { cls: 'row' }))))) : null)),
     h('div', { class: 'lists' },
       looseTips(loose, openTip),
-      experienceList(S.exp, id => { if (S.exp.has(id)) S.exp.delete(id); else S.exp.add(id); }),
       outside.length ? h('details', { class: 'fold', id: 'outside-list' },
         h('summary', { text: `글 밖에서 확인할 것 ${outside.length}개` }),
         h('p', { class: 'hint', text: '등록 기간처럼 글만 봐서는 알 수 없는 것이에요. 위 개수에는 넣지 않았어요.' }),
@@ -1083,7 +1083,7 @@ function viewResult() {
           error: null, readGuide: null, campaign: null, sampleGuide: null, draftStale: false,
           aiState: 'idle', aiMsg: '', edits: {}, gone: new Set(), formPick: null,
           extra: fresh(), last: null, changed: null, judged: null, selected: null, tipsOpen: false,
-          photo: { state: 'idle' }, photoDone: null, exp: new Set() });
+          photo: { state: 'idle' }, photoDone: null });
         show('input', 'page-title');
       }, { id: 'reset' })),
   ];
