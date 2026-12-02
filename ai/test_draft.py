@@ -153,6 +153,13 @@ class Tidy(unittest.TestCase):
         loose = self.run_tidy([block("photo", part("피부 재생 전후", "example"))] * 10, doc={"conditions": []})
         self.assertEqual([b["text"] for b in loose["blocks"]], [f"[사진 {i}]" for i in range(1, draft.PHOTO_LOOSE_MAX + 1)])
         self.assertEqual(loose["examples"], 0)                     # 사진 자리 줄은 예시 문장으로 세지 않아요
+        # 얼굴·피부 상태·사용 전후 비교 장면은 빼요. 가이드가 그 사진을 직접 요구했을 때만 가이드에 적힌 대로 써요 (2026-12-02 카티 결정)
+        scenes = ["아침 화장 전 얼굴 상태", "사용 전후 피부 비교", "피부결을 가까이서 찍은 모습", "손등에 바른 모습", "사용 전후 비교 사진"]
+        plain = self.run_tidy([block("photo", part(s, "example")) for s in scenes], doc={"conditions": [cond("p", "photo_count", min=5)]})
+        self.assertEqual([b["text"] for b in plain["blocks"]], ["[사진 1]", "[사진 2]", "[사진 3]", "[사진 4: 손등에 바른 모습]", "[사진 5]"])
+        asked = self.run_tidy([block("photo", part(s, "guide")) for s in scenes], doc={"conditions": [cond("p", "photo_count", min=5, subject="사용 전후 비교 사진")]})
+        self.assertEqual([b["text"] for b in asked["blocks"]][3:], ["[사진 4: 손등에 바른 모습]", "[사진 5: 사용 전후 비교 사진]"])
+        self.assertIn("사진 장면에 얼굴, 피부 상태, 사용 전후 비교는 넣지 마.", draft.SYSTEM_PROMPT)
 
     def test_guide_keywords_are_not_the_bloggers_claims(self):
         """가이드 키워드에 든 평가 낱말("추천")은 블로거의 평가가 아니에요. 키워드만 든 가이드 안내 문장은 표시하지 않아요."""
@@ -458,6 +465,17 @@ class ResearchRules(unittest.TestCase):
         self.assertEqual(texts[-1], "[지도]")                                              # 코드가 넣은 키워드 예시는 지도 앞에
         status, _ = self.verdict(doc, made)
         self.assertEqual((status["k"], status["m"]), ("kept", "kept"))
+
+    def test_bottom_map_goes_after_the_closing_and_the_tags(self):
+        """2026-12-02 카티 결정: 가이드가 "하단에 지도"를 정했으면 코드가 지도 줄을 맨 끝으로 옮겨요 (마무리 인사·태그 줄보다 뒤). 점검기 규칙은 그대로예요."""
+        conds = [cond("m", "map", position="bottom"), cond("h", "hashtag", tags=["#하늘계단카페"], pick="each")]
+        doc, made = self.made(conds, [block("text", part("라떼를 마셨어요.", "example")), block("map"), block("text", part(self.LATE, "style"))])
+        texts = [b["text"] for b in made["blocks"]]
+        self.assertEqual(texts[-3:], ["#하늘계단카페", self.LATE, "[지도]"])            # 태그 줄은 마무리 인사 앞, 지도는 맨 끝
+        status, _ = self.verdict(doc, made)
+        self.assertEqual(status["m"], "kept")
+        _, other = self.made([cond("m", "map")], [block("map"), block("text", part(self.LATE, "style"))])
+        self.assertEqual([b["text"] for b in other["blocks"]][-1], self.LATE)            # 위치를 정하지 않았으면 옮기지 않아요
 
     def test_draft_is_checked_against_the_guide_sentences(self):
         """초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검해요. 가이드 글 대신 항목에 딸린 가이드 문장을 써요."""
