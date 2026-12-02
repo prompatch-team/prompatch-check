@@ -56,6 +56,21 @@ def cut(text: str, s: dict) -> str:
     return text[s["start"]:s["end"]]
 
 
+class DisclosureKeywordShown(unittest.TestCase):
+    def test_keyword_inside_the_guide_disclosure_counts_and_is_shown(self):
+        """2026-12-02 밤 카티 결정: 가이드 협찬 문구 안의 키워드도 "N회 이상"에 세고, "협찬 문구 안 1번 포함"을 같이 보여 줘요."""
+        phrase = "달빛정원에서 음료를 무상으로 받아 쓴 글입니다"
+        doc = {"version": "0.4", "conditions": [
+            cond("keyword_count", {"keywords": ["달빛정원"], "min": 2, "pick": "any", "scope": "body"}, cid="k"),
+            cond("disclosure", {"phrase": phrase, "position": "top"}, cid="d")]}
+        for body, status in ((phrase + "\n\n달빛정원 라떼가 고소했어요.", "kept"), (phrase + "\n\n라떼가 고소했어요.", "missing")):
+            got = {r["condition_id"]: r for r in engine.check(doc, {"version": "0.4", "input_mode": "text", "draft_text": body, "title": "제목", "photo_count": 0})["results"]}
+            self.assertEqual(got["k"]["status"], status)
+            self.assertIn("협찬 문구 안 1번 포함", got["k"]["note"])
+        got = engine.check(doc, {"version": "0.4", "input_mode": "text", "draft_text": "달빛정원 라떼. 달빛정원 쿠키.", "title": "제목", "photo_count": 0})["results"]
+        self.assertNotIn("협찬 문구 안", got[0]["note"])                                   # 문구 밖에서만 썼으면 붙이지 않아요
+
+
 class Sample1(unittest.TestCase):
     """samples/draft-sample.md + criteria/sample-answer-key.md"""
 
