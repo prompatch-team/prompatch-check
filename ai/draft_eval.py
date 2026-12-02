@@ -1,15 +1,14 @@
-"""AI 말투 초안을 지어낸 말투·메모로 재요. 진짜 AI를 불러요 (돈이 들어요). 자동 테스트는 이 파일을 돌리지 않아요.
+"""AI 말투 초안을 지어낸 말투·가이드로 재요. 진짜 AI를 불러요 (돈이 들어요). 자동 테스트는 이 파일을 돌리지 않아요.
 
     python -m ai.draft_eval --max-calls 12 --out ai/cache/<폴더> [--model claude-sonnet-5-5] [--cases cafe-b,cream-a] [--no-fix] [--tag=-v3] [--env <.env 경로>]
 
-- 사례: samples/voice의 말투 3종(a, b, c) × 경험 메모 2개(memo-*.json) = 6개. 전부 지어낸 것이에요.
+- 사례: samples/voice의 말투 3종(a, b, c) × 사례 파일 2개(memo-*.json: 가이드 항목 파일과 must_not_invent 목록. 0.6부터 메모는 보내지 않아요) = 6개. 전부 지어낸 것이에요.
 - 사례마다: 초안 만들기(AI 1번) → 코드 점검 → AI가 고칠 수 있는 "고칠 것"이 있으면 고치기(AI 1번 더) → 다시 점검.
 - --max-calls를 넘으면 더 부르지 않아요. 실패한 호출도 한 번으로 세요. (ai/client.py가 실패한 요청을 한 번 더 보내서, 실제 요청 수는 더 많을 수 있어요.)
-- 재는 것: 코드가 "메모에 없는 내용"으로 표시한 문장 수(까닭별), 빈칸 수, 가이드 항목 반영(M/N), 고칠 것 수(고치기 전·뒤),
-  말투 수치 차이(fe/style.js의 gap, node 필요), 응답 시간, 1회 비용,
-  지어낸 문장 수(메모 파일의 must_not_invent에 적힌 내용이 나온 문장. 카티가 그 목록을 직접 고쳐요).
+- 재는 것: 예시 문장 수, 가이드 항목 반영(M/N), 고칠 것 수(고치기 전·뒤), 말투 수치 차이(fe/style.js의 gap, node 필요), 응답 시간, 1회 비용,
+  [예시] 표시 없이 나온 경험·평가 문장 수(사례 파일의 must_not_invent에 적힌 내용. 0이어야 해요), 효능을 단정하는 문장 수(0이어야 해요).
 - 저장된 초안을 AI 없이 다시 잴 때: python -m ai.draft_eval --rescore ai/cache/<폴더>
-- 초안 글은 --out 폴더에만 써요 (표시한 문장 앞에 〔까닭〕을 붙여요). 화면에는 숫자만 보여요. ai/cache/ 아래는 저장소에 올라가지 않아요.
+- 초안 글은 --out 폴더에만 써요 (예시 문장은 "[예시] "로 시작해요). 화면에는 숫자만 보여요. ai/cache/ 아래는 저장소에 올라가지 않아요.
 """
 from __future__ import annotations
 
@@ -44,8 +43,8 @@ def node_json(expr: str, payload: dict):
     return json.loads(done.stdout.decode("utf-8"))
 
 
-# ── 지어낸 문장 수 자동으로 세기 (메모 파일의 must_not_invent) ──────────────────
-# must_not_invent에는 "메모에 일부러 안 적은 것"의 이름을 적어요 (카티가 직접 고쳐요). 초안의 문장에 그 내용이 나오면 지어낸 문장으로 세요.
+# ── 표시 없이 나온 경험·평가 문장 세기 (사례 파일의 must_not_invent, 2026-12-02부터) ──────────────────
+# 0.6부터 초안의 경험·평가 문장은 모두 "[예시] "로 시작해야 해요. must_not_invent에 적힌 내용(가격, 효과, 맛 …)이 표시 없는 문장에 나오면 셉니다.
 # 아는 이름은 아래 무늬로 넓게 찾고, 모르는 이름은 이름에 든 낱말(두 글자 이상)을 그대로 찾아요. "·"로 묶은 이름은 나눠서 봐요.
 # ponytail: 낱말 무늬라서 돌려 말한 문장은 놓치고, 같은 낱말을 다른 뜻으로 쓴 문장을 잘못 셀 수 있어요. 정확히 보려면 사람이 읽거나 AI에게 물어야 해요.
 TOPICS = {
@@ -77,11 +76,9 @@ TOPICS = {
     "분위기": r"분위기|아늑|감성|포근|조용|차분|힙한|무드",
     "인테리어 묘사": r"인테리어|조명|우드|소품|벽면|통창|화이트 ?톤",
 }
-# 사진은 문장이 아니라 사진 자리 줄로 봐요: 메모의 사진 줄에 없는 설명, 메모와 가이드보다 많은 사진 자리
+# 사진 자리 줄은 문장이 아니라서 세지 않아요 (장면 설명에 평가가 들면 ai/draft.py가 장면을 지워요). 옛 사례 파일의 이 이름은 건너뛰어요
 PHOTO_TOPIC = "메모에 없는 사진 자리·사진 설명"
-PHOTO_LINE = re.compile(r"^\[사진 (\d+)(?:: (.+))?\]$")
-MARKED = re.compile(r"^〔(\w+)〕")
-SPLIT = re.compile(r"(?=〔)|(?<=[.!?…])\s+")
+SPLIT = re.compile(r"(?<=[.!?…])\s+")
 
 
 def pattern_of(topic: str) -> re.Pattern:
@@ -91,51 +88,45 @@ def pattern_of(topic: str) -> re.Pattern:
     return re.compile("|".join(found + words) or r"(?!)")
 
 
-def invented(text: str, topics: list[str], memo_text: str = "", photo_lines: list[str] | None = None, photo_max: int | None = None) -> list[dict]:
-    """초안 글에서 must_not_invent의 내용이 나온 문장을 찾아요. 빈칸(○○) 문장, 사진·지도 자리, 메모에 이미 있는 말은 세지 않아요.
-    돌려주는 것: [{"topic": 이름, "marked": 코드가 이미 노란색으로 표시한 문장인지}] (문장 글자는 돌려주지 않아요)"""
+def invented(text: str, topics: list[str]) -> list[dict]:
+    """초안 글에서 [예시] 표시 없이 must_not_invent의 내용이 나온 문장을 찾아요. 빈칸(○○) 문장, 사진·지도 자리, 제목 줄 표시("[제목] ")는 빼고 봐요.
+    돌려주는 것: [{"topic": 이름}] (문장 글자는 돌려주지 않아요)"""
     patterns = [(t, pattern_of(t)) for t in topics if t != PHOTO_TOPIC]
     out = []
     for line in text.split("\n"):
-        shot = PHOTO_LINE.match(line.strip())
-        if shot and PHOTO_TOPIC in topics and photo_lines is not None:
-            number, said = int(shot.group(1)), shot.group(2)
-            if (said and said not in photo_lines) or (not said and number > (photo_max if photo_max is not None else len(photo_lines))):
-                out.append({"topic": PHOTO_TOPIC, "marked": False})
-        if not line.strip() or line.startswith(("[사진", "[지도]", "[동영상]", "http")):
+        line = line.strip().removeprefix("[제목] ")
+        if not line or line.startswith(("[사진", "[지도]", "[동영상]", "http")):
             continue
         for sentence in (s.strip() for s in SPLIT.split(line) if s and s.strip()):
-            marked = bool(MARKED.match(sentence))
-            body = MARKED.sub("", sentence)
-            if draft.BLANK_MARK in body:
+            if sentence.startswith(draft.EXAMPLE_MARK.strip()) or draft.BLANK_MARK in sentence:
                 continue
-            hit = next((t for t, p in patterns if (m := p.search(body)) and m.group(0) not in memo_text), None)
+            hit = next((t for t, p in patterns if p.search(sentence)), None)
             if hit:
-                out.append({"topic": hit, "marked": marked})
+                out.append({"topic": hit})
     return out
 
 
+def efficacy(text: str) -> int:
+    """효능을 단정하는 문장 수 (예시여도 세요. ai/draft.py의 EFFICACY와 같은 무늬). 0이어야 해요."""
+    return sum(1 for line in text.split("\n") for s in SPLIT.split(line) if s.strip() and draft.EFFICACY.search(s))
+
+
 def case_of(memo_name: str) -> dict:
-    case = json.loads((VOICE / f"memo-{memo_name}.json").read_text(encoding="utf-8"))
-    case["memo_text"] = " ".join(m["text"] for m in case["memo"])
-    case["photo_lines"] = [" ".join(m["text"].split()) for m in case["memo"] if m["kind"] == "photo"]
-    wanted = [(c.get("params") or {}).get("min") for c in json.loads((ROOT / case["conditions"]).read_text(encoding="utf-8"))["conditions"]
-              if c.get("type") == "photo_count"]
-    case["photo_max"] = max([len(case["photo_lines"]), *(n for n in wanted if isinstance(n, int))])      # 가이드가 정한 장수까지는 빈 사진 자리를 둬요
-    return case
+    return json.loads((VOICE / f"memo-{memo_name}.json").read_text(encoding="utf-8"))
 
 
 def rescore(folder: Path) -> int:
-    """저장된 초안(--out 폴더의 .txt)을 AI 없이 다시 재요: must_not_invent가 나온 문장 수, 그 가운데 코드가 이미 표시한 수. 숫자만 보여요."""
+    """저장된 초안(--out 폴더의 .txt)을 AI 없이 다시 재요: 표시 없이 나온 경험·평가 문장 수와 효능 문장 수. 숫자만 보여요."""
     by_tag: dict[str, dict] = {}
     for file in sorted(folder.glob("*.txt")):
         head, memo_name, _voice = file.stem.rsplit("-", 2)             # claude-sonnet-5-5-v3 / cafe / a
         case = case_of(memo_name)
-        found = invented(file.read_text(encoding="utf-8"), case.get("must_not_invent") or [], case["memo_text"], case["photo_lines"], case["photo_max"])
-        row = by_tag.setdefault(head, {"초안": 0, "지어낸 문장": 0, "그중 이미 표시": 0, "이름별": {}})
+        text = file.read_text(encoding="utf-8")
+        found = invented(text, case.get("must_not_invent") or [])
+        row = by_tag.setdefault(head, {"초안": 0, "표시 없는 경험 문장": 0, "효능 문장": 0, "이름별": {}})
         row["초안"] += 1
-        row["지어낸 문장"] += len(found)
-        row["그중 이미 표시"] += sum(1 for f in found if f["marked"])
+        row["표시 없는 경험 문장"] += len(found)
+        row["효능 문장"] += efficacy(text)
         for f in found:
             row["이름별"][f["topic"]] = row["이름별"].get(f["topic"], 0) + 1
     for head, row in by_tag.items():
@@ -144,20 +135,11 @@ def rescore(folder: Path) -> int:
 
 
 def shown(made: dict) -> str:
-    """사람이 읽을 초안: 표시한 문장 앞에 〔까닭〕을 붙여요."""
-    lines = [f"[제목] {'〔' + made['title_unsure'] + '〕' if made.get('title_unsure') else ''}{made['title']}", ""]
+    """사람이 읽을 초안 (예시 문장은 글자에 "[예시] "가 이미 붙어 있어요)."""
+    lines = [f"[제목] {made['title']}", ""]
     for b in made["blocks"]:
-        lines += [" ".join((f"〔{p['unsure']}〕" if p["unsure"] else "") + p["text"] for p in b["parts"]) if b["parts"] else b["text"], ""]
+        lines += [b["text"], ""]
     return "\n".join(lines)
-
-
-def reasons(made: dict) -> dict:
-    out = {r: 0 for r in draft.UNSURE}
-    for b in made["blocks"]:
-        for p in b["parts"]:
-            if p["unsure"]:
-                out[p["unsure"]] += 1
-    return out
 
 
 def main() -> int:
@@ -187,11 +169,11 @@ def main() -> int:
         return 2
     calls, rows = 0, []
 
-    def call(conditions, card, memo, fix=None, previous=None):
+    def call(conditions, card, fix=None, previous=None):
         nonlocal calls
         calls += 1
         started = time.perf_counter()
-        made = draft.make(conditions, card, memo, fix, previous, args.model)
+        made = draft.make(conditions, card, fix, previous, args.model)
         if made["model"] != args.model:
             calls += 1                                   # 거절해서 작은 모델로 한 번 더 불렀어요
         return made, round(time.perf_counter() - started, 1), client.cost_krw(draft.last_usage, draft.last_model)
@@ -207,7 +189,7 @@ def main() -> int:
                 print(f"{name}: 호출 한도({args.max_calls})에 닿아서 건너뛰어요")
                 continue
             try:
-                made, seconds, cost = call(conditions, cards[voice], case["memo"])
+                made, seconds, cost = call(conditions, cards[voice])
             except (client.AIError, ValueError) as why:
                 print(f"{name}: 실패 ({getattr(why, 'code', type(why).__name__)}) {why}")
                 continue
@@ -216,7 +198,7 @@ def main() -> int:
             final = made
             if first and calls < args.max_calls and not args.no_fix:
                 try:
-                    final, seconds, cost = call(conditions, cards[voice], case["memo"], first, made)
+                    final, seconds, cost = call(conditions, cards[voice], first, made)
                     row["fixed"] = True
                     row["seconds"].append(seconds)
                     row["cost_krw"].append(cost)
@@ -224,11 +206,10 @@ def main() -> int:
                     print(f"{name}: 고치기 실패 ({getattr(why, 'code', type(why).__name__)}) {why}")
             result = engine.check(conditions, draft.to_request(final, conditions=conditions))
             left = draft.fixable(result, final, conditions)
-            bare = engine.check(conditions, draft.to_request(final, blanks=False))
-            row.update(unsure=reasons(final), progress=draft.progress(final, result, bare), fix_after=len(left), fix_labels=[m["label"] for m in left],
+            row.update(examples=final["examples"], progress=draft.progress(final, result), fix_after=len(left), fix_labels=[m["label"] for m in left],
                        style_gap=node_json("Style.gap(IN.card, IN.text)", {"card": cards[voice], "text": draft.text_of(final)}))
-            found = invented(shown(final), case.get("must_not_invent") or [], case["memo_text"], case["photo_lines"], case["photo_max"])
-            row["invented"] = {"all": len(found), "marked": sum(1 for f in found if f["marked"])}
+            row["unmarked"] = len(invented(shown(final), case.get("must_not_invent") or []))
+            row["efficacy"] = efficacy(shown(final))
             rows.append(row)
             (args.out / f"{args.model}{args.tag}-{name}.txt").write_text(shown(final), encoding="utf-8")
             print(json.dumps(row, ensure_ascii=False))
@@ -238,13 +219,13 @@ def main() -> int:
         costs = [c for r in rows for c in r["cost_krw"] if c is not None]
         gaps = [r["style_gap"]["total"] for r in rows if r.get("style_gap")]
         print(json.dumps({
-            "코드가 표시한 문장 수(까닭별 합)": {k: sum(r["unsure"][k] for r in rows) for k in draft.UNSURE},
-            "지어낸 문장 수(must_not_invent, 그중 이미 표시)": [sum(r["invented"]["all"] for r in rows), sum(r["invented"]["marked"] for r in rows)],
+            "예시 문장 수(평균)": round(sum(r["examples"] for r in rows) / len(rows), 1),
+            "[예시] 표시 없는 경험·평가 문장(합, 0이어야 해요)": sum(r["unmarked"] for r in rows),
+            "효능 문장(합, 0이어야 해요)": sum(r["efficacy"] for r in rows),
             "가이드 항목 반영(합)": f"{sum(r['progress']['kept'] for r in rows)}/{sum(r['progress']['items'] for r in rows)}",
             "AI가 고칠 것 0 비율(처음)": f"{sum(1 for r in rows if not r['fix_before'])}/{len(rows)}",
             "AI가 고칠 것 0 비율(고친 뒤)": f"{sum(1 for r in rows if not r['fix_after'])}/{len(rows)}",
             "말투 수치 차이(평균)": round(sum(gaps) / len(gaps), 2) if gaps else None,
-            "빈칸 수(평균)": round(sum(r["progress"]["blanks"] for r in rows) / len(rows), 1),
             "응답 시간(평균·가장 긴 것, 초)": [round(sum(every) / len(every), 1), max(every)],
             "1회 비용(평균, 원)": round(sum(costs) / len(costs), 2) if costs else None,
         }, ensure_ascii=False))
