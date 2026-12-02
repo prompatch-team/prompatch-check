@@ -545,12 +545,13 @@ def too_many(draft: dict, conditions: dict) -> list[dict]:
 
 def fixable(result: dict, draft: dict | None = None, conditions: dict | None = None) -> list[dict]:
     """AI에게 고쳐 달라고 할 것: 코드 점검에서 "고칠 것"으로 나온 항목의 이름과 설명.
-    글자 수와 "사진에 비해 글이 충분함"은 빼요 (메모가 짧으면 지어내지 않고는 못 채워요. 블로거가 채울 몫이에요).
+    글자 수는 빼요 (메모가 짧으면 지어내지 않고는 못 채워요. 블로거가 채울 몫이에요). "사진에 비해 글이 충분함"(p5)은 직접 볼 것이라 원래 안 들어가요.
     draft와 conditions를 주면 too_many(키워드를 정한 횟수보다 많이 쓴 항목)도 붙여요.
-    "가이드 문장을 그대로 옮긴 곳"(p8)은 점검에서는 "직접 볼 것"이지만, 초안에서는 AI가 내 말로 바꿔 쓸 수 있어서 넣어요."""
+    "가이드 문장을 그대로 옮긴 곳"(p8)과 "같은 키워드 반복"(p3)은 점검에서는 "직접 볼 것"이지만(우리 기준), 초안에서는 AI가 고쳐 쓸 수 있어서 넣어요
+    (p3: 2026-12-02 카티 결정으로 고칠 것에서 직접 볼 것이 됐어요. 다듬기 목록은 전처럼 둬요)."""
     found = [{"label": r["label"], "note": r["note"]} for r in result["results"] + result["principles"]
-             if (r["status"] == "missing" and r.get("unit") != "자" and r.get("rule_id") != "p5")      # p5: 사진에 비해 글이 충분함
-             or (r.get("rule_id") == "p8" and r["status"] == "hold")]
+             if (r["status"] == "missing" and r.get("unit") != "자")
+             or (r.get("rule_id") in ("p3", "p8") and r["status"] == "hold")]
     # 초안과 가이드 항목을 함께 주면, 키워드를 정한 횟수보다 많이 쓴 것도 넣어요 (점검에서는 고칠 것이 아니라서 따로 세요)
     return found + (too_many(draft, conditions) if draft and conditions else [])
 
