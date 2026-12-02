@@ -78,7 +78,7 @@ TOPICS = {
 }
 # 사진 자리 줄은 문장이 아니라서 세지 않아요 (장면 설명에 평가가 들면 ai/draft.py가 장면을 지워요). 옛 사례 파일의 이 이름은 건너뛰어요
 PHOTO_TOPIC = "메모에 없는 사진 자리·사진 설명"
-SPLIT = re.compile(r"(?<=[.!?…])\s+")
+SPLIT = re.compile(r"(?=\[예시\])|(?<=[.!?…])\s+")      # [예시] 표시 앞에서도 나눠요 (메모 줄과 예시 문장이 한 문단에 붙어 와요)
 
 
 def pattern_of(topic: str) -> re.Pattern:
@@ -95,7 +95,7 @@ def guide_notice(sentence: str) -> bool:
                 or draft.NUMBER.search(sentence))
 
 
-def invented(text: str, topics: list[str]) -> list[dict]:
+def invented(text: str, topics: list[str], memo_text: str = "") -> list[dict]:
     """초안 글에서 [예시] 표시 없이 must_not_invent의 내용이 나온 문장을 찾아요. 빈칸(○○) 문장, 사진·지도 자리, 제목 줄 표시("[제목] "),
     표시 없는 가이드 안내 문장(guide_notice)은 빼고 봐요. 돌려주는 것: [{"topic": 이름}] (문장 글자는 돌려주지 않아요)"""
     patterns = [(t, pattern_of(t)) for t in topics if t != PHOTO_TOPIC]
@@ -107,7 +107,7 @@ def invented(text: str, topics: list[str]) -> list[dict]:
         for sentence in (s.strip() for s in SPLIT.split(line) if s and s.strip()):
             if sentence.startswith(draft.EXAMPLE_MARK.strip()) or draft.BLANK_MARK in sentence or guide_notice(sentence):
                 continue
-            hit = next((t for t, p in patterns if p.search(sentence)), None)
+            hit = next((t for t, p in patterns if (m := p.search(sentence)) and m.group(0) not in memo_text), None)      # 메모에 적힌 말은 지어낸 것이 아니에요
             if hit:
                 out.append({"topic": hit})
     return out
