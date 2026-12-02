@@ -166,9 +166,11 @@ const PromPatchVoice = (() => {
   function groups() {
     const m = card.marks || {}, pct = e => `${e.form} ${Math.round(e.share * 100)}%`;
     return [
-      ['끝맺음', [...card.endings.slice(0, 3).map(pct), ...(card.tails || []).slice(0, 2).map(e => `끝 글자 ${pct(e)}`)]],
+      ['끝맺음', [...card.endings.slice(0, 3).map(pct), ...(card.tails || []).slice(0, 2).map(e => `끝 글자 ${pct(e)}`),
+        m.period_per_100 == null ? '' : `마침표 ${per100(m.period_per_100)}`]],
       ['자주 쓰는 인사·마무리', [card.opening ? `인사: ${card.opening}` : '', card.closing ? `마무리: ${card.closing}` : '']],
-      ['이모지·웃음 습관', [`이모지 ${per100(m.emoji_per_100)}`, ...(m.favorite_emoji || []), `ㅋㅋ·ㅎㅎ ${per100(m.laugh_per_100)}`, `느낌표 ${per100(m.exclaim_per_100)}`]],
+      ['이모지·웃음 습관', [`이모지 ${per100(m.emoji_per_100)}`, ...(m.favorite_emoji || []),
+        m.emoji_body_per_100 == null ? '' : `본문 이모지 ${per100(m.emoji_body_per_100)}`, `ㅋㅋ·ㅎㅎ ${per100(m.laugh_per_100)}`, `느낌표 ${per100(m.exclaim_per_100)}`]],
       ['문장 길이·문단', [`한 문장 ${card.sentence_length.median}자쯤`, (card.paragraph || {}).sentences_median ? `한 문단 ${card.paragraph.sentences_median}문장쯤` : '',
         (card.between_photos || {}).chars_median ? `사진 사이 ${card.between_photos.chars_median}자쯤` : '']],
       ['자주 쓰는 표현', card.phrases || []],

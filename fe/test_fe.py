@@ -928,9 +928,9 @@ class Voice(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.texts = {k: [(ROOT / "samples" / "voice" / f"{k}-{i}.txt").read_text(encoding="utf-8") for i in (1, 2, 3)] for k in "abc"}
+        cls.texts = {k: [(ROOT / "samples" / "voice" / f"{k}-{i}.txt").read_text(encoding="utf-8") for i in (1, 2, 3)] for k in "abcd"}
         expr = ("(() => { const T = " + json.dumps(cls.texts, ensure_ascii=False) + "; return {"
-                " a: Style.card(T.a), b: Style.card(T.b), c: Style.card(T.c), one: Style.card([T.a[0]]), none: Style.card(['', '[사진]']),"
+                " a: Style.card(T.a), b: Style.card(T.b), c: Style.card(T.c), d: Style.card(T.d), one: Style.card([T.a[0]]), none: Style.card(['', '[사진]']),"
                 " gap: { same: Style.gap(Style.card(T.a), T.a[0]), other: Style.gap(Style.card(T.c), T.a[0]),"
                 " blankOnly: Style.gap(Style.card(T.a), '○○(직접 적어 주세요)'), skipsBlank: Style.gap(Style.card(T.a), T.a[0] + '\\n○○(직접 적어 주세요) 합니다') },"
                 " clean: Style.clean({ phrases: ['가'.repeat(20), ...Array.from({ length: 14 }, (_, i) => '표현' + i)], opening: '나'.repeat(50),"
@@ -956,12 +956,22 @@ class Voice(unittest.TestCase):
         self.assertEqual((b["marks"]["emoji_per_100"], b["opening"], b["closing"]), (0, "", ""))
         self.assertLess(b["sentence_length"]["median"], 12)
         # c: 합쇼체, 긴 문장, 이모지 없음
-        self.assertEqual(c["endings"][0], {"form": "니다", "share": 0.9})
+        self.assertEqual(c["endings"][0], {"form": "니다", "share": 1})          # 인사·마무리 줄은 빼고 본문 문장만 세요 (2026-12-02 저녁)
         self.assertGreater(c["sentence_length"]["median"], 25)
         self.assertEqual(c["marks"]["emoji_per_100"], 0)
         self.assertGreater(c["between_photos"]["chars_median"], a["between_photos"]["chars_median"])
         for card in (a, b, c):
             self.assertEqual((card["version"], card["made_from"]), ("0.5", 3))
+
+    def test_greeting_and_closing_lines_are_not_counted_as_endings(self):
+        """훈님 확인 (2026-12-02 저녁): 마무리 "오늘 기록 끝 ✌️"의 "끝"을 끝맺음으로 셌어요. 인사·마무리 줄은 빼고 본문 문장만 세요.
+        마침표 습관과 본문 이모지(인사·마무리 줄 빼고)도 따로 세요."""
+        card = self.got["d"]
+        self.assertEqual((card["opening"], card["closing"]), ("안녕 다들", "오늘 기록 끝 ✌️"))
+        self.assertNotIn("끝", [e["form"] for e in card["tails"]] + [e["form"] for e in card["endings"]])
+        self.assertEqual(card["tails"][0]["form"], "음")
+        self.assertEqual((card["marks"]["period_per_100"], card["marks"]["emoji_body_per_100"]), (0, 0))
+        self.assertGreater(card["marks"]["emoji_per_100"], 0)
 
     def test_card_keeps_numbers_and_short_pieces_only(self):
         """원문 문장은 카드에 없어요: 30자를 넘는 줄은 하나도 들어가지 않고, 글자 값은 모두 한도 안이에요."""
@@ -1248,7 +1258,9 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("(협찬 글에는 안 써요)", voice)                              # 내돈내산 같은 제목 습관은 모아도 협찬 글에 안 써요
         self.assertIn("const made = Style.card(texts, titles);", voice)
         # 예시 문장: 노란색 표시, 복사 글에 "[예시]"가 남고, 남았으면 복사할 때 한 줄 더 알려요
-        self.assertIn("p.example ? h('mark', { class: 'example', title: EXAMPLE_NOTE, text: p.text }) : p.text", code)
+        self.assertIn("p.example ? exampleMark(p.text, words) : p.text", code)
+        self.assertIn("return h('mark', { class: 'example', title: EXAMPLE_NOTE }, at.map(s => words.includes(s) ? h('strong', { class: 'keyword', text: s }) : s));", code)
+        self.assertIn("const KEYWORD_KEEP = '굵은 글자는 가이드 키워드예요. 바꿔 쓸 때도 남겨 주세요.';", code)      # [예시] 안의 키워드는 굵게, 남겨 달라는 안내 (2026-12-02 저녁)
         self.assertIn("if (d.examples) still.textContent = examplesLeft(d.examples);", code)
         app = read("app.js")
         self.assertIn("notice: { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } },", app)

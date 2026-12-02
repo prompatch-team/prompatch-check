@@ -360,7 +360,10 @@
     // AI 초안 화면: 서버 대신 지어낸 초안 결과(0.6)를 돌려주게 하고 그려 봐요 (안내는 위에서 이미 봤어요)
     {
       const realDraft = Api.draft, top = '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.';
-      const a = '[예시] 라떼를 마셨어요.', b = '[예시] 직원분이 친절했어요.';
+      const kw = '달빛정원';       // 가이드 키워드 항목을 하나 잠깐 더해요 (아래에서 빼요)
+      S.doc.conditions.push({ id: 'c97', type: 'keyword_count', label: '키워드 1회 이상', countable: true, params: { keywords: [kw], min: 1, pick: 'any', scope: 'body' },
+        guide_quote: { text: kw, start: 0, end: kw.length } });
+      const a = '[예시] 라떼를 마셨어요.', b = `[예시] ${kw} 찾다가 알게 됐어요.`;
       Api.draft = async () => ({ version: '0.6', model: 'claude-sonnet-5-5', title: '시험 제목', examples: 2,
         blocks: [{ kind: 'text', text: top, fixed: true, parts: [{ text: top, from: ['guide'], example: false }] },
           { kind: 'text', text: `${a} ${b}`, parts: [{ text: a, from: ['example'], example: true }, { text: b, from: ['example'], example: true }] },
@@ -376,6 +379,7 @@
         await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.'
         && $('draft-progress').textContent === '가이드 항목 3개 중 2개 반영 · 남은 일: 예시 문장 2곳 바꾸기, 글 120자 더'
         && all('#draft-text mark.example').map(m => m.textContent).join('|') === `${a}|${b}`
+        && !!kw && all('#draft-text mark.example strong.keyword').map(s => s.textContent).join('|') === kw && !!$('draft-keyword-keep')      // [예시] 안의 키워드는 굵게, 남겨 달라는 안내
         && $('draft-text').textContent.includes('주차가 불편했어요.') && !all('#draft-text mark').some(m => m.textContent.includes('주차'))      // 메모에서 온 문장은 표시 없이
         && $('draft-check').open && $('draft-check').querySelector('summary').textContent === '초안을 점검한 결과 · 고칠 것 2 · 직접 볼 것 2'
         && items().length === 4 && items()[0].startsWith('고칠 것 · 예시 문장이 남아 있음') && !items()[0].includes('우리 기준')
@@ -391,6 +395,7 @@
         && !!$('draft-ai-mark') && (!copied || (copied.startsWith(top) && copied.includes(a) && !copied.includes('AI로 만든'))));
       if (realClip) Object.defineProperty(navigator, 'clipboard', realClip); else delete navigator.clipboard;
       Api.draft = realDraft;
+      S.doc.conditions = S.doc.conditions.filter(c => c.id !== 'c97');
     }
     localStorage.removeItem('pp.aiNotice');
     S.aiNotice = false;

@@ -24,6 +24,9 @@ const Draft = (() => {
   const AI_BAN = /(생성형\s*)?AI.{0,25}(금지|불가|사용하지|쓰지|이용하지)/i;
   const EXAMPLE_MARK = '[예시] ';      // 예시 문장의 맨 앞 (ai/draft.py의 EXAMPLE_MARK)
   const EXAMPLE_NOTE = '내 경험으로 바꿔 쓸 예시 문장이에요';
+  const KEYWORD_KEEP = '굵은 글자는 가이드 키워드예요. 바꿔 쓸 때도 남겨 주세요.';     // [예시] 안에 키워드가 있을 때 (2026-12-02 저녁)
+  // 협찬을 알리는 말 (ai/draft.py의 SPONSOR_WORDS와 같아요). 가이드 문구에 하나라도 있으면 가이드 문구 한 줄만 넣어요
+  const SPONSOR_WORDS = /제공|지원|협찬|원고료|소정|무상|후원|대가|광고|파트너스|수수료/;
   const AI_NOTICE = '이 기능은 생성형 AI(Claude)로 초안을 만들어요.';
   const AI_MARK = 'AI로 만든 초안이에요.';
   const AI_COPIED = 'AI로 만든 초안을 복사했어요. 내 경험으로 고쳐 쓴 뒤 올려 주세요.';       // AI 초안을 복사할 때 띄우는 안내
@@ -62,7 +65,8 @@ const Draft = (() => {
     const asked = String(p.phrase || '').trim();
     const said = c ? [(c.guide_quote || {}).text, ...(c.extra_quotes || []).map(q => q.text), p.after].filter(t => typeof t === 'string').join(' ') : '';
     const low = !!c && !!c.countable && p.position !== 'top' && BOTTOM_WORDS.test(said) && !TOP_WORDS.test(said);
-    const top = CLEAR_TERMS.some(t => flat(asked).includes(flat(t))) ? asked : FIXED_DISCLOSURE;      // '체험단'뿐인 문구는 분명한 표현이 아니에요
+    // '체험단'뿐인 문구는 분명한 표현이 아니에요. 그때만 고정 문구를 위에 한 줄 더 넣어요 (2026-12-02 저녁)
+    const top = asked && (CLEAR_TERMS.some(t => flat(asked).includes(flat(t))) || SPONSOR_WORDS.test(asked)) ? asked : FIXED_DISCLOSURE;
     return { top: asked && asked !== top && !low ? [top, asked] : [top], bottom: low ? asked || top : null };
   }
 
@@ -124,10 +128,20 @@ const Draft = (() => {
   // 서버에 보낼 초안 요청 (contracts/draft-request 0.6: 메모 없이 말투 카드와, 고치기일 때만 fix·previous)
   const requestOf = (card, more = {}) => ({ version: '0.6', style_card: card || null, ...more });
 
+  // 가이드 키워드 (키워드 횟수 항목의 낱말. 긴 것부터 찾아요)
+  const keywordsOf = doc => [...new Set(of(doc, 'keyword_count').flatMap(c => params(c).keywords || []).filter(w => typeof w === 'string' && w.trim()))]
+    .sort((a, b) => b.length - a.length);
+  // 예시 문장 하나: 노란색(mark), 그 안의 가이드 키워드는 굵게 (2026-12-02 저녁: 바꿔 쓰다 키워드를 지우지 않게)
+  function exampleMark(text, words) {
+    const at = words.length ? text.split(new RegExp(`(${words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`)) : [text];
+    return h('mark', { class: 'example', title: EXAMPLE_NOTE }, at.map(s => words.includes(s) ? h('strong', { class: 'keyword', text: s }) : s));
+  }
+  const keywordInExample = (draft, words) => draft.blocks.some(b => b.parts.some(p => p.example && words.some(w => p.text.includes(w))));
+
   // 초안 글: 문장을 글자로만 넣어요. 예시 문장은 노란색(mark)으로 ("[예시] " 글자도 그대로 보여요)
-  function body(draft) {
+  function body(draft, words = []) {
     return h('div', { class: 'draft-text', id: 'draft-text' }, draft.blocks.map(b => h('p', { class: `draft-block ${b.kind}` },
-      b.parts.length ? b.parts.map((p, i) => [i ? ' ' : null, p.example ? h('mark', { class: 'example', title: EXAMPLE_NOTE, text: p.text }) : p.text])
+      b.parts.length ? b.parts.map((p, i) => [i ? ' ' : null, p.example ? exampleMark(p.text, words) : p.text])
         : b.text)));
   }
 
@@ -192,7 +206,8 @@ const Draft = (() => {
       made.kind === 'ai' ? h('p', { class: 'draft-progress', id: 'draft-progress', text: progressLine(d.progress) }) : null,
       h('p', { class: 'draft-title', id: 'draft-title' }, '제목: ',
         String(d.title).startsWith(EXAMPLE_MARK) ? h('mark', { class: 'example', title: EXAMPLE_NOTE, text: d.title }) : d.title),
-      body(d),
+      body(d, keywordsOf(doc)),
+      keywordInExample(d, keywordsOf(doc)) ? h('p', { class: 'hint', id: 'draft-keyword-keep', text: KEYWORD_KEEP }) : null,
       (() => {
         // 복사하는 글은 초안 그대로예요 ("[예시]" 표시도 남아서 올리기 전에 눈에 띄어요. AI 표시 줄은 넣지 않아요).
         // AI 초안이면 복사한 뒤 안내를 단추 아래에 띄우고, 예시 문장이 남았으면 한 줄 더 알려요

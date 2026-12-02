@@ -596,3 +596,4 @@ mark.example { background: #FFE98A; color: inherit; padding: 0 2px; border-radiu
 /* 초안을 점검기로 본 결과 (잘 지킨 것이 아닌 항목만) */
 .draft-check { width: 100%; }
 .draft-left { margin: var(--s-2) 0; padding-left: var(--s-4); display: grid; gap: var(--s-2); }
+.draft-text mark.example strong.keyword { font-weight: 700; }

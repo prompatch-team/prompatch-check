@@ -63,7 +63,8 @@ const Style = (() => {
     const lines = String(text || '').split('\n').map(l => l.trim()).filter(l => l && !PLACE.has(l));
     return { sentences: all.length, ends, tails, emojis, words, lengths: all.map(s => Array.from(s).length), blocks: bs.map(b => b.length),
       between: betweenPhotos(text), firstLine: lines[0] || '', lastLine: lines[lines.length - 1] || '',
-      marks: { emoji: count(joined, EMOJI), laugh: count(joined, /ㅋ{2,}|ㅎ{2,}/g), exclaim: count(joined, /!/g), tilde: count(joined, /~/g), cry: count(joined, /[ㅠㅜ]+/g) } };
+      marks: { emoji: count(joined, EMOJI), laugh: count(joined, /ㅋ{2,}|ㅎ{2,}/g), exclaim: count(joined, /!/g), tilde: count(joined, /~/g), cry: count(joined, /[ㅠㅜ]+/g),
+        period: all.filter(s => /\.$/.test(s.replace(EMOJI, '').trim())).length } };      // 마침표로 끝난 문장 수 (끝의 이모지는 떼고 봐요)
   }
 
   // 인사·마무리: 글 두 개 이상에서 똑같이 나온 첫(끝) 줄만 남겨요. 한 번만 쓴 줄은 그 글의 내용이라 남기지 않아요
@@ -112,7 +113,9 @@ const Style = (() => {
       paragraph: { sentences_median: num((card.paragraph || {}).sentences_median) },
       between_photos: { chars_median: (card.between_photos || {}).chars_median == null ? null : num(card.between_photos.chars_median) },
       marks: { emoji_per_100: num(m.emoji_per_100), laugh_per_100: num(m.laugh_per_100), exclaim_per_100: num(m.exclaim_per_100),
-        tilde_per_100: num(m.tilde_per_100), cry_per_100: num(m.cry_per_100), favorite_emoji: list(m.favorite_emoji, 3, 2) },
+        tilde_per_100: num(m.tilde_per_100), cry_per_100: num(m.cry_per_100), favorite_emoji: list(m.favorite_emoji, 3, 2),
+        // 2026-12-02 저녁: 마침표 습관과 본문(인사·마무리 줄 빼고) 이모지. 예전 카드에는 없어서 null로 둬요 (초안이 맞추지 않아요)
+        period_per_100: m.period_per_100 == null ? null : num(m.period_per_100), emoji_body_per_100: m.emoji_body_per_100 == null ? null : num(m.emoji_body_per_100) },
       phrases: list(card.phrases, PHRASES, PHRASE), opening: cut(card.opening, LINE), closing: cut(card.closing, LINE),
       ...(cleanTitle(card.title) ? { title: cleanTitle(card.title) } : {}),
     };
@@ -150,7 +153,13 @@ const Style = (() => {
       const sum = key => { const out = {}; for (const m of ms) for (const [k, v] of Object.entries(m[key])) out[k] = (out[k] || 0) + v; return out; };
       const marks = sum('marks');
       const opening = repeated(ms.map(m => m.firstLine)), closing = repeated(ms.map(m => m.lastLine));
-      const tails = shares(sum('tails'), total, TAILS, 0.1);
+      // 끝맺음·마침표·본문 이모지는 인사·마무리 줄을 빼고 본문 문장만 세요 (2026-12-02 저녁: 마무리 "오늘 기록 끝"의 "끝"을 어미로 셌어요)
+      const bodyMs = texts.map(t => String(t || '').split('\n').filter(l => !l.trim() || (l.trim() !== opening && l.trim() !== closing)).join('\n'))
+        .map(measure).filter(m => m.sentences);
+      const body = bodyMs.length ? bodyMs : ms, bodyTotal = body.reduce((n, m) => n + m.sentences, 0);
+      const bodySum = key => { const out = {}; for (const m of body) for (const [k, v] of Object.entries(m[key])) out[k] = (out[k] || 0) + v; return out; };
+      const bodyMarks = bodySum('marks');
+      const tails = shares(bodySum('tails'), bodyTotal, TAILS, 0.1);
       // 자주 쓰는 표현: 글 두 개 이상(글의 절반 이상)에 나온 짧은 낱말만. 한 글에만 나온 낱말은 그 글의 주제라서 빼요.
       // 인사·마무리에 든 낱말과, 문장을 끝내는 낱말("좋았어요", "많음")은 다른 칸에 이미 있어서 빼요
       const need = Math.max(2, Math.ceil(ms.length / 2)), words = sum('words');
@@ -159,12 +168,13 @@ const Style = (() => {
         && !skip.has(w) && !tails.some(t => w.endsWith(t.form)))), PHRASES).map(([w]) => w);
       return clean({
         made_from: ms.length, sentences: total,
-        endings: shares(sum('ends'), total, ENDINGS, 0.05), tails,
+        endings: shares(bodySum('ends'), bodyTotal, ENDINGS, 0.05), tails,
         sentence_length: { median: median(ms.flatMap(m => m.lengths)) },
         paragraph: { sentences_median: median(ms.flatMap(m => m.blocks)) },
         between_photos: { chars_median: median(ms.flatMap(m => m.between)) },
         marks: { emoji_per_100: per100(marks.emoji, total), laugh_per_100: per100(marks.laugh, total), exclaim_per_100: per100(marks.exclaim, total),
-          tilde_per_100: per100(marks.tilde, total), cry_per_100: per100(marks.cry, total), favorite_emoji: top(sum('emojis'), 3).map(([e]) => e) },
+          tilde_per_100: per100(marks.tilde, total), cry_per_100: per100(marks.cry, total), favorite_emoji: top(sum('emojis'), 3).map(([e]) => e),
+          period_per_100: per100(bodyMarks.period, bodyTotal), emoji_body_per_100: per100(bodyMarks.emoji, bodyTotal) },
         phrases, opening, closing, title: titleHabits(titles),
       });
     },
