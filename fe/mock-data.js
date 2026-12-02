@@ -1147,7 +1147,22 @@ const MOCK = {
        "draft_spans": []
       }
      ],
-     "tips": [],
+     "tips": [
+      {
+       "tip_id": "a1",
+       "kind": "title_pick",
+       "group": "click",
+       "grade": "C",
+       "label": "제목 추천",
+       "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
+       "templates": [],
+       "draft_spans": [],
+       "suggest": {
+        "field": "title",
+        "text": "[체험] 녹차스틱 ○○ ○○ 좋았던 후기"
+       }
+      }
+     ],
      "keyword_view": {
       "rows": [
        {
@@ -2125,6 +2140,20 @@ const MOCK = {
      "tips": [
       {
        "tip_id": "a1",
+       "kind": "title_pick",
+       "group": "click",
+       "grade": "C",
+       "label": "제목 추천",
+       "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
+       "templates": [],
+       "draft_spans": [],
+       "suggest": {
+        "field": "title",
+        "text": "[뷰티] 수분크림 추천 ○○ 찾는 분께 ○○ 해 본 ○○ 좋았던 ○○ 후기"
+       }
+      },
+      {
+       "tip_id": "a2",
        "kind": "heads",
        "group": "search",
        "grade": "A",
@@ -2407,6 +2436,20 @@ const MOCK = {
     "tips": [
      {
       "tip_id": "a1",
+      "kind": "title_pick",
+      "group": "click",
+      "grade": "C",
+      "label": "제목 추천",
+      "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
+      "templates": [],
+      "draft_spans": [],
+      "suggest": {
+       "field": "title",
+       "text": "[뷰티] 수분크림 추천 ○○ 찾는 분께 ○○ 해 본 ○○ 좋았던 이슬결 수분크림 후기"
+      }
+     },
+     {
+      "tip_id": "a2",
       "kind": "heads",
       "group": "search",
       "grade": "A",
@@ -3152,6 +3195,40 @@ const MOCK = {
       },
       {
        "tip_id": "a1",
+       "kind": "title_front",
+       "group": "search",
+       "grade": "C",
+       "label": "키워드는 제목 앞쪽에",
+       "note": "제목에서 키워드가 14번째 글자부터 나와요. 앞쪽으로 옮기는 걸 권해요. \"아침 선식\"을 맨 앞에 두는 블로거가 많아요",
+       "templates": [],
+       "draft_spans": [
+        {
+         "start": 13,
+         "end": 18,
+         "field": "title"
+        }
+       ],
+       "suggest": {
+        "field": "title",
+        "text": "아침 선식 바쁜 아침에 챙겨 먹는 , 새벽곡물 한 달 후기"
+       }
+      },
+      {
+       "tip_id": "a2",
+       "kind": "title_pick",
+       "group": "click",
+       "grade": "C",
+       "label": "제목 추천",
+       "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
+       "templates": [],
+       "draft_spans": [],
+       "suggest": {
+        "field": "title",
+        "text": "[체험] 아침 선식 ○○ ○○ 좋았던 후기"
+       }
+      },
+      {
+       "tip_id": "a3",
        "kind": "heads",
        "group": "search",
        "grade": "A",
@@ -3468,6 +3545,40 @@ const MOCK = {
      },
      {
       "tip_id": "a1",
+      "kind": "title_front",
+      "group": "search",
+      "grade": "C",
+      "label": "키워드는 제목 앞쪽에",
+      "note": "제목에서 키워드가 14번째 글자부터 나와요. 앞쪽으로 옮기는 걸 권해요. \"아침 선식\"을 맨 앞에 두는 블로거가 많아요",
+      "templates": [],
+      "draft_spans": [
+       {
+        "start": 13,
+        "end": 18,
+        "field": "title"
+       }
+      ],
+      "suggest": {
+       "field": "title",
+       "text": "아침 선식 바쁜 아침에 챙겨 먹는 , 새벽곡물 한 달 후기"
+      }
+     },
+     {
+      "tip_id": "a2",
+      "kind": "title_pick",
+      "group": "click",
+      "grade": "C",
+      "label": "제목 추천",
+      "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
+      "templates": [],
+      "draft_spans": [],
+      "suggest": {
+       "field": "title",
+       "text": "[체험] 아침 선식 ○○ ○○ 좋았던 후기"
+      }
+     },
+     {
+      "tip_id": "a3",
       "kind": "heads",
       "group": "search",
       "grade": "A",
