@@ -1176,7 +1176,9 @@ def advice(result: dict) -> list[dict]:
     """초안 아래 조언 (2026-12-02 밤): 초안을 점검한 결과의 조언 카드(검색에 잘 뜨게·더 많이 눌리게)를 그대로 옮겨요. 새 규칙을 따로 만들지 않아요.
     가이드와 부딪히는 카드는 점검기가 이미 내지 않아요."""
     keep = ("kind", "group", "grade", "label", "note", "suggest")
-    return [{k: t[k] for k in keep if k in t} for t in result.get("tips") or [] if t.get("group") in ("search", "click")]
+    # 제목 추천 틀은 빼요: 초안 제목은 이미 습관을 따랐고, 초안 화면에서 누르면 제목이 ○○ 틀로 바뀌어요 (2026-12-02 밤)
+    return [{k: t[k] for k in keep if k in t} for t in result.get("tips") or []
+            if t.get("group") in ("search", "click") and t.get("kind") != "title_pick"]
 
 
 def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, previous: dict | None = None,
@@ -1234,6 +1236,11 @@ def title_problem(title: str, conditions: dict, text: str) -> str | None:
                 return "keyword"
     if promise_gaps(title, draft, conditions):
         return "not_in_post"
+    # 가이드의 금지어·쓰면 안 되는 표기가 제목에 있으면 주지 않아요. 점검기의 판정을 그대로 써요 (2026-12-02 밤)
+    ids = {c.get("id") for c in conditions.get("conditions") or [] if c.get("type") in ("banned_terms", "exact_phrase")}
+    if ids and any(r["condition_id"] in ids and r["status"] == "missing" and any(s.get("field") == "title" for s in r["draft_spans"])
+                   for r in rules.check(conditions, to_request(draft, conditions=conditions))["results"]):
+        return "banned"
     return None
 
 

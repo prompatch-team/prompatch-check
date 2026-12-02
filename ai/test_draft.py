@@ -966,3 +966,4 @@ class AdviceUnderDraft(unittest.TestCase):
         got = draft.advice(engine.check(doc, draft.to_request(made, conditions=doc)))
         front = next(a for a in got if a["kind"] == "title_front")
         self.assertEqual((front["group"], front["suggest"]["text"]), ("search", "[리뷰] 녹차 한 달 동안 마셔 본 후기"))
+        self.assertNotIn("title_pick", [a["kind"] for a in got])      # 제목 추천 틀은 초안 아래에 넣지 않아요 (눌러도 초안 제목이 틀로 바뀌지 않게)
