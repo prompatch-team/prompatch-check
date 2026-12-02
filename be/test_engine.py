@@ -2082,3 +2082,14 @@ class TitlePick(unittest.TestCase):
     def test_hidden_when_the_guide_sets_the_title(self):
         said = dict(cond("title_keyword", {"keywords": ["녹차"]}), guide_quote={"text": "제목은 '후기'로 끝나게 써 주세요", "start": 0, "end": 17})
         self.assertIsNone(self.pick([said]))
+        other = dict(cond("judgment", {"question": "제목 모양"}), countable=False, guide_quote={"text": "제목은 짧게 써 주세요", "start": 0, "end": 11})
+        self.assertIsNone(self.pick([other]))
+
+    def test_shown_when_the_guide_only_asks_for_keywords_in_the_title(self):
+        # "제목 및 #태그에 넣어주세요"는 제목 모양을 정한 게 아니에요. 예시 가이드 셋 모두 카드가 나와야 해요
+        for n in ("-2", "-3", "-4"):
+            doc = json.loads((ROOT / "contracts" / f"conditions.example{n}.json").read_text(encoding="utf-8"))
+            kinds = [t["kind"] for t in engine.check(doc, req("본문이에요.", title="다녀온 날 후기"))["tips"]]
+            self.assertEqual("title_pick" in kinds, n != "-2", n)          # -2는 제품명 표기를 제목에 정해서 숨겨요
+        said = dict(cond("title_keyword", {"keywords": ["녹차"]}), label="제목에 키워드", guide_quote={"text": "녹차를 제목 및 #태그에 넣어주세요", "start": 0, "end": 18})
+        self.assertIsNotNone(self.pick([said]))

@@ -215,8 +215,14 @@ class TitleApi(ServerCase):
         self.assertTrue(r.json()["frame"])
 
     def test_bad_titles_are_not_given(self):
-        for bad in ("전포동 카페 하늘계단 내돈내산 후기", "역대급 전포동 카페 하늘계단 후기", "전포동 카페 하늘계단 루프탑 야경 후기"):
-            r = self.ask(bad)
+        doc = json.loads((ROOT / "contracts" / "conditions.example.json").read_text(encoding="utf-8"))
+        doc["conditions"].append({"id": "x1", "type": "banned_terms", "label": "쓰면 안 되는 말", "countable": True,
+                                  "params": {"terms": ["최고"], "category": None, "scope": "title_and_body"},
+                                  "guide_quote": {"text": "최고라는 말은 쓰지 마세요.", "start": 0, "end": 15}})
+        self.assertEqual(self.ask("전포동 카페 하늘계단 후기", doc).json()["title"], "전포동 카페 하늘계단 후기")
+        for bad, conds in (("전포동 카페 하늘계단 내돈내산 후기", None), ("역대급 전포동 카페 하늘계단 후기", None),
+                           ("전포동 카페 하늘계단 루프탑 야경 후기", None), ("전포동 카페 하늘계단 최고 후기", doc)):      # 끝: 가이드 금지어
+            r = self.ask(bad, conds)
             self.assertEqual(r.status_code, 200, r.text)
             self.assertIsNone(r.json()["title"], bad)
             self.assertIn("직접 써 주세요", r.json()["note"])

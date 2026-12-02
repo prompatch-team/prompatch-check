@@ -1675,6 +1675,9 @@ INTRO_LINES = 3
 FIRST_LINE_FRAME = "결론부터 말하면, ○○이 가장 좋았어요."      # 제안 첫 줄 (빈칸 틀. 블로거가 채워요)
 # 가이드가 그 자리를 정했는지 보는 낱말 (애매하면 카드를 숨겨요. 가이드가 먼저)
 GUIDE_TITLE = re.compile(r"제목")
+# 키워드·태그 항목은 "제목에 키워드를 넣어 주세요"처럼 늘 제목을 말해요. 그건 제목 모양을 정한 게 아니라서, 모양을 말할 때만 숨겨요 (2026-12-02 밤)
+TITLE_SHAPE = re.compile(r"제목.{0,20}(형식|양식|틀|말머리|시작|끝나|끝맺|\[|\+|순서)|제목\s*[:：]")
+WORD_ITEMS = ("title_keyword", "keyword_count", "hashtag")
 GUIDE_OPENING = re.compile(r"첫\s*(문단|줄|문장|부분)|도입|서두|시작\s*(부분|문단)|인사")
 GUIDE_COVER = re.compile(r"대표\s*(사진|이미지)|썸네일|첫\s*(번째\s*)?(사진|이미지)")
 NUM_UNIT = re.compile(r"\d[\d,.]*\s?(?:원|분|시간|일|주|개월|년|개|가지|곳|번|장|명|층|kg|g|ml|mL|%|cm|평)")
@@ -1801,7 +1804,8 @@ def advice(conds: list[dict], d: Draft) -> list[dict]:
     """조언 카드 (내 글에 맞춘 것만). 판정을 바꾸지 않아요. 가이드와 부딪히면 그 카드는 내지 않아요 (가이드가 먼저).
     suggest가 있으면 화면이 "이렇게 바꿔 볼 수도 있어요"로 보여 주고, 블로거가 누를 때만 바꿔 넣어요."""
     out = []
-    title_rule = title_fixed(conds) or guide_says(conds, GUIDE_TITLE)
+    title_rule = (title_fixed(conds) or guide_says([c for c in conds if c["type"] not in WORD_ITEMS], GUIDE_TITLE)
+                  or guide_says([c for c in conds if c["type"] in WORD_ITEMS], TITLE_SHAPE))
 
     def add(kind, group, grade, label, note, spans=(), suggest=None):
         spans, note = capped(list(spans), note)
