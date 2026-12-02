@@ -930,7 +930,7 @@ class Voice(unittest.TestCase):
     def setUpClass(cls):
         cls.texts = {k: [(ROOT / "samples" / "voice" / f"{k}-{i}.txt").read_text(encoding="utf-8") for i in (1, 2, 3)] for k in "abcd"}
         expr = ("(() => { const T = " + json.dumps(cls.texts, ensure_ascii=False) + "; return {"
-                " a: Style.card(T.a), b: Style.card(T.b), c: Style.card(T.c), d: Style.card(T.d), one: Style.card([T.a[0]]), none: Style.card(['', '[사진]']),"
+                " a: Style.card(T.a), b: Style.card(T.b), c: Style.card(T.c), d: Style.card(T.d), dTitled: Style.card(T.d.map((t, i) => `제목 ${i} 기록\n` + t)), one: Style.card([T.a[0]]), none: Style.card(['', '[사진]']),"
                 " gap: { same: Style.gap(Style.card(T.a), T.a[0]), other: Style.gap(Style.card(T.c), T.a[0]),"
                 " blankOnly: Style.gap(Style.card(T.a), '○○(직접 적어 주세요)'), skipsBlank: Style.gap(Style.card(T.a), T.a[0] + '\\n○○(직접 적어 주세요) 합니다') },"
                 " clean: Style.clean({ phrases: ['가'.repeat(20), ...Array.from({ length: 14 }, (_, i) => '표현' + i)], opening: '나'.repeat(50),"
@@ -972,6 +972,8 @@ class Voice(unittest.TestCase):
         self.assertEqual(card["tails"][0]["form"], "음")
         self.assertEqual((card["marks"]["period_per_100"], card["marks"]["emoji_body_per_100"]), (0, 0))
         self.assertGreater(card["marks"]["emoji_per_100"], 0)
+        # 제목을 첫 줄에 같이 붙여 넣어도(인사가 둘째 줄) 글마다 같은 줄은 끝맺음에 안 들어가요
+        self.assertNotIn("들", [e["form"] for e in self.got["dTitled"]["tails"]])
 
     def test_card_keeps_numbers_and_short_pieces_only(self):
         """원문 문장은 카드에 없어요: 30자를 넘는 줄은 하나도 들어가지 않고, 글자 값은 모두 한도 안이에요."""

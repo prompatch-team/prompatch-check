@@ -154,7 +154,10 @@ const Style = (() => {
       const marks = sum('marks');
       const opening = repeated(ms.map(m => m.firstLine)), closing = repeated(ms.map(m => m.lastLine));
       // 끝맺음·마침표·본문 이모지는 인사·마무리 줄을 빼고 본문 문장만 세요 (2026-12-02 저녁: 마무리 "오늘 기록 끝"의 "끝"을 어미로 셌어요)
-      const bodyMs = texts.map(t => String(t || '').split('\n').filter(l => !l.trim() || (l.trim() !== opening && l.trim() !== closing)).join('\n'))
+      // 글 두 개 이상에 똑같이 나온 줄(인사·마무리 같은 틀)도 빼요. 첫 줄이 제목이라 인사가 둘째 줄일 때도 빠져요
+      const seenIn = {};
+      for (const t of texts) for (const l of new Set(String(t || '').split('\n').map(x => x.trim()).filter(x => x && !PLACE.has(x)))) seenIn[l] = (seenIn[l] || 0) + 1;
+      const bodyMs = texts.map(t => String(t || '').split('\n').filter(l => !l.trim() || PLACE.has(l.trim()) || (l.trim() !== opening && l.trim() !== closing && !(seenIn[l.trim()] >= 2))).join('\n'))
         .map(measure).filter(m => m.sentences);
       const body = bodyMs.length ? bodyMs : ms, bodyTotal = body.reduce((n, m) => n + m.sentences, 0);
       const bodySum = key => { const out = {}; for (const m of body) for (const [k, v] of Object.entries(m[key])) out[k] = (out[k] || 0) + v; return out; };

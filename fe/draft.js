@@ -26,7 +26,7 @@ const Draft = (() => {
   const EXAMPLE_NOTE = '내 경험으로 바꿔 쓸 예시 문장이에요';
   const KEYWORD_KEEP = '굵은 글자는 가이드 키워드예요. 바꿔 쓸 때도 남겨 주세요.';     // [예시] 안에 키워드가 있을 때 (2026-12-02 저녁)
   // 협찬을 알리는 말 (ai/draft.py의 SPONSOR_WORDS와 같아요). 가이드 문구에 하나라도 있으면 가이드 문구 한 줄만 넣어요
-  const SPONSOR_WORDS = /제공|지원|협찬|원고료|소정|무상|후원|대가|광고|파트너스|수수료/;
+  const SPONSOR_WORDS = /제공\s*받|지원\s*받|협찬|원고료|소정|무상|후원|대가|광고|파트너스|수수료/;
   const AI_NOTICE = '이 기능은 생성형 AI(Claude)로 초안을 만들어요.';
   const AI_MARK = 'AI로 만든 초안이에요.';
   const AI_COPIED = 'AI로 만든 초안을 복사했어요. 내 경험으로 고쳐 쓴 뒤 올려 주세요.';       // AI 초안을 복사할 때 띄우는 안내

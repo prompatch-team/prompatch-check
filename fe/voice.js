@@ -181,9 +181,9 @@ const PromPatchVoice = (() => {
   function titleChips() {
     const t = card.title;
     if (!t) return ['제목을 함께 붙여 넣으면 모아요'];
-    return [t.bracket >= 0.5 ? '대괄호 [ ]로 시작' : '', ...t.separators.map(s => `구분 기호 ${s}`),
-      ...t.tails.map(w => (/내\s*돈\s*내\s*산/.test(w) ? `끝맺음 "${w}" (협찬 글에는 안 써요)` : `끝맺음 "${w}"`)), t.emoji >= 0.5 ? '이모지 씀' : '',
-      `제목 ${t.made_from}개에서`];
+    const got = [t.bracket >= 0.5 ? '대괄호 [ ]로 시작' : '', ...t.separators.map(s => `구분 기호 ${s}`),
+      ...t.tails.map(w => (/내\s*돈\s*내\s*산/.test(w) ? `끝맺음 "${w}" (협찬 글에는 안 써요)` : `끝맺음 "${w}"`)), t.emoji >= 0.5 ? '이모지 씀' : ''].filter(Boolean);
+    return [...(got.length ? got : ['눈에 띄는 습관 없음']), `제목 ${t.made_from}개에서`];      // 모은 습관이 없을 때 숫자만 덩그러니 두지 않아요
   }
   function cardView() {
     const again = () => { note = '내 글을 위 칸에 다시 붙여 넣으면 새 카드로 바꿔요.'; redraw(); const p = document.getElementById('voice-paste'); if (p) p.focus(); };
