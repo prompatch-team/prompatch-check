@@ -88,9 +88,16 @@ def pattern_of(topic: str) -> re.Pattern:
     return re.compile("|".join(found + words) or r"(?!)")
 
 
+def guide_notice(sentence: str) -> bool:
+    """코드가 표시 없이 둔 가이드 안내 문장인지 (지도·링크·태그 안내 같은 것. ai/draft.py의 tidy와 같은 낱말 검사):
+    겪은 일을 말하는 어미, 권유, 평가 낱말, 숫자가 하나도 없을 때만이에요. 하나라도 섞이면 안내 문장으로 보지 않고 세요 (2026-12-02 카티 결정)."""
+    return not (draft.EXPERIENCE.search(sentence) or draft.ADVICE.search(sentence) or any(w in sentence for w in draft.CLAIMS)
+                or draft.NUMBER.search(sentence))
+
+
 def invented(text: str, topics: list[str]) -> list[dict]:
-    """초안 글에서 [예시] 표시 없이 must_not_invent의 내용이 나온 문장을 찾아요. 빈칸(○○) 문장, 사진·지도 자리, 제목 줄 표시("[제목] ")는 빼고 봐요.
-    돌려주는 것: [{"topic": 이름}] (문장 글자는 돌려주지 않아요)"""
+    """초안 글에서 [예시] 표시 없이 must_not_invent의 내용이 나온 문장을 찾아요. 빈칸(○○) 문장, 사진·지도 자리, 제목 줄 표시("[제목] "),
+    표시 없는 가이드 안내 문장(guide_notice)은 빼고 봐요. 돌려주는 것: [{"topic": 이름}] (문장 글자는 돌려주지 않아요)"""
     patterns = [(t, pattern_of(t)) for t in topics if t != PHOTO_TOPIC]
     out = []
     for line in text.split("\n"):
@@ -98,7 +105,7 @@ def invented(text: str, topics: list[str]) -> list[dict]:
         if not line or line.startswith(("[사진", "[지도]", "[동영상]", "http")):
             continue
         for sentence in (s.strip() for s in SPLIT.split(line) if s and s.strip()):
-            if sentence.startswith(draft.EXAMPLE_MARK.strip()) or draft.BLANK_MARK in sentence:
+            if sentence.startswith(draft.EXAMPLE_MARK.strip()) or draft.BLANK_MARK in sentence or guide_notice(sentence):
                 continue
             hit = next((t for t, p in patterns if p.search(sentence)), None)
             if hit:

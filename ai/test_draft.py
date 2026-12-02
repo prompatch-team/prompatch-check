@@ -275,9 +275,14 @@ class Unmarked(unittest.TestCase):
             "[예시] 라떼는 5,500원이었어요. 직원분이 친절했어요. [예시] 다음에 또 가고 싶어요.",
             "[사진 1: 주차장 앞]",                                          # 사진 자리는 세지 않아요
             "주차는 건물 뒤에 했어요.",
-            "분위기 맛집이라 인생 카페였어요."])
+            "분위기 맛집이라 인생 카페였어요.",
+            "전포동 카페 위치는 아래 지도에서 확인할 수 있어요.",       # 표시 없는 가이드 안내 문장은 세지 않아요
+            "위치는 역에서 5분 거리라 아래 지도에서 볼 수 있어요.",      # 안내 문장이어도 숫자가 섞이면 세요
+            "구매는 아래 링크에서 볼 수 있는데 가격이 괜찮았어요."])    # 평가가 섞이면 세요
         topics = ["가격", "직원·응대", "주차", "재방문 의사", "분위기 맛집", draft_eval.PHOTO_TOPIC]
-        self.assertEqual([f["topic"] for f in draft_eval.invented(text, topics)], ["직원·응대", "주차", "분위기 맛집"])
+        self.assertEqual([f["topic"] for f in draft_eval.invented(text, topics)], ["직원·응대", "주차", "분위기 맛집", "가격"])
+        self.assertEqual(len(draft_eval.invented("위치는 역에서 5분 거리라 아래 지도에서 볼 수 있어요.", ["위치·가는 길"])), 1)
+        self.assertEqual(draft_eval.invented("전포동 카페 위치는 아래 지도에서 확인할 수 있어요.", ["위치·가는 길"]), [])
         self.assertEqual(draft_eval.invented(text, []), [])
         self.assertEqual(draft_eval.efficacy("[예시] 미백과 주름에 좋다고 해요.\n촉촉했어요."), 1)      # 효능은 예시여도 세요
         for name in ("cafe", "cream"):                              # 지금 든 목록(임시)의 이름을 모두 알아봐요
