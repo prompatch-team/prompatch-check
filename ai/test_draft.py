@@ -368,9 +368,10 @@ class Make(unittest.TestCase):
             got = draft.make(DOC, CARD)
         self.assertEqual(len(calls), 1)
         texts = [b["text"] for b in got["blocks"]]
+        parts = [p["text"] for b in got["blocks"] for p in b["parts"]]
         self.assertEqual(texts[0], "업체로부터 음료를 제공받아 작성한 글입니다")
-        self.assertIn(EX + "분위기가 아늑했어요.", texts)
-        self.assertEqual(sum(1 for t in texts if t.startswith(EX + "하늘계단 카페 ")), 2)      # 모자란 키워드 횟수는 코드가 고정 틀의 예시 문단으로
+        self.assertIn(EX + "분위기가 아늑했어요.", parts)
+        self.assertEqual(sum(1 for t in parts if t.startswith(EX + "하늘계단 카페 ")), 2)      # 모자란 키워드 횟수는 코드가 고정 틀의 예시 문장으로
         self.assertEqual((got["examples"], got["model"]), (3, "claude-sonnet-5-5"))
         self.assertEqual((draft.last_usage, draft.last_model), ({"input_tokens": 10, "output_tokens": 5}, "claude-sonnet-5-5"))
 
@@ -426,7 +427,8 @@ class ResearchRules(unittest.TestCase):
     def test_prompt_says_how_not_to_read_like_an_ad(self):
         for rule in ("광고 문장처럼 쓰지 마.", "아쉬운 점 예시도 하나쯤 둬.", "사라고 권하는 말은 쓰지 마.",
                      "<conditions>의 항목 이름(label)과 안내 문장을 글에 옮겨 쓰지 마.", "키워드와 제품 이름을 나란히 늘어놓지 마",
-                     "본문에는 정해진 횟수만큼만 써.", "횟수가 정해져 있지 않은 키워드는 본문에 두세 번까지만 써.",
+                     "본문에는 정해진 횟수 이상 쓰되, 그 두 배는 넘지 마", "횟수가 정해져 있지 않은 키워드는 본문에 두세 번까지만 써.",
+                     "키워드는 따로 떨어진 한 줄로 넣지 말고 앞뒤 문장 흐름 안에 자연스럽게 넣어.",
                      "같은 이모지를 연달아 세 번 넘게 쓰지 마."):
             self.assertIn(rule, draft.SYSTEM_PROMPT, rule)
         self.assertNotIn("코드가 맨 위에 넣어", draft.SYSTEM_PROMPT)
@@ -461,7 +463,7 @@ class ResearchRules(unittest.TestCase):
         doc, made = self.made(
             [cond("k", "keyword_count", keywords=["하늘계단 카페"], min=2, pick="any", scope="body")],
             [block("text", part("하늘계단 카페라서 골랐어요.", "example"), part("라떼가 고소했어요 👍", "example")), block("text", part("케이크는 조금 달았어요.", "example"))])
-        texts = [b["text"] for b in made["blocks"]]
+        texts = [p["text"] for b in made["blocks"] for p in b["parts"]]                      # 문장 차례로 봐요 (예시 문단에 이어 붙어요. 2026-12-02 저녁)
         at = next(i for i, t in enumerate(texts) if t.startswith(EX + "하늘계단 카페 "))
         self.assertNotIn("하늘계단 카페", texts[at - 1])
         self.assertTrue(at == len(texts) - 1 or "하늘계단 카페" not in texts[at + 1])
@@ -469,12 +471,13 @@ class ResearchRules(unittest.TestCase):
         self.assertEqual((status["k"], status["p3"]), ("kept", "kept"))
 
     def test_keywords_go_in_only_as_often_as_the_guide_says(self):
-        """2026-12-01 카티 결정: 키워드는 가이드가 정한 횟수만큼만. 가이드에 횟수가 없으면 3번까지 (우리 기준). 넘으면 "더 다듬기"에 넣어요."""
+        """가이드가 "N회 이상"이면 우리 기준은 그 2배까지 (점검 p3와 같은 배수. 2026-12-02 저녁 카티 결정: 줄이라는 말이 가이드 최소를 밑돌지 않게).
+        가이드에 횟수가 없으면 3번까지 (우리 기준). 넘으면 "더 다듬기"에 넣어요."""
         # 태그 줄("#하늘계단카페")의 키워드는 본문 횟수로 세지 않아요
         say = lambda n: [block("text", part(f"하늘계단카페 {i}번째 이야기예요.", "example")) for i in range(n)] + [block("text", part("#하늘계단카페", "guide"))]
         counted = [cond("k", "keyword_count", keywords=["하늘계단카페", "전포카페"], min=2, pick="any", scope="body")]
         loose = [cond("t", "title_keyword", keywords=["하늘계단카페"], pick="any")]
-        for conds, blocks, want in ((counted, say(2), None), (counted, say(3), '"하늘계단카페"가 본문에 많이 나와요 (지금 3번 · 가이드 2번 이상). 가이드가 정한 2번만 남기고 줄여 주세요.'),
+        for conds, blocks, want in ((counted, say(2), None), (counted, say(4), None), (counted, say(5), '"하늘계단카페"가 본문에 많이 나와요 (지금 5번 · 가이드 2번 이상). 4번까지로 줄여 주세요.'),
                                     (loose, say(3), None), (loose, say(4), '"하늘계단카페"가 본문에 많이 나와요 (지금 4번 · 가이드에 횟수 없음). 3번까지만 넣어 주세요.')):
             doc, made = self.made(conds, blocks)
             got = draft.too_many(made, doc)
@@ -492,7 +495,7 @@ class ResearchRules(unittest.TestCase):
 
     def test_check_result_goes_along_with_the_draft(self):
         """초안을 점검기로 본 결과를 같이 보여 줘요: 잘 지킨 것이 아닌 항목만, 이름·상태·설명으로. 남은 예시 문장(p9)이 맨 앞이에요."""
-        say = [block("text", part(f"하늘계단카페 {i}번째 이야기예요.", "example")) for i in range(3)]
+        say = [block("text", part(f"하늘계단카페 {i}번째 이야기예요.", "example")) for i in range(5)]
         doc, made = self.made([cond("k", "keyword_count", keywords=["하늘계단카페"], min=2, pick="any", scope="body"), cond("n", "length", min=300, count_spaces=False),
                                cond("o", "outside_draft", countable=False, what="기간")], say)
         _, result = self.verdict(doc, made)
@@ -506,8 +509,8 @@ class ResearchRules(unittest.TestCase):
         self.assertIn("같은 키워드 반복 없음", [f["label"] for f in draft.fixable(result)])      # 직접 볼 것이어도 "더 다듬기"에서는 고쳐 달라고 해요 (2026-12-02)
         self.assertEqual([x.get("rule_id") for x in got if x["label"].startswith("항목")], [None, None, None])
         made_doc = self.made([cond("k", "keyword_count", keywords=["하늘계단"], min=1, pick="any", scope="body")],
-                             [block("text", part("하늘계단이에요. 하늘계단 좋아요.", "example"))])
-        self.assertTrue(draft.too_many(made_doc[1], made_doc[0])[0]["note"].startswith('"하늘계단"이 본문에 많이 나와요 (지금 2번 · 가이드 1번 이상).'))      # 받침에 맞는 조사
+                             [block("text", part("하늘계단이에요. 하늘계단 좋아요. 하늘계단 또 가요.", "example"))])
+        self.assertTrue(draft.too_many(made_doc[1], made_doc[0])[0]["note"].startswith('"하늘계단"이 본문에 많이 나와요 (지금 3번 · 가이드 1번 이상).'))      # 받침에 맞는 조사
         self.assertNotIn("kept", [x["status"] for x in draft.left(result)])
 
     def test_same_emoji_never_runs_more_than_three_times(self):
@@ -529,12 +532,68 @@ class ResearchRules(unittest.TestCase):
             block("text", part("메뉴 고르기 😊", "example"), part("라떼를 주문했어요.", "example")),
             block("map")])
         texts = [b["text"] for b in made["blocks"]]
-        self.assertIn(EX + "입구", texts)                                                  # 소제목은 한 줄짜리 문단
-        self.assertEqual(texts[texts.index(EX + "입구") + 1], EX + "문을 열고 들어가니 조용했어요.")
-        self.assertIn(f"{EX}메뉴 고르기 😊 {EX}라떼를 주문했어요.", texts)                # 이모지가 든 줄은 소제목으로 떼지 않아요
+        self.assertIn("입구", texts)                                                       # 소제목은 한 줄짜리 문단 (경험·평가가 없어서 [예시] 없이)
+        self.assertTrue(texts[texts.index("입구") + 1].startswith(EX + "문을 열고 들어가니 조용했어요."))
+        self.assertTrue(any(t.startswith(f"{EX}메뉴 고르기 😊 {EX}라떼를 주문했어요.") for t in texts))      # 이모지가 든 줄은 소제목으로 떼지 않아요
         self.assertEqual(texts[-1], "[지도]")                                              # 코드가 넣은 키워드 예시는 지도 앞에
         status, _ = self.verdict(doc, made)
         self.assertEqual((status["k"], status["m"]), ("kept", "kept"))
+
+    def test_moonlight_garden_findings(self):
+        """훈님이 달빛정원 예시로 본 것 (2026-12-02 저녁, 지어낸 가이드로 재현):
+        1. 가이드 "2회 이상"인데 "2번만 남기고 줄여"라고 했어요 → 우리 기준은 2배까지, 가이드 협찬 문구 안의 키워드는 세지 않아요.
+        2. 가이드 협찬 문구가 분명한데 고정 문구까지 두 줄이었어요 → 가이드 문구 한 줄만. 말투 카드 인사는 그 다음에.
+        3. 키워드 예시가 따로 떨어진 해요체 한 줄이었어요 → 예시 문단 끝에 이어 붙이고 말투 카드(음슴체)를 따라요."""
+        phrase = "달빛정원에서 음료를 무상으로 받아 쓴 글입니다"
+        conds = [cond("k", "keyword_count", keywords=["달빛정원"], min=2, pick="any", scope="body"),
+                 cond("d", "disclosure", phrase=phrase, position="top")]
+        card = {**CARD, "opening": "안녕 다들", "closing": "오늘 기록 끝 ✌️", "tails": [{"form": "음", "share": 0.6}]}
+        doc = {"version": "0.4", "conditions": conds}
+        made = draft.fill_fixed(draft.tidy({"title": "", "blocks": [
+            block("text", part("안녕 다들", "style")), block("text", part(phrase, "guide")),
+            block("text", part("창가 자리가 넓었음", "example"), part("라떼 맛있었음", "example")),
+            block("text", part("케이크는 달았음", "example")), block("text", part("오늘 기록 끝 ✌️", "style"))]}, doc, card), doc, card)
+        texts = [b["text"] for b in made["blocks"]]
+        self.assertEqual(texts[:2], [phrase, "안녕 다들"])                                 # 한 줄만, 인사는 협찬 문구 다음
+        self.assertNotIn(draft.DISCLOSURE_EXAMPLE, "\n".join(texts))
+        added = [p["text"] for b in made["blocks"] for p in b["parts"] if p["text"].startswith(EX + "달빛정원")]
+        self.assertEqual(len(added), 1)                                                    # 가이드 문구에 하나 있어서 하나만 더 (점검기 횟수와 같게)
+        self.assertTrue(all(draft.unmark(t) in [s.format(w="달빛정원") for s in draft.KEYWORD_EXAMPLE_SETS["음"]] for t in added))
+        self.assertTrue(all(len(b["parts"]) > 1 for b in made["blocks"] if any(p["text"] in added for p in b["parts"])))      # 따로 떨어진 한 줄이 아니에요
+        self.assertEqual(draft.too_many(made, doc), [])                                    # 가이드 문구 안의 "달빛정원"은 세지 않아요
+        status, _ = self.verdict(doc, made)
+        self.assertEqual((status["k"], status["d"], status["p1"]), ("kept", "kept", "kept"))
+        # '체험단'만 있는 문구일 때만 고정 문구를 위에 한 줄 더
+        vague = [cond("d", "disclosure", phrase="달빛정원 체험단", position="top")]
+        made = draft.fill_fixed(draft.tidy({"title": "", "blocks": [block("text", part("라떼 맛있었음", "example"))]}, {"version": "0.4", "conditions": vague}, card),
+                                {"version": "0.4", "conditions": vague}, card)
+        self.assertEqual(made["blocks"][0]["text"], draft.DISCLOSURE_EXAMPLE + "\n달빛정원 체험단")
+        self.assertTrue(draft.vague_disclosure("달빛정원 체험단") and not draft.vague_disclosure(phrase))
+
+    def test_keyword_dropped_below_the_guide_count_is_caught(self):
+        """블로거가 [예시]를 바꿔 쓰다 키워드를 지워서 가이드 횟수 밑으로 내려가면 점검이 "빠짐"으로 알려요 (가이드 협찬 문구 안의 키워드는 안 세요)."""
+        phrase = "달빛정원에서 음료를 무상으로 받아 쓴 글입니다"
+        doc = {"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["달빛정원"], min=2, pick="any", scope="body"),
+                                                cond("d", "disclosure", phrase=phrase, position="top")]}
+        rewritten = phrase + "\n\n창가 자리가 넓었어요. 라떼가 고소했어요. 또 가고 싶어요."
+        from be import engine
+        got = engine.check(doc, {"version": "0.4", "input_mode": "text", "draft_text": rewritten, "title": "제목", "photo_count": 0})
+        self.assertEqual({r["condition_id"]: r["status"] for r in got["results"]}["k"], "missing")
+
+    def test_card_habits_for_periods_emoji_heads_and_title(self):
+        """말투 카드의 문장 부호·이모지 자리를 코드가 맞추고, 경험·평가가 없는 소제목과 제목은 [예시] 없이 둬요 (2026-12-02 저녁)."""
+        card = {**CARD, "marks": {**CARD.get("marks", {}), "period_per_100": 0, "emoji_body_per_100": 0}}
+        made = draft.tidy({"title": "달빛정원 다녀온 후기", "blocks": [block("text", part("창가 자리", "example")),
+                                                                    block("text", part("라떼가 고소했음. ☕", "example"), part("자리 넓었음", "example"))]}, DOC, card)
+        parts = [p["text"] for b in made["blocks"] for p in b["parts"]]
+        self.assertEqual(parts, ["창가 자리", EX + "라떼가 고소했음", EX + "자리 넓었음"])      # 마침표·본문 이모지를 빼요
+        self.assertEqual(made["title"], "달빛정원 다녀온 후기")                             # 평가 말이 없는 제목은 [예시] 없이
+        dotted = {**CARD, "marks": {**CARD.get("marks", {}), "period_per_100": 90}}
+        made = draft.tidy({"title": "달빛정원 최고의 라떼", "blocks": [block("text", part("라떼가 고소했음", "example"))]}, DOC, dotted)
+        self.assertEqual([p["text"] for b in made["blocks"] for p in b["parts"]], [EX + "라떼가 고소했음."])
+        self.assertTrue(made["title"].startswith(EX))                                      # 평가 말("최고")이 있으면 [예시]
+        made = draft.tidy({"title": "", "blocks": [block("text", part("맛있었던 메뉴", "example"))]}, DOC, CARD)
+        self.assertTrue(made["blocks"][0]["parts"][0]["text"].startswith(EX))              # 평가가 든 소제목은 [예시]
 
     def test_bottom_map_goes_after_the_closing_and_the_tags(self):
         """2026-12-02 카티 결정: 가이드가 "하단에 지도"를 정했으면 코드가 지도 줄을 맨 끝으로 옮겨요 (마무리 인사·태그 줄보다 뒤). 점검기 규칙은 그대로예요."""
