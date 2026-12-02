@@ -139,7 +139,7 @@ class Api(ServerCase):
         self.assertEqual((r.status_code, r.json()), (200, engine.check(conditions, request)))
         self.assertEqual(r.json()["summary"], {"kept": 1, "missing": 4, "hold": 3})        # 정답지 1의 요약
         # 도움이 될 팁은 따로 오고(판정 없음), 있어도 요약 개수는 위와 같아요
-        self.assertEqual([(t["kind"], "status" in t) for t in r.json()["tips"]], [("keyword_place", False)])
+        self.assertEqual([(t["kind"], "status" in t) for t in r.json()["tips"]], [("keyword_place", False), ("title_pick", False)])      # 제목 추천 틀 (2026-12-02 밤)
         again = [self.post("/api/check", {"conditions": conditions, "request": request}).json() for _ in range(3)]
         self.assertTrue(all(a == r.json() for a in again))                                   # 같은 원고를 3번 넣어도 같음
         self.assertEqual(fake_llm.calls, 0)                                                  # 점검은 AI를 부르지 않음

@@ -56,8 +56,17 @@
       ],
       "tails": [
         "후기"
-      ]
-    }
+      ],
+      "length": {"min": 38, "median": 46, "max": 55},
+      "bracket_kinds": ["지역"],
+      "order": ["대괄호", "키워드", "이름", "좋은 점", "글 종류"],
+      "keywords": 2,
+      "keyword_front": 0.67,
+      "paren_end": 0,
+      "exclaim": 0.33,
+      "question": 0
+    },
+    "tags": {"made_from": 3, "count": 8, "long": 0.6, "end": 1}
   },
   "memo": "라떼 고소했음, 직원 친절, 주차는 불편"
 }

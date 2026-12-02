@@ -870,8 +870,8 @@ class ResultGroups(unittest.TestCase):
         # 숫자를 우리가 정한 원칙 점검은 "참고 (우리 기준)" 묶음이에요 (이름표에 "우리 기준"이 있는 것). 판정은 서버가 준 그대로예요
         self.assertIn("(BASIS_TAGS[r.rule_id] || []).some(t => t.startsWith('우리 기준')) ? 'ours' : 'official';", results)
         tags = results[results.index("const BASIS_TAGS = {"):results.index("const tagRow")]
-        ours = sorted(m.group(1) for m in re.finditer(r"\b(p\d): \[[^\]]*우리 기준", tags))
-        self.assertEqual(ours, ["p3", "p4", "p5", "p7", "p8", "p9"])          # p9는 이름표만 우리 기준이고 묶음은 "AI 초안 예시"예요
+        ours = sorted(m.group(1) for m in re.finditer(r"\b(p\d+): \[[^\]]*우리 기준", tags))
+        self.assertEqual(ours, ["p10", "p3", "p4", "p5", "p7", "p8", "p9"])          # p9는 이름표만 우리 기준이고 묶음은 "AI 초안 예시"예요
         for rule in ours:                                                          # 서버의 설명도 우리 기준이라고 말해요
             self.assertIn("우리 기준", engine.BASIS[rule] + (ROOT / "be" / "engine.py").read_text(encoding="utf-8"), rule)
         view = app[app.index("function viewResult()"):]
@@ -890,8 +890,9 @@ class ResultGroups(unittest.TestCase):
         self.assertIn("p3: ['네이버 안내', '우리 기준(반복 횟수)']", results)          # 배수는 서버 설정으로 바뀔 수 있어서 숫자를 적지 않아요
         self.assertIn("p7: ['참고', '우리 기준']", results)
         self.assertIn("p9: ['우리 기준(초안 예시)']", results)
+        self.assertIn(f"p10: ['네이버 안내', '우리 기준(키워드 {engine.LIST_MIN}개)']", results)
         tags = results[results.index("const BASIS_TAGS = {"):results.index("const basisGroup")]
-        self.assertEqual(sorted(re.findall(r"\bp\d\b", tags)), sorted(engine.BASIS))    # 엔진의 원칙 점검마다 이름표가 있어요
+        self.assertEqual(sorted(re.findall(r"\bp\d+\b", tags)), sorted(engine.BASIS))    # 엔진의 원칙 점검마다 이름표가 있어요
         for rule, basis in engine.BASIS.items():                                  # 우리 기준이라고 적은 근거에는 우리 기준 이름표가 붙어요
             line = re.search(rf"\b{rule}: \[([^\]]*)\]", tags).group(1)
             if "우리 기준" in basis:
@@ -1453,3 +1454,76 @@ class WebShell(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TitleHabitCard(unittest.TestCase):
+    """말투 카드의 제목 습관 (2026-12-02 밤): 길이, 대괄호 종류, 조각 차례, 키워드 수·자리를 코드로 세요. 제목 글자는 남지 않아요. 모두 지어낸 글이에요."""
+
+    def setUp(self):
+        body = "솔바람 베이커리에 다녀왔어요. 소금빵 맛집으로 소문난 곳이에요. 소금빵 맛집답게 빵이 바삭했어요. 소금빵 맛집 찾는 분께 좋아요."
+        titles = ["[연남동] 소금빵 맛집 솔바람 베이커리 바삭했던 후기", "[연남동] 소금빵 맛집 혼자 가기 좋은 솔바람 베이커리 후기!", ""]
+        self.got = run_js(("style.js",), "{ card: Style.card(%s, %s), none: Style.card(%s, ['', '']) }" % (
+            json.dumps([body, body, body], ensure_ascii=False), json.dumps(titles, ensure_ascii=False), json.dumps([body, body], ensure_ascii=False)))
+        if self.got is None:
+            self.skipTest("node 없음")
+
+    def test_counts_shape_not_words(self):
+        t = self.got["card"]["title"]
+        self.assertEqual(t["made_from"], 2)                                  # 제목이 없는 글은 빼요 (본문과 짝은 그대로)
+        self.assertEqual(t["bracket"], 1)
+        self.assertEqual(t["bracket_kinds"], ["지역"])
+        self.assertEqual(t["order"][:2], ["대괄호", "키워드"])
+        self.assertIn("글 종류", t["order"])
+        self.assertEqual(t["keyword_front"], 1)
+        self.assertEqual(t["length"]["min"], len("[연남동] 소금빵 맛집 솔바람 베이커리 바삭했던 후기"))
+        self.assertNotIn("연남동", json.dumps(t, ensure_ascii=False))          # 제목 글자는 카드에 남지 않아요
+        self.assertNotIn("소금빵", json.dumps(t, ensure_ascii=False))
+
+    def test_no_titles_means_no_habit(self):
+        self.assertNotIn("title", self.got["none"])
+        self.assertIn("제목 습관을 찾지 못했어요. 제목이 있는 글로 만들면 초안 제목이 내 스타일로 나와요", read("voice.js"))
+
+
+class TagHabitCard(unittest.TestCase):
+    """말투 카드의 태그 습관 (2026-12-02 밤): 수, 긴 태그 비율, 글 끝에 모아 쓴 비율만. 태그 글자는 남지 않아요. 모두 지어낸 글이에요."""
+
+    def test_counts_only(self):
+        body = "솔빛 베이커리에 다녀왔어요. 소금빵이 바삭했어요.\n\n#연남동디저트카페 #솔빛베이커리 #소금빵"
+        got = run_js(("style.js",), "{ card: Style.card(%s), none: Style.card(%s) }" % (
+            json.dumps([body, body, "태그 없는 글이에요. 다녀왔어요."], ensure_ascii=False), json.dumps(["태그 없는 글이에요. 다녀왔어요."], ensure_ascii=False)))
+        if got is None:
+            self.skipTest("node 없음")
+        t = got["card"]["tags"]
+        self.assertEqual((t["made_from"], t["count"], t["end"]), (2, 3, 1))
+        self.assertEqual(t["long"], 0.67)
+        self.assertNotIn("솔빛", json.dumps(t, ensure_ascii=False))
+        self.assertNotIn("tags", got["none"])
+        self.assertIn("태그 습관을 찾지 못했어요. 태그가 있는 글로 만들면 초안 태그가 내 습관을 따라요", read("voice.js"))
+
+
+class AdviceScreen(unittest.TestCase):
+    """결과 화면 조언 (2026-12-02 밤 카티 결정): 묶음마다 두 개만 펼치고 나머지·일반 조언은 접어요. 제안은 누를 때만, 확장은 복사만."""
+
+    def test_two_open_and_the_rest_folded(self):
+        results = read("results.js")
+        self.assertIn("const ADVICE_OPEN = 2;", results)
+        self.assertIn("summary', { text: more.length ? `조언 ${more.length}개 더` : '흔히 권하는 것' }", results)
+        self.assertIn("const ADVICE_LINE = '업계에서 많이 권하는 방법이에요. 효과가 확인된 건 아니에요.';", results)
+        self.assertNotIn("titles", read("draft.js"))                                  # 제목 후보는 걷었어요 (내 습관 그대로 하나)
+
+    def test_suggestions_never_touch_the_naver_screen(self):
+        app = read("app.js")
+        fn = app[app.index("function applySuggest(t, btn) {"):app.index("// \"자리 보기\"")]
+        self.assertIn("if (SOURCE || (s.field === 'body' && !plain)) return copyText(s.text, btn, '복사했어요');", fn)    # 확장은 복사만
+        self.assertNotIn("chrome.", fn)
+        self.assertIn("adviceGroups(advice, openTip, applySuggest, aiTitle())", app)
+        self.assertIn("if (t.kind === 'title_pick') return copyText(s.text, btn, '복사했어요');", fn)    # 제목 추천은 어디서나 복사만 (2026-12-02 밤)
+        ai = app[app.index("function aiTitle() {"):app.index("// \"자리 보기\"")]
+        self.assertIn("Api.mock", ai)
+        self.assertIn("Draft.banned(S.doc, S.guide)", ai)                              # AI 금지 캠페인에서는 단추가 없어요
+        results = read("results.js")
+        self.assertIn("'추천 제목 받기'", results)
+        self.assertNotIn("'이 제목으로 바꾸기'", results[results.index("if (t.kind === 'title_pick') {"):results.index("return h('div', { class: 'suggest', 'data-suggest': s.field }")])
+        draft = read("draft.js")
+        self.assertIn("id: 'draft-advice'", draft)
+        self.assertIn("else tools.copy(t.suggest.text, btn, '복사했어요');", draft)

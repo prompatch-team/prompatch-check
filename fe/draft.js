@@ -117,6 +117,7 @@ const Draft = (() => {
     return draft;
   }
   const textOf = draft => draft.blocks.map(b => b.text).join('\n\n');
+  const titleText = t => String(t).startsWith(EXAMPLE_MARK) ? h('mark', { class: 'example', title: EXAMPLE_NOTE, text: t }) : t;
   const count = draft => (`${draft.title}\n${textOf(draft)}`.match(/○○/g) || []).length;
 
   // "가이드 항목 N개 중 M개 반영 · 남은 일: 예시 문장 K곳 바꾸기, 글 X자 더, 사진 올린 뒤 다시 점검" (초안 결과의 progress로)
@@ -204,8 +205,7 @@ const Draft = (() => {
       made.kind === 'ai' ? h('p', { class: 'banner', id: 'draft-ai-mark', text: AI_MARK }) : null,
       h('p', { class: 'banner', text: made.kind === 'ai' ? '노란색 [예시] 문장은 내 경험으로 바꿔 써 주세요.' : '초안이에요. 내 경험으로 채워 올려 주세요.' }),
       made.kind === 'ai' ? h('p', { class: 'draft-progress', id: 'draft-progress', text: progressLine(d.progress) }) : null,
-      h('p', { class: 'draft-title', id: 'draft-title' }, '제목: ',
-        String(d.title).startsWith(EXAMPLE_MARK) ? h('mark', { class: 'example', title: EXAMPLE_NOTE, text: d.title }) : d.title),
+      h('p', { class: 'draft-title', id: 'draft-title' }, '제목: ', titleText(d.title)),
       body(d, keywordsOf(doc)),
       keywordInExample(d, keywordsOf(doc)) ? h('p', { class: 'hint', id: 'draft-keyword-keep', text: KEYWORD_KEEP }) : null,
       (() => {
@@ -222,6 +222,16 @@ const Draft = (() => {
         return [btn, said, still];
       })(),
       checked,
+      // 초안 아래 조언 (2026-12-02 밤): 초안을 점검한 결과의 조언 카드. 제안 제목은 누르면 위 제목과 바꿔요(이 화면 안에서만)
+      made.kind === 'ai' && (d.advice || []).length ? h('details', { class: 'fold draft-advice', id: 'draft-advice' },
+        h('summary', { text: `더 많이 눌리게·검색에 잘 뜨게 조언 ${d.advice.length}개` }),
+        h('p', { class: 'hint', text: typeof ADVICE_LINE === 'string' ? ADVICE_LINE : '' }),
+        h('ul', { class: 'tip-list' }, d.advice.map(a => h('li', { class: 'tip', 'data-advice': a.kind },
+          h('strong', { text: a.label }), ' ', h('span', { class: 'hint', text: a.grade === 'A' ? 'A · 네이버 안내' : 'C · 업계 글' }), h('br'), a.note,
+          typeof suggestBox === 'function' ? suggestBox(a, (t, btn) => {
+            if (t.suggest.field === 'title') { made = { ...made, draft: { ...d, title: t.suggest.text } }; redraw(); }
+            else tools.copy(t.suggest.text, btn, '복사했어요');
+          }) : null)))) : null,
       made.kind === 'skeleton' ? h('p', { class: 'hint', id: 'draft-shape', text: '소제목 자리와 짧은 문단으로 나눠 뒀어요. 소제목은 직접 지어 주세요.' }) : null,
       made.kind === 'ai' && !made.polished && d.fix.length ? h('div', { class: 'draft-polish' },
         button('더 다듬기', 'quiet', polish, { id: 'draft-polish', disabled: !!busy }),

@@ -62,17 +62,19 @@ class DraftApi(ServerCase):
         self.assertNotIn("진정", json.dumps(got, ensure_ascii=False))                                # 효능을 단정하는 말은 예시로도 쓰지 않아요
         self.assertEqual(got["blocks"][0]["text"], "업체로부터 음료를 제공받아 작성한 글입니다")      # 협찬 문구는 코드가 맨 위에
         self.assertEqual(sum(b["text"].count("전포동 카페") for b in got["blocks"]), 5)               # 모자란 키워드 횟수는 고정 틀의 예시 문단으로
-        self.assertEqual(got["examples"], 2 + 4)                                                    # AI 예시 둘 + 코드의 키워드 예시 넷 (메모와 맞는 문장 하나는 빼요)
+        pads = sum(1 for b in got["blocks"] for p in b["parts"] if ai_draft.unmark(p["text"]) in ai_draft.PAD_SETS["해요"])
+        self.assertEqual(got["examples"], 2 + 4 + pads)                                             # AI 예시 둘 + 코드의 키워드 예시 넷 + 글자 수 예시 (메모와 맞는 문장 하나는 빼요)
         progress = got["progress"]
         self.assertEqual((progress["examples"], progress["photos"]), (got["examples"], 10))         # 사진은 가이드 10장까지 자리를 채워요
-        self.assertLess(progress["kept"], progress["items"])
-        self.assertGreater(progress["chars_short"], 0)
+        self.assertLessEqual(progress["kept"], progress["items"])        # 글자 수를 코드가 채워서 모두 반영일 수 있어요 (2026-12-02 밤)
+        self.assertEqual(progress["chars_short"], 0)                    # 글자 수는 코드가 채워요
         self.assertEqual(got["left"][0]["rule_id"], "p9")                # 남은 예시 문장이 맨 앞의 고칠 것이에요
         self.assertNotIn("예시 문장이 남아 있음", [f["label"] for f in got["fix"]])      # AI가 고칠 수 없어서 더 다듬기에는 넣지 않아요
         # 점검기로 본 결과도 같이 와요: 잘 지킨 것이 아닌 항목만. 더 다듬기에 넣는 것은 모두 여기에도 있어요
         self.assertTrue(all(x["status"] in ("missing", "hold") for x in got["left"]))
         self.assertTrue({f["label"] for f in got["fix"]} <= {x["label"] for x in got["left"]})
         self.assertEqual(len(got["left"]), next(e for e in logs.events if e["event"] == "draft")["left"])
+        self.assertTrue(all(x["group"] in ("search", "click") and "tip_id" not in x for x in got["advice"]))      # 조언 카드 (판정 아님. 2026-12-02 밤)
         # 기록에는 숫자와 모델 이름만. 메모와 초안 글은 없어요
         event = next(e for e in logs.events if e["event"] == "draft")
         self.assertEqual((event["model"], event["fixing"], event["examples"]), ("claude-sonnet-5-5", False, got["examples"]))
@@ -195,3 +197,41 @@ class UiEvents(ServerCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TitleApi(ServerCase):
+    """/api/title (2026-12-02 밤): 누를 때만 AI 한 번, 초안과 같은 한도, AI 금지면 막고, 받은 제목은 코드가 다시 봐요. 모두 지어낸 글이에요."""
+    TEXT = "업체로부터 음료를 제공받아 작성한 글입니다\n안녕하세요\n전포동 카페 하늘계단에 다녀왔어요. 창가 자리가 넓었어요. 라떼가 고소했어요."
+
+    def ask(self, answer, conditions=None):
+        doc = conditions or json.loads((ROOT / "contracts" / "conditions.example.json").read_text(encoding="utf-8"))
+        with mock.patch.object(ai_draft, "call_llm", lambda request: ({"title": answer}, {"input_tokens": 100, "output_tokens": 20})):
+            return self.post("/api/title", {"conditions": doc, "request": {"version": "0.1", "title": None, "text": self.TEXT}})
+
+    def test_good_title_comes_back(self):
+        r = self.ask("전포동 카페 하늘계단 창가 자리 넓어서 좋았던 후기")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["title"], "전포동 카페 하늘계단 창가 자리 넓어서 좋았던 후기")
+        self.assertTrue(r.json()["frame"])
+
+    def test_bad_titles_are_not_given(self):
+        doc = json.loads((ROOT / "contracts" / "conditions.example.json").read_text(encoding="utf-8"))
+        doc["conditions"].append({"id": "x1", "type": "banned_terms", "label": "쓰면 안 되는 말", "countable": True,
+                                  "params": {"terms": ["최고"], "category": None, "scope": "title_and_body"},
+                                  "guide_quote": {"text": "최고라는 말은 쓰지 마세요.", "start": 0, "end": 15}})
+        self.assertEqual(self.ask("전포동 카페 하늘계단 후기", doc).json()["title"], "전포동 카페 하늘계단 후기")
+        for bad, conds in (("전포동 카페 하늘계단 내돈내산 후기", None), ("역대급 전포동 카페 하늘계단 후기", None),
+                           ("전포동 카페 하늘계단 루프탑 야경 후기", None), ("전포동 카페 하늘계단 최고 후기", doc)):      # 끝: 가이드 금지어
+            r = self.ask(bad, conds)
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertIsNone(r.json()["title"], bad)
+            self.assertIn("직접 써 주세요", r.json()["note"])
+            self.assertNotIn("why", r.json())
+
+    def test_ai_ban_and_limit(self):
+        doc = json.loads((ROOT / "contracts" / "conditions.example.json").read_text(encoding="utf-8"))
+        ban = json.loads(json.dumps(doc))
+        ban["conditions"].append({"id": "b1", "type": "judgment", "label": "생성형 AI 사용 금지", "countable": False, "params": {"question": "AI를 쓰지 않았는가"}})
+        self.assertEqual(self.ask("전포동 카페 후기", ban).status_code, 422)
+        codes = [self.ask("전포동 카페 하늘계단 후기").status_code for _ in range(server.DRAFT_PER_IP + 1)]
+        self.assertEqual(codes[-1], 429)

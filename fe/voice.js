@@ -86,7 +86,7 @@ const PromPatchVoice = (() => {
     if (texts.length >= MAX) { note = `글은 ${MAX}개까지 받아요. "말투 카드 만들기"를 눌러 주세요.`; return redraw(); }
     if (!Style.measure(text).sentences) { note = '글에서 문장을 찾지 못했어요.'; return redraw(); }
     texts.push(text);
-    if (title && String(title).trim()) titles.push(String(title).trim());
+    titles.push(String(title || '').trim());            // 글과 같은 차례로 (제목이 없으면 빈 글자. 본문으로 키워드를 가려내요)
     note = `글 ${texts.length}개를 읽었어요.${texts.length < GOOD ? ` ${GOOD}개부터 더 정확해요.` : ''}`;
     redraw();
   }
@@ -175,15 +175,29 @@ const PromPatchVoice = (() => {
         (card.between_photos || {}).chars_median ? `사진 사이 ${card.between_photos.chars_median}자쯤` : '']],
       ['자주 쓰는 표현', card.phrases || []],
       ['제목 습관', titleChips()],
+      ['태그 습관', tagChips()],
     ].map(([name, chips]) => [name, chips.filter(Boolean)]);
   }
   // 제목 습관 칩 (2026-12-02 저녁). 대가를 받지 않았다는 끝맺음(내돈내산 등)은 모아도 협찬 글에는 안 쓴다고 같이 적어요
   function titleChips() {
     const t = card.title;
-    if (!t) return ['제목을 함께 붙여 넣으면 모아요'];
-    const got = [t.bracket >= 0.5 ? '대괄호 [ ]로 시작' : '', ...t.separators.map(s => `구분 기호 ${s}`),
+    if (!t) return ['제목 습관을 찾지 못했어요. 제목이 있는 글로 만들면 초안 제목이 내 스타일로 나와요'];
+    const often = v => (v || 0) >= 0.5;
+    const got = [t.length ? `길이 ${t.length.min}~${t.length.max}자` : '',
+      often(t.bracket) ? `대괄호 [ ]로 시작${(t.bracket_kinds || []).length ? ` (${t.bracket_kinds.join('·')})` : ''}` : '',
+      (t.order || []).length ? `차례 ${t.order.join(' → ')}` : '',
+      t.keywords ? `키워드 ${t.keywords}개 이어 붙임` : '', often(t.keyword_front) ? '키워드를 앞에' : '',
+      often(t.paren_end) ? '끝에 괄호' : '', often(t.exclaim) ? '느낌표' : '', often(t.question) ? '물음표' : '',
+      ...t.separators.map(s => `구분 기호 ${s}`),
       ...t.tails.map(w => (/내\s*돈\s*내\s*산/.test(w) ? `끝맺음 "${w}" (협찬 글에는 안 써요)` : `끝맺음 "${w}"`)), t.emoji >= 0.5 ? '이모지 씀' : ''].filter(Boolean);
     return [...(got.length ? got : ['눈에 띄는 습관 없음']), `제목 ${t.made_from}개에서`];      // 모은 습관이 없을 때 숫자만 덩그러니 두지 않아요
+  }
+  // 태그 습관 칩 (2026-12-02 밤). 초안의 태그 줄이 이 수와 모양을 따라요. 가이드 필수 태그가 먼저예요
+  function tagChips() {
+    const t = card.tags;
+    if (!t) return ['태그 습관을 찾지 못했어요. 태그가 있는 글로 만들면 초안 태그가 내 습관을 따라요'];
+    return [`보통 ${t.count}개`, t.long >= 0.5 ? '낱말을 이어 붙인 긴 태그' : '짧은 낱말 태그', t.end >= 0.5 ? '글 끝에 모아 씀' : '글 사이에 씀',
+      `태그 있는 글 ${t.made_from}개에서`];
   }
   function cardView() {
     const again = () => { note = '내 글을 위 칸에 다시 붙여 넣으면 새 카드로 바꿔요.'; redraw(); const p = document.getElementById('voice-paste'); if (p) p.focus(); };

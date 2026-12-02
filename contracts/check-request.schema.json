@@ -172,6 +172,38 @@
     "guide_text": {
       "type": "string",
       "description": "없어도 됨. 가이드 글 그대로. 가이드 문장을 그대로 옮긴 곳(원칙 점검 p8)을 찾는 데만 써요. 없으면 p8이 나오지 않아요. 서버는 저장·기록하지 않고 AI로 보내지 않아요. 20,000자까지(넘으면 서버가 413)"
+    },
+    "title_habit": {
+      "type": "object",
+      "description": "없어도 돼요 (2026-12-02 밤). 말투 카드의 제목 습관 그대로: 점검 결과의 제목 추천 틀을 이 짜임으로 만들어요. 제목 글자는 없어요. 제목 습관 (없어도 돼요, 2026-12-02). 붙여 넣은 글의 제목에서 모아요. 제목 글자는 넣지 않아요: 비율과 정해 둔 기호·끝맺음뿐이에요",
+      "required": ["made_from", "bracket", "emoji", "separators", "tails"],
+      "additionalProperties": false,
+      "properties": {
+        "made_from": {"type": "integer", "minimum": 1},
+        "bracket": {"type": "number", "minimum": 0, "maximum": 1, "description": "대괄호([ ])를 쓴 제목의 비율"},
+        "emoji": {"type": "number", "minimum": 0, "maximum": 1, "description": "이모지를 쓴 제목의 비율"},
+        "separators": {"type": "array", "maxItems": 3, "items": {"enum": ["|", "·", ":", "/", "~", "-"]}},
+        "tails": {"type": "array", "maxItems": 3, "items": {"enum": ["솔직 후기", "솔직 리뷰", "내돈내산", "후기", "리뷰", "방문기", "사용기", "체험기", "다녀왔어요", "추천", "활용법", "사용법", "총정리", "정리", "꿀팁"]},
+                  "description": "자주 쓰는 제목 끝맺음. 대가를 받지 않았다는 말(내돈내산 등)은 모아도 협찬 글 초안에는 쓰지 않아요"},
+        "length": {"type": "object", "required": ["min", "median", "max"], "additionalProperties": false,
+                    "description": "없어도 돼요 (2026-12-02 밤부터). 제목 글자 수 범위 (띄어쓰기 포함)",
+                    "properties": {"min": {"type": "integer", "minimum": 1}, "median": {"type": "integer", "minimum": 1}, "max": {"type": "integer", "minimum": 1}}},
+        "bracket_kinds": {"type": "array", "maxItems": 2, "items": {"enum": ["지역", "분야", "키워드", "이름", "기타"]},
+                           "description": "없어도 돼요. 대괄호 안에 넣는 것의 종류 (글자는 넣지 않아요)"},
+        "order": {"type": "array", "maxItems": 10, "items": {"enum": ["대괄호", "지역", "키워드", "누구", "어떻게", "좋은 점", "숫자", "이름", "글 종류", "괄호"]},
+                   "description": "없어도 돼요. 가장 자주 쓴 제목 조각 차례 (종류 이름만)"},
+        "keywords": {"type": "integer", "minimum": 0, "maximum": 10, "description": "없어도 돼요. 제목에 이어 붙인 키워드 수 (가운데 값)"},
+        "keyword_front": {"type": "number", "minimum": 0, "maximum": 1, "description": "없어도 돼요. 핵심 키워드로 시작한 제목의 비율 (대괄호·지역 낱말 다음)"},
+        "paren_end": {"type": "number", "minimum": 0, "maximum": 1, "description": "없어도 돼요. 끝에 괄호 ( )를 붙인 제목의 비율"},
+        "exclaim": {"type": "number", "minimum": 0, "maximum": 1, "description": "없어도 돼요. 느낌표를 쓴 제목의 비율"},
+        "question": {"type": "number", "minimum": 0, "maximum": 1, "description": "없어도 돼요. 물음표를 쓴 제목의 비율"}
+      }
+    },
+    "my_keywords": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {"type": "string", "maxLength": 40},
+      "description": "없어도 돼요. 블로거가 더 넣고 싶어서 직접 적은 키워드. 키워드 보기에서 세기만 해요. 저장하지 않아요 (2026-12-02 밤)"
     }
   },
   "additionalProperties": false,

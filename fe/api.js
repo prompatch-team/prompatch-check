@@ -84,6 +84,13 @@ const Api = (() => {
       return post('draft', { conditions: doc, request }, 60000);
     },
 
+    // 점검 결과의 "추천 제목 받기" (2026-12-02 밤): 가이드 항목 + 내 글(점검한 원고) + 제목 습관 → 제목 하나. 블로거가 눌렀을 때만 불러요.
+    // 내 글이 AI 서비스로 가요. 저장하지 않아요. 예시 모드에는 AI가 없어요
+    async title(doc, request) {
+      if (!live) throw new Error('예시 모드에서는 AI 제목을 받을 수 없어요.');
+      return post('title', { conditions: doc, request }, 30000);
+    },
+
     // 화면에서 일어난 일을 이름 하나로 보내요 (서버는 개수만 세요). 실패해도 화면에는 알리지 않아요
     async event(name) {
       if (!live) return;

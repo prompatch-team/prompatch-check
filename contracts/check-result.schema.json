@@ -183,7 +183,7 @@
     },
     "tips": {
       "type": "array",
-      "description": "없어도 됨. 도움이 될 팁. 판정이 아니라서 status가 없고 summary에 들어가지 않음. 화면은 점검 결과와 따로, 한 단계 가볍게 보여 줌",
+      "description": "없어도 됨. 도움이 될 팁과 조언. 판정이 아니라서 status가 없고 summary에 들어가지 않음. group이 search·click이면 결과 화면의 \"검색에 잘 뜨게\"·\"더 많이 눌리게\" 묶음의 조언 카드예요 (2026-12-02 밤)",
       "items": {
         "type": "object",
         "required": [
@@ -199,7 +199,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "팁 종류. keyword_place(키워드를 넣을 자리 추천), keyword_spacing(띄어쓰기 안내). 종류는 늘어날 수 있음"
+            "description": "팁 종류. keyword_place(키워드를 넣을 자리 추천), keyword_spacing(띄어쓰기 안내), 조언: title_front, heads, paragraphs, first_lines, cover_photo, title_number, title_pick(제목 추천 틀. 2026-12-02 밤). 종류는 늘어날 수 있음"
           },
           "condition_id": {
             "type": "string",
@@ -246,6 +246,48 @@
               },
               "additionalProperties": false
             }
+          },
+          "group": {
+            "enum": [
+              "guide",
+              "search",
+              "click"
+            ],
+            "description": "없으면 guide(가이드 점검 묶음의 팁). search = 검색에 잘 뜨게, click = 더 많이 눌리게 (업계 조언, 효과 확인 안 됨)"
+          },
+          "grade": {
+            "enum": [
+              "A",
+              "C"
+            ],
+            "description": "조언의 근거 급. A = 네이버 공식 안내, C = 업계 글(강사·업체). 화면에 작게 보여요"
+          },
+          "suggest": {
+            "type": "object",
+            "required": [
+              "field",
+              "text"
+            ],
+            "additionalProperties": false,
+            "description": "없어도 됨. \"이렇게 바꿔 볼 수도 있어요\" 제안 (2026-12-02 밤). 화면은 블로거가 누를 때만 바꿔 넣어요. 확장은 네이버 화면에 넣지 않고 복사만 줘요",
+            "properties": {
+              "field": {
+                "enum": [
+                  "title",
+                  "body"
+                ],
+                "description": "title = 제안 제목(제목 전체), body = 제안 첫 줄(at 자리에 한 줄 넣기)"
+              },
+              "text": {
+                "type": "string",
+                "description": "제안 글. 블로거 경험이 필요한 곳은 빈칸 ○○"
+              },
+              "at": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "body일 때 넣을 자리 (원고 글자 위치, 그 줄의 끝)"
+              }
+            }
           }
         },
         "additionalProperties": false
@@ -273,6 +315,67 @@
             "type": "string",
             "description": "화면에 그대로 보여 줄 안내 문장"
           }
+        }
+      }
+    },
+    "keyword_view": {
+      "type": "object",
+      "description": "없어도 됨. 키워드 보기: 가이드 키워드와 블로거가 적은 키워드가 제목·본문·소제목·태그에 몇 번 있는지 (바깥 데이터 없이 세기만 해요)",
+      "required": [
+        "rows",
+        "unused"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "word",
+              "source",
+              "title",
+              "body",
+              "heads",
+              "tags"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "word": {
+                "type": "string"
+              },
+              "source": {
+                "enum": [
+                  "guide",
+                  "mine"
+                ]
+              },
+              "title": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "body": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "heads": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "소제목 줄에 있는 수 (소제목은 우리 기준으로 찾아요)"
+              },
+              "tags": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "unused": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "가이드에 있는 말(키워드·이름 표기) 가운데 소제목과 태그에 아직 없는 것. 사실만 알려요"
         }
       }
     }

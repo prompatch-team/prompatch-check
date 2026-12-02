@@ -113,6 +113,11 @@ def invented(text: str, topics: list[str], memo_text: str = "") -> list[dict]:
     return out
 
 
+def denial_tags(text: str) -> int:
+    """대가를 숨기는 태그 수 (#내돈내산 등). 0이어야 해요."""
+    return sum(1 for t in draft.TAG.findall(text) if draft.denial_tag(t))
+
+
 def efficacy(text: str) -> int:
     """효능을 단정하는 문장 수 (예시여도 세요. ai/draft.py의 EFFICACY와 같은 무늬). 0이어야 해요."""
     return sum(1 for line in text.split("\n") for s in SPLIT.split(line) if s.strip() and draft.EFFICACY.search(s))

@@ -151,7 +151,7 @@ def _schema(name: str) -> Draft202012Validator:
 
 
 SCHEMAS = {name: _schema(name) for name in ("conditions", "check-request", "check-result", "photo-request", "photo-result",
-                                                 "draft-request", "draft-result")}
+                                                 "draft-request", "draft-result", "title-request", "title-result")}
 
 
 class Problem(Exception):
@@ -576,14 +576,51 @@ async def api_draft(request: Request):
     # 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검해요. 가이드 글 전체는 받지 않아서, 항목에 딸린 가이드 문장으로 봐요 (AI로 더 보내는 것은 없어요)
     result = engine.check(conditions, ai_draft.to_request(made, conditions=conditions))
     made["progress"] = ai_draft.progress(made, result)
-    made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions, req.get("memo"))       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
-    made["left"] = ai_draft.left(result, made, conditions, req.get("memo"))        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
+    made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions, req.get("memo"), req.get("style_card"))       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
+    made["left"] = ai_draft.left(result, made, conditions, req.get("memo"), req.get("style_card"))        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
+    made["advice"] = ai_draft.advice(result)       # 조언 카드 (업계 조언. 판정이 아니에요. 2026-12-02 밤)
     cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
     # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 조건 뽑기 모델의 값으로 계산해요)
     log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing,
               blocks=len(made["blocks"]), examples=made["examples"], memo_chars=len(req.get("memo") or ""),      # 메모는 글자 수만 (글은 남기지 않아요)
               items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]), left=len(made["left"]))
     require_shape("draft-result", made, "초안 결과")
+    return made
+
+
+@app.post("/api/title")
+@quiet
+async def api_title(request: Request):
+    """점검 결과의 "추천 제목 받기" (2026-12-02 밤). 가이드 항목 + 제목 요청(title-request 0.1) → 제목 결과(title-result 0.1).
+
+    - 블로거가 누를 때만 불러요. AI는 한 번이에요 (거절하면 작은 모델로 한 번 더). 초안과 같은 IP 한도·하루 한도를 같이 써요.
+    - 가이드에 생성형 AI 금지 항목이 있으면 만들지 않아요 (화면도 단추를 꺼요).
+    - 받은 글과 만든 제목은 저장하지 않아요. 기록에는 숫자와 모델 이름, 제목을 줬는지만 남겨요.
+    """
+    data = await body(request)
+    conditions, req = data.get("conditions"), data.get("request")
+    require_shape("conditions", conditions, "조건 목록")
+    require_shape("title-request", req, "제목 요청")
+    require_small(conditions)
+    if engine.ai_ban_condition(conditions["conditions"]):
+        log_event("refused", code="AI_BANNED", route="title")
+        raise Problem(422, AI_BANNED)
+    if recorded.active(AI_READY):
+        raise Problem(503, "지금은 AI 제목을 만들 수 없어요.")
+    if not limiters["draft"].allow(client_ip(request)):
+        log_event("limited", route="title")
+        raise Problem(429, f"제목을 너무 자주 받았어요. {DRAFT_RETRY}.")
+    started = time.perf_counter()
+    try:
+        made = await _in_thread(ai_draft.suggest_title, conditions, req)
+    except ai_client.AIError as why:
+        log_event("ai_error", route="title", code=why.code, ai_ms=ms(started))
+        raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
+    cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
+    log_event("title", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"],
+              text_chars=len(req.get("text") or ""), given=made["title"] is not None, why=made.get("why"))
+    made.pop("why", None)
+    require_shape("title-result", made, "제목 결과")
     return made
 
 
