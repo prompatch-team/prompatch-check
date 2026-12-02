@@ -589,20 +589,41 @@ class ResearchRules(unittest.TestCase):
         self.assertEqual(texts[-1], "오늘 기록 끝 ✌️")
 
     def test_bracket_words_repeated_later_drop_the_bracket(self):
-        """2026-12-02 밤 카티 결정 (가): 대괄호 안 낱말이 제목 뒤에 또 나오면 대괄호를 빼고 키워드를 겹치는 낱말 옆에 끼워요.
-        받은 실제 AI 초안 두 제목 그대로예요 (지어낸 가이드). 겹치는 낱말이 없으면 대괄호 습관은 그대로."""
+        """제목 대괄호 (받은 실제 AI 초안 두 제목 그대로, 지어낸 가이드):
+        - 가이드가 제품명 표기를 정했으면(2026-12-02 밤 카티 결정) 제품명을 쪼개지 않아요. 키워드와 제품명이 낱말을 나눈 것은 반복이 아니라서 그대로 둬요.
+        - 정하지 않았으면 (가)대로 대괄호를 빼고 키워드를 겹치는 낱말 옆에 끼워요.
+        - 겹치는 낱말이 없으면 대괄호 습관은 그대로."""
         cream = json.loads((ROOT / "contracts" / "conditions.example-3.json").read_text(encoding="utf-8"))
+        free = {**cream, "conditions": [c for c in cream["conditions"] if c["type"] != "exact_phrase"]}          # 제품명 표기를 정하지 않은 가이드
         cafe = json.loads((ROOT / "contracts" / "conditions.example.json").read_text(encoding="utf-8"))
         body = [block("text", part("발라 봤어요.", "example"))]
-        made = draft.fill_fixed(draft.tidy({"title": "[건성 수분크림] 이슬결 수분크림 써 본 후기 😊", "blocks": body}, cream, CARD), cream, CARD)
-        self.assertEqual((made["title"], draft.title_repeats(made)), ("이슬결 건성 수분크림 써 본 후기 😊", []))
-        self.assertTrue(all(w in made["title"] for w in ("건성 수분크림", "이슬결", "수분크림")))      # 키워드도, 제품 이름의 두 낱말도 남아요
-        status, _ = self.verdict(cream, made)
-        self.assertEqual(status["c1"], "kept")                                                     # 제목 키워드는 점검기도 지킴으로 봐요
+        title = "[건성 수분크림] 이슬결 수분크림 써 본 후기 😊"
+        names = draft.title_names(cream)
+        self.assertIn("이슬결 수분크림", names)                                                    # "제품명은 반드시 '이슬결 수분크림'으로": 애매하면 쪼개지 않는 쪽
+        made = draft.fill_fixed(draft.tidy({"title": title, "blocks": body}, cream, CARD), cream, CARD)
+        self.assertEqual((made["title"], draft.title_repeats(made, names)), (title, []))            # 1) 제품명 그대로 요구 + 겹침 → 그대로, 반복 0
+        from be import engine
+        result = engine.check(cream, draft.to_request(made, conditions=cream))
+        status = {r["condition_id"]: r["status"] for r in result["results"]}
+        self.assertEqual((status["c1"], status["c5"]), ("kept", "kept"))                            # 제목 키워드도 제품명 표기도 지킴
+        self.assertNotIn("제목에", next(p["note"] for p in result["principles"] if p["rule_id"] == "p3"))    # 결과 화면 p3도 제목 반복으로 안 봐요
+        self.assertNotIn("제목 낱말 반복", [f["label"] for f in draft.fixable(result, made, cream) + draft.left(result, made, cream)])
+        made = draft.fill_fixed(draft.tidy({"title": title, "blocks": body}, free, CARD), free, CARD)
+        self.assertEqual((made["title"], draft.title_repeats(made, draft.title_names(free))), ("이슬결 건성 수분크림 써 본 후기 😊", []))   # 2) 요구 없음 + 겹침 → 끼워 넣기
+        status, _ = self.verdict(free, made)
+        self.assertEqual(status["c1"], "kept")
         made = draft.fill_fixed(draft.tidy({"title": "[전포동 카페] 분위기 좋은 창가 자리 후기 😊", "blocks": body}, cafe, CARD), cafe, CARD)
-        self.assertEqual(made["title"], "[전포동 카페] 분위기 좋은 창가 자리 후기 😊")             # 겹치는 낱말이 없으면 그대로
+        self.assertEqual(made["title"], "[전포동 카페] 분위기 좋은 창가 자리 후기 😊")             # 3) 겹침 없음 → 대괄호 그대로
         self.assertEqual(draft.unbracket(EX + "[건성 수분크림] 이슬결 수분크림 촉촉했던 후기", ["건성 수분크림"]), EX + "이슬결 건성 수분크림 촉촉했던 후기")
+        self.assertEqual(draft.unbracket(EX + "[건성 수분크림] 이슬결 수분크림 촉촉했던 후기", ["건성 수분크림"], names), EX + "[건성 수분크림] 이슬결 수분크림 촉촉했던 후기")
         self.assertEqual(draft.unbracket("[후기] 하늘계단 카페 후기", []), "하늘계단 카페 후기")          # 키워드가 아닌 대괄호는 빼기만
+        # 코드가 제목 키워드를 넣을 때도 제품명은 쪼개지 않아요: 끼우면 쪼개지니 앞에 붙여요 (키워드와 제품명끼리 나눈 "수분크림"은 반복이 아니에요)
+        only = {**cream, "conditions": [c if c["type"] != "title_keyword" else {**c, "params": {**c["params"], "keywords": ["건성 수분크림"]}} for c in cream["conditions"]]}
+        start, kw = "이슬결 수분크림 써 본 후기", "건성 수분크림"
+        made = draft.fill_fixed(draft.tidy({"title": start, "blocks": body}, only, CARD), only, CARD)
+        self.assertEqual((made["title"], draft.title_repeats(made, draft.title_names(only))), (f"{kw} {start}", []))
+        self.assertEqual([f["label"] for f in draft.title_repeats({"title": "이슬결 수분크림 수분크림 후기"}, names)], ["제목 낱말 반복"])      # 정한 말 밖의 같은 낱말은 세요
+        self.assertTrue(draft.title_repeats({"title": "이슬결 수분크림, 이슬결 수분크림 후기"}, names))     # 같은 정한 말이 두 번이면 세요
 
     def test_keyword_example_after_photos_joins_the_paragraph_before_them(self):
         """2026-12-02 밤 카티 결정: 코드가 넣은 키워드 예시 한 줄의 바로 앞이 사진이면 사진을 건너 그 앞 예시 문단에 붙여요."""

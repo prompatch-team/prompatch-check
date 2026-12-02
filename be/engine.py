@@ -1387,7 +1387,9 @@ def repeat_free_ranges(conds, d) -> list[tuple[int, int]]:
 def title_repeats(conds, d) -> list[tuple[str, list[int]]]:
     """제목 안에서 TITLE_REPEAT_MIN번 이상 나오는 가이드 키워드와 그 자리 (우리 기준).
     가이드의 제목 키워드와 본문 키워드를 함께 봐요. 제목을 모르면 보지 않아요.
-    긴 키워드부터 세고, 그 안에 든 짧은 키워드는 따로 세지 않아요 ("부산대 카페" 안의 "카페")."""
+    긴 키워드부터 세고, 그 안에 든 짧은 키워드는 따로 세지 않아요 ("부산대 카페" 안의 "카페").
+    가이드가 제목에 그대로 쓰라고 정한 표기·문구(제품명 등) 안에 든 키워드도 세지 않아요: 정한 말끼리 낱말을 나눈 것은 반복이 아니에요
+    (2026-12-02 밤 카티 결정. 키워드 "수분크림" + 제품명 "이슬결 수분크림". 협찬 문구 안 키워드를 반복으로 안 세는 것과 같아요)."""
     if d.title is None:
         return []
     words: list[str] = []
@@ -1398,12 +1400,21 @@ def title_repeats(conds, d) -> list[tuple[str, list[int]]]:
             except (KeyError, TypeError, ValueError):
                 continue
     taken, out = [], []
+    for n in sorted({n for n in title_names(conds) if n not in words}, key=len, reverse=True):
+        taken += [(s, s + len(n)) for s in find_all(d.title, n)]
     for k in sorted(dict.fromkeys(words), key=len, reverse=True):
         hits = [s for s in keyword_hits(d, d.title, k) if not any(a <= s and s + len(k) <= b for a, b in taken)]
         taken += [(s, s + len(k)) for s in hits]
         if len(hits) >= TITLE_REPEAT_MIN:
             out.append((k, hits))
     return out
+
+
+def title_names(conds) -> list[str]:
+    """제목에 그대로 쓰라고 정한 표기(exact_phrase의 allowed)와 꼭 넣을 문구(required_phrase): 제목이 범위에 들 때만."""
+    out = [c["params"].get("allowed") for c in countable(conds, "exact_phrase") if c["params"].get("scope", "title_and_body") != "body"]
+    out += [c["params"].get("phrase") for c in countable(conds, "required_phrase") if c["params"].get("scope", "body") != "body"]
+    return [n for n in out if isinstance(n, str) and n.strip()]
 
 
 def p3(conds, d):

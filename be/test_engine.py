@@ -667,6 +667,12 @@ class Principles(unittest.TestCase):
         self.assertIn('제목에 "달빛정원"이 2번 나와요(우리 기준). 한 번으로 줄일지 확인해 보세요', p["note"])
         # 한 번이면 전과 같아요
         self.assertEqual(rule(run([in_title, kw], req(body, title="부산대 카페 달빛정원 후기")), "p3")["status"], "kept")
+        # 2026-12-02 밤 카티 결정: 가이드가 정한 제품명 표기 안에 든 키워드는 반복으로 세지 않아요 (정한 말끼리 낱말을 나눈 것)
+        cream = cond("title_keyword", {"keywords": ["수분크림"], "pick": "any"})
+        name = cond("exact_phrase", {"allowed": "이슬결 수분크림", "forbidden": ["이슬결 보습크림"], "scope": "title_and_body"}, cid="c3")
+        shared = "수분크림 후기, 이슬결 수분크림 써 봤어요"
+        self.assertNotIn("제목에", rule(run([cream, name], req(body, title=shared)), "p3")["note"])
+        self.assertIn('제목에 "수분크림"이 2번 나와요', rule(run(cream, req(body, title=shared)), "p3")["note"])      # 표기를 정하지 않았으면 전처럼 세요
         # 가이드의 제목 키워드도 봐요. 본문 키워드 횟수가 가이드에 없어도 제목은 볼 수 있어요
         only_title = rule(run(in_title, req(body, title="부산대 카페 추천, 부산대 카페 달빛정원")), "p3")
         self.assertEqual((only_title["status"], len(only_title["draft_spans"])), ("hold", 2))
