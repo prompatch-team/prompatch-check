@@ -967,7 +967,7 @@ class PanelLooks(unittest.TestCase):
             self.assertEqual(value(css, name), value(web, name), name)            # 웹과 같은 값
         page = read("panel.html")
         self.assertEqual(re.findall(r'<link rel="stylesheet" href="([^"]+)">', page), ["style.css", "panel.css"])
-        for name in ("web.js", "web.css"):                                         # 웹 화면 틀은 패널에 없어요 (.side 같은 이름이 결과 칸과 겹쳐요)
+        for name in ("web.js", "web.css"):                                         # 웹 화면 틀은 패널에 없어요 (머리·꼬리·좁은 화면 규칙이 패널 모양을 바꿔요)
             self.assertNotIn(name, page)
             self.assertNotIn(name, read("make.py"))
         self.assertNotIn("url(", css)
