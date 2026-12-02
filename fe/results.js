@@ -29,18 +29,20 @@ const keyOf = (kind, r) => `${kind}:${kind === 'condition' ? r.condition_id : r.
 const AI_NOTE = 'AI 참고';
 
 // 근거 종류 (2026-12-01): 결과를 세 묶음으로 나눠 보여 줘요. 가이드를 지키는 일과 네이버·공정위가 밝힌 것, 우리가 정한 참고를 섞지 않으려고요
-const BASIS_GROUPS = [['guide', '가이드 항목'], ['official', '네이버·공정위가 밝힌 것'], ['ours', '참고 (우리 기준)']];
+// 남은 예시 문장(p9, 2026-12-02)은 맨 앞 "AI 초안 예시" 묶음이에요: 가이드도 공식 안내도 아니고, 내 경험으로 바꿔야 하는 자리라서요
+const BASIS_GROUPS = [['draft', 'AI 초안 예시'], ['guide', '가이드 항목'], ['official', '네이버·공정위가 밝힌 것'], ['ours', '참고 (우리 기준)']];
 // 원칙 점검마다의 근거 이름표. 방향은 공식 안내에서 왔어도 숫자를 우리가 정한 것은 "우리 기준(숫자)"를 따로 붙여요.
 // 숫자는 be/engine.py의 기준과 같아요 (fe/test_fe.py가 맞춰 봐요). p3의 배수는 서버 설정으로 바뀔 수 있어서 숫자를 적지 않아요
 const BASIS_TAGS = {
   p1: ['공정위', '네이버 안내'], p2: ['공정위'], p3: ['네이버 안내', '우리 기준(반복 횟수)'], p4: ['네이버 안내', '우리 기준(3개)'],
   p5: ['네이버 안내', '우리 기준(30자)'], p6: ['체험단 가이드', '공정위'], p7: ['참고', '우리 기준'], p8: ['네이버 안내', '우리 기준(20자)'],
+  p9: ['우리 기준(초안 예시)'],
 };
 // 이름표들은 한 줄에 나란히 (없으면 줄도 없어요)
 const tagRow = (...tags) => { const list = tidy(tags); return list.length ? h('span', { class: 'tags' }, list) : null; };
 // 숫자를 우리가 정한 원칙 점검(이름표에 "우리 기준"이 있는 것: 키워드 반복, 바깥 링크, 사진 대비 글, 옮긴 곳, AI 활용 표시)은
 // "참고 (우리 기준)" 묶음이에요 (2026-12-01 카티 결정). 판정은 그대로예요. 공식 안내는 이름표와 설명에 따로 적어요
-const basisGroup = (kind, r) => kind === 'condition' ? 'guide'
+const basisGroup = (kind, r) => kind === 'condition' ? 'guide' : r.rule_id === 'p9' ? 'draft'
   : (BASIS_TAGS[r.rule_id] || []).some(t => t.startsWith('우리 기준')) ? 'ours' : 'official';
 const basisTags = (kind, r) => kind === 'principle' ? (BASIS_TAGS[r.rule_id] || ['네이버·공정위']) : [];
 // 한 칸(고칠 것, 직접 볼 것, 잘 지킨 것) 안에서 묶음마다: 묶음 이름 한 줄 + 그 묶음의 카드들. entries: [{ kind, r }], cards: 항목들 → 카드 목록
@@ -183,28 +185,6 @@ function looseTips(items, onShow) {
     h('h2', { id: 'tips-title', text: `더 잘 쓰는 팁 ${items.length}개` }),
     h('p', { class: 'hint', text: '꼭 고칠 필요는 없어요. 고칠 것 개수에는 넣지 않았어요.' }),
     h('ul', { class: 'tip-list' }, items.map(([t, i]) => tipItem(t, i, onShow))));
-}
-
-// "내 경험이 들어갔나요" 확인 목록 (2026-12-01). 점검 결과가 아니에요: 정해진 문구이고, 글을 읽어 판정하지 않고, 개수에 넣지 않아요.
-// 앞의 세 줄은 네이버 서치어드바이저(웹사이트용 안내)와 구글의 리뷰 글 안내에, 넷째 줄은 구글의 안내에만 있어요. 사진 두 줄은 경험칙이에요.
-const EXPERIENCE = [
-  ['proof', '직접 써 본(가 본) 것이 드러나나요?', '언제, 어디서, 어떻게'],
-  ['numbers', '숫자를 적었나요?', '가격, 시간, 크기, 기간'],
-  ['both', '좋은 점과 아쉬운 점을 함께 적었나요?', ''],
-  ['who', '누구에게 맞는지 적었나요?', ''],
-  ['photo-own', '직접 찍었거나 써도 되는 사진인가요?', ''],
-  ['photo-hide', '사진 속 얼굴, 주소, 차 번호를 가렸나요?', ''],
-];
-// done: 체크한 줄의 이름들(이 화면이 열려 있는 동안만 기억해요. 저장하지 않아요). onToggle(id): 체크를 바꿨을 때
-function experienceList(done, onToggle) {
-  return h('section', { class: 'list experience', id: 'experience', 'aria-labelledby': 'experience-title' },
-    h('h2', { id: 'experience-title', text: '내 경험이 들어갔나요' }),
-    h('p', { class: 'hint', text: '점검 결과가 아니에요. 스스로 확인하는 목록이에요. 위 개수에는 넣지 않았어요.' }),
-    h('ul', { class: 'check-list' }, EXPERIENCE.map(([id, text, more]) => h('li', {},
-      h('label', { class: 'opt', for: `exp-${id}` },
-        h('input', { type: 'checkbox', id: `exp-${id}`, checked: done.has(id), onchange: () => onToggle(id) }),
-        h('span', { text: more ? `${text} (${more})` : text }))))),
-    h('p', { class: 'hint basis-line', text: '참고: 앞의 세 줄은 네이버 서치어드바이저(웹사이트용 안내)와 구글의 리뷰 글 안내에, 넷째 줄은 구글의 안내에 있는 내용이에요. 사진 두 줄은 블로거들의 경험칙이에요.' }));
 }
 
 // 팁의 자리로 움직여요 (자리 표시를 켠 뒤)

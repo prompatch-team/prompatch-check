@@ -60,13 +60,14 @@ body[data-view="input"] main { display: block; }      /* style.css의 다이어�
 .side-ext {
   display: flex; align-items: center; gap: var(--s-3); margin-top: auto; padding: var(--s-3); background: var(--c-surface); border: 1px solid var(--c-line);
   border-radius: var(--r-md); box-shadow: var(--shadow-1); color: var(--c-text); text-decoration: none;
+  width: 100%; min-height: 44px; font: inherit; text-align: left; cursor: pointer;      /* 단추라서 (2026-12-02: 누르면 설치 창이 떠요) */
 }
 .side-ext span { display: grid; flex: 1; }
 .side-ext strong { font-size: var(--t-sm); }
 .side-ext small { font-size: var(--t-xs); color: var(--c-text-2); }
 .side-ext:hover { border-color: var(--c-line-strong); }
 
-.shelf, .w-card, .web-go, .work .fold, .work .get-ext, .work .onboard, .work .samples, .work .camp-head {
+.shelf, .w-card, .web-go, .work .fold, .work .onboard, .work .samples, .work .camp-head {
   background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); box-shadow: var(--shadow-1);
 }
 .shelf { padding: var(--s-5) var(--s-4); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); align-content: start; min-width: 0; min-height: calc(100vh - 150px); }
@@ -139,7 +140,7 @@ body[data-view="input"] main { display: block; }      /* style.css의 다이어�
 .web-settings[open] { flex-basis: 100%; margin-left: 0; }
 .web-settings[open] > summary .ico-chevron { transform: rotate(90deg); }
 
-/* 말투 카드, 초안 틀, 첫 사용 안내, 확장 설치 줄도 같은 카드 모양으로 */
+/* 말투 카드, 초안 틀, 첫 사용 안내도 같은 카드 모양으로 */
 .work .fold, .work .onboard, .work .samples { margin: 0; padding: 0 var(--s-5); }
 .work .onboard, .work .samples { padding-top: var(--s-3); padding-bottom: var(--s-3); }
 .work .fold > summary { font-weight: 700; min-height: 52px; }
@@ -147,14 +148,29 @@ body[data-view="input"] main { display: block; }      /* style.css의 다이어�
 .work .draft-text { background: var(--c-field); border-radius: var(--r-sm); }
 .draft-go { justify-self: start; }
 .draft-area { display: grid; gap: var(--s-3); scroll-margin-top: var(--s-4); }
+/* 점검 카드 위의 탭 (2026-12-02): 점검하기 | 초안 만들기 | 내 말투. 누른 탭만 보여요 */
+.panes { display: flex; gap: var(--s-2); border-bottom: 1px solid var(--c-line); }
+.pane-tab { display: inline-flex; align-items: center; gap: var(--s-2); min-height: 48px; padding: 0 var(--s-4); border: 0; border-bottom: 3px solid transparent;
+  border-radius: var(--r-sm) var(--r-sm) 0 0; background: none; color: var(--c-text-2); font-weight: 700; }
+.pane-tab:hover { color: var(--c-text); background: var(--c-sunken); }
+.pane-tab.on { color: var(--c-brand); border-bottom-color: var(--c-brand); background: var(--c-surface); }
+.pair.draft-pane { align-items: start; }
+.draft-side { display: grid; gap: var(--s-3); min-width: 0; }
+.draft-start { justify-items: start; }
+.draft-start .primary { min-height: 52px; }
+.voice-pane { display: grid; gap: var(--s-3); max-width: 760px; }
 .draft-stale { padding: var(--s-3) var(--s-5); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); }
-.work .memo-input, .work .voice-paste { margin-top: var(--s-1); min-height: 72px; padding: var(--s-3); border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); background: var(--c-field); font-size: var(--t-sm); }
-.work .memo-input:focus, .work .voice-paste:focus { border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-wash); outline: none; }
-.work .get-ext { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-1) var(--s-5); margin: 0; padding: var(--s-3) var(--s-5); }
-.work .get-ext h2 { font-size: var(--t-lg); grid-column: 1; }
-.work .get-ext > .hint { grid-column: 1; }
-.work .get-ext > .quiet { grid-column: 2; grid-row: 1 / span 2; min-height: 48px; border-color: var(--c-line-strong); }
-.work .get-ext > details { grid-column: 1 / -1; }
+.work .voice-paste { margin-top: var(--s-1); min-height: 72px; padding: var(--s-3); border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); background: var(--c-field); font-size: var(--t-sm); }
+.work .voice-paste:focus { border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-wash); outline: none; }
+/* 크롬 확장 설치 창 (2026-12-02): 왼쪽 메뉴의 크롬 확장 카드를 누르면 떠요. 닫혀 있으면 브라우저가 숨겨요 (display를 정하지 않아요) */
+dialog.get-ext { width: min(560px, calc(100vw - 2 * var(--s-4))); margin: auto; padding: var(--s-5); border: 1px solid var(--c-line); border-radius: var(--r-md);
+  background: var(--c-surface); color: var(--c-text); box-shadow: 0 8px 32px rgba(27, 35, 51, .18); }
+dialog.get-ext::backdrop { background: rgba(27, 35, 51, .45); }
+dialog.get-ext[open] { display: grid; gap: var(--s-3); justify-items: start; }
+dialog.get-ext h2 { font-size: var(--t-lg); }
+dialog.get-ext h3 { font-size: var(--t-md); }
+dialog.get-ext .primary { display: inline-flex; align-items: center; min-height: 48px; padding: 0 var(--s-5); text-decoration: none; }
+dialog.get-ext .onboard-steps { margin: 0; }
 
 /* ── 데이터, 설정 탭 ── */
 .web-page { display: grid; gap: var(--s-4); max-width: 760px; }
@@ -207,7 +223,7 @@ body[data-view="input"] main { display: block; }      /* style.css의 다이어�
   .web-go { padding: var(--s-4); }
   .web-go .primary { width: 100%; }
   .web-settings { margin-left: 0; }
-  .work .get-ext { grid-template-columns: minmax(0, 1fr); }
-  .work .get-ext > .quiet { grid-column: 1; grid-row: auto; justify-self: start; }
+  .panes { overflow-x: auto; }
+  .pane-tab { padding: 0 var(--s-3); white-space: nowrap; }
   .work .intro h1, .web-page h1 { font-size: 24px; }
 }
