@@ -1296,7 +1296,7 @@ class WebShell(unittest.TestCase):
     def test_phone_folds_the_menu_and_the_shelf_behind_two_buttons(self):
         """2026-12-02 카티 결정: 휴대폰에서는 메뉴와 보관함을 위쪽 단추 둘로 접어 두고, 가이드 | 내 글 칸과 점검하기를 먼저 보여 줘요. PC에서는 단추가 없어요."""
         code, css = read("web.js"), read("web.css")
-        self.assertIn("h('div', { class: 'web', id: 'web', 'data-open': fold }, toggles(), side(), shelf(), work(p));", code)
+        self.assertIn("h('div', { class: 'web', id: 'web', 'data-open': fold, 'data-shelf': shelfOpen ? null : 'closed' }, toggles(), side(p), shelf(), work(p));", code)
         self.assertIn("one('side', 'sliders', '메뉴', 'side'), one('shelf', 'folder', `보관함 ${VAULT.all().length}개`, 'vault')", code)
         wide, narrow = css[:css.index("@media (max-width: 860px)")], css[css.index("@media (max-width: 860px)"):]
         self.assertIn(".web-toggles { display: none; }", wide)
@@ -1328,7 +1328,7 @@ class WebShell(unittest.TestCase):
         self.assertIn("readGuide: guide, sampleGuide: null,", app)                          # 진짜 점검을 시작하면 예시 표시를 지워요
         self.assertIn("await check();", run)
         self.assertIn("|| S.sampleGuide === S.readGuide) { markChanged(); keepLast(mine.result); render(); return; }", app)      # AI를 켜 두었어도 이 예시는 AI로 확인하지 않아요
-        sample = web[web.index("function trySample()"):web.index("function side()")]
+        sample = web[web.index("function trySample()"):web.index("function side(p)")]
         self.assertIn("if (s) runSample(s);", sample)
         self.assertNotIn("start(", sample)
         self.assertTrue(all("doc" in s and s["doc"]["conditions"] for s in make_mock.scenarios()[:1]))      # 첫 예시에 항목이 들어 있어요
@@ -1346,9 +1346,25 @@ class WebShell(unittest.TestCase):
             self.assertNotIn(word, opener, word)
         self.assertIn("h('span', { text: '이 가이드로 초안 틀 잡기' })", web)
         self.assertIn("guide.addEventListener('input', () => { go.hidden = !guide.value.trim(); });", web)     # 가이드 칸에 글이 있을 때만
-        menu = web[web.index("function side()"):web.index("// 가운데: 캠페인 보관함 목록")]
+        menu = web[web.index("function side(p)"):web.index("// 가운데: 캠페인 보관함 목록")]
         self.assertEqual(len(re.findall(r"item\('", menu)), 3)                      # 캠페인 보관함, 사용 가이드, 예시로 해 보기 (늘리지 않아요)
         self.assertNotIn("draft-go", menu)
+
+    def test_shelf_opens_and_closes_and_is_remembered(self):
+        """2026-12-02 카티 결정: "캠페인 보관함"을 누르면 가운데 보관함 칸이 열리고 닫혀요 (PC). 닫으면 점검 카드가 넓어지고, 이 브라우저에 기억해요.
+        저장은 app.js가 store.js로만 해요 (web.js는 저장소를 만지지 않아요). 저장이 안 되면 열린 채로 시작해요. "새 캠페인 만들기"는 점검 카드 안의 "칸 비우기"로 옮겼어요."""
+        app, web, css = read("app.js"), read("web.js"), read("web.css")
+        self.assertIn("const SHELF_KEY = 'pp.shelfOpen';", app)
+        self.assertIn("const keepShelf = open => { if (typeof Store === 'object') Store.set({ [SHELF_KEY]: open }).catch(() => {}); };", app)
+        self.assertIn("if (WEBUI && got[SHELF_KEY] === false) WEBUI.shelf(false);", app)               # 닫아 둔 것만 기억해서 닫아요 (없으면 열림)
+        self.assertIn("let shelfOpen = true;", web)
+        self.assertIn("if (matchMedia('(max-width: 860px)').matches) return $('fold-shelf') && $('fold-shelf').click();", web)     # 휴대폰은 보관함 단추와 같아요
+        self.assertIn("'aria-expanded': String(shelfOpen), 'aria-controls': 'vault' }),", web)
+        pc = css[css.index("@media (min-width: 861px)"):css.index("@media (max-width: 1200px)")]
+        self.assertIn('.web[data-shelf="closed"] { grid-template-columns: var(--side-col) minmax(0, 1fr); }', pc)
+        self.assertIn('.web[data-shelf="closed"] .shelf { display: none; }', pc)
+        self.assertNotIn("new-campaign", web)
+        self.assertIn("button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' })", web)
 
     def test_tabs_split_check_draft_and_voice(self):
         """2026-12-02 카티 결정: 점검 카드 위의 탭 "점검하기 | 초안 만들기 | 내 말투". 누른 탭만 보이고, 가이드 칸은 탭끼리 같이 써요.
@@ -1363,7 +1379,7 @@ class WebShell(unittest.TestCase):
         self.assertIn("if (WEBUI) WEBUI.pane('draft');", opener)
         self.assertIn("if (then) then();", opener)
         # 왼쪽 메뉴: 파일로 내보내기·가져오기는 위쪽 "데이터" 탭에만 (모두 지우기는 남겨요)
-        menu = web[web.index("function side()"):web.index("// 가운데: 캠페인 보관함 목록")]
+        menu = web[web.index("function side(p)"):web.index("// 가운데: 캠페인 보관함 목록")]
         self.assertIn("for (const id of ['vault-export', 'vault-import', 'vault-file']) { const x = files.querySelector(`#${id}`); if (x) x.remove(); }", menu)
         self.assertIn("menuOf(VAULT.files())", web[web.index("function dataPage()"):])      # 데이터 탭에는 셋 다 있어요
 

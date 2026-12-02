@@ -10,6 +10,7 @@ const PromPatchWeb = (() => {
   let tab = 'campaign';        // campaign(캠페인 관리) | data(데이터) | settings(설정)
   let find = '', sort = 'new'; // 보관함 목록의 찾는 말과 차례 (이 화면이 열려 있는 동안만)
   let fold = null;             // 휴대폰에서 펼쳐 둔 칸: null(둘 다 접음) | side(메뉴) | shelf(보관함). PC에서는 늘 둘 다 보여요
+  let shelfOpen = true;        // PC에서 가운데 보관함 목록 칸을 열어 뒀는지 (2026-12-02 카티 결정). 이 브라우저에 기억하는 일은 app.js가 store.js로 해요
   let pane = 'check';          // 점검 카드 위의 탭 (2026-12-02 카티 결정): check(점검하기) | draft(초안 만들기) | voice(내 말투). 가이드 칸은 탭끼리 같이 써요
 
   // 아이콘: 24칸 모눈에 선으로 (글자 색을 따라가요)
@@ -70,9 +71,9 @@ const PromPatchWeb = (() => {
     }
     return files;
   }
-  // "새 캠페인 만들기": 고른 캠페인을 내려놓고 빈 가이드 칸으로 가요. 내 글 칸(제목·본문·사진 수)도 비워요 (2026-12-02 카티 결정)
+  // "칸 비우기" (점검 카드 안, 2026-12-02: 왼쪽 메뉴의 "새 캠페인 만들기"를 옮겼어요): 고른 캠페인을 내려놓고 가이드 칸과 내 글 칸(제목·본문·사진 수)을 비워요.
   // 보관함에서 캠페인을 지울 때(forgetSaved)는 내 글을 그대로 둬요
-  function newCampaign() {
+  function clearFields() {
     Object.assign(S, { draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, extra: fresh() });
     forgetSaved(S.campaign);
     $('guide').focus();
@@ -89,13 +90,23 @@ const PromPatchWeb = (() => {
     if (s) runSample(s);
   }
 
-  function side() {
+  // "캠페인 보관함": PC에서는 가운데 보관함 목록 칸을 열고 닫아요. 닫으면 점검 카드가 그만큼 넓어져요. 휴대폰에서는 위쪽 "보관함 N개" 단추와 같아요
+  function toggleShelf(keep) {
+    if (matchMedia('(max-width: 860px)').matches) return $('fold-shelf') && $('fold-shelf').click();
+    shelfOpen = !shelfOpen;
+    if (keep) keep(shelfOpen);
+    show('input');
+    const b = $('side-vault');
+    if (b) b.focus({ preventScroll: true });
+  }
+
+  function side(p) {
     const files = VAULT.files();
     for (const id of ['vault-export', 'vault-import', 'vault-file']) { const x = files.querySelector(`#${id}`); if (x) x.remove(); }
     return h('aside', { class: 'web-side', id: 'side', 'aria-label': '캠페인 메뉴' },      // 결과 화면의 결과 칸(app.js의 .side)과 다른 이름이에요
-      h('button', { type: 'button', class: 'primary side-new', id: 'new-campaign', onclick: newCampaign }, icon('plus'), h('span', { text: '새 캠페인 만들기' })),
       h('div', { class: 'side-menu' },
-        item('folder', '캠페인 보관함', () => $('vault-find').focus(), { class: 'side-item on', id: 'side-vault' }),
+        item('folder', '캠페인 보관함', () => toggleShelf(p.keepShelf), { class: `side-item${shelfOpen ? ' on' : ''}`, id: 'side-vault',
+          'aria-expanded': String(shelfOpen), 'aria-controls': 'vault' }),
         menuOf(files),
         h('hr'),
         item('help', '사용 가이드', openGuide, { id: 'onboard-open' }),
@@ -261,7 +272,8 @@ const PromPatchWeb = (() => {
           Api.mock ? h('em', { text: ' 예시 모드에서는 쓸 수 없어요.' }) : null)),
         // 점검 설정: 이 줄에서 바로 펼쳐요 (위쪽 "설정" 탭에도 같은 두 가지가 있어요)
         h('details', { class: 'settings web-settings', id: 'settings' },
-          h('summary', {}, icon('sliders'), h('span', { text: '점검 설정' }), icon('chevron')), p.options)),
+          h('summary', {}, icon('sliders'), h('span', { text: '점검 설정' }), icon('chevron')), p.options),
+        button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' })),
       p.samples];
   }
 
@@ -303,12 +315,13 @@ const PromPatchWeb = (() => {
   return {
     tabs, shelf, icon,
     tab: () => tab,
-    pane(id) { if (id) pane = id; return pane; },    // app.js의 openDraftArea가 "초안 만들기" 탭으로 옮길 때 써요
+    pane(id) { if (id) pane = id; return pane; },
+    shelf(open) { if (typeof open === 'boolean') shelfOpen = open; return shelfOpen; },      // app.js가 저장소에서 읽은 값을 넘겨요    // app.js의 openDraftArea가 "초안 만들기" 탭으로 옮길 때 써요
     // 처음 화면 (app.js의 viewInput이 불러요)
     input(p) {
       if (tab === 'data') return dataPage();
       if (tab === 'settings') return settingsPage(p);
-      return h('div', { class: 'web', id: 'web', 'data-open': fold }, toggles(), side(), shelf(), work(p));
+      return h('div', { class: 'web', id: 'web', 'data-open': fold, 'data-shelf': shelfOpen ? null : 'closed' }, toggles(), side(p), shelf(), work(p));
     },
   };
 })();

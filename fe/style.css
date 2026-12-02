@@ -565,6 +565,19 @@ sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-heig
 .voice-add { margin-top: var(--s-3); display: grid; gap: var(--s-2); justify-items: start; }
 .voice-paste { min-height: 72px; width: 100%; }
 .voice .hint:empty, #draft-copied:empty, #draft-copied-examples:empty { display: none; }
+/* 말투 카드 (2026-12-02): 붙여 넣는 칸이 맨 위, 카드는 갈래별 칩으로 */
+.voice-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+.voice-card { margin-top: var(--s-4); padding: var(--s-4); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); display: grid; gap: var(--s-3); }
+.voice-card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--s-2); }
+.voice-card-head h3 { font-size: var(--t-md); }
+.voice-card-tools { display: flex; gap: var(--s-3); font-size: var(--t-sm); }
+.voice-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s-3); }
+.voice-group { padding: var(--s-3); background: var(--c-sunken); border-radius: var(--r-sm); min-width: 0; }
+.voice-group-name { font-size: var(--t-sm); font-weight: 700; margin-bottom: var(--s-2); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--s-1); margin: 0; padding: 0; list-style: none; }
+.chip { padding: 2px var(--s-2); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 999px; font-size: var(--t-sm); overflow-wrap: anywhere; }
+.voice-about { margin-top: var(--s-3); }
+.voice-more > summary, .voice-fix > summary { color: var(--c-text-2); min-height: 44px; display: inline-flex; align-items: center; width: max-content; }
 /* 초안 틀 잡기 */
 .draft-box { margin-bottom: var(--s-4); }
 .draft-out { margin-top: var(--s-3); display: grid; gap: var(--s-2); justify-items: start; }

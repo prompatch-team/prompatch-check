@@ -250,7 +250,7 @@
       && !!q('[data-campaign="cselftest1"]')));
     // 새 틀 (2026-12-01 시안): 위쪽 탭, 왼쪽 메뉴, 보관함 목록, 사진 수 칸
     ok('위쪽 탭 셋과 왼쪽 메뉴가 있고, 로그인·알림·프로필은 없음', all('#tabs .tab').map(b => b.textContent).join() === '캠페인 관리,데이터,설정'
-      && q('#tabs .tab.on').dataset.tab === 'campaign' && !!$('new-campaign') && !!$('side-vault') && !!$('try-sample') && !!$('onboard-open')
+      && q('#tabs .tab.on').dataset.tab === 'campaign' && !$('new-campaign') && !!$('clear-fields') && !!$('side-vault') && !!$('try-sample') && !!$('onboard-open')
       && !q('[id*="login"], [id*="profile"], [id*="bell"], [id*="account"]'));
     // 좁은 창(휴대폰 너비)에서는 메뉴와 보관함이 접혀 있고 단추로 펼쳐요. 넓은 창(PC)에서는 단추가 안 보이고 둘 다 늘 보여요
     const narrow = matchMedia('(max-width: 860px)').matches, seen = id => getComputedStyle($(id)).display !== 'none';
@@ -260,6 +260,18 @@
     $('fold-shelf').click();
     ok('좁은 창에서는 단추 둘로 메뉴와 보관함을 펼치고 접고, 넓은 창에서는 단추 없이 둘 다 늘 보임', opened && !$('web').dataset.open
       && (getComputedStyle(q('.web-toggles')).display !== 'none') === narrow && seen('side') === !narrow && seen('vault') === !narrow && seen('work'));
+    // "캠페인 보관함" (2026-12-02 카티 결정): PC에서는 가운데 보관함 칸을 열고 닫고 이 브라우저에 기억해요. 휴대폰에서는 "보관함 N개" 단추와 같아요
+    {
+      const wideBefore = $('work').getBoundingClientRect().width;
+      $('side-vault').click();
+      const closed = narrow ? $('web').dataset.open === 'shelf'
+        : $('web').dataset.shelf === 'closed' && !seen('vault') && $('side-vault').getAttribute('aria-expanded') === 'false'
+          && localStorage.getItem('pp.shelfOpen') === 'false' && $('work').getBoundingClientRect().width > wideBefore;
+      $('side-vault').click();
+      const reopened = narrow ? !$('web').dataset.open
+        : !$('web').dataset.shelf && seen('vault') && $('side-vault').getAttribute('aria-expanded') === 'true' && localStorage.getItem('pp.shelfOpen') === 'true';
+      ok('캠페인 보관함을 누르면 보관함 칸이 닫히고(점검 카드가 넓어지고 기억함), 다시 누르면 열림 (휴대폰에서는 보관함 단추와 같음)', closed && reopened);
+    }
     $('vault-find').value = '없는 이름';
     $('vault-find').dispatchEvent(new Event('input'));
     const none = !!$('vault-none') && !$('vault-list');
@@ -282,13 +294,13 @@
     q('[data-tab="campaign"]').click();
     ok('데이터 탭은 내보내기·가져오기·지우기, 설정 탭은 점검 설정 두 가지로만 이어짐', data && settings && !!$('web') && !$('vault-export'));
     type($('guide'), '지어낸 가이드 한 줄');
-    $('new-campaign').click();
-    ok('새 캠페인 만들기를 누르면 가이드 칸이 비고 그 칸으로 감', $('guide').value === '' && S.guide === '' && document.activeElement === $('guide'));
+    $('clear-fields').click();
+    ok('점검 카드의 "칸 비우기"를 누르면 가이드 칸이 비고 그 칸으로 감', $('guide').value === '' && S.guide === '' && document.activeElement === $('guide'));
     type($('post-title'), '지어낸 제목');
     type($('draft'), '지어낸 내 글 한 줄');
     type($('post-photos'), '5');
-    $('new-campaign').click();
-    ok('새 캠페인 만들기를 누르면 내 글 칸(제목·본문·사진 수)도 빔 (2026-12-02)', $('draft').value === '' && S.draft === '' && $('post-title').value === ''
+    $('clear-fields').click();
+    ok('"칸 비우기"를 누르면 내 글 칸(제목·본문·사진 수)도 빔 (2026-12-02)', $('draft').value === '' && S.draft === '' && $('post-title').value === ''
       && S.extra.title === '' && $('post-photos').value === '' && S.extra.photo === null && !S.base);
     // 점검 카드 위의 탭 (2026-12-02 카티 결정): 점검하기 | 초안 만들기 | 내 말투. 누른 탭만 보여요
     const checkOnly = !$('draft-box') && !$('voice') && !!$('check') && $('pane-check').getAttribute('aria-selected') === 'true';
@@ -364,6 +376,12 @@
     S.aiNotice = false;
     // 내 말투 카드: "내가 쓴 글만 넣었어요"에 표시해야 받고, 카드만 이 브라우저에 남겨요 ("내 말투" 탭에서)
     $('pane-voice').click();
+    // 2026-12-02 카티 결정: 탭을 열자마자 붙여 넣는 칸이 맨 위에, 설명은 아래로 짧게 (나머지는 "자세히"에 접어 둬요)
+    const box = q('#voice .voice-add');
+    ok('내 말투 탭의 맨 위는 붙여 넣는 칸이고, 표시와 만들기 단추가 바로 아래, 설명은 그 밑에 접혀 있음',
+      !!box && box.firstElementChild === $('voice-paste') && !!(box.compareDocumentPosition(q('#voice .voice-about')) & Node.DOCUMENT_POSITION_FOLLOWING)
+      && !!(($('voice-paste').compareDocumentPosition($('voice-agree')) & Node.DOCUMENT_POSITION_FOLLOWING)) && !!q('#voice .voice-go #voice-make')
+      && !q('#voice .voice-more').open);
     const mine = '안녕하세요 모카예요. 오늘은 동네 카페에서 라떼를 마셨어요. 진짜 고소했어요. 다음에 또 갈 거예요.';
     paste($('voice-paste'), '', mine);
     await wait();
@@ -376,6 +394,10 @@
     $('voice-make').click();
     ok('말투 카드를 만들면 카드만 이 브라우저에 남고, 원문 문장은 남지 않음',
       await until(() => !!$('voice-summary')) && !!localStorage.getItem('pp.style') && !localStorage.getItem('pp.style').includes('동네 카페'));
+    ok('만든 말투 카드는 갈래 다섯(끝맺음, 인사·마무리, 이모지·웃음, 문장 길이·문단, 표현)의 칩으로 보이고, 다시 만들기·지우기는 카드 옆에 작게',
+      all('#voice-card .voice-group-name').map(e => e.textContent).join() === '끝맺음,자주 쓰는 인사·마무리,이모지·웃음 습관,문장 길이·문단,자주 쓰는 표현'
+      && all('#voice-card .chip').length >= 5 && !!q('#voice-card .voice-card-tools #voice-again') && !!q('#voice-card .voice-card-tools #voice-drop')
+      && !q('#voice-card .voice-fix').open && !$('voice-card').textContent.includes('동네 카페'));
     const realConfirm = window.confirm;
     window.confirm = () => true;
     $('vault-clear').click();
@@ -822,8 +844,8 @@
     ok('가이드를 고치면 초안 칸 대신 "가이드가 바뀌었어요" 한 줄이 보임', !$('draft-box') && $('draft-stale').textContent === '가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.');
     render();
     ok('화면을 다시 그려도 그 한 줄이 남음', !$('draft-box') && !!$('draft-stale'));
-    $('new-campaign').click();
-    $('pane-check').click();                         // "이 가이드로 초안 틀 잡기"는 점검하기 탭의 가이드 칸 아래에 있어요
+    $('pane-check').click();                         // "칸 비우기"와 "이 가이드로 초안 틀 잡기"는 점검하기 탭에 있어요
+    $('clear-fields').click();
     const hiddenWhenEmpty = $('draft-go').hidden && !$('draft-stale');
     type($('guide'), Api.scenarios.find(x => x.id === 'sample-2').guide);
     const shownWhenTyped = !$('draft-go').hidden;
