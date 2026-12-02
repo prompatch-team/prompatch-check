@@ -12,7 +12,8 @@
 - 원문 폴더가 없는 컴퓨터에서도 오류 없이 돌아요. 그때는 블로그 주소와 키 모양만 봐요.
 - 공백을 빼고 8글자 이상 이어진 원문 구절(한 문장 안, 한글 6자 이상)을 막아요. 서로 다른 글 2곳 이상에 똑같이 나오는 구절과
   우리가 지어낸 예시(samples/, 커밋된 판)에도 있는 구절은 화면 글자·흔한 말로 보고 빼요.
-- 원문에 나온 작성자 이름, 도메인, @아이디, 블로그 주소, 키 모양은 짧아도 막아요.
+- 원문에 나온 작성자 이름, 도메인, @아이디, 블로그 주소, 키 모양은 짧아도 막아요. 4글자 미만 이름은 바로 앞 글자가 한글이 아닐 때만 막아요
+  (흔한 낱말 속 조각을 빼려고요. 바꾸기 전과 후는 python -I tools/leak_measure.py로 재요).
 - 걸리면 종료 코드 1로 커밋을 멈춰요. 걸린 것은 앞 20글자만 보여 줘요.
 - 훅은 작업 폴더의 파일로 테스트해요. 일부만 올려(stage) 커밋하면 올리지 않은 변경도 같이 시험돼요.
 - 네이버·플랫폼 화면 글자처럼 걸려도 괜찮은 것은 tools/leak-allow.txt에 한 줄씩 적어요. 실제 글 문장은 적지 마세요.
@@ -35,6 +36,7 @@ HANGUL_RE = re.compile("[가-힣]")
 COMMON_CASES = 2              # 서로 다른 사례 이만큼에 똑같이 나오는 구절은 화면 글자·가이드 틀로 보고 빼요 (같은 글의 파일은 한 사례)
 SAME_POST = 0.8               # 두 파일의 구절 조각이 이만큼 겹치면(자카드) 이름·확장자가 달라도 같은 글의 사본으로 봐요 (우리 기준)
 MIN_WORD = 2
+SHORT_WORD = 4                # 이 글자 수보다 짧은 고유 낱말은 바로 앞 글자가 한글이 아닐 때만 막아요 (2026-12-02 밤 카티 결정, C안)
 ALLOW_CUT = 6                 # 허용 목록 글자 가운데 이 길이 이상만 구절 조각을 끊어요
 DOMAIN = re.compile(r"\b(?:[a-z0-9-]+\.)+(?:com|net|kr|cloud|io|me|co)\b", re.I)
 # 네이버·플랫폼·예시처럼 코드에 쓰는 주소는 고유 낱말로 치지 않아요
@@ -197,10 +199,21 @@ def scan(added: str, pieces: set[str], words: set[str], allow: set[str]) -> list
         phrases.append(s[start:end])
     spaced = norm(added)
     hits = [f"구절: {x}" for x in phrases]
-    hits += [f"낱말: {w}" for w in sorted(words - allow) if w in spaced or w in s]
+    hits += [f"낱말: {w}" for w in sorted(words - allow) if word_hit(w, spaced, s)]
     hits += [f"블로그 주소: {m}" for m in sorted(set(BLOG.findall(added)))]
     hits += [f"키 모양: {m[:12]}" for m in KEY.findall(added)]
     return hits
+
+
+def word_hit(w: str, spaced: str, s: str) -> bool:
+    """고유 낱말이 새 글에 있는지. 띄어 쓴 글(spaced)과 공백을 뺀 글(s) 둘 다에서 찾아요.
+    짧은 낱말(SHORT_WORD 글자 미만)은 바로 앞 글자가 한글이 아닐 때만 걸려요. 흔한 낱말 속 조각이나, 띄어 쓴 두 낱말이 붙어 생긴 조각은
+    앞이 한글이라 빠져요. 뒤에 무엇이 붙든(님·조사·숫자·영문·다른 낱말) 걸려요.
+    ponytail: 짧은 이름을 앞 낱말에 띄어쓰기 없이 붙여 쓴 글은 못 막아요. 흔한 낱말 속 조각과 모양이 같아서예요 (2026-12-02 카티가 받아들임)"""
+    if len(flat(w)) >= SHORT_WORD:
+        return w in spaced or w in s
+    alone = re.compile(r"(?<![가-힣])" + re.escape(w))
+    return bool(alone.search(spaced) or alone.search(s))
 
 
 def added_text(args: list[str]) -> str:
