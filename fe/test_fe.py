@@ -304,17 +304,22 @@ class Rules(unittest.TestCase):
         shown = re.sub(r"<[^>]+>", "", ai)                                               # 태그와 주소를 뺀, 보이는 글
         self.assertIsNone(re.search(r"\d", shown), "Anthropic 쪽 보관 기간 같은 숫자를 옮겨 적지 않아요")
 
-    def test_logo_is_outlines_in_two_colors(self):
-        """로고(2026-11-27): 글자는 윤곽선(path)이라 글꼴 없이도 같아요. 색은 남색 #23395B와 먹색 #1E2226뿐
-        (어두운 바탕용은 흰색과 옅은 남색 #A9B8D3). 빨강은 원고 위 "고칠 곳" 표시에만 써서 로고에는 없어요 (디자인 방향 A)."""
+    def test_logo_is_outlines_in_few_colors(self):
+        """로고: 글자는 윤곽선(path)이라 글꼴 없이도 같아요. 옛 워드마크(2026-11-27)는 남색 #23395B와 먹색 #1E2226뿐
+        (어두운 바탕용은 흰색과 옅은 남색 #A9B8D3). 지금 로고(2026-12-02, 두 조각이 이어진 P)는 짙은 초록 #1F4D3A,
+        주황빨강 #FC624A, 흰색뿐이에요. 화면의 "고칠 곳" 빨강 #B3141E는 어느 로고에도 없어요."""
         brand = ROOT / "docs" / "brand"
-        files = [brand / n for n in ("prompatch-wordmark.svg", "prompatch-wordmark-dark.svg", "prompatch-symbol.svg",
-                                    "prompatch-symbol-dark.svg")] + [FE / "favicon.svg"]
-        for f in files:
+        old = {"#23395B", "#A9B8D3", "#1E2226", "#FFFFFF"}
+        new = {"#1F4D3A", "#FC624A", "#FFFFFF"}
+        files = [(brand / n, old) for n in ("prompatch-wordmark.svg", "prompatch-wordmark-dark.svg", "prompatch-symbol.svg",
+                                           "prompatch-symbol-dark.svg")]
+        files += [(brand / f"prompatch-p-{n}.svg", new) for n in ("symbol", "symbol-small", "app", "app-small", "logo", "logo-dark")]
+        files += [(FE / "favicon.svg", new)]
+        for f, colors in files:
             text = f.read_text(encoding="utf-8")
             self.assertNotIn("<text", text, f.name)
             self.assertNotRegex(text, r"[Gg]radient", f.name)
-            self.assertLessEqual(set(re.findall(r"#[0-9A-Fa-f]{6}", text)), {"#23395B", "#A9B8D3", "#1E2226", "#FFFFFF"}, f.name)
+            self.assertLessEqual(set(re.findall(r"#[0-9A-Fa-f]{6}", text)), colors, f.name)
             self.assertNotIn("#B3141E", text, f.name)
         for name in ("index.html", "privacy.html", "404.html"):
             page = read(name)

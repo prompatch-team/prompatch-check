@@ -83,6 +83,7 @@
 
 ## 배포
 
+- 배포 방법: 팀 `main`에 합치면 서버에 자동으로 배포돼요 (감자님이 설정). 손으로 올리지 않아요.
 - 서버 위치: Amazon Web Services(미국), 서울 리전(ap-northeast-2)
 - 구성: EC2 1대(Ubuntu 24.04, t3.micro) — Caddy(HTTPS, 80/443) → uvicorn(127.0.0.1:8000)
 - 실행: systemd 서비스 `prompatch`, 워커 1개 (요청 제한을 메모리에 세기 때문에 한 대·한 프로세스로 둠)

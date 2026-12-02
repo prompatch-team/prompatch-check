@@ -26,7 +26,7 @@
 /* 머리 */
 .top { background: var(--c-bg); }
 .top-in { display: flex; align-items: center; gap: var(--s-2); min-height: 52px; }
-.panel-brand { font-weight: 700; font-size: var(--t-lg); color: var(--c-brand); letter-spacing: -0.02em; }
+.panel-brand { height: 26px; width: auto; display: block; flex: none; }   /* 새 가로형 로고 (tools/make_logo.py) */
 main { padding-top: var(--s-3); }
 
 /* 카드: 보관함, 종이(처음 화면), 내 글(결과), 결과 칸의 카드 */

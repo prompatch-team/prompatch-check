@@ -105,6 +105,10 @@ class Build(unittest.TestCase):
         for src in re.findall(r'(?:src|href)="([^"]+)"', page):
             self.assertTrue((self.out / src).exists(), f"panel.html이 부르는 {src}가 만든 폴더에 없어요")
         self.assertIsNone(re.search(r"https?://", page))           # 화면이 바깥 주소를 직접 부르지 않아요
+        for size, name in self.manifest["icons"].items():           # 아이콘 16·32·48·128 (새 로고, 2026-12-02)
+            self.assertTrue((self.out / name).exists(), name)
+        self.assertEqual(sorted(self.manifest["icons"], key=int), ["16", "32", "48", "128"])
+        self.assertIn('<svg viewBox=', page.split("<!-- 로고: tools/make_logo.py가 넣어요 -->", 1)[1][:20])   # 머리 로고는 그림
 
     def test_zip_is_the_folder_and_chrome_can_load_it(self):
         with zipfile.ZipFile(self.zip) as z:

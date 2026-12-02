@@ -29,7 +29,7 @@ LOCAL = ("127.0.0.1", "localhost")
 SHARED = ("analyze.js", "api.js", "reader.js", "results.js", "calendar.js", "style.js", "draft.js", "store.js", "vault.js", "voice.js",
           "app.js", "style.css", "favicon-16.png", "favicon-32.png",
           "fonts/Pretendard-Regular.subset.woff2", "fonts/Pretendard-Bold.subset.woff2", "fonts/OFL-Pretendard.txt")
-OWN = ("background.js", "panel.html", "panel.js", "capture.js", "panel.css")
+OWN = ("background.js", "panel.html", "panel.js", "capture.js", "panel.css", "icon-48.png", "icon-128.png")
 
 
 def server_parts(server: str) -> tuple[str, str]:
@@ -58,7 +58,7 @@ def manifest(server: str) -> dict:
         "action": {"default_title": "PromPatch 열기"},
         "side_panel": {"default_path": "panel.html"},
         "background": {"service_worker": "background.js"},
-        "icons": {"16": "favicon-16.png", "32": "favicon-32.png"},
+        "icons": {"16": "favicon-16.png", "32": "favicon-32.png", "48": "icon-48.png", "128": "icon-128.png"},   # tools/make_logo.py --png
         "content_security_policy": {
             "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "
                                f"connect-src {origin}; base-uri 'none'; form-action 'none'",
