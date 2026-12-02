@@ -543,7 +543,7 @@ async def api_draft(request: Request):
 
     - 만들기와 고치기는 따로 불러요 (요청에 fix와 previous가 있으면 고치기). 한 요청에 AI는 한 번이에요 (거절하면 작은 모델로 한 번 더).
     - 가이드에 생성형 AI 금지 항목이 있으면 만들지 않아요. 화면도 버튼을 꺼 두지만 서버에서 한 번 더 막아요.
-    - 받은 말투 카드와 만든 초안은 저장하지 않아요. 메모는 받지 않아요 (0.6: 초안은 가이드와 말투 카드로만, 경험 문장은 [예시]). 기록에는 숫자와 모델 이름만 남겨요.
+    - 받은 말투 카드·메모와 만든 초안은 저장하지 않아요. 메모는 없어도 돼요 (2026-12-02 저녁). 기록에는 메모 글자 수만 남겨요. 기록에는 숫자와 모델 이름만 남겨요.
     - 만든 초안은 코드로 점검해서(엔진) "가이드 항목 N개 중 M개 반영"에 쓸 숫자를 붙여요.
     - 로그인이 없어요. 사용량은 IP 한도(10분)와 서버 전체 한도(하루)로만 막아요.
     """
@@ -569,19 +569,19 @@ async def api_draft(request: Request):
     started = time.perf_counter()
     try:
         made = await _in_thread(ai_draft.make, conditions, req.get("style_card"),
-                                req.get("fix") if fixing else None, req.get("previous") if fixing else None)
+                                req.get("fix") if fixing else None, req.get("previous") if fixing else None, None, req.get("memo"))
     except ai_client.AIError as why:
         log_event("ai_error", route="draft", code=why.code, ai_ms=ms(started))
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
     # 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검해요. 가이드 글 전체는 받지 않아서, 항목에 딸린 가이드 문장으로 봐요 (AI로 더 보내는 것은 없어요)
     result = engine.check(conditions, ai_draft.to_request(made, conditions=conditions))
     made["progress"] = ai_draft.progress(made, result)
-    made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions)       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
-    made["left"] = ai_draft.left(result, made, conditions)        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
+    made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions, req.get("memo"))       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
+    made["left"] = ai_draft.left(result, made, conditions, req.get("memo"))        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
     cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
     # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 조건 뽑기 모델의 값으로 계산해요)
     log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing,
-              blocks=len(made["blocks"]), examples=made["examples"],
+              blocks=len(made["blocks"]), examples=made["examples"], memo_chars=len(req.get("memo") or ""),      # 메모는 글자 수만 (글은 남기지 않아요)
               items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]), left=len(made["left"]))
     require_shape("draft-result", made, "초안 결과")
     return made

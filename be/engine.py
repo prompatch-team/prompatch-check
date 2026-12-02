@@ -741,6 +741,12 @@ def rule_keyword_count(c, p, d):
                 told(k) + ("(충분)" if len(per[k]) >= need else "") for k in keywords)
         if ok:
             note += tag_filled(top)
+    # 2026-12-02 밤 카티 결정: 가이드 협찬 문구 안의 키워드도 횟수에 세요. 대신 몇 번이 문구 안인지 같이 보여 줘요
+    ranges = getattr(d, "disclosure_ranges", [])
+    inside = {k: sum(1 for s in per[k] if s.get("field") != "title" and any(a <= s["start"] < b for a, b in ranges)) for k in keywords}
+    if any(inside.values()):
+        said = [f'"{k}" ' if len(keywords) > 1 else "" for k in keywords]
+        note += ". " + ", ".join(f"{w}협찬 문구 안 {inside[k]}번 포함" for w, k in zip(said, keywords) if inside[k])
     if not ok and unknown:
         return result(c, "hold", f"본문만으로는 모자라요. {TITLE_UNKNOWN}", spans, need, actual, "회")
     return result(c, "kept" if ok else "missing", note + body_front_note(d, spans), spans, need, actual, "회")
@@ -1826,6 +1832,9 @@ def check(conditions: dict, request: dict) -> dict:
     d = Draft(request)
     conds = conditions.get("conditions") or []
     d.exact_words = exact_words(conds)
+    # 본문에서 가이드가 정한 협찬 문구가 있는 자리 (키워드 횟수 결과에 "협찬 문구 안 N번 포함"을 붙일 때 써요)
+    d.disclosure_ranges = [(s, s + len(ph)) for c in countable(conds, "disclosure") for ph in [c["params"].get("phrase")]
+                           if isinstance(ph, str) and ph.strip() for s in find_all(d.text, ph)]
     results = [judge(c, d) for c in conds]
     principles = [p1(conds, d), p2(conds, d), p3(conds, d), p4(conds, d), p5(d)]
     if conditions.get("campaign_type") == "기자단":
