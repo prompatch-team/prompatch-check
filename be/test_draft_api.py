@@ -55,12 +55,14 @@ class DraftApi(ServerCase):
         self.assertEqual((got["model"], len(self.calls)), ("claude-sonnet-5-5", 1))
         marks = {p["text"]: p["example"] for b in got["blocks"] for p in b["parts"]}
         ex = ai_draft.EXAMPLE_MARK
-        self.assertEqual((marks[ex + "전포동 카페 하늘계단에서 라떼를 마셨어요."], marks[ex + "직원분이 친절했어요."], marks[ex + "한참 쉬다 왔어요."],
-                          marks["위치는 아래 지도에서 볼 수 있어요."]), (True, True, True, False))      # 표시는 코드가 정해요
+        # 표시는 코드가 정해요. 예시 요청의 메모("…직원 친절…")와 맞는 문장은 [예시] 없이 (2026-12-02 저녁), guide라고 적어도 메모에 없으면 예시
+        self.assertEqual((marks[ex + "전포동 카페 하늘계단에서 라떼를 마셨어요."], marks["직원분이 친절했어요."], marks[ex + "한참 쉬다 왔어요."],
+                          marks["위치는 아래 지도에서 볼 수 있어요."]), (True, False, True, False))
+        self.assertIn("<memo>", self.calls[0]["messages"][0]["content"])
         self.assertNotIn("진정", json.dumps(got, ensure_ascii=False))                                # 효능을 단정하는 말은 예시로도 쓰지 않아요
         self.assertEqual(got["blocks"][0]["text"], "업체로부터 음료를 제공받아 작성한 글입니다")      # 협찬 문구는 코드가 맨 위에
         self.assertEqual(sum(b["text"].count("전포동 카페") for b in got["blocks"]), 5)               # 모자란 키워드 횟수는 고정 틀의 예시 문단으로
-        self.assertEqual(got["examples"], 3 + 4)                                                    # AI 예시 셋 + 코드의 키워드 예시 넷
+        self.assertEqual(got["examples"], 2 + 4)                                                    # AI 예시 둘 + 코드의 키워드 예시 넷 (메모와 맞는 문장 하나는 빼요)
         progress = got["progress"]
         self.assertEqual((progress["examples"], progress["photos"]), (got["examples"], 10))         # 사진은 가이드 10장까지 자리를 채워요
         self.assertLess(progress["kept"], progress["items"])
@@ -74,10 +76,21 @@ class DraftApi(ServerCase):
         # 기록에는 숫자와 모델 이름만. 메모와 초안 글은 없어요
         event = next(e for e in logs.events if e["event"] == "draft")
         self.assertEqual((event["model"], event["fixing"], event["examples"]), ("claude-sonnet-5-5", False, got["examples"]))
+        self.assertEqual(event["memo_chars"], len(REQUEST["memo"]))                              # 메모는 글자 수만 남겨요
         self.assertGreater(event["cost_krw"], 0)
         everything = "\n".join(logs.output)
-        for text in ("라떼", "친절", "모카", "당근케이크"):
+        for text in ("라떼", "친절", "모카", "당근케이크", "고소했음", "주차는 불편"):
             self.assertNotIn(text, everything)
+
+    def test_without_a_memo_every_experience_sentence_is_an_example(self):
+        """메모를 안 적으면 지금과 같아요: 경험 문장은 모두 [예시]이고, AI에게 <memo>를 보내지 않아요."""
+        bare = {k: v for k, v in REQUEST.items() if k != "memo"}
+        r = self.post("/api/draft", {"conditions": DOC, "request": bare})
+        self.assertEqual(r.status_code, 200, r.text)
+        marks = {p["text"]: p["example"] for b in r.json()["blocks"] for p in b["parts"]}
+        self.assertTrue(marks[ai_draft.EXAMPLE_MARK + "직원분이 친절했어요."])
+        self.assertNotIn("<memo>", self.calls[-1]["messages"][0]["content"])
+        self.assertEqual(self.draft(memo="가" * 1001).status_code, 422)                           # 메모는 1000자까지
 
     def test_draft_is_checked_for_copied_guide_sentences_too(self):
         """2026-12-01 조사 기준: 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검하고, 걸리면 "더 다듬기"에 넣어요."""
