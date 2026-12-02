@@ -90,8 +90,8 @@ LINK_NOTE = "네이버는 홍보만을 위한 바깥 링크를 지나치게 넣�
 TEXT_NOTE = "네이버는 핵심 내용을 글로도 적으라고 안내해요"                          # p5
 OURS_NUMBER = "이 숫자는 우리 기준이에요"
 OURS_COUNT = "횟수 기준은 우리 기준이에요"                                           # p3
-# p3: 공식 숫자 기준이 없어서 공식 안내 문장만 옮기고 "확인해 보세요"까지만 말해요
-KEYWORD_NOTE = "네이버는 관련 없는 키워드를 억지로 넣지 말라고 안내해요. 확인해 보세요"
+# p3: 공식 숫자 기준이 없어서 공식 안내 문장만 옮겨요. 직접 볼 것이라 설명에 "줄일지 직접 확인해 주세요"를 앞에 둬요 (p4와 같아요)
+KEYWORD_NOTE = "네이버는 관련 없는 키워드를 억지로 넣지 말라고 안내해요"
 # p3 제목: 네이버 검색 공식블로그(2016) "제목은 글의 내용을 대표할 수 있는, 명확하고 간결한 것이 좋습니다". 횟수 기준은 우리가 정했어요
 TITLE_REPEAT_NOTE = "한 번으로 줄일지 확인해 보세요. 네이버는 제목을 명확하고 간결하게 쓰라고 안내해요"
 TITLE_UNKNOWN = "제목을 몰라서 아직 못 봤어요. 제목을 적어 주시면 함께 볼게요"
@@ -1400,6 +1400,7 @@ def title_repeats(conds, d) -> list[tuple[str, list[int]]]:
 
 
 def p3(conds, d):
+    """같은 키워드 반복. 넘어도 고칠 것이 아니라 직접 볼 것이에요 (횟수 기준이 우리 기준이라서. 2026-12-02 카티 결정)."""
     label = "같은 키워드 반복 없음"
     # 제목 안의 되풀이: 고치라고 하지 않고 "직접 볼 것"으로만 알려요 (횟수 기준이 우리 기준이라서)
     in_title = title_repeats(conds, d)
@@ -1445,8 +1446,8 @@ def p3(conds, d):
             spans += twice
             notes.append(f'이어진 두 문장에 "{k}"{josa(k, "ga")} 반복돼요')
     if notes:
-        note = f"{'. '.join(notes)}. {KEYWORD_NOTE}. {OURS_COUNT}" + (f". {title_note}" if title_note else "")
-        return principle("p3", label, "missing", note, title_spans + spans)
+        note = f"{'. '.join(notes)}. 줄일지 직접 확인해 주세요. {KEYWORD_NOTE}. {OURS_COUNT}" + (f". {title_note}" if title_note else "")
+        return principle("p3", label, "hold", note, title_spans + spans)
     if title_note:
         return principle("p3", label, "hold", title_note, title_spans)
     k, n, need = most
@@ -1484,6 +1485,7 @@ def p4(conds, d):
 
 
 def p5(d):
+    """사진에 비해 글이 충분한지. 모자라도 고칠 것이 아니라 직접 볼 것이에요 (글자 수 기준이 우리 기준이라서. 2026-12-02 카티 결정)."""
     label = "사진에 비해 글이 충분함"
     photos = d.req.get("photo_count")
     rule = f"{CHARS_PER_PHOTO}자보다 적으면 알려요(우리 기준)"
@@ -1493,7 +1495,7 @@ def p5(d):
         return principle("p5", label, "kept", f"사진이 없어요. 사진 1장당 글자 수가 {rule}")
     per = d.chars / photos
     if per < CHARS_PER_PHOTO:
-        return principle("p5", label, "missing", f"사진 1장당 글이 약 {round(per)}자예요. {TEXT_NOTE}. "
+        return principle("p5", label, "hold", f"사진 1장당 글이 약 {round(per)}자예요. 글을 더 쓸지 직접 확인해 주세요. {TEXT_NOTE}. "
                          f"사진 1장당 {CHARS_PER_PHOTO}자보다 적으면 알려요. {OURS_NUMBER}")
     return principle("p5", label, "kept", f"사진 1장당 글이 약 {round(per)}자예요. {rule}")
 
