@@ -131,7 +131,6 @@ JUDGE_RETRY = "AI 확인은 잠시 뒤 다시 해 주세요"
 # AI 말투 초안 (2026-12-01 되살림. 로그인·플랜 없이 IP 한도로만 막아요): 한 번에 드는 돈이 커서 따로, 더 좁게 막아요. 셋 다 설정값이에요.
 DRAFT_PER_IP = env_number("PROMPATCH_DRAFT_PER_IP", 6)              # IP 하나가 10분에 (만들기와 고치기를 따로 세요)
 DRAFT_PER_DAY = env_number("PROMPATCH_DRAFT_PER_DAY", 200)          # 서버 전체가 하루에
-DRAFT_MAX_MEMO = env_number("PROMPATCH_DRAFT_MAX_MEMO", 3000)       # 메모 글자 수 (모든 줄을 합쳐서)
 DRAFT_MAX_PREVIOUS = 12_000      # 고치기 요청에 실어 보내는 지난 초안과 고칠 것의 글자 수 (우리 기준. 초안 하나는 보통 1~3천 자예요)
 DRAFT_RETRY = "AI 초안은 잠시 뒤 다시 해 주세요"
 AI_BANNED = "이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요."      # fe/draft.js의 안내와 같은 문장
@@ -544,7 +543,7 @@ async def api_draft(request: Request):
 
     - 만들기와 고치기는 따로 불러요 (요청에 fix와 previous가 있으면 고치기). 한 요청에 AI는 한 번이에요 (거절하면 작은 모델로 한 번 더).
     - 가이드에 생성형 AI 금지 항목이 있으면 만들지 않아요. 화면도 버튼을 꺼 두지만 서버에서 한 번 더 막아요.
-    - 받은 메모·말투 카드·만든 초안은 저장하지 않아요. 기록에는 숫자와 모델 이름만 남겨요.
+    - 받은 말투 카드와 만든 초안은 저장하지 않아요. 메모는 받지 않아요 (0.6: 초안은 가이드와 말투 카드로만, 경험 문장은 [예시]). 기록에는 숫자와 모델 이름만 남겨요.
     - 만든 초안은 코드로 점검해서(엔진) "가이드 항목 N개 중 M개 반영"에 쓸 숫자를 붙여요.
     - 로그인이 없어요. 사용량은 IP 한도(10분)와 서버 전체 한도(하루)로만 막아요.
     """
@@ -553,8 +552,6 @@ async def api_draft(request: Request):
     require_shape("conditions", conditions, "조건 목록")
     require_shape("draft-request", req, "초안 요청")
     require_small(conditions)
-    if sum(len(m["text"]) for m in req["memo"]) > DRAFT_MAX_MEMO:      # 길이 한도는 AI를 부르기 전에 확인해요
-        raise Problem(413, f"메모가 너무 길어요. {DRAFT_MAX_MEMO:,}자까지 돼요.")
     previous = req.get("previous") or {}
     sent = (len(previous.get("title") or "") + sum(len(p.get("text") or "") for b in previous.get("blocks") or [] for p in b.get("parts") or [])
             + sum(len(f["label"]) + len(f["note"]) for f in req.get("fix") or []))
@@ -571,23 +568,20 @@ async def api_draft(request: Request):
         raise Problem(429, f"초안을 너무 자주 만들었어요. {DRAFT_RETRY}.")
     started = time.perf_counter()
     try:
-        made = await _in_thread(ai_draft.make, conditions, req.get("style_card"), req["memo"],
+        made = await _in_thread(ai_draft.make, conditions, req.get("style_card"),
                                 req.get("fix") if fixing else None, req.get("previous") if fixing else None)
     except ai_client.AIError as why:
         log_event("ai_error", route="draft", code=why.code, ai_ms=ms(started))
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
-    except ValueError:
-        raise Problem(422, "경험 메모를 적어 주세요.") from None
     # 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검해요. 가이드 글 전체는 받지 않아서, 항목에 딸린 가이드 문장으로 봐요 (AI로 더 보내는 것은 없어요)
     result = engine.check(conditions, ai_draft.to_request(made, conditions=conditions))
-    # "글 X자 더"는 빈칸(○○…)을 뺀 글로 세요. 빈칸은 블로거가 채울 자리라 쓴 글자가 아니에요
-    made["progress"] = ai_draft.progress(made, result, engine.check(conditions, ai_draft.to_request(made, blanks=False)))
+    made["progress"] = ai_draft.progress(made, result)
     made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions)       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
     made["left"] = ai_draft.left(result, made, conditions)        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
     cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
     # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 조건 뽑기 모델의 값으로 계산해요)
     log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing,
-              blocks=len(made["blocks"]), blanks=made["blanks"], unsure=made["unsure"],
+              blocks=len(made["blocks"]), examples=made["examples"],
               items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]), left=len(made["left"]))
     require_shape("draft-result", made, "초안 결과")
     return made
