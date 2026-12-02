@@ -564,14 +564,18 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None) -> dict:
                 blocks.insert(at, {"kind": "text", "text": sentence, "fixed": True, "keyword_example": True,
                                    "parts": [{"text": sentence, "from": ["example"], "example": True}]})
     # 2026-12-02 저녁 (훈님 확인): 키워드 예시가 따로 떨어진 한 줄이었어요. 자리를 고른 뒤 바로 앞(없으면 바로 뒤)의 예시 문단에 이어 붙여요.
-    # 문장 차례는 그대로라서 같은 키워드가 이어진 문장에 오는지(p3)는 달라지지 않아요
+    # 문장 차례는 그대로라서 같은 키워드가 이어진 문장에 오는지(p3)는 달라지지 않아요.
+    # 2026-12-02 밤 카티 결정: 바로 앞이 사진이면 사진을 건너 그 앞 예시 문단에 붙여요 (사진은 그 뒤에 그대로)
     i = 0
     while i < len(blocks):
         b = blocks[i]
         if b.pop("keyword_example", False):
-            if home(blocks[i - 1] if i else None):
-                blocks[i - 1]["parts"] += b["parts"]
-                blocks[i - 1]["text"] = " ".join(q["text"] for q in blocks[i - 1]["parts"])
+            j = i - 1
+            while j > 0 and blocks[j]["kind"] == "photo":
+                j -= 1
+            if home(blocks[j] if j >= 0 else None):
+                blocks[j]["parts"] += b["parts"]
+                blocks[j]["text"] = " ".join(q["text"] for q in blocks[j]["parts"])
                 del blocks[i]
                 continue
             if home(blocks[i + 1] if i + 1 < len(blocks) else None):
@@ -622,6 +626,7 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None) -> dict:
         if add:
             marked = draft["title"].startswith(EXAMPLE_MARK)
             draft["title"] = (EXAMPLE_MARK if marked else "") + " ".join([*add, unmark(draft["title"])]).strip()
+    draft["title"] = unbracket(draft["title"], [w for p in of("title_keyword") for w in p.get("keywords") or [] if isinstance(w, str) and w.strip()])
     if low and blocks[-1]["text"] != (asked or top):       # 맨 아래: 이 줄 뒤에 글이 있으면 점검기가 맨 아래로 보지 않아서, 마무리 인사보다도 뒤에 둬요
         blocks.append(text_block(asked or top, "guide"))
     # 가이드가 "하단에 지도"를 정했으면 지도 줄을 맨 끝으로 옮겨요: 마무리 인사·태그 줄·맨 아래 협찬 문구보다도 뒤 (2026-12-02 카티 결정).
@@ -630,6 +635,27 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None) -> dict:
         maps = [b for b in blocks if b["kind"] == "map"]
         blocks[:] = [b for b in blocks if b["kind"] != "map"] + maps
     return count(draft)
+
+
+BRACKET = re.compile(r"[\[【]([^\]】]+)[\]】]")
+
+
+def unbracket(title: str, keywords: list[str]) -> str:
+    """2026-12-02 밤 카티 결정 (가): 대괄호 안 낱말이 제목 뒤에 또 나오면("[건성 수분크림] 이슬결 수분크림…") 대괄호를 빼고,
+    대괄호 안에 있던 키워드는 겹치는 낱말 옆에 끼워요("이슬결 건성 수분크림…"). 겹치는 낱말이 없으면 대괄호 습관은 그대로예요.
+    못 끼우면 제목을 그대로 두고, 제목 낱말 반복으로 "더 다듬기"에 들어가요."""
+    mark = EXAMPLE_MARK if title.startswith(EXAMPLE_MARK) else ""
+    body = unmark(title)                              # "[예시] "도 대괄호라서 떼고 봐요
+    m = BRACKET.search(body)
+    rest = " ".join((body[:m.start()] + " " + body[m.end():]).split()) if m else ""
+    if not m or not set(title_words(m.group(1))) & set(title_words(rest)):
+        return title
+    inner = [w for w in keywords if w in m.group(1)]
+    for w in inner:
+        merged = rest if w in rest else merge_keyword(rest, w)
+        if merged and not title_repeats({"title": merged}):
+            return mark + merged
+    return title if inner else mark + rest
 
 
 def merge_keyword(title: str, keyword: str) -> str | None:
@@ -765,10 +791,15 @@ def too_many(draft: dict, conditions: dict) -> list[dict]:
 JOSA = re.compile(r"(으로|에서|이랑|에게|까지|부터|은|는|이|가|을|를|의|에|도|와|과|로|랑)$")
 
 
+def title_words(title: str) -> list[str]:
+    """제목의 두 글자 이상 낱말 (세 글자 이상이면 뒤의 조사를 떼요)."""
+    return [JOSA.sub("", w) if len(w) > 2 else w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", unmark(title))]
+
+
 def title_repeats(draft: dict) -> list[dict]:
     """제목에 같은 낱말이 두 번 이상 나오는지 (2026-12-02 저녁 카티 결정). 걸리면 "더 다듬기" 목록과 초안 점검의 "직접 볼 것"에 넣어요.
     두 글자 이상 낱말을 뒤의 조사를 떼고 비교해요. ponytail: 뜻이 같은 다른 낱말("카페"와 "커피집")은 못 봐요"""
-    words = [JOSA.sub("", w) if len(w) > 2 else w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", unmark(draft.get("title") or ""))]
+    words = title_words(draft.get("title") or "")
     twice = [w for w in dict.fromkeys(words) if len(w) >= 2 and words.count(w) > 1]
     return [{"label": "제목 낱말 반복", "note": f'제목에 "{w}"{rules.josa(w, "ga")} 두 번 나와요. 한 번만 쓰고 읽히는 한 문장으로 고쳐 주세요'} for w in twice]
 

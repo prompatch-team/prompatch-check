@@ -588,6 +588,40 @@ class ResearchRules(unittest.TestCase):
         self.assertIn(EX + "라떼를 시켰음", [p["text"] for p in joined["parts"]])            # 혼자 떨어진 한 문장이 앞 예시 문단에 붙었어요
         self.assertEqual(texts[-1], "오늘 기록 끝 ✌️")
 
+    def test_bracket_words_repeated_later_drop_the_bracket(self):
+        """2026-12-02 밤 카티 결정 (가): 대괄호 안 낱말이 제목 뒤에 또 나오면 대괄호를 빼고 키워드를 겹치는 낱말 옆에 끼워요.
+        받은 실제 AI 초안 두 제목 그대로예요 (지어낸 가이드). 겹치는 낱말이 없으면 대괄호 습관은 그대로."""
+        cream = json.loads((ROOT / "contracts" / "conditions.example-3.json").read_text(encoding="utf-8"))
+        cafe = json.loads((ROOT / "contracts" / "conditions.example.json").read_text(encoding="utf-8"))
+        body = [block("text", part("발라 봤어요.", "example"))]
+        made = draft.fill_fixed(draft.tidy({"title": "[건성 수분크림] 이슬결 수분크림 써 본 후기 😊", "blocks": body}, cream, CARD), cream, CARD)
+        self.assertEqual((made["title"], draft.title_repeats(made)), ("이슬결 건성 수분크림 써 본 후기 😊", []))
+        self.assertTrue(all(w in made["title"] for w in ("건성 수분크림", "이슬결", "수분크림")))      # 키워드도, 제품 이름의 두 낱말도 남아요
+        status, _ = self.verdict(cream, made)
+        self.assertEqual(status["c1"], "kept")                                                     # 제목 키워드는 점검기도 지킴으로 봐요
+        made = draft.fill_fixed(draft.tidy({"title": "[전포동 카페] 분위기 좋은 창가 자리 후기 😊", "blocks": body}, cafe, CARD), cafe, CARD)
+        self.assertEqual(made["title"], "[전포동 카페] 분위기 좋은 창가 자리 후기 😊")             # 겹치는 낱말이 없으면 그대로
+        self.assertEqual(draft.unbracket(EX + "[건성 수분크림] 이슬결 수분크림 촉촉했던 후기", ["건성 수분크림"]), EX + "이슬결 건성 수분크림 촉촉했던 후기")
+        self.assertEqual(draft.unbracket("[후기] 하늘계단 카페 후기", []), "하늘계단 카페 후기")          # 키워드가 아닌 대괄호는 빼기만
+
+    def test_keyword_example_after_photos_joins_the_paragraph_before_them(self):
+        """2026-12-02 밤 카티 결정: 코드가 넣은 키워드 예시 한 줄의 바로 앞이 사진이면 사진을 건너 그 앞 예시 문단에 붙여요."""
+        doc = {"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["전포동 카페"], min=6, pick="any", scope="body")]}
+        t = lambda *s: block("text", *[part(x, "example") for x in s])
+        made = draft.fill_fixed(draft.tidy({"title": "", "blocks": [
+            t("전포동 카페 골목 안쪽에 있어요.", "간판이 작았어요."), t("문이 무거웠어요.", "안이 따뜻했어요."), t("전포동 카페 중에 조용한 편이에요.", "음악이 작았어요."),
+            t("창가 자리가 넓었어요.", "조명이 은은했어요."), block("photo", part("창가 자리", "example")), block("photo", part("매장 내부", "example")),
+            t("주문한 메뉴"), t("전포동 카페 라떼를 주문했어요.", "고소했어요."), t("케이크도 달았어요.", "포크가 예뻤어요."),
+            t("전포동 카페 직원분이 친절했어요.", "주차는 불편했어요."), t("창밖을 오래 봤어요.", "거리가 조용했어요."),
+            t("전포동 카페 다음에 또 갈래요.", "다음엔 케이크도요.")]}, doc, CARD), doc, CARD)
+        texts = [b["text"] for b in made["blocks"]]
+        added = EX + draft.KEYWORD_EXAMPLE_SETS["해요"][0].format(w="전포동 카페")
+        self.assertNotIn(added, texts)                                                             # 사진 사이에 혼자 떨어진 줄이 아니에요
+        self.assertEqual(texts[4], f"{EX}창가 자리가 넓었어요. {EX}조명이 은은했어요. {added}")
+        self.assertEqual([b["kind"] for b in made["blocks"][5:7]], ["photo", "photo"])             # 사진은 그 뒤에 그대로
+        status, _ = self.verdict(doc, made)
+        self.assertEqual(status["k"], "kept")
+
     def test_prompt_words_in_examples_go_to_the_polish_list(self):
         """2026-12-02 밤 카티 결정: 예시 문장에 "소제목", "가이드", "지시", "예시 문장" 같은 지시문이 샌 말이 있으면 "더 다듬기"에 넣어요."""
         made = draft.tidy({"title": "", "blocks": [block("text", part("입구 쪽 소제목이 따로 필요 없을 만큼 아늑했어요.", "example"),
