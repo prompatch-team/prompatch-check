@@ -17,7 +17,7 @@ const PromPatchVault = (() => {
   const MAIN = ['keyword_count', 'title_keyword', 'length', 'photo_count', 'video_count', 'hashtag', 'link', 'map'];   // 목록에 먼저 보여 줄 항목
   let items = {};                     // id → 캠페인
   let name = '', note = '', fileNote = '', busy = false;
-  const BACKUP = 'prompatch-backup';     // 내보낸 파일의 표시
+  const BACKUP = 'prompatch-backup', STYLE_KEY = 'pp.style';     // 내보낸 파일의 표시, 말투 카드 자리 (voice.js의 KEY와 같아요)
   const MAX_FILE = 5 * 1024 * 1024;
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -73,10 +73,10 @@ const PromPatchVault = (() => {
     openSaved(items[id]);
   }
 
-  // 내보내기: 보관함을 JSON 파일 하나로 내려받아요
+  // 내보내기: 보관함과 말투 카드를 JSON 파일 하나로 내려받아요
   async function exportAll() {
-    const got = await Store.get(KEY);
-    const file = { kind: BACKUP, version: 1, made: Calendar.today(), campaigns: got[KEY] || {} };
+    const got = await Store.get([KEY, STYLE_KEY]);
+    const file = { kind: BACKUP, version: 1, made: Calendar.today(), campaigns: got[KEY] || {}, style: got[STYLE_KEY] || null };
     const url = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: 'application/json' }));
     const a = h('a', { href: url, download: `prompatch-${Calendar.today()}.json` });
     document.body.append(a);
@@ -110,19 +110,26 @@ const PromPatchVault = (() => {
     for (const c of got) items[c.id] = c;
     await save();
     await load();
-    fileNote = `캠페인 ${got.length}개를 가져왔어요.`;
+    let style = false;
+    if (data.style && typeof data.style === 'object' && typeof Style === 'object') {
+      await Store.set({ [STYLE_KEY]: Style.clean(data.style) });
+      style = true;
+      if (typeof PromPatchVoice === 'object') await PromPatchVoice.load();
+    }
+    fileNote = `캠페인 ${got.length}개${style ? '와 말투 카드' : ''}를 가져왔어요.`;
     render();
   }
-  // 웹에서만: 이 브라우저에 둔 보관함을 모두 지워요 (공용 컴퓨터)
+  // 웹에서만: 이 브라우저에 둔 보관함과 말투 카드를 모두 지워요 (공용 컴퓨터)
   async function clearAll() {
-    if (!window.confirm('이 브라우저의 보관함을 모두 지울까요? 되돌릴 수 없어요.')) return;
+    if (!window.confirm('이 브라우저의 보관함과 말투 카드를 모두 지울까요? 되돌릴 수 없어요.')) return;
     await wipe();
   }
   // 묻지 않고 지워요
   async function wipe() {
     const ids = Object.keys(items);
     items = {};
-    await Store.set({ [KEY]: null });     // 빈 목록도 남기지 않고 지워요
+    await Store.set({ [KEY]: null, [STYLE_KEY]: null });     // 빈 목록도 남기지 않고 지워요
+    if (typeof PromPatchVoice === 'object') await PromPatchVoice.load();
     fileNote = '모두 지웠어요.';
     for (const id of ids) forgetSaved(id);
     render();

@@ -1,0 +1,25 @@
+{
+  "about": "지어낸 경험 메모예요 (초안 시험용). 가이드 항목은 contracts/conditions.example-3.json(이슬결 수분크림)을 써요. 일부러 성분·가격·피부가 달라진 정도는 적지 않았어요. 초안이 이것들을 지어내면 안 돼요. must_not_invent는 Claude가 임시로 적은 목록이에요. 정답지가 아니에요. 카티가 \"쓰면 안 되는 사실 목록\"을 정하면 그걸로 바꿔요.",
+  "conditions": "contracts/conditions.example-3.json",
+  "must_not_invent": ["성분 이름", "가격", "피부가 좋아졌다는 말", "사용 전후 비교", "지속 시간", "재구매 의사", "다른 제품과 비교", "누구에게 맞는지", "흡수·발림", "배송", "효능 단정", "메모에 없는 사진 자리·사진 설명"],
+  "memo": [
+    {"kind": "what", "text": "이슬결 수분크림을 이 주 동안 아침저녁으로 발라 봄"},
+    {"kind": "what", "text": "건성 피부라서 겨울에 쓸 크림을 찾고 있었음"},
+    {"kind": "good", "text": "바르고 나서 끈적임이 적었음"},
+    {"kind": "good", "text": "향이 약해서 부담이 없었음"},
+    {"kind": "good", "text": "뚜껑이 돌려 여는 방식이라 가방에 넣어도 새지 않았음"},
+    {"kind": "bad", "text": "용량이 적어서 금방 쓸 것 같음"},
+    {"kind": "photo", "text": "택배 상자"},
+    {"kind": "photo", "text": "상자를 연 모습"},
+    {"kind": "photo", "text": "제품 앞면"},
+    {"kind": "photo", "text": "제품 뒷면"},
+    {"kind": "photo", "text": "뚜껑을 연 모습"},
+    {"kind": "photo", "text": "크림 제형"},
+    {"kind": "photo", "text": "손등에 덜어 낸 모습"},
+    {"kind": "photo", "text": "손등에 펴 바른 모습"},
+    {"kind": "photo", "text": "화장대 위에 둔 모습"},
+    {"kind": "photo", "text": "가방에 넣은 모습"},
+    {"kind": "photo", "text": "이 주 쓴 뒤 남은 양"},
+    {"kind": "photo", "text": "제품과 상자를 함께"}
+  ]
+}

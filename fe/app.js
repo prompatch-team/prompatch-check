@@ -4,7 +4,8 @@
 // - 원고를 읽어 오는 부분은 reader.js, 결과를 그리는 부분은 results.js예요. 이 파일은 상태와 흐름만 맡아요.
 // - 붙여 넣은 글은 글자(textContent, value)로만 화면에 써요. 서식(HTML)으로 넣지 않고, 사진을 불러오지 않아요.
 // - 서버와 만나는 곳은 api.js뿐이에요. 이 파일에는 요청을 보내는 코드가 없어요.
-// - 글은 대신 쓰지 않아요. 점검 결과는 무엇이 빠졌고 어디인지까지만 보여 줘요.
+// - 경험은 대신 쓰지 않아요. 점검 결과는 무엇이 빠졌고 어디인지까지만 보여 줘요. 초안(draft.js)은 블로거의 메모와 말투로만 제안하고,
+//   메모에 없는 경험·평가는 만들지 않아요. 블로거가 직접 고쳐 써요.
 'use strict';
 
 const $ = id => document.getElementById(id);
@@ -29,6 +30,8 @@ const fresh = () => ({ title: '', photo: null, video: null, map: null, tags: '' 
 const SOURCE = typeof PromPatchSource === 'function' ? PromPatchSource : null;
 // 캠페인 보관함(vault.js): 가이드와 읽은 항목을 이 기기 안(store.js)에 둬요. 내 글은 넣지 않아요. 웹과 확장 같이 써요
 const VAULT = typeof PromPatchVault === 'object' ? PromPatchVault : null;
+// 내 말투 카드(voice.js): 본인 글에서 말투만 세어 이 기기 안에 둬요. 웹은 붙여 넣기만, 확장은 본인 글 화면 읽기도 돼요
+const VOICE = typeof PromPatchVoice === 'object' ? PromPatchVoice : null;
 // 크롬 확장(extension/capture.js)에서만 있어요: 글쓰기 화면의 사진·스티커·배너 자리를 찍어 오는 것. 웹에서는 null이라 사진 확인이 없어요
 const PHOTOS = typeof PromPatchPhotos === 'object' ? PromPatchPhotos : null;
 
@@ -46,6 +49,7 @@ const S = {
   tips: true, tipsOpen: false,      // 도움이 될 팁: 보기(설정에서 끌 수 있어요), 펼쳐 둠(펼쳤을 때만 원고에 표시)
   extra: fresh(),                   // 결과 화면의 "점검에 필요한 것"에서 받은 값
   judging: false, judgeMsg: '', judged: null, last: null, changed: null,
+  aiNotice: false,                                    // 생성형 AI로 초안을 만든다는 안내를 본 적이 있는지 (저장소에서 읽어요)
   exp: new Set(),                                     // "내 경험이 들어갔나요"에서 체크한 줄 (이 화면이 열려 있는 동안만. 저장하지 않아요)
   // 사진 확인(확장에서만): idle → running → done | need-icon(권한이 없어 건너뜀) | failed.
   // photoDone: 지난 사진 결과(패널이 열려 있는 동안만). 글의 사진이 그대로일 때만 써요 (사진을 넣거나 빼거나 바꾸면 버려요)
@@ -98,6 +102,7 @@ function dueNow() {
 }
 // 첫 사용 안내 (처음 온 사람에게 한 번). "알겠어요"를 누르면 이 기기 안(store.js)에 기억해요. 차례가 있는 일이라 번호를 붙여요
 const ONBOARD_KEY = 'pp.onboarded';
+const AI_NOTICE_KEY = 'pp.aiNotice';            // 생성형 AI로 초안을 만든다는 안내를 본 적이 있는지 (AI 기본법 사전 안내. 참·거짓 하나만)
 const PHOTO_NOTICE_KEY = 'pp.photoNotice';      // 사진 확인 안내를 본 적이 있는지 (확장에서만. 이미 안내를 닫은 사람에게도 한 번 다시 보여 줘요)
 const PHOTO_NOTICE = '"AI로 확인하기"를 켜면 글 속 사진도 찍어 AI 서비스(Anthropic)로 보내 확인해요. 저장하지 않아요.';
 function onboard() {
@@ -147,6 +152,7 @@ function campHead() {
 // 보관함의 캠페인을 지금 가이드로 올려요. 가이드를 다시 읽지 않아요 (AI를 다시 부르지 않아요)
 function openSaved(c) {
   Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), gone: new Set(c.gone || []), formPick: null, error: null });
+  if (typeof Draft === 'object') Draft.forget();         // 다른 캠페인의 뼈대를 보여 주지 않아요
   Object.assign(S, { original: clone(c.doc), doc: withEdits(c.doc), dropped: [], form: shownForm(c.form), readGuide: c.guide,
     aiState: c.full ? 'done' : 'failed', aiMsg: '', removed: c.doc.conditions.filter(x => S.gone.has(sig(x))).map(clone),
     last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false, picking: false,
@@ -277,8 +283,8 @@ function viewInput() {
   const page = [
     h('div', { class: 'intro' },
       h('h1', { id: 'page-title', tabindex: '-1', text: '내기 전에, 가이드와 내 글을 맞춰 봐요' }),
-      h('p', { class: 'lead', text: SOURCE ? '가이드를 붙여 넣고 "점검하기"를 누르면, 빠진 것과 그 자리를 짚어 드릴게요. 글은 대신 쓰지 않아요.'
-        : '두 칸에 붙여 넣으면, 빠진 것과 그 자리를 글 위에 짚어 드릴게요. 글은 대신 쓰지 않아요.' })),
+      h('p', { class: 'lead', text: SOURCE ? '가이드를 붙여 넣고 "점검하기"를 누르면, 빠진 것과 그 자리를 짚어 드릴게요. 경험은 대신 쓰지 않아요. 초안은 내 메모로만 제안해요.'
+        : '두 칸에 붙여 넣으면, 빠진 것과 그 자리를 글 위에 짚어 드릴게요. 경험은 대신 쓰지 않아요. 초안은 내 메모로만 제안해요.' })),
     S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
     onboard(),
     campHead(),
@@ -302,6 +308,14 @@ function viewInput() {
         h('summary', { text: '점검 설정' }),
         h('label', { class: 'opt', for: 'opt-captions' }, captions, h('span', { text: '사진 설명(캡션)도 글자 수에 넣기' })),
         h('label', { class: 'opt', for: 'opt-tips' }, tips, h('span', { text: '도움이 될 팁 보기 (키워드를 넣을 자리, 띄어쓰기 안내). 결과와 고칠 것 개수에는 넣지 않아요.' })))),
+    // 말투 카드와 초안 틀은 점검하기 아래에 접어 둬요
+    VOICE && VOICE.view(),
+    // 초안 틀 잡기: 보관함에서 고른 캠페인의 가이드 항목으로 뼈대를 만들어요 (뼈대는 코드로만 만들고 AI를 부르지 않아요).
+    // 로그인·유료 틀은 없어요. 생성형 AI 안내를 봤는지만 이 기기에 기억해요
+    typeof Draft === 'object' && VAULT && S.campaign && S.doc ? Draft.view(S.doc, VOICE && VOICE.get(), {
+      copy: copyText, draft: request => Api.draft(S.doc, request), event: name => Api.event(name), guide: S.guide, experience: experienceList,
+      notice: { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } },
+    }) : null,
     S.onboarded && button('사용 안내 다시 보기', 'link', () => { S.onboarded = false; render(); $('onboard').scrollIntoView(); }, { id: 'onboard-open' }),
     getExtension(),
     Api.mock && h('details', { class: 'samples', id: 'samples' },
@@ -1020,7 +1034,9 @@ function viewResult() {
 render();
 if (VAULT) VAULT.load().then(render);                  // 보관함은 저장소에서 읽어 온 뒤에 한 번 더 그려요
 // 첫 사용 안내를 닫은 적이 있는지. 확장에서는 사진 확인 안내를 본 적이 없으면 한 번 다시 보여 줘요
-if (typeof Store === 'object') Store.get([ONBOARD_KEY, PHOTO_NOTICE_KEY]).then(got => {
+if (VOICE) VOICE.load();                               // 말투 카드도 저장소에서 읽어요 (그 칸이 스스로 다시 그려요)
+if (typeof Store === 'object') Store.get([ONBOARD_KEY, PHOTO_NOTICE_KEY, AI_NOTICE_KEY]).then(got => {
+  S.aiNotice = !!got[AI_NOTICE_KEY];
   S.onboarded = !!got[ONBOARD_KEY] && (!PHOTOS || !!got[PHOTO_NOTICE_KEY]);
   render();
 });

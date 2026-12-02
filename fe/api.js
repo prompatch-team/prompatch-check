@@ -1,4 +1,4 @@
-// 서버와 만나는 곳은 이 파일 하나예요. 화면(app.js)은 Api.extract, Api.check, Api.judge, Api.photos, Api.feedback만 불러요.
+// 서버와 만나는 곳은 이 파일 하나예요. 화면(app.js)은 Api.extract, Api.check, Api.judge, Api.photos, Api.feedback, Api.draft, Api.event만 불러요.
 //
 // - 서버에서 열었을 때(http, https): 우리 서버의 /api/ 주소만 불러요. 다른 곳으로는 아무것도 보내지 않아요.
 //   가이드와 원고는 점검하려고 우리 서버로 보내고, 서버는 저장하지 않아요.
@@ -77,6 +77,19 @@ const Api = (() => {
 
     // 사진 확인 (크롬 확장에서만, 블로거가 "AI로 확인하기"를 켰을 때만 불러요): 화면에서 찍어 자른 사진 → 점검 결과에 덧붙일 조각.
     // payload는 contracts/photo-request 모양이에요. 사진 주소는 넣지 않아요. 실패하면 Error. 예시 모드에서는 null이에요.
+    // AI 말투 초안: 가이드 항목 + 초안 요청(메모, 말투 카드) → 초안 결과. 블로거가 "AI 말투 초안 만들기"를 눌렀을 때만 불러요.
+    // 메모와 말투 카드가 AI 서비스로 가요. 내 글과 본인 글 원문은 보내지 않아요. 예시 모드에는 AI가 없어요
+    async draft(doc, request) {
+      if (!live) throw new Error('예시 모드에서는 AI 초안을 만들 수 없어요.');
+      return post('draft', { conditions: doc, request }, 60000);
+    },
+
+    // 화면에서 일어난 일을 이름 하나로 보내요 (서버는 개수만 세요). 실패해도 화면에는 알리지 않아요
+    async event(name) {
+      if (!live) return;
+      try { await post('event', { name }, 5000); } catch { /* 개수 기록이라 실패해도 그대로 둬요 */ }
+    },
+
     async photos(payload) {
       if (!live) return null;
       return post('photos', payload, 60000);

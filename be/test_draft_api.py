@@ -1,0 +1,181 @@
+"""AI 말투 초안 주소(/api/draft)와 개수 기록 주소(/api/event) 테스트. 실행: python -m unittest be.test_draft_api
+
+AI API를 부르지 않아요. AI 자리에 가짜 응답을 넣어요. 메모·말투·가이드는 전부 지어낸 것이에요.
+"""
+import json
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from ai import client as ai_client
+from ai import draft as ai_draft
+from be.test_server import ServerCase, captured, load, needs_server, server
+
+ROOT = Path(__file__).resolve().parent.parent
+SECRET_MEMO = "아무도몰라야하는경험메모"       # 기록에 새면 안 되는 표시 글자
+DOC = load("contracts", "conditions.example.json")
+REQUEST = load("contracts", "draft-request.example.json")
+
+
+def part(text, *source):
+    return {"text": text, "from": list(source)}
+
+
+def answer():
+    """가짜 AI가 돌려주는 초안: 메모에 있는 문장 하나, 메모에 없는 평가 하나, 출처 없는 문장 하나."""
+    return {"title": "전포동 카페 하늘계단", "blocks": [
+        {"kind": "text", "parts": [part("전포동 카페 하늘계단에서 라떼를 마셨어요.", "m1"), part("직원분이 친절했어요.", "m2"), part("한참 쉬다 왔어요.")]},
+        {"kind": "photo", "parts": []}]}
+
+
+@needs_server
+class DraftApi(ServerCase):
+    def setUp(self):
+        super().setUp()
+        self.calls = []
+
+        def fake(request):
+            self.calls.append(request)
+            return answer(), {"input_tokens": 3000, "output_tokens": 800, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+
+        patcher = mock.patch.object(ai_draft, "call_llm", fake)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def draft(self, **more):
+        return self.post("/api/draft", {"conditions": DOC, "request": {**REQUEST, **more}})
+
+    def test_returns_the_draft_contract_with_marks_and_a_progress_line(self):
+        with captured() as logs:
+            r = self.draft()
+        self.assertEqual(r.status_code, 200, r.text)
+        got = r.json()
+        self.assertEqual(server.shape_errors("draft-result", got), [])
+        self.assertEqual((got["model"], len(self.calls)), ("claude-sonnet-5-5", 1))
+        marks = {p["text"]: p["unsure"] for b in got["blocks"] for p in b["parts"]}
+        self.assertEqual((marks["전포동 카페 하늘계단에서 라떼를 마셨어요."], marks["직원분이 친절했어요."], marks["한참 쉬다 왔어요."]), (None, "claim", "no_memo"))
+        self.assertEqual(got["unsure"], 2)
+        self.assertEqual(got["blocks"][0]["text"], "업체로부터 음료를 제공받아 작성한 글입니다")      # 협찬 문구는 코드가 맨 위에
+        self.assertEqual(sum(b["text"].count("전포동 카페") for b in got["blocks"]), 5)               # 모자란 키워드 횟수는 빈칸 문단으로
+        progress = got["progress"]
+        self.assertEqual((progress["blanks"], progress["unsure"], progress["photos"]), (got["blanks"], 2, 1))
+        self.assertLess(progress["kept"], progress["items"])
+        self.assertGreater(progress["chars_short"], 0)
+        self.assertTrue(got["fix"])                                   # 사진 10장처럼 AI가 한 번 더 고칠 수 있는 것
+        # 점검기로 본 결과도 같이 와요: 잘 지킨 것이 아닌 항목만. 더 다듬기에 넣는 것은 모두 여기에도 있어요
+        self.assertTrue(all(x["status"] in ("missing", "hold") for x in got["left"]))
+        self.assertTrue({f["label"] for f in got["fix"]} <= {x["label"] for x in got["left"]})
+        self.assertEqual(len(got["left"]), next(e for e in logs.events if e["event"] == "draft")["left"])
+        # 기록에는 숫자와 모델 이름만. 메모와 초안 글은 없어요
+        event = next(e for e in logs.events if e["event"] == "draft")
+        self.assertEqual((event["model"], event["fixing"], event["unsure"], event["blanks"]), ("claude-sonnet-5-5", False, 2, got["blanks"]))
+        self.assertGreater(event["cost_krw"], 0)
+        everything = "\n".join(logs.output)
+        for text in ("라떼", "친절", "모카", "당근케이크"):
+            self.assertNotIn(text, everything)
+
+    def test_draft_is_checked_for_copied_guide_sentences_too(self):
+        """2026-12-01 조사 기준: 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검하고, 걸리면 "더 다듬기"에 넣어요."""
+        label = "가이드 문장을 그대로 옮긴 곳"
+        self.assertNotIn(label, [f["label"] for f in self.draft().json()["fix"]])
+        line = "사진은 매장 입구와 창가 자리가 잘 보이게 밝은 낮에 찍어 주세요"       # 지어낸 가이드 문장
+        doc = json.loads(json.dumps(DOC))
+        doc["conditions"].append({"id": "x1", "type": "judgment", "label": "사진 찍는 법", "countable": False, "params": {"question": "밝은 낮에 찍었는가"},
+                                  "guide_quote": {"text": line, "start": 0, "end": len(line)}})
+        copied = {"title": "전포동 카페 하늘계단", "blocks": [{"kind": "text", "parts": [part(line + ".", "m1")]}]}
+        with mock.patch.object(ai_draft, "call_llm", lambda request: (copied, None)):
+            r = self.post("/api/draft", {"conditions": doc, "request": REQUEST})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn(label, [f["label"] for f in r.json()["fix"]])
+
+    def test_fixing_is_a_separate_request_and_happens_once(self):
+        first = self.draft().json()
+        r = self.draft(fix=first["fix"], previous={"title": first["title"], "blocks": first["blocks"]})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual((r.json()["fix"], len(self.calls)), ([], 2))                 # 고치기 결과에는 더 고칠 것을 싣지 않아요
+        body = self.calls[1]["messages"][0]["content"]
+        self.assertIn("<fix>", body)
+        self.assertIn("<previous>", body)
+        self.assertNotIn("제공받아 작성한 글입니다", body)                             # 코드가 넣은 문단은 AI에게 다시 보내지 않아요
+
+    def test_guides_that_ban_generative_ai_are_refused_before_calling_the_ai(self):
+        banned = json.loads(json.dumps(DOC))
+        banned["conditions"].append({"id": "x1", "type": "outside_draft", "label": "추가 안내사항 (생성형 AI 금지)", "countable": False,
+                                     "params": {"what": "추가 안내사항"}, "guide_quote": {"text": "생성형 AI 이용 불가", "start": 0, "end": 11}})
+        with captured() as logs:
+            r = self.post("/api/draft", {"conditions": banned, "request": REQUEST})
+        self.assertEqual((r.status_code, r.json()), (422, {"error": "이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요."}))
+        self.assertEqual(self.calls, [])
+        self.assertIn({"code": "AI_BANNED", "event": "refused"}, [{k: e[k] for k in ("code", "event") if k in e} for e in logs.events])
+        self.assertIn("이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요.", (ROOT / "fe" / "draft.js").read_text(encoding="utf-8"))
+
+    def test_limits_are_settings_and_checked_before_the_ai(self):
+        long_memo = [{"kind": "what", "text": "가" * 300}] * 11                       # 3,300자
+        self.assertEqual(self.draft(memo=long_memo).status_code, 413)
+        # 고치기 요청에 실어 보내는 지난 초안도 AI로 가는 글이라 한도가 있어요
+        huge = {"title": "제목", "blocks": [{"kind": "text", "parts": [{"text": "가" * 600, "from": ["m1"]}] * 30}]}       # 18,000자
+        self.assertEqual(self.draft(fix=[{"label": "항목", "note": "설명"}], previous=huge).status_code, 413)
+        self.assertEqual(self.calls, [])
+        with mock.patch.object(server, "DRAFT_MAX_MEMO", 5000):
+            self.assertEqual(self.draft(memo=long_memo).status_code, 200)
+        self.calls.clear()
+        with mock.patch.object(server, "DRAFT_PER_IP", 2), mock.patch.object(server, "limiters", server.new_limiters()):
+            codes = [self.draft().status_code for _ in range(3)]
+        self.assertEqual((codes, len(self.calls)), ([200, 200, 429], 2))
+        with mock.patch.object(server, "DRAFT_PER_DAY", 1), mock.patch.object(server, "limiters", server.new_limiters()):
+            self.assertEqual([self.draft().status_code for _ in range(2)], [200, 429])   # 하루 전체 상한
+        for bad in ({"memo": []}, {"memo": [{"kind": "what", "text": "가" * 301}]}, {"memo": [{"kind": "etc", "text": "가"}]},
+                    {"style_card": {"version": "0.5", "phrases": ["가" * 13], "endings": [], "sentence_length": {"median": 1}, "marks": {},
+                                    "opening": "", "closing": ""}}, {"url": "https://example.invalid"}):
+            self.assertEqual(self.draft(**bad).status_code, 422, bad)                  # 모양이 다르면 AI를 부르기 전에 거절
+        env = (ROOT / ".env.example").read_text(encoding="utf-8")
+        for name in ("PROMPATCH_DRAFT_MODEL", "PROMPATCH_DRAFT_PER_IP", "PROMPATCH_DRAFT_PER_DAY", "PROMPATCH_DRAFT_MAX_MEMO"):
+            self.assertIn(name + "=\n", env + "\n")
+
+    def test_ai_failure_gives_a_plain_message_and_logs_no_text(self):
+        def broken(request):
+            raise ai_client.AIError(ai_client.AI_TIMEOUT, "시간 초과") from ValueError(SECRET_MEMO)
+        with mock.patch.object(ai_draft, "call_llm", broken), captured() as logs:
+            r = self.draft(memo=[{"kind": "what", "text": SECRET_MEMO}])
+        self.assertEqual((r.status_code, r.json()), (502, {"error": "AI 초안은 잠시 뒤 다시 해 주세요."}))
+        self.assertNotIn(SECRET_MEMO, "\n".join(logs.output))
+        with mock.patch.object(server.recorded, "active", lambda ready: True):
+            self.assertEqual(self.draft().status_code, 503)                            # 저장된 응답 모드에는 AI가 없어요
+
+    def test_refusal_falls_back_to_the_small_model_and_says_which(self):
+        def refuse_sonnet(request):
+            self.calls.append(request)
+            if request["model"] == "claude-sonnet-5-5":
+                raise ai_client.AIError(ai_client.AI_REFUSAL, "거절")
+            return answer(), None
+        with mock.patch.object(ai_draft, "call_llm", refuse_sonnet):
+            r = self.draft()
+        self.assertEqual((r.status_code, r.json()["model"]), (200, "claude-haiku-5-5"))
+        self.assertEqual([c["model"] for c in self.calls], ["claude-sonnet-5-5", "claude-haiku-5-5"])
+
+
+@needs_server
+class UiEvents(ServerCase):
+    def test_counts_named_events_only(self):
+        """화면 일은 정해진 이름으로 개수만 세요. 글이나 다른 칸이 있으면 받지 않아요."""
+        with captured() as logs:
+            ok = [self.post("/api/event", {"name": n}).status_code for n in ("skeleton_make", "draft_make", "draft_copy")]
+            # 유료 안내 이름(로그인·플랜을 되살리지 않아서 없어요), 다른 칸이 딸린 것, 이름이 없는 것은 받지 않아요
+            bad = [self.post("/api/event", b).status_code for b in ({"name": SECRET_MEMO}, {"name": "draft_copy", "email": "a@example.invalid"},
+                                                                 {}, {"name": 3}, {"name": "pass_notify_click"})]
+        self.assertEqual((ok, bad), ([200, 200, 200], [422, 422, 422, 422, 422]))
+        self.assertEqual([e["what"] for e in logs.events if e["event"] == "ui"], ["skeleton_make", "draft_make", "draft_copy"])
+        self.assertNotIn(SECRET_MEMO, "\n".join(logs.output))
+        self.assertNotIn("example.invalid", "\n".join(logs.output))
+
+    def test_shared_scripts_are_served_for_the_web_screen(self):
+        """2026-11-29: 웹에도 보관함·말투 카드·초안이 있어서 확장과 같은 화면 파일을 내보내요. 확장만의 파일은 내보내지 않아요."""
+        for path in ("/calendar.js", "/style.js", "/draft.js", "/store.js", "/vault.js", "/voice.js"):
+            r = self.client.get(path)
+            self.assertEqual((r.status_code, r.headers["content-type"].split(";")[0]), (200, "text/javascript"), path)
+        for path in ("/panel.js", "/background.js", "/selftest.js", "/plan.js", "/account.js", "/billing.js"):     # 로그인·결제·플랜 화면은 없어요
+            self.assertEqual(self.client.get(path).status_code, 404, path)
+
+
+if __name__ == "__main__":
+    unittest.main()

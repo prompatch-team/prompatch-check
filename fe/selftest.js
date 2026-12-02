@@ -226,11 +226,81 @@
     $('vault-file').dispatchEvent(new Event('change'));
     ok('보관함 파일을 가져오면 맞는 캠페인 하나만 들어감', await until(() => all('#vault-list [data-campaign]').length === 1
       && !!q('[data-campaign="cselftest1"]') && $('vault-file-note').textContent.includes('캠페인 1개')));
+    // 초안 틀 잡기: 보관함의 캠페인을 열면 보여요. 뼈대는 AI 없이 만들고, AI 말투 초안은 생성형 AI 안내를 본 뒤에만 불러요
+    ok('캠페인을 열기 전에는 초안 틀이 없고, 말투 카드 칸은 늘 있음', !$('draft-box') && !!$('voice') && !$('voice-read'));
+    q('[data-campaign="cselftest1"] .vault-name').click();
+    await settle();
+    ok('보관함의 캠페인을 열면 초안 틀이 보이고, 로그인·유료 안내는 없음',
+      !!$('draft-box') && !!$('draft-make') && !!$('draft-ai') && !$('pass-notice') && !$('draft-login') && !$('pass-notify'));
+    $('memo-what').value = '라떼를 마심';
+    $('memo-what').dispatchEvent(new Event('input'));
+    $('draft-make').click();
+    await wait();
+    ok('가이드 뼈대는 AI 없이 바로 만들어지고, 적은 메모 줄이 그대로 들어가며 AI 표시는 없음',
+      !!$('draft-out') && $('draft-out').dataset.kind === 'skeleton' && $('draft-out').textContent.includes('라떼를 마심') && !$('draft-ai-mark'));
+    ok('뼈대의 첫 줄은 분명한 협찬 문구이고, 아래에 경험 확인 목록 여섯 줄이 있음 (초안을 점검한 결과 칸은 AI 초안에만)',
+      $('draft-text').firstChild.textContent === '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.'
+      && all('#draft-out #experience input[type="checkbox"]').length === 6 && !!$('draft-shape') && !$('draft-check'));
+    $('draft-ai').click();
+    await settle();
+    ok('AI 말투 초안을 처음 누르면 생성형 AI 안내부터 보여 주고, 아직 AI를 부르지 않음',
+      !!$('ai-notice') && $('ai-notice').textContent.includes('생성형 AI(Claude)') && !$('draft-busy') && !$('draft-fail') && !localStorage.getItem('pp.aiNotice'));
+    $('ai-notice-ok').click();
+    ok('"알겠어요"를 누르면 안내를 본 것만 이 기기에 기억하고, 예시 모드에서는 AI 초안을 만들 수 없다고 알려 줌',
+      await until(() => !!$('draft-fail')) && $('draft-fail').textContent.includes('예시 모드') && localStorage.getItem('pp.aiNotice') === 'true' && !$('ai-notice'));
+    // AI 초안 화면: 서버 대신 지어낸 초안 결과를 돌려주게 하고 그려 봐요 (안내는 위에서 이미 봤어요)
+    {
+      const realDraft = Api.draft, top = '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.';
+      Api.draft = async () => ({ version: '0.5', model: 'claude-sonnet-5-5', title: '시험 제목', title_unsure: null, blanks: 0, unsure: 1,
+        blocks: [{ kind: 'text', text: top, fixed: true, parts: [{ text: top, from: ['guide'], unsure: null }] },
+          { kind: 'text', text: '라떼를 마셨어요. 직원분이 친절했어요.',
+            parts: [{ text: '라떼를 마셨어요.', from: ['m1'], unsure: null }, { text: '직원분이 친절했어요.', from: ['m1'], unsure: 'claim' }] }],
+        progress: { items: 3, kept: 2, blanks: 0, chars_short: 120, photos: 0, unsure: 1 },
+        fix: [{ label: '사진 10장 이상', note: '사진을 10장 더 넣어 주세요' }],
+        left: [{ label: '사진 10장 이상', status: 'missing', note: '사진을 10장 더 넣어 주세요' }, { label: '리뷰 등록기간', status: 'hold', note: '글 밖에서 확인할 것이에요' },
+          { label: '같은 키워드 반복 없음', status: 'missing', rule_id: 'p3', note: '이어진 두 문장에 같은 키워드가 반복돼요' },
+          ] });
+      $('draft-ai').click();
+      ok('AI 초안 화면: "AI로 만든 초안이에요", 반영 한 줄, 노란 표시 하나, 초안을 점검한 결과(고칠 것 2 · 직접 볼 것 1, 우리 기준 이름표), 더 다듬기, 경험 확인 목록',
+        await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.'
+        && $('draft-progress').textContent.startsWith('가이드 항목 3개 중 2개 반영') && all('#draft-text mark.unsure').length === 1
+        && $('draft-check').querySelector('summary').textContent === '초안을 점검한 결과 · 고칠 것 2 · 직접 볼 것 1'
+        && all('#draft-check .draft-left li').length === 3 && all('#draft-check .draft-left li')[0].textContent.startsWith('고칠 것 · 사진 10장 이상')
+        && all('#draft-check .draft-left li')[2].textContent.startsWith('고칠 것 · 같은 키워드 반복 없음 · 참고 (우리 기준)')
+        && !all('#draft-check .draft-left li')[0].textContent.includes('우리 기준')
+        && !!$('draft-polish') && !$('draft-shape') && all('#draft-out #experience input[type="checkbox"]').length === 6);
+      let copied = '';
+      const realClip = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { copied = t; } } }); } catch { /* 바꿀 수 없는 브라우저 */ }
+      $('draft-copy').click();
+      ok('AI 초안을 복사하면 안내가 뜨고, 복사한 글에는 "AI로 만든 초안이에요" 줄이 없음 (화면의 초안 위 표시는 그대로)',
+        await until(() => $('draft-copied').textContent === 'AI로 만든 초안을 복사했어요. 내 경험으로 고쳐 쓴 뒤 올려 주세요.')
+        && !!$('draft-ai-mark') && (!copied || (copied.startsWith(top) && !copied.includes('AI로 만든'))));
+      if (realClip) Object.defineProperty(navigator, 'clipboard', realClip); else delete navigator.clipboard;
+      Api.draft = realDraft;
+    }
+    localStorage.removeItem('pp.aiNotice');
+    S.aiNotice = false;
+    // 내 말투 카드: "내가 쓴 글만 넣었어요"에 표시해야 받고, 카드만 이 브라우저에 남겨요
+    const mine = '안녕하세요 모카예요. 오늘은 동네 카페에서 라떼를 마셨어요. 진짜 고소했어요. 다음에 또 갈 거예요.';
+    paste($('voice-paste'), '', mine);
+    await wait();
+    ok('표시하지 않고 붙여 넣으면 받지 않음', $('voice-note').textContent.includes('내가 쓴 글만 넣었어요') && $('voice-make').disabled);
+    $('voice-agree').click();
+    paste($('voice-paste'), '', mine);
+    await wait();
+    ok('표시한 뒤 붙여 넣으면 글 수만 알려 주고, 붙여 넣은 글은 화면에 보이지 않음',
+      $('voice-note').textContent.includes('글 1개를 읽었어요') && $('voice-paste').value === '' && !$('voice').textContent.includes('동네 카페'));
+    $('voice-make').click();
+    ok('말투 카드를 만들면 카드만 이 브라우저에 남고, 원문 문장은 남지 않음',
+      await until(() => !!$('voice-summary')) && !!localStorage.getItem('pp.style') && !localStorage.getItem('pp.style').includes('동네 카페'));
     const realConfirm = window.confirm;
     window.confirm = () => true;
     $('vault-clear').click();
     ok('이 브라우저에서 모두 지우기를 누르면 보관함이 비고 저장소에도 남지 않음',
       await until(() => !!$('vault-empty')) && !localStorage.getItem('pp.campaigns'));
+    ok('모두 지우기는 말투 카드도 지우고, 열어 둔 캠페인의 초안 틀도 닫음',
+      await until(() => !$('voice-summary')) && !localStorage.getItem('pp.style') && !$('draft-box'));
     window.confirm = realConfirm;
   }
   ok('설정은 접혀 있고 기본값으로 바로 쓸 수 있음 (사진 설명 넣기 켬, AI 끔)',

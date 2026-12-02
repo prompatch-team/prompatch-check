@@ -9,8 +9,11 @@
 | ② 점검 결과 | BE → FE | `check-result.schema.json`, `check-result.example.json` | 리릭 |
 | ③ 사진 확인 요청 | 확장 → BE | `photo-request.schema.json`, `photo-request.example.json`, `-2.json` | 카티 |
 | ③ 사진 확인 결과 | BE → 확장 | `photo-result.schema.json`, `photo-result.example.json`, `-2.json` | 카티 |
+| ④ 초안 요청 | FE → BE | `draft-request.schema.json`, `draft-request.example.json` | 카티 |
+| ④ 초안 결과 | BE → FE | `draft-result.schema.json`, `draft-result.example.json` | 카티 |
 
 - 형식 모두 `version`은 `"0.4"`이어야 해요. 다른 값이면 형식 오류예요. 연결 ③(2026-12-01)은 새 파일로만 더해서, ①②의 형식과 판은 그대로예요.
+- 연결 ④(AI 말투 초안, 2026-12-01에 되살림)만 `version`이 `"0.5"`예요. 새 파일로만 더해서 ①②③의 형식과 판은 그대로예요.
 - `*.example.json`(번호 없는 것 셋)은 `samples/guide-sample.md` + `samples/draft-sample.md`에서 나온 한 묶음이에요. 숫자는 `criteria/sample-answer-key.md`와 같아요.
 - `conditions.example-2.json`: `samples/guide-sample-2.md`(리뷰플레이스 형식). 조건 종류가 거의 다 들어 있는 **형식 예시**예요. 정답지가 아니에요.
 - `conditions.example-3.json`: `samples/guide-04.md`. 링크 조건이 가이드 두 곳에서 나와서 `extra_quotes`가 들어 있어요.
@@ -120,6 +123,18 @@
 | `banner_candidate_host` | 없어도 돼요 (2026-12-01). 글 맨 위(배너와 같은 자리 기준)에 네이버 밖 주소의 사진이 있으면 그 사이트 이름만이에요 (경로와 번호는 넣지 않아요). 목록에 없는 체험단 배너일 수 있어서, 협찬 표시를 못 찾았을 때 `missing` 대신 `hold`로 알려요. 없으면 `null` |
 | `gif_count` | 없어도 돼요 (2026-12-01). 서식에서 센 움짤(GIF) 수예요. 사진 수(`photo_count`)에는 지금처럼 1장씩 들어 있어요. 모르면 `null` → 움짤 개수 조건은 `hold` |
 | `guide_text` | 없어도 돼요 (2026-12-01). 가이드 글 그대로예요. 가이드 문장을 그대로 옮긴 곳(원칙 점검 p8)을 찾는 데만 써요. 없으면 p8이 결과에 나오지 않아요. 서버는 저장하지도 기록하지도 않고, AI로 보내지 않아요. 20,000자까지 |
+
+## 초안 요청·결과 (연결 ④, 0.5)
+
+AI 말투 초안을 만들 때 화면과 서버가 주고받아요 (`POST /api/draft`). 가이드 항목은 조건 목록(0.4)을 그대로 함께 보내요. 서버는 저장하지 않아요. 로그인이 없고, 사용량은 IP 한도로만 막아요.
+
+- 초안 요청(`draft-request`): `memo`(경험 메모. `kind`는 `what` 써 본 것, `good` 좋았던 점, `bad` 아쉬운 점, `photo` 사진 한 줄 설명), `style_card`(말투 카드. 없으면 `null`), 고치기일 때만 `fix`와 `previous`.
+- 초안 결과(`draft-result`): `title`, `blocks`(글과 사진·지도·동영상·링크 자리), `blanks`(남은 빈칸 수), `unsure`(표시한 문장 수), `progress`, `fix`, `model`, `left`(없어도 돼요).
+- `left`(2026-12-01): 초안을 코드(점검기)로 점검한 결과 가운데 잘 지킨 것이 아닌 항목이에요. `label`, `status`(`missing` 고칠 것, `hold` 직접 볼 것), `note`, 원칙 점검에서 온 항목이면 `rule_id`. 화면이 초안 아래에 같이 보여 주고, 결과 화면처럼 "참고 (우리 기준)" 이름표를 붙여요. 가이드 문장을 그대로 옮긴 곳(p8)도 여기서 봐요.
+- 글 문단의 문장(`parts`)마다 `from`이 있어요: 메모 줄 번호(`m1`…), `guide`(가이드 문구 그대로), `style`(말투 카드의 인사·마무리), `blank`(빈칸).
+- `unsure`는 코드가 정해요 (AI가 아니에요): `no_memo`(메모 번호 없음), `claim`(메모에 없는 평가 낱말), `advice`(권유), `number`(메모·가이드에 없는 숫자). 가이드 항목을 안내하는 문장(구매 링크 안내, 꼭 넣을 문구, 태그)은 `from`이 `guide`이고, 겪은 일을 말하지 않으면 표시하지 않아요. 화면은 `unsure` 문장을 노란색으로 보여 주고 "메모에 없는 내용이에요. 맞는지 확인해 주세요"라고 알려요. 문장을 지우지는 않아요.
+- `fixed: true`인 블록은 코드가 넣은 것이에요: 협찬 문구, 모자란 키워드 횟수만큼의 빈칸 문단, 꼭 넣을 문구, 태그 줄, 링크·지도·동영상 자리.
+- 가이드에 생성형 AI 금지 항목이 있으면 서버가 422로 거절해요.
 
 ## 점검 결과 (연결 ②)
 
