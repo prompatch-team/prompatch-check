@@ -314,15 +314,15 @@
         progress: { items: 3, kept: 2, blanks: 0, chars_short: 120, photos: 0, unsure: 1 },
         fix: [{ label: '사진 10장 이상', note: '사진을 10장 더 넣어 주세요' }],
         left: [{ label: '사진 10장 이상', status: 'missing', note: '사진을 10장 더 넣어 주세요' }, { label: '리뷰 등록기간', status: 'hold', note: '글 밖에서 확인할 것이에요' },
-          { label: '같은 키워드 반복 없음', status: 'missing', rule_id: 'p3', note: '이어진 두 문장에 같은 키워드가 반복돼요' },
+          { label: '같은 키워드 반복 없음', status: 'hold', rule_id: 'p3', note: '이어진 두 문장에 같은 키워드가 반복돼요' },
           ] });
       $('draft-ai').click();
-      ok('AI 초안 화면: "AI로 만든 초안이에요", 반영 한 줄, 노란 표시 하나, 초안을 점검한 결과(고칠 것 2 · 직접 볼 것 1, 우리 기준 이름표), 더 다듬기, 경험 확인 목록',
+      ok('AI 초안 화면: "AI로 만든 초안이에요", 반영 한 줄, 노란 표시 하나, 초안을 점검한 결과(고칠 것 1 · 직접 볼 것 2, 우리 기준 이름표), 더 다듬기, 경험 확인 목록',
         await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.'
         && $('draft-progress').textContent.startsWith('가이드 항목 3개 중 2개 반영') && all('#draft-text mark.unsure').length === 1
-        && $('draft-check').querySelector('summary').textContent === '초안을 점검한 결과 · 고칠 것 2 · 직접 볼 것 1'
+        && $('draft-check').querySelector('summary').textContent === '초안을 점검한 결과 · 고칠 것 1 · 직접 볼 것 2'
         && all('#draft-check .draft-left li').length === 3 && all('#draft-check .draft-left li')[0].textContent.startsWith('고칠 것 · 사진 10장 이상')
-        && all('#draft-check .draft-left li')[2].textContent.startsWith('고칠 것 · 같은 키워드 반복 없음 · 참고 (우리 기준)')
+        && all('#draft-check .draft-left li')[2].textContent.startsWith('직접 볼 것 · 같은 키워드 반복 없음 · 참고 (우리 기준)')
         && !all('#draft-check .draft-left li')[0].textContent.includes('우리 기준')
         && !!$('draft-polish') && !$('draft-shape') && all('#draft-out #experience input[type="checkbox"]').length === 6);
       let copied = '';
@@ -487,7 +487,9 @@
   }
   ok('고칠 곳 메모에 번호가 있으면 원고에도 같은 번호가 붙음',
     all('#notes .note-card[data-n]').every(c => !!q(`#manuscript sup.n[data-n="${c.dataset.n}"]`)));
-  ok('원고의 고칠 곳은 빨간 표시로 보임 (키워드 과다 3곳)', all('#ms-body mark.m-miss').length === 3);
+  // 2026-12-02 카티 결정: 숫자를 우리가 정한 원칙 점검(키워드 반복 등)은 직접 볼 것이라 빨간 표시를 하지 않아요
+  ok('키워드 반복(우리 기준)은 직접 볼 것이고 원고에 빨간 표시가 없음', all('#ms-body mark.m-miss').length === 0
+    && !!q('#look [data-key="principle:p3"]') && !q('#notes [data-key="principle:p3"]'));
   ok('통과한 항목은 접혀 있음', $('kept-list') && !$('kept-list').open && all('#kept .row').length === S.res.result.results.filter(r => r.status === 'kept').length
     + S.res.result.principles.filter(p => p.status === 'kept').length);
   ok('원고 밖 조건은 따로 접어 두고 개수에서 뺌', $('outside-list') && !$('outside-list').open
@@ -595,6 +597,7 @@
   await run('sample-1');
   ok('예시 1 (글만 붙여 넣은 원고): 안내 없이 고칠 곳 4개, 숫자를 이미 넣었으면 더 묻지 않음',
     !$('mock-banner') && $('summary').textContent.startsWith('고칠 것 4개 ·') && !$('needs'));
+  ok('원고의 고칠 곳은 빨간 표시로 보임 (예시 1의 키워드 3곳)', all('#ms-body mark.m-miss').length === 3);
   ok('예시 1: 형식을 못 알아보면 묻지 않고 일반 가이드로 점검함', $('form-line').textContent.startsWith('일반 가이드로 읽었어요')
     && !$('form-pick') && !q('select'));
   ok('예시 1: 가이드에 등록기간이 없으면 캘린더 버튼이 없음', !$('due-line') && !q('[data-cal]'));

@@ -1132,7 +1132,7 @@ class Skeleton(unittest.TestCase):
         self.assertFalse([i for i in range(1, len(texts)) if "전포동 카페" in texts[i] and "전포동 카페" in texts[i - 1]])
         result = engine.check(doc, ai_draft.to_request(made))
         self.assertEqual({r["condition_id"]: r["status"] for r in result["results"]}["k"], "kept")
-        self.assertNotEqual({p["rule_id"]: p["status"] for p in result["principles"]}["p3"], "missing")
+        self.assertEqual({p["rule_id"]: p["status"] for p in result["principles"]}["p3"], "kept")      # 반복은 직접 볼 것(hold)으로 나와요 (2026-12-02)
 
     def test_skeleton_puts_the_disclosure_where_the_ai_draft_does(self):
         """협찬 문구 자리는 뼈대(fe/draft.js)와 AI 초안(ai/draft.py)이 같아요: 첫 부분에 분명한 표현, 가이드가 맨 아래라고 했으면 맨 아래에도."""
