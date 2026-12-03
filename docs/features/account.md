@@ -1,0 +1,31 @@
+# 로그인·계정과 서버 보완
+
+- 상태: 만드는 중 (보류). 열린 이슈가 있지만 보류 라벨이 붙어 있고, main에는 코드가 없어요
+- owner: donghwan2928-ops (서버·배포), gimg72407-alt (화면)
+
+## 문제와 목표
+
+지금은 로그인이 없어요. AI를 부르는 기능의 사용량은 IP 한도로만 막고, 가이드는 블로거 기기 안에만 있어요. 사용 횟수를 기기가 아니라 계정으로 세고, 이름과 이메일은 받지 않는 로그인을 넣는 것이 목표예요 ([#63](https://github.com/prompatch-team/prompatch-check/pull/63)의 설명).
+
+## 사용자 시나리오
+
+계획이에요. main에는 없어요.
+
+1. 블로거가 로그인해요.
+2. 서버가 그 계정의 사용량을 세요.
+
+## 설계와 이유
+
+- 로그인, 사용량, 결제(테스트 모드)까지 PR을 쌓아 올렸다가([#60](https://github.com/prompatch-team/prompatch-check/pull/60)~[#69](https://github.com/prompatch-team/prompatch-check/pull/69)) 합치지 않고 닫았어요. 그 가운데 보관함·캘린더, 디자인, 첫 사용 안내만 다시 묶어 합쳤어요([#70](https://github.com/prompatch-team/prompatch-check/pull/70), [#71](https://github.com/prompatch-team/prompatch-check/pull/71), [#72](https://github.com/prompatch-team/prompatch-check/pull/72)).
+- 서버 쪽 남은 일은 이슈에 있어요: 계정 DB와 매일 정리를 배포에 올리기, 요청 한도를 서버 메모리 대신 DB로 옮기기.
+- 보류한 이유와 다시 시작할 때는 이 저장소에 적혀 있지 않아요 (확인 필요).
+
+## 완료 기준
+
+[#56](https://github.com/prompatch-team/prompatch-check/issues/56)의 "다 된 기준"을 따라요: 배포한 곳에서 테스트 로그인 뒤 로그인 상태가 확인되고, 매일 정리가 하루 한 번 돌아 숫자만 남겨요.
+
+## 관련 자료
+
+- 코드: main에 없어요
+- 열린 이슈 (보류 라벨): [#56](https://github.com/prompatch-team/prompatch-check/issues/56), [#57](https://github.com/prompatch-team/prompatch-check/issues/57), [#58](https://github.com/prompatch-team/prompatch-check/issues/58)
+- 합치지 않고 닫은 PR: [#63](https://github.com/prompatch-team/prompatch-check/pull/63), [#64](https://github.com/prompatch-team/prompatch-check/pull/64), [#67](https://github.com/prompatch-team/prompatch-check/pull/67), [#69](https://github.com/prompatch-team/prompatch-check/pull/69)
