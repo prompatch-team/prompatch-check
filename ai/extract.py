@@ -443,14 +443,15 @@ def check_campaign_type(guide: str, claimed) -> str | None:
 # 잡는 모양: "생성형 AI", 또는 AI(인공지능·GPT) 바로 뒤에 쓰는 일을 가리키는 말(사용·작성·쓴 글 …)이 오고,
 #           같은 문장의 그 뒤 60자 안에 막는 말(금지·불가·쓰지·말아 주세요 …)이나 불이익을 주는 말(청구·반환·제한·페널티·불이익)이 있을 때.
 # 금지가 아닌 것: "AI 검색에 실리게 써 달라"(막는 말이 없어요), AI로 만든 그림만 막는 줄(글 금지가 아니에요), "AI 스피커" 같은 제품 이름,
-#               막는 말이 다음 문장에 있을 때, AI와 막는 말 사이에 허락하는 말(가능·허용·써도 돼요)이 있을 때.
+#               막는 말이 다음 문장에 있을 때, AI 사용 바로 뒤에 허락하는 말(가능·허용·써도 돼요)이 붙을 때.
 # ponytail: 낱말과 60자는 실제 가이드로 잰 우리 기준이에요. 새 말투가 나오면 낱말을 더해요. 막는 말이 AI보다 앞에 오는 문장과
-#           "AI 사용 가능 여부: 불가"처럼 허락하는 낱말이 사이에 낀 금지는 못 잡아요
+#           "AI 사용 가능 여부: 불가"처럼 허락하는 낱말이 바로 뒤에 붙은 금지는 못 잡아요
 _AI = r"(?<![A-Za-z])(?:AI|(?:chat\s*)?GPT)(?![A-Za-z])|인공\s*지능|챗\s*GPT|지피티"
 _AI_USE = r"사용|이용|활용|작성|생성|제작|쓴|쓰|만든|만들|툴|도구|프로그램|글|원고|포스팅|리뷰|후기|콘텐츠|컨텐츠|이미지|사진|그림"
 AI_BAN = re.compile(rf"(?:생성형\s*(?:{_AI})|(?:{_AI})[가-힣]{{0,2}}[\s(]{{0,2}}(?={_AI_USE}))"
                     r"(?P<between>(?:(?![.!?。]\s).){0,60}?)(?:금지|불가|사용하지|쓰지|이용하지|말아|마세요|삼가|청구|반환|제한|페널티|패널티|불이익)", re.I)
-AI_ALLOWED = re.compile(r"가능|허용|괜찮|[해써아어]도\s*(?:돼|되|좋)")
+# 허락하는 말은 AI 사용 바로 뒤에 붙을 때만 봐요. "수정 요청이 가능하며 불이익이…"처럼 뒤쪽에 나오는 "가능"은 금지 문장이에요
+AI_ALLOWED = re.compile(r"(?:(?:툴|도구|프로그램)[을를]?\s*)?(?:사용|이용|활용|작성)?[은는이가도을를]?\s*(?:가능|허용|괜찮|[해써]도\s*(?:돼|되|좋))")
 AI_IMAGE = re.compile(r"이미지|사진|그림|일러스트")
 AI_TEXT = re.compile(r"글|원고|작성|텍스트|문장|포스팅")
 SENTENCE_END = re.compile(r"[.!?。]\s+")
@@ -463,7 +464,7 @@ def ai_ban(guide: str) -> dict:
     for start, _, text in _guide_lines(guide):
         hit = next((m for m in AI_BAN.finditer(text)
                     if not (AI_IMAGE.search(m["between"]) and not AI_TEXT.search(m["between"]))
-                    and not AI_ALLOWED.search(m["between"])), None)
+                    and not AI_ALLOWED.match(m["between"])), None)
         if hit is None:
             continue
         # 문장 하나만 실어요: 걸린 곳 앞의 문장 끝부터 뒤의 문장 끝까지. 길면 걸린 곳부터 잘라요
