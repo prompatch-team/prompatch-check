@@ -120,14 +120,19 @@ class DraftApi(ServerCase):
 
     def test_guides_that_ban_generative_ai_are_refused_before_calling_the_ai(self):
         banned = json.loads(json.dumps(DOC))
-        banned["conditions"].append({"id": "x1", "type": "outside_draft", "label": "추가 안내사항 (생성형 AI 금지)", "countable": False,
-                                     "params": {"what": "추가 안내사항"}, "guide_quote": {"text": "생성형 AI 이용 불가", "start": 0, "end": 11}})
+        banned["ai_ban"] = {"banned": True, "quotes": [{"text": "생성형 AI 이용 불가", "start": 0, "end": 11}]}
         with captured() as logs:
             r = self.post("/api/draft", {"conditions": banned, "request": REQUEST})
         self.assertEqual((r.status_code, r.json()), (422, {"error": "이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요."}))
         self.assertEqual(self.calls, [])
         self.assertIn({"code": "AI_BANNED", "event": "refused"}, [{k: e[k] for k in ("code", "event") if k in e} for e in logs.events])
         self.assertIn("이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요.", (ROOT / "fe" / "draft.js").read_text(encoding="utf-8"))
+        # 서버는 판단하지 않아요 (2026-12-03): 항목 이름에 금지라는 말이 있어도 ai_ban 칸이 금지가 아니면 막지 않아요
+        named = json.loads(json.dumps(DOC))
+        named["ai_ban"] = {"banned": False, "quotes": []}
+        named["conditions"].append({"id": "x1", "type": "outside_draft", "label": "추가 안내사항 (생성형 AI 금지)", "countable": False,
+                                    "params": {"what": "추가 안내사항"}, "guide_quote": {"text": "추가 안내사항", "start": 0, "end": 7}})
+        self.assertNotEqual(self.post("/api/draft", {"conditions": named, "request": REQUEST}).status_code, 422)
 
     def test_limits_are_settings_and_checked_before_the_ai(self):
         # 고치기 요청에 실어 보내는 지난 초안은 AI로 가는 글이라 한도가 있어요
@@ -231,7 +236,8 @@ class TitleApi(ServerCase):
     def test_ai_ban_and_limit(self):
         doc = json.loads((ROOT / "contracts" / "conditions.example.json").read_text(encoding="utf-8"))
         ban = json.loads(json.dumps(doc))
-        ban["conditions"].append({"id": "b1", "type": "judgment", "label": "생성형 AI 사용 금지", "countable": False, "params": {"question": "AI를 쓰지 않았는가"}})
-        self.assertEqual(self.ask("전포동 카페 후기", ban).status_code, 422)
+        ban["ai_ban"] = {"banned": True, "quotes": []}
+        r = self.ask("전포동 카페 후기", ban)
+        self.assertEqual((r.status_code, r.json()["error"]), (422, server.AI_BANNED))
         codes = [self.ask("전포동 카페 하늘계단 후기").status_code for _ in range(server.DRAFT_PER_IP + 1)]
         self.assertEqual(codes[-1], 429)

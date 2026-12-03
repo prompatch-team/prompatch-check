@@ -557,7 +557,7 @@ async def api_draft(request: Request):
             + sum(len(f["label"]) + len(f["note"]) for f in req.get("fix") or []))
     if sent > DRAFT_MAX_PREVIOUS:                                    # 지난 초안도 AI로 가는 글이라 한도를 둬요
         raise Problem(413, "고칠 초안이 너무 길어요.")
-    if engine.ai_ban_condition(conditions["conditions"]):
+    if engine.ai_ban(conditions):
         log_event("refused", code="AI_BANNED")
         raise Problem(422, AI_BANNED)
     if recorded.active(AI_READY):
@@ -602,7 +602,7 @@ async def api_title(request: Request):
     require_shape("conditions", conditions, "조건 목록")
     require_shape("title-request", req, "제목 요청")
     require_small(conditions)
-    if engine.ai_ban_condition(conditions["conditions"]):
+    if engine.ai_ban(conditions):
         log_event("refused", code="AI_BANNED", route="title")
         raise Problem(422, AI_BANNED)
     if recorded.active(AI_READY):
