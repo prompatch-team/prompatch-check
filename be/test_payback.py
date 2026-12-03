@@ -40,7 +40,7 @@ class Words(unittest.TestCase):
 
     def test_a_field_whose_value_is_none_is_not_a_payback(self):
         # 검증 전인 규칙이에요: 잘못 잡은 가이드 하나를 보고 만들었어요 (be/phrases.py의 주석)
-        for line in ("페이백 : 없음", "└ 페이백: 없음", "페이백 없음", "돌려받기 없음"):
+        for line in ("포인트 페이백: 없음", "페이백 - 없음", "페이백 없음", "돌려받기 없음"):
             self.assertFalse(phrases.payback(line), line)
         for line in ("제품을 제공해 드려요", "", None, 3):
             self.assertFalse(phrases.payback(line), line)
@@ -70,7 +70,7 @@ class GuideItem(unittest.TestCase):
         self.assertEqual([c["guide_quote"]["text"] for c in doc["conditions"]], ["쓴 돈의 일부를 포인트로 돌려받는 체험단이에요."])
 
     def test_no_item_without_the_words_or_when_the_value_is_none(self):
-        for guide in ("달빛국수 체험단 안내\n- 본문 1,000자 이상\n", "제공 내역\n└ 페이백 : 없음\n- 사진 10장 이상\n"):
+        for guide in ("달빛국수 체험단 안내\n- 본문 1,000자 이상\n", "제공 내역\n포인트 페이백: 없음\n- 사진 10장 이상\n"):
             doc, _ = ex.build(guide, {"conditions": []})
             self.assertEqual(engine.payback_quotes(doc["conditions"]), [])
             self.assertFalse(any(c["label"] == ex.PAYBACK_LABEL for c in doc["conditions"]))
@@ -108,7 +108,7 @@ class BoughtMyself(unittest.TestCase):
 
     def test_nothing_when_the_campaign_does_not_pay_back_or_the_words_are_absent(self):
         plain = "달빛국수 체험단 안내\n- 본문 1,000자 이상\n"
-        for guide, text in ((plain, "직접 구매했어요."), ("제공 내역\n└ 페이백 : 없음\n", "직접 구매했어요."), (GUIDE, "국물이 진했어요.")):
+        for guide, text in ((plain, "직접 구매했어요."), ("제공 내역\n포인트 페이백: 없음\n", "직접 구매했어요."), (GUIDE, "국물이 진했어요.")):
             self.assertNotIn("p11", [p["rule_id"] for p in self.check(guide, text)["principles"]])
 
     def test_it_never_counts_as_something_to_fix(self):
