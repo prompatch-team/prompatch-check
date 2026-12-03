@@ -1,7 +1,8 @@
 # 캠페인 보관함과 캘린더
 
 - 상태: 만든 것
-- owner: gimg72407-alt (FE)
+- owner(설계·책임): gimg72407-alt (FE)
+- 지금까지 구현: kartee-dev (커밋 7, PR 6)
 
 ## 문제와 목표
 

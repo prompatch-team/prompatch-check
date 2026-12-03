@@ -1,7 +1,8 @@
 # 조건 점검 엔진
 
 - 상태: 만든 것
-- owner: donghwan2928-ops (BE)
+- owner(설계·책임): donghwan2928-ops (BE)
+- 지금까지 구현: kartee-dev (커밋 41, PR 25), donghwan2928-ops (커밋 1, PR 1)
 
 ## 문제와 목표
 

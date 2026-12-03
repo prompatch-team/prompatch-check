@@ -1,7 +1,8 @@
 # AI 말투 초안과 가이드 뼈대
 
 - 상태: 만든 것. 지역 이름을 빈칸으로 바꾸는 부분은 만드는 중
-- owner: kartee-dev (연결 ④). AI 지침은 hoon5198
+- owner(설계·책임): kartee-dev (연결 ④). AI 지침은 hoon5198
+- 지금까지 구현: kartee-dev (커밋 44, PR 14)
 
 ## 문제와 목표
 

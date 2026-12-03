@@ -1,7 +1,8 @@
 # 정답지와 정확도 재기
 
 - 상태: 만든 것
-- owner: kartee-dev (기준). 도구는 `ai/`에 있어요
+- owner(설계·책임): kartee-dev (기준). 도구는 `ai/`에 있어요
+- 지금까지 구현: kartee-dev (커밋 9, PR 6)
 
 ## 문제와 목표
 

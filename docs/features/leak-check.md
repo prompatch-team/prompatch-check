@@ -1,7 +1,8 @@
 # 커밋 전 대조
 
 - 상태: 만든 것
-- owner: 공용 (`tools/`). 이슈 담당은 kartee-dev
+- owner(설계·책임): 공용 (`tools/`). 이슈 담당은 kartee-dev
+- 지금까지 구현: kartee-dev (커밋 6, PR 5)
 
 ## 문제와 목표
 

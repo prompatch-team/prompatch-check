@@ -1,7 +1,8 @@
 # 로그인·계정과 서버 보완
 
-- 상태: 만드는 중 (보류). 열린 이슈가 있지만 보류 라벨이 붙어 있고, main에는 코드가 없어요
-- owner: donghwan2928-ops (서버·배포), gimg72407-alt (화면)
+- 상태: 계획 (보류, 이슈 [#56](https://github.com/prompatch-team/prompatch-check/issues/56)~[#58](https://github.com/prompatch-team/prompatch-check/issues/58)). main에는 코드가 없어요
+- owner(설계·책임): donghwan2928-ops (서버·배포), gimg72407-alt (화면)
+- 지금까지 구현: 없음 (main에 코드가 없어요)
 
 ## 문제와 목표
 

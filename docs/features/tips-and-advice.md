@@ -1,7 +1,8 @@
 # 팁과 조언 카드
 
 - 상태: 만든 것
-- owner: donghwan2928-ops (BE). 화면은 gimg72407-alt (FE)
+- owner(설계·책임): donghwan2928-ops (BE). 화면은 gimg72407-alt (FE)
+- 지금까지 구현: kartee-dev (커밋 36, PR 21)
 
 ## 문제와 목표
 

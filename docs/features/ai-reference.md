@@ -1,7 +1,8 @@
 # 셀 수 없는 조건의 AI 참고
 
 - 상태: 만든 것
-- owner: hoon5198 (AI)
+- owner(설계·책임): hoon5198 (AI)
+- 지금까지 구현: kartee-dev (커밋 23, PR 16), hoon5198 (커밋 2, PR 2)
 
 ## 문제와 목표
 

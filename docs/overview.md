@@ -62,8 +62,9 @@ flowchart LR
 
 - owner: 영역 폴더와 연결 형식마다 owner가 있어요. 다른 영역 폴더는 읽기만 하고, 형식은 owner만 고쳐요.
 - 이슈 단위: 일은 "다 된 기준"이 적힌 이슈 하나로 시작해요. 앞 영역이 아직 없으면 `contracts/`의 예시 파일로 개발해서 서로 기다리지 않아요.
-- PR: 본문에 `Closes #이슈번호`를 쓰고 리뷰어를 지정해요. 규칙은 다른 팀원 한 명이 보고 합치는 것이에요. GitHub의 승인 기록은 아직 남기지 않고 있어요 (확인 필요).
-- 누가 어떤 PR을 올렸는지는 [기능 목록](features/README.md)의 PR 링크에서 볼 수 있어요.
+- PR: 본문에 `Closes #이슈번호`를 써요. 팀원이 올린 PR은 kartee-dev가 PR 댓글로 확인하고, 고칠 곳을 주고받은 뒤 합쳤어요 ([#14](https://github.com/prompatch-team/prompatch-check/pull/14), [#52](https://github.com/prompatch-team/prompatch-check/pull/52), [#53](https://github.com/prompatch-team/prompatch-check/pull/53), [#73](https://github.com/prompatch-team/prompatch-check/pull/73)).
+- 진행 방식: 엔진·조건 뽑기·화면의 첫 버전은 kartee-dev가 PR로 main에 올렸고([#22](https://github.com/prompatch-team/prompatch-check/pull/22), [#24](https://github.com/prompatch-team/prompatch-check/pull/24), [#29](https://github.com/prompatch-team/prompatch-check/pull/29)), 그 뒤 수정은 영역 owner가 이어받아요. hoon5198의 조건 뽑기 수정([#52](https://github.com/prompatch-team/prompatch-check/pull/52), [#53](https://github.com/prompatch-team/prompatch-check/pull/53), [#73](https://github.com/prompatch-team/prompatch-check/pull/73))과 donghwan2928-ops의 세기 첫 판·배포([#14](https://github.com/prompatch-team/prompatch-check/pull/14), [#74](https://github.com/prompatch-team/prompatch-check/pull/74))가 main에 있고, gimg72407-alt의 화면 이어받기는 열린 이슈([#10](https://github.com/prompatch-team/prompatch-check/issues/10))예요.
+- 기능마다 누가 구현했는지는 [기능 목록](features/README.md)의 "지금까지 구현" 칸에 있어요.
 
 ## 지금 상태 (2026-12-03, main 기준)
 
@@ -81,11 +82,11 @@ flowchart LR
 - 초안의 지역 이름을 빈칸으로: [#101](https://github.com/prompatch-team/prompatch-check/issues/101), [#102](https://github.com/prompatch-team/prompatch-check/pull/102)
 - 가이드 읽기의 알려진 빈틈: [#82](https://github.com/prompatch-team/prompatch-check/issues/82), [#83](https://github.com/prompatch-team/prompatch-check/issues/83), [#84](https://github.com/prompatch-team/prompatch-check/issues/84)
 - AI 참고의 이유 문장 말투: [#85](https://github.com/prompatch-team/prompatch-check/issues/85)
-- 로그인·계정과 서버 보완: [#56](https://github.com/prompatch-team/prompatch-check/issues/56), [#57](https://github.com/prompatch-team/prompatch-check/issues/57), [#58](https://github.com/prompatch-team/prompatch-check/issues/58). 보류 라벨이 붙어 있고 main에 코드가 없어요
 - 배포 판 마지막 점검과 발표 전 점검: [#2](https://github.com/prompatch-team/prompatch-check/issues/2), [#55](https://github.com/prompatch-team/prompatch-check/issues/55)
 
 계획 (문서에만 있어요):
 
+- 로그인·계정과 서버 보완 (보류, 이슈 [#56](https://github.com/prompatch-team/prompatch-check/issues/56)~[#58](https://github.com/prompatch-team/prompatch-check/issues/58)): main에 코드가 없어요. [기능 파일](features/account.md)
 - 독자 엔진: 가이드에서 읽을 사람과 고를 이유의 가설을 세워 글 모양을 잡아 주는 기능이에요. [기능 파일](features/reader-engine.md)에 큰 흐름만 적었어요.
 
 ## 다음 단계
