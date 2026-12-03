@@ -158,12 +158,12 @@ class Tidy(unittest.TestCase):
 
     def test_no_words_saying_it_was_not_sponsored(self):
         """2026-12-02 저녁 카티 결정: 협찬 글이라 "내돈내산", "광고 아님", "협찬 아님" 같은 말은 제목·본문 어디에도 쓰지 않아요 (메모에 있어도)."""
-        got = draft.tidy({"title": "[전포동 카페] 하늘계단 솔직 후기 | 내돈내산", "blocks": [block("text",
+        got = draft.tidy({"title": "[주말 카페] 하늘계단 솔직 후기 | 내돈내산", "blocks": [block("text",
             part("내돈내산이라 솔직하게 써요.", "example"), part("광고 아니고 제 돈으로 다녀왔어요.", "memo"), part("협찬 아님!", "example"),
             part("라떼를 마셨어요.", "example"))]}, DOC, CARD, "내돈내산, 라떼 마심")
         texts = [p["text"] for b in got["blocks"] for p in b["parts"]]
         self.assertEqual(texts, [EX + "라떼를 마셨어요."] if "라떼를 마셨어요." not in texts else ["라떼를 마셨어요."])
-        self.assertEqual(got["title"], "[전포동 카페] 하늘계단 솔직 후기")
+        self.assertEqual(got["title"], "[주말 카페] 하늘계단 솔직 후기")
         card = {**CARD, "title": {"made_from": 2, "bracket": 1, "emoji": 0, "separators": ["|"], "tails": ["내돈내산", "후기"]}}
         said = draft.describe(card)
         self.assertIn('제목 습관 (제목 2개에서): 대괄호 [ ]로 시작, 구분 기호 |, 끝맺음 "후기"', said)
@@ -794,7 +794,8 @@ class TitleRepeatSafety(unittest.TestCase):
         self.assertEqual(draft.unbracket("[부산 카페] 전포동 카페 추천 카페거리 후기", []), "[부산] 전포동 카페 추천 카페거리 후기")
         doc = {"version": "0.4", "platform": None, "campaign_type": "체험", "conditions": [
             cond("c1", "keyword_count", keywords=["전포동 카페"], min=1, pick="any", scope="body")]}
-        card = {**CARD, "title": {"made_from": 3, "bracket": 1, "emoji": 0, "separators": [], "tails": ["후기"], "bracket_kinds": ["분야", "지역"]}}
+        card = {**CARD, "opening": "안녕하세요 부산 사는 모카예요",       # 내 인사에 있는 지역은 아는 이름이에요 (없으면 빈칸이 돼요: MadeUpRegions)
+                "title": {"made_from": 3, "bracket": 1, "emoji": 0, "separators": [], "tails": ["후기"], "bracket_kinds": ["분야", "지역"]}}
         made = draft.fill_fixed(draft.tidy({"title": "[부산 카페] 전포동 카페 추천 전포동 카페거리 창가 자리 넓어서 좋았던 후기",
                                             "blocks": [block("text", part("전포동 카페에 갔어요.", "example"))]}, doc, card), doc, card)
         self.assertEqual(draft.unmark(made["title"]), "[부산] 전포동 카페 추천 카페거리 창가 자리 넓어서 좋았던 후기")
@@ -967,3 +968,70 @@ class AdviceUnderDraft(unittest.TestCase):
         front = next(a for a in got if a["kind"] == "title_front")
         self.assertEqual((front["group"], front["suggest"]["text"]), ("search", "[리뷰] 녹차 한 달 동안 마셔 본 후기"))
         self.assertNotIn("title_pick", [a["kind"] for a in got])      # 제목 추천 틀은 초안 아래에 넣지 않아요 (눌러도 초안 제목이 틀로 바뀌지 않게)
+
+
+class MadeUpRegions(unittest.TestCase):
+    """2026-12-03 카티 결정: 가이드 항목·메모·말투 카드 인사에 없는 지역 이름은 지어낸 것이라 코드가 빈칸(○○)으로 바꿔요. 모두 지어낸 글이에요."""
+
+    DOC = {"version": "0.4", "platform": None, "campaign_type": "체험", "conditions": [
+        cond("c1", "keyword_count", keywords=["전포동 카페"], min=1, pick="any", scope="body")]}
+
+    def test_words_that_only_look_like_regions_stay(self):
+        for s in ("대구탕이 시원했어요", "성수기라 사람이 많았어요", "1분당 요금이 나와요", "감동 맛집이었어요", "지하철역 근처라 편했어요",
+                  "입구 근처에 주차했어요", "운동 여행을 다녀왔어요", "잠시 카페에 들렀어요", "먹으면 맛집인지 알아요", "마무리 카페로 갔어요",
+                  "냉우동 맛집이에요", "부산하게 움직였어요", "경기장 근처였어요", "주차구역 근처에 세웠어요", "전주비빔밥을 먹었어요",
+                  "다시 카페에 갔어요", "역시 맛집이었어요", "친구 여행 코스였어요", "망원경으로 봤어요", "이번 역 근처에서 내렸어요",
+                  "우리동네 맛집이에요", "구경하구 카페 갔음", "가격은 25,000원이었어요."):
+            self.assertEqual(draft.blank_regions(s, ""), s, s)
+
+    def test_made_up_regions_become_blanks(self):
+        for s, want in (("성수동 카페 골목에서 찾았어요", "○○ 카페 골목에서 찾았어요"), ("강남역 근처라 편했어요", "○○ 근처라 편했어요"),
+                        ("부산에서 유명한 곳이에요", "○○에서 유명한 곳이에요"), ("부산맛집으로 유명해요", "○○맛집으로 유명해요"),
+                        ("홍대입구역 3번 출구에서 가까워요", "○○ 3번 출구에서 가까워요"), ("서울시내에서 가까워요", "○○시내에서 가까워요"),
+                        ("강남점에 다녀왔어요", "○○점에 다녀왔어요"), ("제주도 여행 중에 들렀어요", "○○ 여행 중에 들렀어요"),
+                        ("솔밭동 맛집을 찾다가", "○○ 맛집을 찾다가"), ("달빛역 근처 카페예요", "○○ 근처 카페예요"), ("[하늘동] 후기", "[○○] 후기")):
+            self.assertEqual(draft.blank_regions(s, ""), want, s)                 # 목록의 이름, 그리고 목록에 없는 "○○동·○○역 + 장소 말"
+        same = "전포동 카페에 다녀왔어요"
+        self.assertEqual(draft.blank_regions(same, json.dumps(self.DOC, ensure_ascii=False)), same)      # 가이드에 있는 지역은 그대로
+        self.assertEqual(draft.blank_regions("[광안리 맛집] 광안리에서 먹은 브런치 후기", "", once=True), "[○○ 맛집] 먹은 브런치 후기")   # 제목의 빈칸은 하나만
+
+    def test_draft_keeps_only_regions_from_the_guide_the_memo_and_my_greeting(self):
+        card = {**CARD, "opening": "안녕하세요 부산 사는 모카예요"}
+        memo = "해운대 쪽, 바다 보임"
+        raw = {"title": "[성수동 카페] 하늘계단 다녀온 날", "blocks": [
+            block("text", part("안녕하세요 부산 사는 모카예요", "style"), part("전포동 카페에 다녀왔어요.", "example"),
+                  part("성수동 카페 골목에서 찾았어요.", "example"), part("구매는 강남역 근처 매장에서 할 수 있어요.", "guide"),
+                  part("해운대 쪽이라 바다가 보였어요.", "memo")),
+            block("photo", part("성수동 골목 입구", "example"))]}
+        got = draft.tidy(raw, self.DOC, card, memo)
+        marks = [(p["text"], p["example"]) for b in got["blocks"] for p in b["parts"]]
+        self.assertEqual(marks, [("안녕하세요 부산 사는 모카예요", False),                 # 내 인사의 지역
+                                 (EX + "전포동 카페에 다녀왔어요.", True),                 # 가이드의 지역
+                                 (EX + "○○ 카페 골목에서 찾았어요.", True),                # 지어낸 지역
+                                 (EX + "구매는 ○○ 근처 매장에서 할 수 있어요.", True),      # 가이드 안내 문장이라고 해도 빈칸이 생기면 [예시]
+                                 ("해운대 쪽이라 바다가 보였어요.", False)])                # 메모의 지역
+        self.assertEqual(got["title"], "[○○ 카페] 하늘계단 다녀온 날")
+        self.assertIn("○○ 골목 입구", got["blocks"][-1]["text"])                         # 사진 장면에도
+        self.assertNotIn("성수동", json.dumps(got, ensure_ascii=False))
+        self.assertNotIn("강남", json.dumps(got, ensure_ascii=False))
+        # 고치기 요청으로 다시 온 빈칸 문장도 [예시]로 남아요 (AI가 "guide"라고 적어도)
+        again = draft.tidy({"title": "", "blocks": [block("text", part("구매는 ○○ 근처 매장에서 할 수 있어요.", "guide"))]}, self.DOC, card)
+        self.assertEqual([(p["text"], p["example"]) for b in again["blocks"] for p in b["parts"]], [(EX + "구매는 ○○ 근처 매장에서 할 수 있어요.", True)])
+
+    def test_title_gets_one_blank_through_the_repeat_and_bracket_fixes(self):
+        """가이드에는 동네만 있는데 AI가 도시를 덧붙이면 도시가 빈칸이 돼요. 같은 지역을 두 번 지어내도 빈칸은 하나예요."""
+        for title in ("[부산 카페] 전포동 카페 추천 전포동 카페거리 창가 자리 후기", "[광안리 맛집] 광안리 브런치 전포동 카페 방문 후기"):
+            made = draft.fill_fixed(draft.tidy({"title": title, "blocks": [block("text", part("전포동 카페에 갔어요.", "example"))]}, self.DOC, CARD), self.DOC, CARD)
+            self.assertEqual(made["title"].count("○○"), 1, made["title"])
+            self.assertIn("전포동 카페", made["title"])
+            self.assertFalse(re.search("부산|광안리", made["title"]), made["title"])
+
+    def test_prompt_and_the_suggested_title(self):
+        for rule in ("지역 이름은 <conditions>와 <memo>에 있는 것만 써.", "[업종. 지역 이름은 <conditions>나 <memo>에 있을 때만]",
+                     "없으면 대괄호에도 지역을 넣지 마.", '<previous>에 이미 있는 "○○"는 코드가 비운 자리야'):
+            self.assertIn(rule, draft.SYSTEM_PROMPT, rule)
+        self.assertFalse(draft.REGION_LISTED.search(draft.SYSTEM_PROMPT[draft.SYSTEM_PROMPT.index("지어낸 예시야"):]))     # 지어낸 예시 제목에도 지역이 없어요
+        self.assertIn("지역 이름(동네, 역, 도시)은 <conditions>나 <post>에 있을 때만 써.", draft.TITLE_SYSTEM)            # 추천 제목 지시문에서는 내 글
+        post = "하늘계단에서 라떼를 마셨어요."
+        self.assertEqual(draft.title_problem("[성수동 카페] 하늘계단 라떼 후기", {"conditions": []}, post), "region")     # 가이드와 내 글에 없는 지역: 제목을 주지 않아요
+        self.assertNotEqual(draft.title_problem("[성수동 카페] 하늘계단 라떼 후기", {"conditions": []}, "성수동 " + post), "region")
