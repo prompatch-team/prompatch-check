@@ -44,8 +44,7 @@ flowchart LR
 | 결정 | 이유 |
 | --- | --- |
 | AI는 가이드에서 조건만 뽑고, 셀 수 있는 조건은 코드가 판정해요 | 횟수와 글자 수는 맞고 틀림이 분명해요. 같은 글이면 늘 같은 결과가 나와야 하고, AI 키 없이도 테스트할 수 있어야 해요 |
-| AI가 낸 것은 코드가 검사하고, 통과한 것만 보여 줘요 | AI는 가이드에 없는 조건을 만들 수 있어요. 조건마다 인용 문장이 가이드 원문에 그대로 있는지 코드가 확인하고, 없으면 버려요 |
-| AI의 판단만으로 "지킴"이나 "빠짐"을 만들지 않아요 | 셀 수 없는 조건과 사진 확인은 늘 판단 보류(`hold`)로 두고 "AI 참고"로만 보여 줘요. 틀린 단정이 빠진 안내보다 해로워요 |
+| AI가 낸 것은 코드가 검사하고, 통과한 것만 보여 줘요. AI의 판단만으로는 "지킴"이나 "빠짐"을 만들지 않아요 | AI는 가이드에 없는 조건을 만들 수 있어요. 조건마다 인용 문장이 가이드 원문에 그대로 있는지 코드가 확인하고, 없으면 버려요. 셀 수 없는 조건과 사진 확인은 늘 판단 보류(`hold`)로 두고 "AI 참고"로만 보여 줘요. 틀린 단정이 빠진 안내보다 해로워요 |
 | 글은 붙여 넣은 것, 또는 확장에서 블로거가 단추를 누른 그때 편집 중인 본인 글만 받아요 | 서버는 네이버와 체험단 사이트에 접속하지 않아요. 주소 입력칸이 없고, 붙여 넣은 서식 속 사진도 불러오지 않아요 |
 | 가이드는 블로거 기기 안에만 두고, 서버는 받은 글을 저장하지 않아요 | 원고와 가이드는 블로거와 광고주의 것이에요. 서버 기록에는 숫자와 정해진 코드만 남겨요 |
 | 초안의 경험 문장은 코드가 `[예시]`로 표시해요 | 겪지 않은 일을 겪은 것처럼 쓴 글이 그대로 올라가면 안 돼요. `[예시]`가 남아 있으면 점검에서 "고칠 것"으로 알려요 |
@@ -80,7 +79,8 @@ flowchart LR
 만드는 중 (열린 이슈나 PR이 있어요):
 
 - 초안의 지역 이름을 빈칸으로: [#101](https://github.com/prompatch-team/prompatch-check/issues/101), [#102](https://github.com/prompatch-team/prompatch-check/pull/102)
-- 가이드 읽기의 알려진 빈틈: [#82](https://github.com/prompatch-team/prompatch-check/issues/82), [#83](https://github.com/prompatch-team/prompatch-check/issues/83), [#84](https://github.com/prompatch-team/prompatch-check/issues/84), [#85](https://github.com/prompatch-team/prompatch-check/issues/85)
+- 가이드 읽기의 알려진 빈틈: [#82](https://github.com/prompatch-team/prompatch-check/issues/82), [#83](https://github.com/prompatch-team/prompatch-check/issues/83), [#84](https://github.com/prompatch-team/prompatch-check/issues/84)
+- AI 참고의 이유 문장 말투: [#85](https://github.com/prompatch-team/prompatch-check/issues/85)
 - 로그인·계정과 서버 보완: [#56](https://github.com/prompatch-team/prompatch-check/issues/56), [#57](https://github.com/prompatch-team/prompatch-check/issues/57), [#58](https://github.com/prompatch-team/prompatch-check/issues/58). 보류 라벨이 붙어 있고 main에 코드가 없어요
 - 배포 판 마지막 점검과 발표 전 점검: [#2](https://github.com/prompatch-team/prompatch-check/issues/2), [#55](https://github.com/prompatch-team/prompatch-check/issues/55)
 
@@ -90,8 +90,10 @@ flowchart LR
 
 ## 다음 단계
 
+정해진 일정이 아니라, 열린 이슈와 PR을 차례로 늘어놓은 것이에요.
+
 1. 열린 PR [#102](https://github.com/prompatch-team/prompatch-check/pull/102)와 [#104](https://github.com/prompatch-team/prompatch-check/pull/104)를 리뷰하고 합쳐요.
-2. 가이드 읽기의 빈틈([#82](https://github.com/prompatch-team/prompatch-check/issues/82)~[#85](https://github.com/prompatch-team/prompatch-check/issues/85))을 형식 owner와 맞춰 고쳐요.
+2. 가이드 읽기의 빈틈([#82](https://github.com/prompatch-team/prompatch-check/issues/82)~[#84](https://github.com/prompatch-team/prompatch-check/issues/84))을 형식 owner와 맞춰 고쳐요.
 3. 배포 판에서 처음부터 끝까지 점검하고([#2](https://github.com/prompatch-team/prompatch-check/issues/2), [#55](https://github.com/prompatch-team/prompatch-check/issues/55)), 결과 숫자를 [docs/metrics.md](metrics.md)에 적어요.
 4. 독자 엔진은 규칙을 먼저 정하고([#103](https://github.com/prompatch-team/prompatch-check/issues/103)) 형식 파일부터 만들어요.
 

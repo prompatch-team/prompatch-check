@@ -16,7 +16,7 @@
 
 ## 설계와 이유
 
-- 로그인, 사용량, 결제(테스트 모드)까지 PR을 쌓아 올렸다가([#60](https://github.com/prompatch-team/prompatch-check/pull/60)~[#69](https://github.com/prompatch-team/prompatch-check/pull/69)) 합치지 않고 닫았어요. 그 가운데 보관함·캘린더, 디자인, 첫 사용 안내만 다시 묶어 합쳤어요([#70](https://github.com/prompatch-team/prompatch-check/pull/70), [#71](https://github.com/prompatch-team/prompatch-check/pull/71), [#72](https://github.com/prompatch-team/prompatch-check/pull/72)).
+- 로그인·사용량([#63](https://github.com/prompatch-team/prompatch-check/pull/63)), 결제(테스트 모드, [#64](https://github.com/prompatch-team/prompatch-check/pull/64)), 서비스 공지([#67](https://github.com/prompatch-team/prompatch-check/pull/67)), 약관 초안 표시([#69](https://github.com/prompatch-team/prompatch-check/pull/69))는 PR로 올렸다가 합치지 않고 닫았어요. 같은 묶음에 있던 보관함·캘린더와 초안·말투 카드는 따로 다시 올려 합쳤어요([#70](https://github.com/prompatch-team/prompatch-check/pull/70), [#92](https://github.com/prompatch-team/prompatch-check/pull/92)).
 - 서버 쪽 남은 일은 이슈에 있어요: 계정 DB와 매일 정리를 배포에 올리기, 요청 한도를 서버 메모리 대신 DB로 옮기기.
 - 보류한 이유와 다시 시작할 때는 이 저장소에 적혀 있지 않아요 (확인 필요).
 
