@@ -53,6 +53,11 @@ def notices(doc: dict) -> list[dict]:
     return [c for c in doc["conditions"] if c["params"].get("unverified")]
 
 
+def from_ai(doc: dict) -> list[dict]:
+    """AI가 낸 조건만 (코드가 가이드에서 읽거나 메운 조건은 빼고)."""
+    return [c for c in doc["conditions"] if c.get("source") != "rule"]
+
+
 def checked(doc: dict) -> list[dict]:
     """코드가 확인한 조건 (안내로 남긴 것은 빼고)."""
     return [c for c in doc["conditions"] if not c["params"].get("unverified")]
@@ -628,7 +633,8 @@ class FixedFields(unittest.TestCase):
         self.assertEqual(ex.read_fixed(self.read("guide-sample.md")), [])
         self.assertEqual(ex.read_fixed(GUIDE), [])
         doc, _ = ex.build(self.read("guide-sample.md"), EMPTY)
-        self.assertEqual(doc["conditions"], [])
+        # 고정 칸은 읽지 않아요. 글자 수 줄은 어느 가이드에서나 코드가 원문에서 메워요 (2026-12-03, ai/test_fill_gaps.py)
+        self.assertEqual([(c["type"], c["source"]) for c in doc["conditions"]], [("length", "rule")])
         # 칸 이름이 하나뿐이면 리뷰플레이스 모양으로 보지 않아요
         self.assertEqual(ex.read_fixed("리뷰어 미션\n링크 삽입\n1,000자 이상"), [])
 
@@ -1038,7 +1044,7 @@ class FormDetection(unittest.TestCase):
 
     def test_general_form_turns_off_fixed_fields(self):
         doc = ex.build(REVU, {"campaign_type": "체험", "conditions": []}, form=ex.GENERAL)[0]
-        self.assertEqual(doc["conditions"], [])
+        self.assertEqual([(c["type"], c["source"]) for c in doc["conditions"]], [("length", "rule")])     # 고정 칸은 안 읽고, 글자 수 줄만 메워요
         self.assertEqual(ex.masked(REVU, ex.GENERAL), REVU)
 
 
@@ -1154,12 +1160,12 @@ class NoiseRules(unittest.TestCase):
     def test_r7_short_quote_judgment_is_dropped(self):
         doc, dropped = self.build(self.GUIDE, self.judgment("[메뉴 소개]", "메뉴 소개"),        # 띄어쓰기 빼고 7글자
                                   self.judgment("가게 분위기를 솔직하게 적어 주세요", "분위기"))
-        self.assertEqual([c["label"] for c in doc["conditions"]], ["분위기"])
+        self.assertEqual([c["label"] for c in from_ai(doc)], ["분위기"])
         self.assertEqual([d["code"] for d in dropped], [ex.SHORT_QUOTE])
 
     def test_r7_short_quote_with_request_words_stays(self):
         doc, dropped = self.build(self.GUIDE, self.judgment("타사 언급 금지", "타사 언급"), self.judgment("얼굴 노출 금지", "얼굴 노출"))
-        self.assertEqual([c["label"] for c in doc["conditions"]], ["타사 언급", "얼굴 노출"])
+        self.assertEqual([c["label"] for c in from_ai(doc)], ["타사 언급", "얼굴 노출"])
         self.assertEqual(dropped, [])
 
     def test_r4_penalty_judgment_stays_but_is_never_asked_to_ai(self):
@@ -1167,22 +1173,22 @@ class NoiseRules(unittest.TestCase):
         from ai import judge
         doc, dropped = self.build(self.GUIDE, self.judgment("협찬 문구 미기재 시 원고료 환수", "협찬 문구"),
                                   self.judgment("기한을 넘기면 원고료가 환수될 수 있어요", "기한"))
-        self.assertEqual([(c["type"], c["label"]) for c in doc["conditions"]], [("judgment", "기한"), ("judgment", "협찬 문구")])
+        self.assertEqual([(c["type"], c["label"]) for c in from_ai(doc)], [("judgment", "기한"), ("judgment", "협찬 문구")])
         self.assertEqual(dropped, [])
-        self.assertTrue(all(ex.is_penalty(c) for c in doc["conditions"]))
+        self.assertTrue(all(ex.is_penalty(c) for c in from_ai(doc)))
         self.assertEqual(judge.qualitative(doc), [])
 
     def test_r4_pet_is_not_a_penalty(self):
         from ai import judge
         doc, dropped = self.build(self.GUIDE, self.judgment("반려동물과 함께 찍은 사진을 한 장 넣어 주세요", "반려동물 사진"))
-        self.assertEqual(([c["label"] for c in doc["conditions"]], dropped), (["반려동물 사진"], []))
+        self.assertEqual(([c["label"] for c in from_ai(doc)], dropped), (["반려동물 사진"], []))
         self.assertFalse(ex.is_penalty(doc["conditions"][0]))
         self.assertEqual([c["label"] for c in judge.qualitative(doc)], ["반려동물 사진"])       # AI에 물어요
 
     def test_r3_same_quote_with_different_content_keeps_both(self):
         quote = "매장 외관 사진을 넣고, 직원이 친절했는지도 적어 주세요"
         doc, dropped = self.build(self.GUIDE, self.judgment(quote, "매장 외관 사진"), self.judgment(quote, "직원 친절"))
-        self.assertEqual([c["label"] for c in doc["conditions"]], ["매장 외관 사진", "직원 친절"])
+        self.assertEqual([c["label"] for c in from_ai(doc)], ["매장 외관 사진", "직원 친절"])
         self.assertEqual(dropped, [])
 
     def test_r3_same_quote_and_same_content_keep_the_first(self):
@@ -1190,18 +1196,18 @@ class NoiseRules(unittest.TestCase):
         quote = "가게 분위기를 솔직하게 적어 주세요"
         doc, dropped = self.build(self.GUIDE, said("judgment", quote, "분위기 솔직하게", question="분위기를 솔직하게 적었는가"),
                                   said("judgment", quote, "분위기, 솔직하게", question="분위기를 솔직하게 적었는가?"))
-        self.assertEqual([c["label"] for c in doc["conditions"]], ["분위기 솔직하게"])
+        self.assertEqual([c["label"] for c in from_ai(doc)], ["분위기 솔직하게"])
         self.assertEqual([d["code"] for d in dropped], [ex.SAME_QUOTE_JUDGMENT])
 
     def test_r9_same_countable_condition_keeps_the_first(self):
         guide = self.GUIDE + "사진은 15장 이상이 좋아요.\n"
         doc, dropped = self.build(guide, said("photo_count", "사진은 15장 이상 올려 주세요", "사진 15장", min=15),
                                   said("photo_count", "사진은 15장 이상이 좋아요", "사진 15장 이상", min=15))
-        self.assertEqual([c["label"] for c in doc["conditions"]], ["사진 15장"])
+        self.assertEqual([c["label"] for c in from_ai(doc)], ["사진 15장"])
         self.assertEqual([d["code"] for d in dropped], [ex.SAME_PARAMS])
         doc, dropped = self.build(guide, said("photo_count", "사진은 15장 이상 올려 주세요", "사진 15장", min=15),
                                   said("photo_count", "사진은 15장 이상이 좋아요", "사진 20장", min=20))
-        self.assertEqual((len(doc["conditions"]), dropped), (2, []))            # 기준이 다르면 둘 다 남아요
+        self.assertEqual((len(from_ai(doc)), dropped), (2, []))                # 기준이 다르면 둘 다 남아요
 
     def test_rules_leave_code_notices_alone(self):
         """R7·R4·R3은 AI가 낸 조건에만 써요. 인용을 못 찾은 조건의 "직접 다시 봐 주세요" 안내(인용 0글자)는 남아요."""

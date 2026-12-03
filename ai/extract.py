@@ -19,6 +19,8 @@ import os
 import re
 from pathlib import Path
 
+from be.phrases import DISCLOSURE_TERMS
+
 from . import client
 from .prompt import OUTPUT_SCHEMA, SYSTEM_PROMPT, TYPES
 
@@ -1004,12 +1006,122 @@ def apply_fixed(guide: str, kept: list[dict], dropped: list[dict], form: str | N
     return blocks
 
 
+# ── 블로그 글이 아닌 부분 가르기, 협찬 표시·글자 수 메우기 (2026-12-03 카티 결정) ─────────
+# 원칙: AI가 놓친 것을 AI를 한 번 더 불러 메우지 않아요. 셀 수 있는 것은 코드가 가이드 원문에서 직접 찾아요.
+# 순서: ① 블로그 글이 아닌 부분(방문 리뷰·영수증 리뷰 등)의 조건을 "원고 밖"으로 옮기고
+#       ② "꼭 넣을 문구"로 나온 협찬 문구를 협찬 표시로 바로잡고
+#       ③ 협찬 표시·글자 수 항목이 하나도 없을 때만 블로그 부분의 줄에서 찾아 만들어요 (source: "rule").
+# 실제 가이드 문장은 넣지 않고 낱말로만 찾아요. 낱말과 숫자는 실제 가이드로 잰 우리 기준이에요.
+OTHER_REVIEW = re.compile(r"(?:방문자?|영수증|플레이스|지도)\s*리뷰|구매평")     # ponytail: 새 이름이 나오면 낱말을 더해요 ("방문 후기"는 블로그 글에도 써서 뺐어요)
+BLOG_WORD = re.compile(r"블로그|포스팅|원고")
+BULLET = re.compile(r"[-*•·▶►▷◼■□※★☆✔✅]|\d+[.)]")
+SENTENCE_TAIL = re.compile(r"[.!?]$|(?:니다|세요|어요|아요|해요|예요|에요)\)?$")
+HEAD_MAX = 30                    # 제목 줄로 보는 길이
+SECTION_MAX_LINES = 12           # ponytail: 다음 제목 줄을 못 찾아도 여기서 끊어요 (끝을 넓게 잡지 않으려고요)
+DISCLOSURE_ASK = re.compile(r"공정위\s*(?:문구|표기|배너)|대가성\s*(?:문구|표기)|(?:스폰서|협찬)\s*배너|배너.{0,30}(?:붙여|삽입|첨부|올려)"
+                            r"|(?:협찬|광고)\s*(?:문구|표기|표시)")
+TOP_PLACE = re.compile(r"상단|맨\s*위|맨\s*앞|첫\s*(?:줄|부분|문단|머리)|서두")
+EXAMPLE_BEFORE = re.compile(r"(?:ex|e\.g|예시|예)\s*[.:)]?\s*[\"“”'‘’(\[]*\s*$", re.I)
+EXAMPLE_AFTER = re.compile(r"[\"“”'‘’)\]]*\s*(?:등|[과와]\s*같|같은|처럼)")
+LENGTH_LINE = re.compile(r"(?P<n>\d[\d,]*)\s*자\s*이상")
+SPACES = ((re.compile(r"(?:공백|띄어쓰기)\s*[을를은는]?\s*(?:제외|빼고|미포함)"), "no"), (re.compile(r"(?:공백|띄어쓰기)\s*[을를은는]?\s*포함"), "yes"))
+LENGTH_FILL_MIN = 300            # 이보다 작은 "N자 이상"은 한 줄 평 같은 다른 글의 숫자일 수 있어서 만들지 않아요 (우리 기준)
+
+
+def _is_head(text: str) -> bool:
+    """제목 줄: 짧고, 숫자와 글머리표가 없고, 문장으로 끝나지 않는 줄."""
+    return len(text) <= HEAD_MAX and not re.search(r"\d", text) and not BULLET.match(text) and not SENTENCE_TAIL.search(text)
+
+
+def other_review_spans(lines: list) -> list[tuple[int, int]]:
+    """블로그 글이 아닌 리뷰(방문 리뷰·영수증 리뷰 등)를 다루는 부분들: 그 이름이 든 제목 줄부터 다음 제목 줄 앞까지."""
+    spans, i = [], 0
+    while i < len(lines):
+        text = lines[i][2]
+        if not (_is_head(text) and OTHER_REVIEW.search(text) and "블로그" not in text):
+            i += 1
+            continue
+        j = i + 1
+        while j < len(lines) and j - i <= SECTION_MAX_LINES and not _is_head(lines[j][2]):
+            j += 1
+        spans.append((lines[i][0], lines[j - 1][1]))
+        i = j
+    return spans
+
+
+def _line_of(lines: list, pos: int) -> str:
+    return next((text for start, end, text in lines if start <= pos < end), "")
+
+
+def _not_blog(lines: list, spans: list, pos: int) -> bool:
+    """이 자리가 블로그 글이 아닌 리뷰의 조건인지: 그런 부분 안이거나, 줄이 그 리뷰만 가리킬 때."""
+    line = _line_of(lines, pos)
+    return any(s <= pos < e for s, e in spans) or bool(OTHER_REVIEW.search(line) and not BLOG_WORD.search(line))
+
+
+def _rule(guide: str, line: tuple, rc: dict) -> dict:
+    """코드가 가이드의 한 줄에서 만든 조건 (source: "rule")."""
+    start, end, text = line
+    cond = make_condition(guide, {**rc, "quote": text})
+    cond["guide_quote"] = {"text": guide[start:end], "start": start, "end": end}
+    cond["source"] = "rule"
+    return cond
+
+
+def move_other_reviews(guide: str, kept: list[dict]) -> None:
+    """① 블로그 글이 아닌 부분의 조건은 블로그 원고로 점검하지 않아요. 지우지 않고 "원고 밖"으로 옮겨요.
+    겹친 조건을 정리(tidy_overlaps)하기 전에 불러요: 기준이 같은 블로그 조건이 대신 버려지지 않게요."""
+    lines = _guide_lines(guide)
+    spans = other_review_spans(lines)
+    for c in kept:
+        q = c["guide_quote"]
+        if c["type"] != "outside_draft" and c.get("source") != "rule" and q["end"] > q["start"] and _not_blog(lines, spans, q["start"]):
+            c.update(type="outside_draft", countable=False, params={"what": c["label"]})
+
+
+def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
+    lines = _guide_lines(guide)
+    spans = other_review_spans(lines)
+    # ② 협찬 표현이 든 "꼭 넣을 문구"는 협찬 표시예요. 가이드가 예로 든 문구면 문구를 비우고, 자리 말(맨 위 등)이 있으면 담아요
+    for c in [c for c in kept if c["type"] == "required_phrase" and c["params"].get("scope") != "title"]:
+        phrase, q = c["params"]["phrase"], c["guide_quote"]
+        if not any(term.replace(" ", "") in re.sub(r"\s+", "", phrase) for term in DISCLOSURE_TERMS):
+            continue
+        line = _line_of(lines, q["start"]) or q["text"]
+        at = line.find(phrase)
+        example = at >= 0 and bool(EXAMPLE_BEFORE.search(line[:at]) or EXAMPLE_AFTER.match(line[at + len(phrase):]))
+        if any(k["type"] == "disclosure" and k["guide_quote"]["start"] < q["end"] and q["start"] < k["guide_quote"]["end"] for k in kept):
+            _drop(kept, dropped, c, DUPLICATE, "같은 줄에서 협찬 표시가 이미 나왔어요")
+            continue
+        c.update(type="disclosure", params={"phrase": None if example else phrase, "position": "top" if TOP_PLACE.search(line) else None})
+    # ③ 메우기: 블로그 부분의 줄에서만 찾아요
+    blog = [ln for ln in lines if not _not_blog(lines, spans, ln[0])]
+    if not any(c["type"] == "disclosure" or c["params"].get("banner") for c in kept):
+        asks = [ln for ln in blog if DISCLOSURE_ASK.search(ln[2]) and len(ln[2]) <= MAX_QUOTE]
+        top = next((ln for ln in asks if TOP_PLACE.search(ln[2])), None)
+        if asks:
+            kept.append(_rule(guide, top or asks[0], {"type": "disclosure", "label": "협찬 표시" + (" (글 맨 위)" if top else ""),
+                                                     "position": "top" if top else None}))
+    if not any(c["type"] == "length" and c["countable"] for c in kept):
+        for ln in blog:
+            m = LENGTH_LINE.search(ln[2])
+            if m and LENGTH_FILL_MIN <= _number(m) <= MAX_MIN and len(ln[2]) <= MAX_QUOTE:
+                spaces = next((value for pattern, value in SPACES if pattern.search(ln[2])), None)      # 가이드가 정했을 때만 담아요
+                kept.append(_rule(guide, ln, {"type": "length", "label": f"{_number(m):,}자 이상", "min": _number(m), "count_spaces": spaces}))
+                break
+
+
 # ── 조용히 버리지 않기 ───────────────────────────────────────────────────
 # AI가 낸 조건을 확인하지 못해 버렸으면, 조건표에 "직접 봐 주세요" 안내를 조건 하나로 남겨요 (점검에서는 판단 보류).
 # 안내에는 코드가 가이드에서 찾은 줄만 실어요. AI가 쓴 인용이나 라벨은 싣지 않아요.
 
 NOTICE_CODES = (QUOTE_NOT_FOUND, VALUE_NOT_IN_GUIDE, SCHEMA_INVALID, LIMIT_EXCEEDED)
 NOTICE_LABEL = "자동으로 확인하기 어려운 부분"
+# 값이 비어서 버린 조건(SCHEMA_INVALID)은 안내 이름 뒤에 무슨 조건이었는지 붙여요 (2026-12-03). 화면(fe/app.js의 TYPE)과 같은 이름이에요.
+# AI가 쓴 글자는 싣지 않아요: 종류는 정해진 목록 안에서만 골라요
+KIND_NAMES = {"title_keyword": "제목 키워드", "keyword_count": "본문 키워드", "length": "글자 수", "photo_count": "사진 수",
+              "video_count": "동영상", "link": "링크", "hashtag": "해시태그", "exact_phrase": "이름 표기", "banned_terms": "쓰면 안 되는 말",
+              "required_phrase": "꼭 넣을 문구", "disclosure": "협찬 문구"}
 NOTICE_QUESTION = "가이드의 이 부분을 직접 봐 주세요"
 NOTICE_QUESTION_NO_LINE = "가이드를 직접 다시 봐 주세요"
 MAX_NOTICES = 10
@@ -1059,8 +1171,9 @@ def add_notices(guide: str, kept: list[dict], dropped: list[dict], blocks: list[
             continue
         seen.add(key)
         start, end = span or (0, 0)
+        kind = KIND_NAMES.get(d.get("type")) if d.get("code") == SCHEMA_INVALID else None
         kept.append({
-            "id": "", "type": "judgment", "label": NOTICE_LABEL, "countable": False,
+            "id": "", "type": "judgment", "label": f"{NOTICE_LABEL} ({kind})" if kind else NOTICE_LABEL, "countable": False,
             "params": {"question": NOTICE_QUESTION if span else NOTICE_QUESTION_NO_LINE, "unverified": True},
             "guide_quote": {"text": guide[start:end], "start": start, "end": end},
         })
@@ -1105,11 +1218,13 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
             apply_body_rule(guide, cond)
     apply_photo_range(guide, kept)
     shape = None if form == GENERAL else form if form in FORM_READERS else detect_form(guide)
+    move_other_reviews(guide, kept)          # 블로그가 아닌 부분(방문 리뷰 등)의 조건은 원고 밖으로
     tidy_overlaps(kept, dropped)
     apply_photo_subject(kept)
     if DROP_SAME_LINE_JUDGMENT:
         drop_same_line_judgments(guide, kept, dropped)
     drop_noise_judgments(kept, dropped)
+    fill_gaps(guide, kept, dropped)          # 협찬 문구 바로잡기 → 협찬 표시·글자 수 메우기 (코드가 가이드 원문에서)
     add_notices(guide, kept, dropped, blocks)
     gangnam_guideline_outside(guide, kept, shape)
     kept.sort(key=lambda c: c["guide_quote"]["start"])     # 가이드에 나온 순서. 같은 자리는 LLM이 낸 순서
