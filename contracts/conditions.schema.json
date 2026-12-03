@@ -28,6 +28,46 @@
       ],
       "description": "체험: 직접 써 보고 쓰는 캠페인. 기자단: 체험 없이 자료로 쓰는 캠페인(원칙 점검 p6을 켬). 가이드에서 알 수 없으면 null"
     },
+    "ai_ban": {
+      "type": "object",
+      "description": "가이드가 생성형 AI로 글 쓰는 것을 막는지. 코드가 가이드 원문의 문장에서 찾아요 (AI에 묻지 않아요). 없어도 돼요: 없으면 아직 판단하지 않은 조건 목록이에요",
+      "required": [
+        "banned",
+        "quotes"
+      ],
+      "properties": {
+        "banned": {
+          "type": "boolean"
+        },
+        "quotes": {
+          "type": "array",
+          "description": "금지로 본 가이드 문장과 글자 위치(코드 포인트). banned가 true인데 비어 있으면, 문장 없이 칸 이름으로만 금지로 본 옛 저장 캠페인이에요",
+          "items": {
+            "type": "object",
+            "required": [
+              "text",
+              "start",
+              "end"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "start": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "end": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "conditions": {
       "type": "array",
       "items": {
