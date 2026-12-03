@@ -192,17 +192,45 @@ const MOCK = {
      "version": "0.4",
      "platform": null,
      "campaign_type": null,
-     "conditions": []
+     "conditions": [
+      {
+       "id": "c1",
+       "type": "length",
+       "label": "450자 이상",
+       "countable": true,
+       "params": {
+        "min": 450,
+        "count_spaces": false
+       },
+       "guide_quote": {
+        "text": "2. 본문은 공백 제외 450자 이상으로 작성해 주세요.",
+        "start": 172,
+        "end": 203
+       },
+       "source": "rule"
+      }
+     ]
     },
     "dropped": [],
     "result": {
      "version": "0.4",
      "summary": {
       "kept": 0,
-      "missing": 0,
+      "missing": 1,
       "hold": 0
      },
-     "results": [],
+     "results": [
+      {
+       "condition_id": "c1",
+       "label": "450자 이상",
+       "status": "missing",
+       "expected": 450,
+       "actual": 414,
+       "unit": "자",
+       "note": "36자 더 써 주세요 (지금 414자 · 가이드 450자 이상). 띄어쓰기는 빼고 셌어요. 띄어쓰기 포함 550자, 띄어쓰기 빼고 414자예요(줄바꿈은 세지 않아요). 본문 글자만 셌어요 ([사진] 줄, 링크 카드·동영상 제목은 빼요). 글자만 붙여 넣어서, 블로그 화면의 제목·작성자 줄은 규칙으로 뺐어요",
+       "draft_spans": []
+      }
+     ],
      "principles": [
       {
        "rule_id": "p1",
@@ -2724,7 +2752,7 @@ const MOCK = {
      {
       "id": "c13",
       "type": "judgment",
-      "label": "자동으로 확인하기 어려운 부분",
+      "label": "자동으로 확인하기 어려운 부분 (글자 수)",
       "countable": false,
       "params": {
        "question": "가이드의 이 부분을 직접 봐 주세요",
@@ -3450,7 +3478,7 @@ const MOCK = {
      },
      {
       "condition_id": "c13",
-      "label": "자동으로 확인하기 어려운 부분",
+      "label": "자동으로 확인하기 어려운 부분 (글자 수)",
       "status": "hold",
       "expected": null,
       "actual": null,

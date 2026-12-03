@@ -738,7 +738,7 @@
   await run('sample-4');
   const lost = all('#conds-list .cond').filter(li => li.querySelector('.kind').textContent === '자동 확인 어려움');
   ok('예시 4: 자동으로 확인하기 어려운 부분이 가이드 항목 목록에 안내로 보임', lost.length === 1
-    && lost[0].querySelector('strong').textContent === '자동으로 확인하기 어려운 부분. 가이드의 이 부분을 직접 봐 주세요');
+    && lost[0].querySelector('strong').textContent === '자동으로 확인하기 어려운 부분 (글자 수). 가이드의 이 부분을 직접 봐 주세요');
   // 확인하지 못한 조건은 한 카드로 묶어요 (2026-11-29 실제 글 1건에서 8장 넘게 반복됐어요)
   const lostItem = all('#look > li:not(.basis-head)').find(li => li.textContent.includes('가이드에서 읽지 못한 부분 1개'));
   ok('읽지 못한 부분은 "가이드에서 읽지 못한 부분 N개" 한 카드로, "결과가 이상해요" 없이 가이드 문장과 함께',
