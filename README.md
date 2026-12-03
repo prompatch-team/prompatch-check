@@ -1,5 +1,8 @@
 # prompatch-check
 
+- 한눈에 보기(면접관·처음 보는 분): [docs/overview.md](docs/overview.md)
+- 함께 개발하기(팀원): [docs/team-guide.md](docs/team-guide.md) · 기능 목록: [docs/features/README.md](docs/features/README.md)
+
 체험단 블로거가 원고를 내기 전에, 광고주 가이드의 조건을 지켰는지 **조건별 숫자와 원문 위치**로 보여 주는 서비스예요.
 빠진 것을 정확히 보여 주고, 초안은 가이드에 맞춰 만들되 경험 부분은 [예시]로 채워 블로거가 자기 경험으로 바꿔 쓰게 해요.
 
