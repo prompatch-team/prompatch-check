@@ -22,7 +22,7 @@ const Draft = (() => {
   const FIXED_DISCLOSURE = '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.';     // fe/app.js의 협찬 문구 예시와 같아요
   // 가이드가 생성형 AI를 막는지는 조건 목록의 ai_ban 칸으로만 알아요 (2026-12-03). 판단은 가이드를 읽는 서버 코드 한 곳(ai/extract.py)에서 해요.
   // 아래 옛 규칙은 그 칸이 없는 옛 저장 캠페인(2026-12-03 전에 읽은 것)에 칸을 한 번 채울 때만 써요 (withBan).
-  // ponytail: 보관함의 옛 캠페인이 다 지워지면(마감 14일 뒤) LEGACY_AI_BAN과 withBan의 채우는 부분을 지워요
+  // ponytail: 보관함의 옛 캠페인이 다 지워지면(마감 14일 뒤, 마감일을 모르면 넣은 지 60일 뒤) LEGACY_AI_BAN과 withBan의 채우는 부분을 지워요
   const LEGACY_AI_BAN = /(생성형\s*)?AI.{0,25}(금지|불가|사용하지|쓰지|이용하지)/i;
   const BAN_NO_QUOTE = '추가 안내 칸이 있어서 금지로 봤어요. 금지 문장은 못 찾았어요. 그 칸을 직접 봐 주세요.';     // 문장 없이 칸 이름으로만 본 옛 캠페인
   const EXAMPLE_MARK = '[예시] ';      // 예시 문장의 맨 앞 (ai/draft.py의 EXAMPLE_MARK)
@@ -61,13 +61,17 @@ const Draft = (() => {
     const q = banned(doc) ? (doc.ai_ban.quotes || []).find(x => x && typeof x.text === 'string' && x.text.trim()) : null;
     return !banned(doc) ? '' : q ? `금지로 본 까닭: "${q.text.trim()}"` : BAN_NO_QUOTE;
   }
-  // ai_ban 칸이 없는 조건 목록(옛 저장 캠페인)에 칸을 채워서 돌려줘요. 옛 규칙 그대로: 항목 이름·인용, 그리고 가이드 글의 줄.
-  // 문장은 싣지 않아요 (quotes: []). 칸이 있으면 그대로 돌려줘요
+  // ai_ban 칸이 없는 조건 목록(옛 저장 캠페인)에 칸을 채워서 돌려줘요. 옛 규칙 그대로: 가이드 글의 줄, 그리고 항목 이름·인용.
+  // 가이드 글에서 걸린 줄이 있으면 그 줄을 까닭으로 실어요. 항목 이름으로만 걸렸으면 문장 없이(quotes: []) 둬요. 칸이 있으면 그대로 돌려줘요
   function withBan(doc, guide = '') {
     if (!doc || !Array.isArray(doc.conditions) || (doc.ai_ban && typeof doc.ai_ban === 'object')) return doc;
-    const hit = doc.conditions.some(c => [c.label, params(c).question, params(c).what, (c.guide_quote || {}).text, ...(c.extra_quotes || []).map(q => q.text)]
-      .some(t => typeof t === 'string' && LEGACY_AI_BAN.test(t))) || String(guide).split('\n').some(line => LEGACY_AI_BAN.test(line));
-    return { ...doc, ai_ban: { banned: hit, quotes: [] } };
+    const text = String(guide), raw = text.split('\n').find(line => LEGACY_AI_BAN.test(line));
+    const points = s => [...s].length;                              // 위치는 연결 형식대로 글자(코드 포인트) 수로
+    const at = raw === undefined ? -1 : text.indexOf(raw) + raw.indexOf(raw.trim());
+    const quotes = at < 0 ? [] : [{ text: raw.trim(), start: points(text.slice(0, at)), end: points(text.slice(0, at)) + points(raw.trim()) }];
+    const named = doc.conditions.some(c => [c.label, params(c).question, params(c).what, (c.guide_quote || {}).text, ...(c.extra_quotes || []).map(q => q.text)]
+      .some(t => typeof t === 'string' && LEGACY_AI_BAN.test(t)));
+    return { ...doc, ai_ban: { banned: named || quotes.length > 0, quotes } };
   }
 
   // 협찬 문구 줄 → { top: 첫 문단에 넣을 줄들, bottom: 맨 아래에 넣을 줄(없으면 null) }

@@ -1080,7 +1080,9 @@ class Skeleton(unittest.TestCase):
         self.assertEqual(self.got["why"], ["", '금지로 본 까닭: "- 생성형 AI는 글 작성에 이용 불가"', "", ""])
         # 칸이 없는 옛 저장 캠페인에만 옛 규칙(항목 이름, 가이드 글의 줄)으로 칸을 채워요. 문장은 싣지 않고, 칸이 있으면 건드리지 않아요
         no = {"banned": False, "quotes": []}
-        self.assertEqual(self.got["old"], [{"banned": True, "quotes": []}, {"banned": True, "quotes": []}, no, no])
+        line = {"text": "- 생성형 AI 이용 불가", "start": 6, "end": 20}          # 가이드 글에서 걸린 줄은 까닭으로 실어요 (위치는 가이드 글 기준)
+        self.assertEqual(self.got["old"], [{"banned": True, "quotes": []}, {"banned": True, "quotes": [line]}, no, no])
+        self.assertEqual("리뷰 안내\n- 생성형 AI 이용 불가\n- 사진 10장"[line["start"]:line["end"]], line["text"])
         self.assertEqual(self.got["oldWhy"], "추가 안내 칸이 있어서 금지로 봤어요. 금지 문장은 못 찾았어요. 그 칸을 직접 봐 주세요.")
         draft_js = read("draft.js")
         self.assertEqual(draft_js.count("LEGACY_AI_BAN.test("), 2)                      # 옛 규칙은 withBan 안에서만 써요
