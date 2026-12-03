@@ -34,4 +34,4 @@
 - 형식: `contracts/title-request.schema.json`, `contracts/title-result.schema.json`
 - 테스트: `be/test_draft_api.py`의 `TitleApi`, `be/test_engine.py`의 `TitlePick`
 - PR: [#99](https://github.com/prompatch-team/prompatch-check/pull/99)
-- 만드는 중: 가이드와 내 글에 없는 지역 이름은 빈칸(○○)으로 바꿔서 줘요. PR [#102](https://github.com/prompatch-team/prompatch-check/pull/102) (열림)
+- 가이드와 내 글에 없는 지역 이름은 빈칸(○○)으로 바꿔서 줘요. PR [#102](https://github.com/prompatch-team/prompatch-check/pull/102)

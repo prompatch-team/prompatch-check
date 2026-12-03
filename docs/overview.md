@@ -49,22 +49,20 @@ flowchart LR
 | 가이드는 블로거 기기 안에만 두고, 서버는 받은 글을 저장하지 않아요 | 원고와 가이드는 블로거와 광고주의 것이에요. 서버 기록에는 숫자와 정해진 코드만 남겨요 |
 | 초안의 경험 문장은 코드가 `[예시]`로 표시해요 | 겪지 않은 일을 겪은 것처럼 쓴 글이 그대로 올라가면 안 돼요. `[예시]`가 남아 있으면 점검에서 "고칠 것"으로 알려요 |
 
-만드는 중인 결정이 하나 더 있어요. AI 초안이 가이드와 메모에 없는 지역 이름을 지어내면 코드가 빈칸(○○)으로 바꾸는 것이에요. 틀린 지역 이름은 바로 거짓 정보가 되기 때문이에요. 코드는 열린 PR [#102](https://github.com/prompatch-team/prompatch-check/pull/102)에 있고 아직 main에 없어요.
+결정이 하나 더 있어요. AI 초안이 가이드와 메모에 없는 지역 이름을 지어내면 코드가 빈칸(○○)으로 바꾸는 것이에요. 틀린 지역 이름은 바로 거짓 정보가 되기 때문이에요. 코드는 PR [#102](https://github.com/prompatch-team/prompatch-check/pull/102)로 main에 들어갔어요.
 
-## 팀과 협업 방식
+## 팀 역할
 
-| 역할 | GitHub | 맡은 것 |
-| --- | --- | --- |
-| 팀장·기획 | kartee-dev | 기준(정답지 `criteria/`), 크롬 확장, 연결 ③④⑤ |
-| AI | hoon5198 | 가이드에서 조건 뽑기(`ai/`), 연결 ① |
-| BE | donghwan2928-ops | 세기·판정·서버·배포(`be/`) |
-| FE | gimg72407-alt | 붙여넣기 화면과 결과 화면(`fe/`), 연결 ② |
+- kartee-dev (팀장): 기획 전체와 핵심 흐름 구현, 결정과 리뷰. 맡은 영역은 기준(정답지 `criteria/`), 크롬 확장, 연결 ③④⑤예요.
+- hoon5198 (AI `ai/`, 연결 ① owner): 조건 뽑기를 고쳤어요. 가이드에서 인용을 찾는 시간을 줄이고([#52](https://github.com/prompatch-team/prompatch-check/pull/52)), AI 지침을 고치고([#53](https://github.com/prompatch-team/prompatch-check/pull/53)), AI 결과를 거르는 규칙 5개를 넣어([#73](https://github.com/prompatch-team/prompatch-check/pull/73)) 정답지에 없는 조건을 줄였어요.
+- donghwan2928-ops (BE·배포 `be/`): 글자 수·키워드·사진 수 세기의 첫 판과 정답지 테스트를 만들고([#14](https://github.com/prompatch-team/prompatch-check/pull/14)), 서버를 배포했어요([#74](https://github.com/prompatch-team/prompatch-check/pull/74)).
+- gimg72407-alt (FE `fe/`, 연결 ② owner): 붙여넣기 화면과 결과 화면의 owner예요. 화면 디자인 이어받기 이슈([#10](https://github.com/prompatch-team/prompatch-check/issues/10))를 맡고 있어요.
 
-- owner: 영역 폴더와 연결 형식마다 owner가 있어요. 다른 영역 폴더는 읽기만 하고, 형식은 owner만 고쳐요.
-- 이슈 단위: 일은 "다 된 기준"이 적힌 이슈 하나로 시작해요. 앞 영역이 아직 없으면 `contracts/`의 예시 파일로 개발해서 서로 기다리지 않아요.
-- PR: 본문에 `Closes #이슈번호`를 써요. 팀원이 올린 PR은 kartee-dev가 PR 댓글로 확인하고, 고칠 곳을 주고받은 뒤 합쳤어요 ([#14](https://github.com/prompatch-team/prompatch-check/pull/14), [#52](https://github.com/prompatch-team/prompatch-check/pull/52), [#53](https://github.com/prompatch-team/prompatch-check/pull/53), [#73](https://github.com/prompatch-team/prompatch-check/pull/73)).
-- 진행 방식: 엔진·조건 뽑기·화면의 첫 버전은 kartee-dev가 PR로 main에 올렸고([#22](https://github.com/prompatch-team/prompatch-check/pull/22), [#24](https://github.com/prompatch-team/prompatch-check/pull/24), [#29](https://github.com/prompatch-team/prompatch-check/pull/29)), 그 뒤 수정은 영역 owner가 이어받아요. hoon5198의 조건 뽑기 수정([#52](https://github.com/prompatch-team/prompatch-check/pull/52), [#53](https://github.com/prompatch-team/prompatch-check/pull/53), [#73](https://github.com/prompatch-team/prompatch-check/pull/73))과 donghwan2928-ops의 세기 첫 판·배포([#14](https://github.com/prompatch-team/prompatch-check/pull/14), [#74](https://github.com/prompatch-team/prompatch-check/pull/74))가 main에 있고, gimg72407-alt의 화면 이어받기는 열린 이슈([#10](https://github.com/prompatch-team/prompatch-check/issues/10))예요.
-- 기능마다 누가 구현했는지는 [기능 목록](features/README.md)의 "지금까지 구현" 칸에 있어요.
+**진행 방식.** 짧은 기간 안에 핵심 흐름(붙여넣기 → 조건 뽑기 → 점검 → 결과 화면)을 먼저 완성하라는 멘토링 조언을 따랐어요. 그래서 핵심 흐름은 팀장이 직접 맡아 첫 버전의 대부분을 만들었어요([#22](https://github.com/prompatch-team/prompatch-check/pull/22), [#24](https://github.com/prompatch-team/prompatch-check/pull/24), [#29](https://github.com/prompatch-team/prompatch-check/pull/29). 세기 첫 판은 donghwan2928-ops의 [#14](https://github.com/prompatch-team/prompatch-check/pull/14)). 팀원 작업은 각 영역의 수정과 더하면 좋은 기능으로 받아 붙이기로 했고, 지금까지 합친 팀원 PR은 위에 적은 핵심 흐름의 수정과 배포예요. 기능마다 구분과 첫 버전 PR은 [기능 목록](features/README.md)에 있어요.
+
+**소통 방식.** 결정은 CLAUDE.md의 규칙과 형식 변경 기록에 날짜와 함께 적어 공유했어요. 영역 폴더와 연결 형식마다 owner가 있고, 일은 "다 된 기준"이 적힌 이슈 하나로 시작해요. PR 본문에는 `Closes #이슈번호`를 써요. 팀원이 올린 PR은 kartee-dev가 PR 댓글로 확인하고, 고칠 곳을 주고받은 뒤 합쳤어요 ([#14](https://github.com/prompatch-team/prompatch-check/pull/14), [#52](https://github.com/prompatch-team/prompatch-check/pull/52), [#53](https://github.com/prompatch-team/prompatch-check/pull/53), [#73](https://github.com/prompatch-team/prompatch-check/pull/73)).
+
+기획 문서와 결정 기록: [CLAUDE.md](../CLAUDE.md)(규칙과 결정 날짜), [contracts/CHANGELOG.md](../contracts/CHANGELOG.md)(형식을 바꾼 기록), [docs/metrics.md](metrics.md)의 "기준 변경 기록", 제품 이슈는 [prompatch-common](https://github.com/prompatch-team/prompatch-common/issues).
 
 ## 지금 상태 (2026-12-03, main 기준)
 
@@ -73,13 +71,12 @@ flowchart LR
 - 가이드에서 조건 뽑기, 조건 14가지와 원칙 점검을 코드로 판정하는 엔진, 붙여넣기 화면과 결과 화면
 - 셀 수 없는 조건의 AI 참고, 팁과 조언 카드
 - 크롬 확장(시험용)과 사진 확인
-- 캠페인 보관함·캘린더, 내 말투 카드, AI 말투 초안과 가이드 뼈대, 추천 제목
+- 캠페인 보관함·캘린더, 내 말투 카드, AI 말투 초안과 가이드 뼈대(없는 지역 이름은 빈칸으로), 추천 제목
 - 정답지와 정확도 재기, 커밋 전 대조 도구
-- 테스트: `python -m unittest` 601개 통과, 1개 건너뜀 (2026-12-03에 직접 돌린 값)
+- 테스트: `python -m unittest` 608개 통과, 1개 건너뜀 (2026-12-03에 직접 돌린 값)
 
 만드는 중 (열린 이슈나 PR이 있어요):
 
-- 초안의 지역 이름을 빈칸으로: [#101](https://github.com/prompatch-team/prompatch-check/issues/101), [#102](https://github.com/prompatch-team/prompatch-check/pull/102)
 - 가이드 읽기의 알려진 빈틈: [#82](https://github.com/prompatch-team/prompatch-check/issues/82), [#83](https://github.com/prompatch-team/prompatch-check/issues/83), [#84](https://github.com/prompatch-team/prompatch-check/issues/84)
 - AI 참고의 이유 문장 말투: [#85](https://github.com/prompatch-team/prompatch-check/issues/85)
 - 배포 판 마지막 점검과 발표 전 점검: [#2](https://github.com/prompatch-team/prompatch-check/issues/2), [#55](https://github.com/prompatch-team/prompatch-check/issues/55)
@@ -93,9 +90,8 @@ flowchart LR
 
 정해진 일정이 아니라, 열린 이슈와 PR을 차례로 늘어놓은 것이에요.
 
-1. 열린 PR [#102](https://github.com/prompatch-team/prompatch-check/pull/102)를 리뷰하고 합쳐요.
-2. 가이드 읽기의 빈틈([#82](https://github.com/prompatch-team/prompatch-check/issues/82)~[#84](https://github.com/prompatch-team/prompatch-check/issues/84))을 형식 owner와 맞춰 고쳐요.
-3. 배포 판에서 처음부터 끝까지 점검하고([#2](https://github.com/prompatch-team/prompatch-check/issues/2), [#55](https://github.com/prompatch-team/prompatch-check/issues/55)), 결과 숫자를 [docs/metrics.md](metrics.md)에 적어요.
-4. 독자 엔진은 정해 둔 규칙([#103](https://github.com/prompatch-team/prompatch-check/issues/103))을 따라 형식 파일부터 만들어요.
+1. 가이드 읽기의 빈틈([#82](https://github.com/prompatch-team/prompatch-check/issues/82)~[#84](https://github.com/prompatch-team/prompatch-check/issues/84))을 형식 owner와 맞춰 고쳐요.
+2. 배포 판에서 처음부터 끝까지 점검하고([#2](https://github.com/prompatch-team/prompatch-check/issues/2), [#55](https://github.com/prompatch-team/prompatch-check/issues/55)), 결과 숫자를 [docs/metrics.md](metrics.md)에 적어요.
+3. 독자 엔진은 정해 둔 규칙([#103](https://github.com/prompatch-team/prompatch-check/issues/103))을 따라 형식 파일부터 만들어요.
 
 정확도와 속도를 잰 기록은 [docs/metrics.md](metrics.md)에 있어요. 점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요.

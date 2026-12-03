@@ -33,7 +33,7 @@
 ```bash
 pip install -r be/requirements.txt -r ai/requirements.txt
 
-python -m unittest                  # 모든 영역 테스트. 601개 통과, 1개 건너뜀
+python -m unittest                  # 모든 영역 테스트. 608개 통과, 1개 건너뜀
 python contracts/validate.py        # 형식 예시 16개가 스키마에 맞는지
 python -m be contracts/conditions.example.json contracts/check-request.example.json   # 엔진만 한 번
 ```
