@@ -1033,12 +1033,17 @@ class Skeleton(unittest.TestCase):
     def setUpClass(cls):
         cls.doc = json.loads((ROOT / "contracts" / "conditions.example-3.json").read_text(encoding="utf-8"))
         texts = [(ROOT / "samples" / "voice" / f"a-{i}.txt").read_text(encoding="utf-8") for i in (1, 2, 3)]
-        banned = {"conditions": [{"id": "x", "type": "outside_draft", "label": "추가 안내사항 (생성형 AI 금지)", "countable": False, "params": {},
-                                  "guide_quote": {"text": "", "start": 0, "end": 0}}]}
+        named = {"conditions": [{"id": "x", "type": "outside_draft", "label": "추가 안내사항 (생성형 AI 금지)", "countable": False, "params": {},
+                                 "guide_quote": {"text": "", "start": 0, "end": 0}}]}        # ai_ban 칸이 없는 옛 저장 캠페인
+        quote = {"text": "  - 생성형 AI는 글 작성에 이용 불가 ", "start": 0, "end": 22}
+        cases = [cls.doc, {**named, "ai_ban": {"banned": True, "quotes": [quote]}}, {**named, "ai_ban": {"banned": False, "quotes": []}}, named]
         expr = ("(() => { const doc = " + json.dumps(cls.doc, ensure_ascii=False) + ";"
                 " const made = Draft.skeleton(doc, Style.card(" + json.dumps(texts, ensure_ascii=False) + "));"
-                " return { made, text: Draft.textOf(made), ban: [Draft.banned(doc), Draft.banned(" + json.dumps(banned, ensure_ascii=False) + "),"
-                " Draft.banned({ conditions: [] }, '리뷰 안내\\n- 생성형 AI 이용 불가\\n- 사진 10장'), Draft.banned({ conditions: [] }, 'AI 스피커 체험단 가이드')],"
+                " const cases = " + json.dumps(cases, ensure_ascii=False) + ", named = cases[3];"
+                " const old = [Draft.withBan(named), Draft.withBan({ conditions: [] }, '리뷰 안내\\n- 생성형 AI 이용 불가\\n- 사진 10장'),"
+                "   Draft.withBan({ conditions: [] }, 'AI 스피커 체험단 가이드'), Draft.withBan(cases[2], '- 생성형 AI 이용 불가')];"
+                " return { made, text: Draft.textOf(made), ban: cases.map(c => Draft.banned(c)), why: cases.map(c => Draft.banReason(c)),"
+                " old: old.map(d => d.ai_ban), oldWhy: Draft.banReason(old[0]),"
                 " empty: Draft.skeleton({ conditions: [] }, null), request: Draft.requestOf(null),"
                 " lines: [Draft.progressLine({ items: 9, kept: 7, examples: 3, chars_short: 1240, photos: 12 }),"
                 " Draft.progressLine({ items: 4, kept: 4, examples: 0, chars_short: 0, photos: 0 })],"
@@ -1069,10 +1074,18 @@ class Skeleton(unittest.TestCase):
             self.assertFalse([p for p in b["parts"] if p["example"]])                # 뼈대에는 예시 문장이 없어요 (빈칸뿐)
         self.assertEqual(made["blanks"], self.got["text"].count("○○") + made["title"].count("○○"))
         self.assertGreater(made["blanks"], 0)
-        # 생성형 AI 금지를 알아봐요 (엔진과 같은 규칙). 항목이 덜 뽑혔어도 가이드 글의 금지 문장으로 알아봐요
-        self.assertEqual(self.got["ban"], [False, True, True, False])
-        self.assertIn("(생성형\\s*)?AI.{0,25}(금지|불가|사용하지|쓰지|이용하지)", read("draft.js"))
-        self.assertIn('AI_BAN = re.compile(r"(생성형\\s*)?AI.{0,25}(금지|불가|사용하지|쓰지|이용하지)", re.I)', (ROOT / "be" / "engine.py").read_text(encoding="utf-8"))
+        # 생성형 AI 금지는 조건 목록의 ai_ban 칸으로만 알아요 (2026-12-03). 화면은 판단하지 않아요: 항목 이름에 금지라는 말이 있어도 칸이 없으면 아니에요
+        self.assertEqual(self.got["ban"], [False, True, False, False])
+        # 금지로 본 까닭: 걸린 가이드 문장 (결정 21)
+        self.assertEqual(self.got["why"], ["", '금지로 본 까닭: "- 생성형 AI는 글 작성에 이용 불가"', "", ""])
+        # 칸이 없는 옛 저장 캠페인에만 옛 규칙(항목 이름, 가이드 글의 줄)으로 칸을 채워요. 문장은 싣지 않고, 칸이 있으면 건드리지 않아요
+        no = {"banned": False, "quotes": []}
+        self.assertEqual(self.got["old"], [{"banned": True, "quotes": []}, {"banned": True, "quotes": []}, no, no])
+        self.assertEqual(self.got["oldWhy"], "추가 안내 칸이 있어서 금지로 봤어요. 금지 문장은 못 찾았어요. 그 칸을 직접 봐 주세요.")
+        draft_js = read("draft.js")
+        self.assertEqual(draft_js.count("LEGACY_AI_BAN.test("), 2)                      # 옛 규칙은 withBan 안에서만 써요
+        self.assertNotIn("tools.guide", draft_js)
+        self.assertIn("Draft.withBan(c.doc, c.guide)", read("app.js"))                  # 보관함의 캠페인을 열 때 한 번
         # 가이드 항목이 하나도 없어도 첫 줄은 분명한 협찬 문구예요 (체험단 글이라서요. 2026-12-01)
         blank, head = "○○(직접 적어 주세요)", "소제목: ○○(직접 적어 주세요)"
         self.assertEqual([b["text"] for b in self.got["empty"]["blocks"]], ["본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.", blank, head, blank, head, blank])
@@ -1525,7 +1538,7 @@ class AdviceScreen(unittest.TestCase):
         self.assertIn("if (t.kind === 'title_pick') return copyText(s.text, btn, '복사했어요');", fn)    # 제목 추천은 어디서나 복사만 (2026-12-02 밤)
         ai = app[app.index("function aiTitle() {"):app.index("// \"자리 보기\"")]
         self.assertIn("Api.mock", ai)
-        self.assertIn("Draft.banned(S.doc, S.guide)", ai)                              # AI 금지 캠페인에서는 단추가 없어요
+        self.assertIn("Draft.banned(S.doc)", ai)                              # AI 금지 캠페인에서는 단추가 없어요
         results = read("results.js")
         self.assertIn("'추천 제목 받기'", results)
         self.assertNotIn("'이 제목으로 바꾸기'", results[results.index("if (t.kind === 'title_pick') {"):results.index("return h('div', { class: 'suggest', 'data-suggest': s.field }")])

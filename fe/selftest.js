@@ -316,18 +316,19 @@
     $('pane-draft').click();
     ok('보관함의 캠페인을 열고 초안 만들기 탭을 누르면 초안 칸이 펼쳐져 있고, 단추는 AI 말투 초안 하나 (뼈대는 AI 금지 캠페인에서만), 로그인·유료 안내는 없음',
       !!$('draft-box') && $('draft-box').open && !$('draft-make') && !!$('draft-ai') && !q('[id^="memo-"]') && !$('pass-notice') && !$('draft-login') && !$('pass-notify'));
-    // AI 금지 캠페인: 가이드 글에 금지 문장이 있으면 AI 단추 대신 뼈대만 (2026-12-02 카티 결정: 뼈대는 이때만)
+    // AI 금지 캠페인: 조건 목록의 ai_ban 칸이 금지면 AI 단추 대신 뼈대만 (2026-12-02 카티 결정: 뼈대는 이때만), 금지로 본 가이드 문장을 까닭으로 보여 줌
     {
-      const kept = S.guide;
-      S.guide = `${kept}\n- 생성형 AI 이용 불가`;
+      const kept = S.doc.ai_ban;
+      S.doc.ai_ban = { banned: true, quotes: [{ text: '- 생성형 AI 이용 불가', start: 0, end: 14 }] };
       render();
-      const banned = !!$('draft-ban') && !!$('draft-make') && !$('draft-ai');
+      const banned = !!$('draft-ban') && !!$('draft-make') && !$('draft-ai')
+        && !!$('draft-ban-why') && $('draft-ban-why').textContent === '금지로 본 까닭: "- 생성형 AI 이용 불가"';
       $('draft-make').click();
       await wait();
       ok('AI 금지 캠페인은 뼈대 단추만 있고, 뼈대는 AI 없이 바로 만들어지며 첫 줄은 분명한 협찬 문구 (경험 확인 목록과 초안 점검 칸은 없음)',
         banned && !!$('draft-out') && $('draft-out').dataset.kind === 'skeleton' && !$('draft-ai-mark') && !!$('draft-shape') && !$('draft-check')
         && $('draft-text').firstChild.textContent === '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.' && !q('#draft-out #experience'));
-      S.guide = kept;
+      if (kept) S.doc.ai_ban = kept; else delete S.doc.ai_ban;
       Draft.forget();
       render();
     }

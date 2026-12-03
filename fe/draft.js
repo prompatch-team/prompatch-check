@@ -20,8 +20,11 @@
 const Draft = (() => {
   const BLANK = '○○(직접 적어 주세요)';
   const FIXED_DISCLOSURE = '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.';     // fe/app.js의 협찬 문구 예시와 같아요
-  // 가이드의 생성형 AI 금지 문장 (be/engine.py의 AI_BAN과 같은 규칙)
-  const AI_BAN = /(생성형\s*)?AI.{0,25}(금지|불가|사용하지|쓰지|이용하지)/i;
+  // 가이드가 생성형 AI를 막는지는 조건 목록의 ai_ban 칸으로만 알아요 (2026-12-03). 판단은 가이드를 읽는 서버 코드 한 곳(ai/extract.py)에서 해요.
+  // 아래 옛 규칙은 그 칸이 없는 옛 저장 캠페인(2026-12-03 전에 읽은 것)에 칸을 한 번 채울 때만 써요 (withBan).
+  // ponytail: 보관함의 옛 캠페인이 다 지워지면(마감 14일 뒤) LEGACY_AI_BAN과 withBan의 채우는 부분을 지워요
+  const LEGACY_AI_BAN = /(생성형\s*)?AI.{0,25}(금지|불가|사용하지|쓰지|이용하지)/i;
+  const BAN_NO_QUOTE = '추가 안내 칸이 있어서 금지로 봤어요. 금지 문장은 못 찾았어요. 그 칸을 직접 봐 주세요.';     // 문장 없이 칸 이름으로만 본 옛 캠페인
   const EXAMPLE_MARK = '[예시] ';      // 예시 문장의 맨 앞 (ai/draft.py의 EXAMPLE_MARK)
   const EXAMPLE_NOTE = '내 경험으로 바꿔 쓸 예시 문장이에요';
   const KEYWORD_KEEP = '굵은 글자는 가이드 키워드예요. 바꿔 쓸 때도 남겨 주세요.';     // [예시] 안에 키워드가 있을 때 (2026-12-02 저녁)
@@ -51,11 +54,20 @@ const Draft = (() => {
   const text = (t, from) => ({ kind: 'text', text: t, parts: [{ text: t, from: [from], example: false }] });
   const place = (kind, t) => ({ kind, text: t, parts: [] });
 
-  // 가이드에 생성형 AI 금지가 있는지. 읽은 항목에서 찾고, 가이드 글에서도 한 번 더 찾아요
-  // (가이드의 나머지를 못 읽어서 항목이 덜 뽑힌 캠페인에서도 AI 말투 초안을 꺼야 해서요)
-  function banned(doc, guide = '') {
-    return doc.conditions.some(c => [c.label, params(c).question, params(c).what, (c.guide_quote || {}).text, ...(c.extra_quotes || []).map(q => q.text)]
-      .some(t => typeof t === 'string' && AI_BAN.test(t))) || String(guide).split('\n').some(line => AI_BAN.test(line));
+  // 가이드가 생성형 AI를 막는지: 조건 목록의 ai_ban 칸만 읽어요. 여기서 판단하지 않아요
+  const banned = doc => !!(doc && doc.ai_ban && doc.ai_ban.banned === true);
+  // 금지로 본 까닭 (결정 21): 걸린 가이드 문장. 문장이 없을 때만(옛 저장 캠페인) 칸 이름 때문이라고 말해요
+  function banReason(doc) {
+    const q = banned(doc) ? (doc.ai_ban.quotes || []).find(x => x && typeof x.text === 'string' && x.text.trim()) : null;
+    return !banned(doc) ? '' : q ? `금지로 본 까닭: "${q.text.trim()}"` : BAN_NO_QUOTE;
+  }
+  // ai_ban 칸이 없는 조건 목록(옛 저장 캠페인)에 칸을 채워서 돌려줘요. 옛 규칙 그대로: 항목 이름·인용, 그리고 가이드 글의 줄.
+  // 문장은 싣지 않아요 (quotes: []). 칸이 있으면 그대로 돌려줘요
+  function withBan(doc, guide = '') {
+    if (!doc || !Array.isArray(doc.conditions) || (doc.ai_ban && typeof doc.ai_ban === 'object')) return doc;
+    const hit = doc.conditions.some(c => [c.label, params(c).question, params(c).what, (c.guide_quote || {}).text, ...(c.extra_quotes || []).map(q => q.text)]
+      .some(t => typeof t === 'string' && LEGACY_AI_BAN.test(t))) || String(guide).split('\n').some(line => LEGACY_AI_BAN.test(line));
+    return { ...doc, ai_ban: { banned: hit, quotes: [] } };
   }
 
   // 협찬 문구 줄 → { top: 첫 문단에 넣을 줄들, bottom: 맨 아래에 넣을 줄(없으면 null) }
@@ -149,7 +161,7 @@ const Draft = (() => {
   // 화면 (웹의 "초안 만들기" 탭, 크롬 확장의 처음 화면)
   // tools: { copy(text, button, done), draft(request) → 초안 결과, event(name), notice({ seen(), see() } 생성형 AI 안내를 봤는지. 없으면 null), guide(가이드 글) }
   function view(doc, card, tools) {
-    const ban = banned(doc, tools.guide), notice = tools.notice;
+    const ban = banned(doc), notice = tools.notice;
     const redraw = () => { const old = document.getElementById('draft-box'); if (old) { const fresh = view(doc, card, tools); fresh.open = true; old.replaceWith(fresh); } };
     const makeSkeleton = () => { made = { kind: 'skeleton', draft: skeleton(doc, card) }; error = ''; tools.event('skeleton_make'); redraw(); };
     // AI 말투 초안: AI를 한 번 불러요. 가이드 항목 가운데 셀 수 있는 것은 서버의 코드가 채워요
@@ -242,6 +254,7 @@ const Draft = (() => {
       h('summary', { text: ban ? '초안 틀 잡기 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안 틀 잡기' }),     // 펼치기 전에 미리 알려요
       ban ? h('p', { class: 'banner', id: 'draft-ban', text: '이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요. 뼈대는 AI 없이 정해진 틀로 만들어요.' })
         : h('p', { class: 'hint', text: '가이드에 맞춘 초안을 만들어요. 경험 부분은 [예시]로 채워 둬요. 내 경험으로 바꿔 써 주세요.' }),
+      ban ? h('p', { class: 'hint', id: 'draft-ban-why', text: banReason(doc) }) : null,
       ban ? null : memoBox(),
       h('div', { class: 'draft-actions' },
         // 뼈대는 AI 사용 금지 캠페인에서만 (2026-12-02 카티 결정). 보통 캠페인은 "AI 말투 초안 만들기" 단추 하나예요
@@ -268,7 +281,7 @@ const Draft = (() => {
     return box;
   }
 
-  return { BLANK, EXAMPLE_MARK, AI_MARK, AI_COPIED, SUBHEAD, MEMO_MAX, banned, skeleton, disclosureLines, textOf, progressLine, requestOf, view, memoBox, sentLine,
+  return { BLANK, EXAMPLE_MARK, AI_MARK, AI_COPIED, SUBHEAD, MEMO_MAX, banned, banReason, withBan, skeleton, disclosureLines, textOf, progressLine, requestOf, view, memoBox, sentLine,
     // forget(): 다른 가이드·캠페인으로 가면 초안을 잊어요. 적던 메모는 남겨요 (가이드를 읽어 보관함에 넣을 때도 불려서요). all이면 메모도 비워요 ("칸 비우기")
     examplesLeft, forget(all = false) { made = null; error = ''; busy = ''; aiAsk = false; if (all) { memo = ''; memoOpen = false; } } };
 })();

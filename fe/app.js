@@ -160,8 +160,10 @@ function openSaved(c) {
   Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), gone: new Set(c.gone || []), formPick: null, error: null,
     sampleGuide: null, draftStale: false });
   if (typeof Draft === 'object') Draft.forget();         // 다른 캠페인의 뼈대를 보여 주지 않아요
-  Object.assign(S, { original: clone(c.doc), doc: withEdits(c.doc), dropped: [], form: shownForm(c.form), readGuide: c.guide,
-    aiState: c.full ? 'done' : 'failed', aiMsg: '', removed: c.doc.conditions.filter(x => S.gone.has(sig(x))).map(clone),
+  // 생성형 AI 금지 칸(ai_ban)이 없는 옛 저장 캠페인은 여기서 한 번 채워요 (2026-12-03). 그 뒤로는 화면도 서버도 그 칸만 읽어요
+  const doc = typeof Draft === 'object' ? Draft.withBan(c.doc, c.guide) : c.doc;
+  Object.assign(S, { original: clone(doc), doc: withEdits(doc), dropped: [], form: shownForm(c.form), readGuide: c.guide,
+    aiState: c.full ? 'done' : 'failed', aiMsg: '', removed: doc.conditions.filter(x => S.gone.has(sig(x))).map(clone),
     last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false, picking: false });
   show('input', 'check');
 }
@@ -748,7 +750,7 @@ function applySuggest(t, btn) {
 }
 // "추천 제목 받기" (2026-12-02 밤): 예시 모드와 AI 금지 캠페인에서는 단추가 없어요. 누를 때만 AI를 한 번 불러요
 function aiTitle() {
-  if (Api.mock || !S.doc || (typeof Draft === 'object' && Draft.banned(S.doc, S.guide)) || !S.res) return null;
+  if (Api.mock || !S.doc || (typeof Draft === 'object' && Draft.banned(S.doc)) || !S.res) return null;
   return () => {
     const req = finalRequest();
     return Api.title(S.doc, { version: '0.1', title: req.title || null, text: String(S.res.request.draft_text || '').slice(0, 20000),
