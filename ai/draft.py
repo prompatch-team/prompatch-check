@@ -8,7 +8,7 @@
 - 화장품·건강 제품의 효능을 단정하는 말(진정·미백·주름·재생·치료 등 의약품처럼 보이는 표현)은 예시로도 쓰지 않아요.
   지시문으로 막고, 코드가 그런 문장을 한 번 더 찾아 빼요(EFFICACY). 가격·맛·분위기는 예시로 써도 돼요.
 - 지역 이름 (2026-12-03 카티 결정): 가이드 항목·메모·말투 카드 인사에 없는 동네·역·도시 이름은 지어낸 것이에요.
-  지시문으로 막고, 코드가 찾아 빈칸(○○)으로 바꿔요(blank_regions). 빈칸이 든 문장은 [예시]로 남겨요.
+  지시문으로 막고, 코드가 찾아 빈칸(○○)으로 바꿔요(blank_regions). 빈칸이 든 문장과 제목은 [예시]로 남겨요. 추천 제목도 같아요.
 - 경험 메모 (없어도 돼요, 2026-12-02 저녁 카티 결정): 블로거가 막 적은 메모가 있으면 그 경험을 살려 써요. 메모와 맞는 문장은 [예시] 없이 두는데,
   맞는지는 AI 말이 아니라 코드가 메모와 대조해서 정해요(from_memo): 메모에 없는 평가 낱말·숫자·권유가 없고, 낱말 절반 이상이 메모에 있을 때만.
 - 제목 (2026-12-02 저녁): 말투 카드의 제목 습관을 따르되, 가이드 키워드와 제품·가게 이름은 한 번만, 같은 낱말은 두 번 쓰지 않고, 읽히는 한 문장으로.
@@ -207,7 +207,7 @@ REGION_JOSA = {"", "에", "에서", "에는", "에도", "에선", "엔", "의", 
 REGION_LISTED = re.compile(r"(?<![가-힣0-9])(" + "|".join(sorted(phrases.REGIONS, key=len, reverse=True)) + r")(?:입구)?(?:특별시|광역시|[시도군구동역])?")
 REGION_SHAPED = re.compile(r"(?<![가-힣])([가-힣]{2,4}[동역])(?=\s?(?:" + "|".join(REGION_CUES) + r"|\d+번\s?출구)|\s*\])")
 NOT_REGION = ("운동", "행동", "활동", "감동", "이동", "자동", "냉동", "충동", "진동", "아동", "노동", "변동", "작동", "연동", "합동", "공동", "수동", "소동",
-              "시동", "우동", "율동", "구역", "지역", "영역", "번역", "통역", "면역", "무역", "철역", "차역", "버스역")
+              "시동", "우동", "율동", "구역", "지역", "영역", "번역", "통역", "면역", "무역", "철역", "차역", "버스역", "환승역")
 HANGUL_RUN = re.compile(r"[가-힣]*")
 
 
@@ -216,9 +216,11 @@ def blank_regions(text: str, known: str, once: bool = False) -> str:
     once: 제목처럼 빈칸을 하나만 남길 때. 뒤의 것은 붙은 조사와 함께 지워요."""
     spans = []          # (시작, 끝, 조사까지의 끝)
     for m in REGION_LISTED.finditer(text):
+        if any(r in known for r in phrases.REGIONS if m.group(1).startswith(r)):
+            continue                                    # 아는 이름 (가이드가 "제주"라고 했으면 "제주도"도 아는 이름이에요)
         for end in (m.end(), m.end(1)):                 # "서울시내"는 "서울시"+"내"가 아니라 "서울"+"시내"로도 봐요
             tail = HANGUL_RUN.match(text, end).group(0)
-            if m.group(1) not in known and (tail in REGION_JOSA or tail.startswith(REGION_CUES)):
+            if tail in REGION_JOSA or tail.startswith(REGION_CUES):
                 spans.append((m.start(), end, end + (len(tail) if tail in REGION_JOSA else 0)))
                 break
     for m in REGION_SHAPED.finditer(text):
@@ -525,7 +527,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
     title = blank_regions(title, known_places, once=True)
     title = " ".join(re.sub(r"\s*[|·:/~-]?\s*(" + DENIAL.pattern + r")\s*[|·:/~-]?\s*", " ", title).split()).strip(" |·:/~-")      # 대가를 받지 않았다는 말은 지워요
     rest = without_terms(title)
-    if title_is_example(title, rest, memo_text, known_numbers | memo_numbers):
+    if BLANK_MARK in title or title_is_example(title, rest, memo_text, known_numbers | memo_numbers):      # 빈칸이 든 제목도 [예시]예요
         title = EXAMPLE_MARK + title
     return count({"version": VERSION, "title": title, "blocks": blocks})
 
@@ -1249,7 +1251,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
 
 # ── 점검 결과의 "추천 제목 받기" (2026-12-02 밤 카티 결정) ──
 # 블로거가 누를 때만 AI를 한 번 불러요 (거절하면 작은 모델로 한 번 더). 초안 제목과 같은 규칙이고, 받은 제목은 코드가 다시 봐요:
-# 대가 부정·효능 단정·낚시성·지어낸 지역 이름·같은 낱말 반복·가이드가 정한 말 빠짐·내 글에 없는 말이 있으면 제목을 주지 않고 틀만 남겨요
+# 대가 부정·효능 단정·낚시성·같은 낱말 반복·가이드가 정한 말 빠짐·내 글에 없는 말이 있으면 제목을 주지 않고 틀만 남겨요
 TITLE_TEXT_MAX = 20000
 TITLE_SCHEMA = {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"], "additionalProperties": False}
 TITLE_SYSTEM = ("너는 블로거가 이미 쓴 글(<post>)에 맞는 블로그 제목 하나를 title에 써. <post>에 있는 내용과 <conditions>의 말만 써.\n"
@@ -1272,8 +1274,6 @@ def title_problem(title: str, conditions: dict, text: str) -> str | None:
         return "efficacy"
     if BAIT.search(title):
         return "bait"
-    if blank_regions(title, json.dumps(conditions.get("conditions") or [], ensure_ascii=False) + text) != title:
-        return "region"                                 # 가이드 항목과 내 글에 없는 지역 이름
     if title_repeats(draft, names):
         return "repeat"
     for c in (conditions.get("conditions") or []):
@@ -1325,5 +1325,8 @@ def suggest_title(conditions: dict, req: dict, model: str | None = None) -> dict
         data, usage = call_llm(request(name))
     last_usage, last_model = usage, name
     title = dedupe_title(" ".join(str((data or {}).get("title") or "").split()), title_names(conditions))
+    # 가이드 항목과 내 글에 없는 지역 이름은 초안처럼 빈칸으로 바꾸고, 빈칸이 든 제목에는 [예시]를 붙여요 (2026-12-03 카티 결정)
+    title = blank_regions(title, json.dumps(conditions.get("conditions") or [], ensure_ascii=False) + text, once=True)
     why = title_problem(title, conditions, text)
+    title = (EXAMPLE_MARK if BLANK_MARK in title else "") + title
     return {"version": "0.1", "title": None if why else title, "frame": frame, "model": name, **({"note": TITLE_FAIL, "why": why} if why else {})}

@@ -981,8 +981,17 @@ class MadeUpRegions(unittest.TestCase):
                   "입구 근처에 주차했어요", "운동 여행을 다녀왔어요", "잠시 카페에 들렀어요", "먹으면 맛집인지 알아요", "마무리 카페로 갔어요",
                   "냉우동 맛집이에요", "부산하게 움직였어요", "경기장 근처였어요", "주차구역 근처에 세웠어요", "전주비빔밥을 먹었어요",
                   "다시 카페에 갔어요", "역시 맛집이었어요", "친구 여행 코스였어요", "망원경으로 봤어요", "이번 역 근처에서 내렸어요",
-                  "우리동네 맛집이에요", "구경하구 카페 갔음", "가격은 25,000원이었어요."):
+                  "우리동네 맛집이에요", "구경하구 카페 갔음", "환승역 근처라 편했어요", "수원지 근처였어요", "세종대왕 동상 앞",
+                  "가격은 25,000원이었어요."):
             self.assertEqual(draft.blank_regions(s, ""), s, s)
+
+    def test_region_words_with_another_meaning_are_blanked_too(self):
+        """낱말 무늬라서 뜻이 다른 말도 걸려요 (알고 정한 것: 지어낸 지역을 놓치는 것보다 나아요). 가이드·메모에 그 말이 있으면 그대로 둬요."""
+        for s, want in (("춘천 닭갈비를 주문했어요", "○○ 닭갈비를 주문했어요"), ("제주 흑돼지가 두툼했어요", "○○ 흑돼지가 두툼했어요"),
+                        ("전주 비빔밥을 먹었어요", "○○ 비빔밥을 먹었어요"), ("청주 한 잔을 곁들였어요", "○○ 한 잔을 곁들였어요"),
+                        ("대구가 통통했어요", "○○가 통통했어요"), ("서면으로 안내받았어요", "○○으로 안내받았어요")):
+            self.assertEqual(draft.blank_regions(s, ""), want, s)
+        self.assertEqual(draft.blank_regions("춘천 닭갈비를 주문했어요", "대표 메뉴: 춘천 닭갈비"), "춘천 닭갈비를 주문했어요")
 
     def test_made_up_regions_become_blanks(self):
         for s, want in (("성수동 카페 골목에서 찾았어요", "○○ 카페 골목에서 찾았어요"), ("강남역 근처라 편했어요", "○○ 근처라 편했어요"),
@@ -993,6 +1002,7 @@ class MadeUpRegions(unittest.TestCase):
             self.assertEqual(draft.blank_regions(s, ""), want, s)                 # 목록의 이름, 그리고 목록에 없는 "○○동·○○역 + 장소 말"
         same = "전포동 카페에 다녀왔어요"
         self.assertEqual(draft.blank_regions(same, json.dumps(self.DOC, ensure_ascii=False)), same)      # 가이드에 있는 지역은 그대로
+        self.assertEqual(draft.blank_regions("제주도 여행 중에 들렀어요", "제주 맛집"), "제주도 여행 중에 들렀어요")   # 가이드의 "제주"와 초안의 "제주도"
         self.assertEqual(draft.blank_regions("[광안리 맛집] 광안리에서 먹은 브런치 후기", "", once=True), "[○○ 맛집] 먹은 브런치 후기")   # 제목의 빈칸은 하나만
 
     def test_draft_keeps_only_regions_from_the_guide_the_memo_and_my_greeting(self):
@@ -1010,13 +1020,35 @@ class MadeUpRegions(unittest.TestCase):
                                  (EX + "○○ 카페 골목에서 찾았어요.", True),                # 지어낸 지역
                                  (EX + "구매는 ○○ 근처 매장에서 할 수 있어요.", True),      # 가이드 안내 문장이라고 해도 빈칸이 생기면 [예시]
                                  ("해운대 쪽이라 바다가 보였어요.", False)])                # 메모의 지역
-        self.assertEqual(got["title"], "[○○ 카페] 하늘계단 다녀온 날")
+        self.assertEqual(got["title"], EX + "[○○ 카페] 하늘계단 다녀온 날")            # 빈칸이 든 제목도 [예시]예요 (경험·평가 말이 없어도)
+        self.assertEqual(got["examples"], 4)                                          # 예시 문장 셋 + 제목: 남은 예시 안내가 제목도 세요
+        self.assertTrue(draft.fill_fixed(got, self.DOC, card)["title"].startswith(EX + "[○○"))       # 코드가 제목을 다듬은 뒤에도 남아요
+        again_title = draft.tidy({"title": "[○○ 카페] 하늘계단 다녀온 날", "blocks": []}, self.DOC, card)["title"]
+        self.assertEqual(again_title, EX + "[○○ 카페] 하늘계단 다녀온 날")              # 고치기 요청으로 다시 온 빈칸 제목도
         self.assertIn("○○ 골목 입구", got["blocks"][-1]["text"])                         # 사진 장면에도
         self.assertNotIn("성수동", json.dumps(got, ensure_ascii=False))
         self.assertNotIn("강남", json.dumps(got, ensure_ascii=False))
         # 고치기 요청으로 다시 온 빈칸 문장도 [예시]로 남아요 (AI가 "guide"라고 적어도)
         again = draft.tidy({"title": "", "blocks": [block("text", part("구매는 ○○ 근처 매장에서 할 수 있어요.", "guide"))]}, self.DOC, card)
         self.assertEqual([(p["text"], p["example"]) for b in again["blocks"] for p in b["parts"]], [(EX + "구매는 ○○ 근처 매장에서 할 수 있어요.", True)])
+
+    def test_regions_inside_guide_keywords_are_known(self):
+        """가이드 키워드가 지역과 업종을 붙여 쓴 말이어도("부산솔밭술집", "#솔내동술집추천") 그 지역은 가이드에 있는 것이라 그대로 둬요 (지어낸 키워드)."""
+        doc = {"version": "0.4", "platform": None, "campaign_type": "체험", "conditions": [
+            cond("k1", "title_keyword", keywords=["부산솔밭술집"], pick="any"),
+            cond("k2", "hashtag", tags=["#솔내동술집추천", "#부산핫플"], min=2)]}
+        raw = {"title": "[부산 술집] 부산솔밭술집 달빛포차 다녀온 후기", "blocks": [
+            block("text", part("부산솔밭술집 달빛포차에 다녀왔어요.", "example"), part("부산에서 솔내동 술집을 찾다가 알게 됐어요.", "example"),
+                  part("서면 쪽에서 넘어갔어요.", "example")),
+            block("photo", part("솔내동 골목 입구", "example"))]}
+        got = draft.tidy(raw, doc, CARD)
+        self.assertEqual(got["title"], "[부산 술집] 부산솔밭술집 달빛포차 다녀온 후기")
+        self.assertEqual([p["text"] for b in got["blocks"] for p in b["parts"]],
+                         [EX + "부산솔밭술집 달빛포차에 다녀왔어요.", EX + "부산에서 솔내동 술집을 찾다가 알게 됐어요.", EX + "○○ 쪽에서 넘어갔어요."])   # 가이드에 없는 지역만 빈칸
+        self.assertIn("솔내동 골목 입구", got["blocks"][-1]["text"])
+        made = draft.fill_fixed(got, doc, CARD)
+        self.assertIn("부산솔밭술집", made["title"])
+        self.assertNotIn("○○", made["title"])
 
     def test_title_gets_one_blank_through_the_repeat_and_bracket_fixes(self):
         """가이드에는 동네만 있는데 AI가 도시를 덧붙이면 도시가 빈칸이 돼요. 같은 지역을 두 번 지어내도 빈칸은 하나예요."""
@@ -1032,6 +1064,13 @@ class MadeUpRegions(unittest.TestCase):
             self.assertIn(rule, draft.SYSTEM_PROMPT, rule)
         self.assertFalse(draft.REGION_LISTED.search(draft.SYSTEM_PROMPT[draft.SYSTEM_PROMPT.index("지어낸 예시야"):]))     # 지어낸 예시 제목에도 지역이 없어요
         self.assertIn("지역 이름(동네, 역, 도시)은 <conditions>나 <post>에 있을 때만 써.", draft.TITLE_SYSTEM)            # 추천 제목 지시문에서는 내 글
+        # 추천 제목: 가이드 항목과 내 글에 없는 지역은 빈칸으로 바꾸고 [예시]를 붙여서 줘요. 내 글에 있는 지역은 그대로예요
         post = "하늘계단에서 라떼를 마셨어요."
-        self.assertEqual(draft.title_problem("[성수동 카페] 하늘계단 라떼 후기", {"conditions": []}, post), "region")     # 가이드와 내 글에 없는 지역: 제목을 주지 않아요
-        self.assertNotEqual(draft.title_problem("[성수동 카페] 하늘계단 라떼 후기", {"conditions": []}, "성수동 " + post), "region")
+        with mock.patch.object(draft, "call_llm", lambda request: ({"title": "[성수동 카페] 하늘계단 라떼 후기"}, None)):
+            self.assertEqual(draft.suggest_title({"conditions": []}, {"text": post})["title"], EX + "[○○ 카페] 하늘계단 라떼 후기")
+            self.assertEqual(draft.suggest_title({"conditions": []}, {"text": "성수동 " + post})["title"], "[성수동 카페] 하늘계단 라떼 후기")
+            self.assertEqual(draft.suggest_title(self.DOC, {"text": post})["title"], EX + "[○○ 카페] 하늘계단 라떼 후기")
+        with mock.patch.object(draft, "call_llm", lambda request: ({"title": "[전포동 카페] 하늘계단 라떼 후기"}, None)):
+            self.assertEqual(draft.suggest_title(self.DOC, {"text": post})["title"], "[전포동 카페] 하늘계단 라떼 후기")       # 가이드 키워드의 지역
+        with mock.patch.object(draft, "call_llm", lambda request: ({"title": "[성수동 카페] 하늘계단 내돈내산 후기"}, None)):
+            self.assertIsNone(draft.suggest_title({"conditions": []}, {"text": post})["title"])                              # 다른 검사는 그대로: 걸리면 주지 않아요
