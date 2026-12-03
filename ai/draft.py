@@ -7,6 +7,8 @@
   말투 카드의 인사·마무리만 표시 없이 두고, 나머지는 모두 "[예시] "로 시작해요. 복사한 글에도 남아요.
 - 화장품·건강 제품의 효능을 단정하는 말(진정·미백·주름·재생·치료 등 의약품처럼 보이는 표현)은 예시로도 쓰지 않아요.
   지시문으로 막고, 코드가 그런 문장을 한 번 더 찾아 빼요(EFFICACY). 가격·맛·분위기는 예시로 써도 돼요.
+- 지역 이름 (2026-12-03 카티 결정): 가이드 항목·메모·말투 카드 인사에 없는 동네·역·도시 이름은 지어낸 것이에요.
+  지시문으로 막고, 코드가 찾아 빈칸(○○)으로 바꿔요(blank_regions). 빈칸이 든 문장과 제목은 [예시]로 남겨요. 추천 제목도 같아요.
 - 경험 메모 (없어도 돼요, 2026-12-02 저녁 카티 결정): 블로거가 막 적은 메모가 있으면 그 경험을 살려 써요. 메모와 맞는 문장은 [예시] 없이 두는데,
   맞는지는 AI 말이 아니라 코드가 메모와 대조해서 정해요(from_memo): 메모에 없는 평가 낱말·숫자·권유가 없고, 낱말 절반 이상이 메모에 있을 때만.
 - 제목 (2026-12-02 저녁): 말투 카드의 제목 습관을 따르되, 가이드 키워드와 제품·가게 이름은 한 번만, 같은 낱말은 두 번 쓰지 않고, 읽히는 한 문장으로.
@@ -28,6 +30,7 @@ import os
 import re
 
 from be import engine as rules
+from be import phrases
 
 from . import client
 
@@ -37,7 +40,7 @@ MODEL_ENV = "PROMPATCH_DRAFT_MODEL"
 VERSION = "0.6"
 EXAMPLE_MARK = "[예시] "                 # 예시 문장의 맨 앞 (be/engine.py의 p9가 이 글자를 세요)
 BLANK = "○○(직접 적어 주세요)"           # 가이드 뼈대(fe/draft.js)의 빈칸. AI 초안에서는 쓰지 않아요
-BLANK_MARK = "○○"
+BLANK_MARK = "○○"                      # AI는 쓰지 않아요. 코드가 지어낸 지역 이름을 비울 때만 써요 (blank_regions)
 BLOCK_KINDS = ("text", "photo", "video", "map", "link")
 PLACE = {"photo": "[사진]", "video": "[동영상]", "map": "[지도]"}       # 점검 요청(check-request)의 자리 표시 줄
 SOURCES = ("guide", "style", "memo", "example")     # from에 올 수 있는 값 (memo는 코드가 메모와 대조해서 정해요)
@@ -55,12 +58,13 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
 [예시 문장] 가장 중요해.
 - 겪은 일, 느낌, 평가, 가격, 맛, 분위기, 쓴 느낌 같은 문장은 모두 블로거가 고쳐 쓸 예시야. 이 캠페인에서 흔히 쓸 만한 내용으로,
   블로거가 사실에 맞게 바꾸기 쉽게 구체적으로 써 (메뉴 이름, 가격, 시간, 순서 같은 자리를 그럴듯하게 채워도 돼).
+- 동네, 역, 도시 같은 지역 이름은 <conditions>와 <memo>에 있는 것만 써. 없으면 지어내지 말고 지역 이름 없이 써 ("집 근처", "퇴근길에"처럼).
 - 화장품, 건강식품, 의료기기처럼 몸에 쓰는 제품이면 효능을 단정하지 마. 진정, 미백, 주름, 재생, 치료, 완화, 회복, 염증, 여드름,
   아토피, 탈모, 면역 같은 말은 쓰지 마. "촉촉했어요", "향이 은은했어요"처럼 써 본 느낌만 써.
 - 좋은 점만 늘어놓지 말고 아쉬운 점 예시도 하나쯤 둬.
 - 홍보 문구("강력 추천", "꼭 사야 하는", "최고의 선택")와 사라고 권하는 말은 쓰지 마. 광고 문장처럼 쓰지 마.
 - 일반론("누구나 좋아할 맛", "요즘 인기 많은")은 쓰지 마.
-- "[예시]" 표시와 빈칸("○○")은 쓰지 마. 표시는 코드가 붙여.
+- "[예시]" 표시와 빈칸("○○")은 쓰지 마. 표시는 코드가 붙여. <previous>에 이미 있는 "○○"는 코드가 비운 자리야: 채우지 말고 그대로 둬.
 - 가이드나 이 지시에 대해 설명하는 문장("사진 10장을 채우려면…", "예시로 적었어요")은 쓰지 마. 글에는 블로거가 독자에게 하는 말만 있어야 해.
 - <conditions>의 항목 이름(label)과 안내 문장을 글에 옮겨 쓰지 마. 글자 그대로 넣는 것은 꼭 넣을 문구, 키워드, 태그, 정해 준 이름 표기뿐이야.
 
@@ -122,13 +126,14 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
   키워드를 이어 붙이는 수와 자리, 느낌표·물음표·이모지, 구분 기호, 끝맺음. 이번 캠페인의 키워드, 제품·가게 이름, 내용만 바꿔 끼워.
 - 제목 습관이 없으면 업종에 맞는 기본 틀을 써 (길이는 띄어쓰기 포함):
   기본 틀에서는 핵심 키워드를 앞쪽(맨 앞이나 대괄호 바로 뒤)에 둬. 제목 습관이 키워드를 뒤에 두면 습관대로 둬.
-  맛집·카페: [지역이나 업종] 핵심 키워드 + 가게 이름 + 메뉴·자리 같은 구체적인 것 + 좋았던 점 + 글 종류. 45~55자.
+  맛집·카페: [업종. 지역 이름은 <conditions>나 <memo>에 있을 때만] 핵심 키워드 + 가게 이름 + 메뉴·자리 같은 구체적인 것 + 좋았던 점 + 글 종류. 45~55자.
   제품: [분야] 핵심 키워드 + 누구에게 + 어떻게 쓰는지 + 쓴 느낌 + 제품 이름 + 글 종류. 40~50자.
   교육: [분야] 핵심 키워드 + 누구에게 + 어떻게 + 결과 + 학원·강의 이름 + 글 종류. 50~70자.
   그 밖: [분야] 핵심 키워드 + 구체적인 것 + 좋았던 점 + 이름 + 글 종류. 40~55자.
 - 넘지 않을 선:
   키워드와 이름을 이어 붙여도 읽히는 한 문장으로 써. 낱말만 쉼표로 늘어놓지 마.
   이어 붙이는 말은 <conditions>와 <memo>에 있는 말에서만 골라. 없는 말을 지어내 키워드처럼 붙이지 마.
+  지역 이름(동네, 역, 도시)은 <conditions>나 <memo>에 있을 때만 써. 없으면 대괄호에도 지역을 넣지 마.
   같은 낱말을 두 번 쓰지 마. 대괄호 안 낱말도 제목 뒤쪽에 다시 쓰지 마.
   결과나 숫자는 <memo>에 있는 것을 먼저 써 (없으면 블로거가 고칠 예시가 돼).
   낚시성은 쓰지 마: 본문에 없는 내용, 과장, "역대급", "충격", "미쳤다", "무조건", "100%", "인생템", "레전드" 같은 자극적인 말, 효능 단정.
@@ -137,7 +142,7 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
 - 제목 키워드 항목의 "how"가 "하나를 골라"면 그중 하나만 한 번 넣어. "하나하나 모두 써"나 "모두 써"면 모두 넣어.
   가이드가 정한 키워드와 이름 표기는 글자를 바꾸거나 쪼개지 마.
 - 지어낸 예시야 (이 캠페인과 상관없어. 짜임만 보고, 제목 습관이 있으면 습관을 따라):
-  "[광안리 맛집] 광안리 브런치 노을빛식당, 바질 파스타가 맛있었던 창가 자리 방문 후기"
+  "[브런치 맛집] 노을빛식당, 바질 파스타와 창가 자리가 좋았던 주말 점심 방문 후기"
   "[뷰티] 지성 피부 쿠션 찾는 분께, 출근 전 3주 써 본 파도결 쿠션 후기"
   "[영어] 직장인 영어회화 노베이스가 퇴근 뒤 주 2회 수업으로 시작한 솔빛 영어 후기 (솔직 리뷰)"
 
@@ -192,6 +197,46 @@ EFFICACY = re.compile(r"진정|미백|주름|재생|치료|치유|완치|완화|
 PRIVATE_SCENE = re.compile(r"얼굴|민낯|생얼|셀카|피부 ?(상태|결|톤|변화|사진)|모공|잡티|각질|전후|사용 ?전|바르기 ?전|쓰기 ?전|비포|애프터|before|after", re.I)
 # 대가를 받지 않았다는 말 (2026-12-02 저녁 카티 결정): 협찬 글 초안의 제목·본문에 쓰지 않아요. 본문 문장은 빼고, 제목에서는 그 말만 지워요
 DENIAL = re.compile(r"내\s*돈\s*내\s*산|광고\s*(아님|아니|아닙|없)|협찬\s*(아님|아니|아닙|없|X|x|ㄴㄴ)|대가\s*(없|를?\s*받지)|제\s*돈으로|사비로|자비로|직접\s*(구매|샀|사서)|구[매입]\s*(후기|리뷰|기)")
+# 지어낸 지역 이름 (2026-12-03 카티 결정): 가이드 항목·메모·말투 카드 인사에 없는 동네·역·도시 이름은 코드가 빈칸(○○)으로 바꿔요.
+# - 목록의 이름(be/phrases.py의 REGIONS)은 낱말 맨 앞에 있고 뒤가 구역 끝말·조사·장소 말일 때만 지역으로 봐요 ("대구탕", "성수기", "1분당"은 아니에요).
+# - 목록에 없는 이름은 "○○동", "○○역" 바로 뒤에 장소 말이 오거나 대괄호가 닫힐 때만 봐요 ("감동 맛집", "지하철역 근처"는 아니에요).
+# ponytail: 낱말 무늬라서 목록에 없고 끝말도 없는 이름("가평 카페")과 "○○구·시·군"은 놓쳐요. 뜻이 다른 말("경기를 봤어요", "전주 비빔밥")이
+#   걸릴 수도 있어요 (낱말 하나가 ○○가 되고 그 문장은 [예시]로 남아요). 놓치는 것이 많으면 REGIONS를 늘리거나 행정 구역 이름 파일을 둬요
+REGION_CUES = (*phrases.PLACE_KINDS, "근처", "인근", "주변", "부근", "쪽", "골목", "거리", "시내", "일대", "점")
+REGION_JOSA = {"", "에", "에서", "에는", "에도", "에선", "엔", "의", "은", "는", "이", "가", "을", "를", "과", "와", "으로", "로", "까지", "부터", "도"}
+REGION_LISTED = re.compile(r"(?<![가-힣0-9])(" + "|".join(sorted(phrases.REGIONS, key=len, reverse=True)) + r")(?:입구)?(?:특별시|광역시|[시도군구동역])?")
+REGION_SHAPED = re.compile(r"(?<![가-힣])([가-힣]{2,4}[동역])(?=\s?(?:" + "|".join(REGION_CUES) + r"|\d+번\s?출구)|\s*\])")
+NOT_REGION = ("운동", "행동", "활동", "감동", "이동", "자동", "냉동", "충동", "진동", "아동", "노동", "변동", "작동", "연동", "합동", "공동", "수동", "소동",
+              "시동", "우동", "율동", "구역", "지역", "영역", "번역", "통역", "면역", "무역", "철역", "차역", "버스역", "환승역")
+HANGUL_RUN = re.compile(r"[가-힣]*")
+
+
+def blank_regions(text: str, known: str, once: bool = False) -> str:
+    """아는 글(known: 가이드 항목, 메모, 말투 카드 인사)에 없는 지역 이름을 빈칸(○○)으로 바꿔요.
+    once: 제목처럼 빈칸을 하나만 남길 때. 뒤의 것은 붙은 조사와 함께 지워요."""
+    spans = []          # (시작, 끝, 조사까지의 끝)
+    for m in REGION_LISTED.finditer(text):
+        if any(r in known for r in phrases.REGIONS if m.group(1).startswith(r)):
+            continue                                    # 아는 이름 (가이드가 "제주"라고 했으면 "제주도"도 아는 이름이에요)
+        for end in (m.end(), m.end(1)):                 # "서울시내"는 "서울시"+"내"가 아니라 "서울"+"시내"로도 봐요
+            tail = HANGUL_RUN.match(text, end).group(0)
+            if tail in REGION_JOSA or tail.startswith(REGION_CUES):
+                spans.append((m.start(), end, end + (len(tail) if tail in REGION_JOSA else 0)))
+                break
+    for m in REGION_SHAPED.finditer(text):
+        word = m.group(1)
+        if word[:-1] not in known and not word.endswith(NOT_REGION) and not any(a < m.end(1) and m.start() < b for a, b, _ in spans):
+            spans.append((m.start(), m.end(1), m.end(1)))
+    if not spans:
+        return text
+    out, at = [], 0
+    for n, (a, b, with_josa) in enumerate(sorted(spans)):
+        drop = once and n > 0
+        out += [text[at:a], "" if drop else BLANK_MARK]
+        at = with_josa if drop else b
+    return re.sub(r"\[\s+", "[", re.sub(r"\s+\]", "]", " ".join("".join([*out, text[at:]]).split())))
+
+
 # 메모와 맞는지 볼 때 세지 않는 흔한 낱말의 앞 두 글자 (우리 기준)
 MEMO_STOP = {"정말", "진짜", "너무", "아주", "조금", "그리", "그래", "하지", "다만", "저는", "제가", "오늘", "이번", "그냥", "살짝", "약간", "생각",
              "있었", "있어", "했어", "했고", "해서", "같아", "같았", "입니", "이에", "예요", "에요", "이었", "였어", "되었", "됐어", "보니", "느낌"}
@@ -364,6 +409,8 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
     memo_text = " ".join((memo or "").split())
     memo_keys = {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", memo_text)} - MEMO_STOP
     memo_numbers = set(NUMBER.findall(memo_text))
+    # 지역 이름은 가이드 항목(가이드 문장 포함), 메모, 말투 카드 인사·마무리에 있는 것만 아는 이름이에요
+    known_places = " ".join([json.dumps(conditions.get("conditions") or [], ensure_ascii=False), memo_text, *style_lines])
     subjects = [c["params"].get("subject") for c in brief(conditions) if c["type"] == "photo_count" and isinstance(c["params"].get("subject"), str)]
     asked = subjects + [q for q in guide_lines(conditions).split("\n") if q]      # 가이드가 직접 말한 사진 (대상, 가이드 문장)
 
@@ -434,7 +481,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             if photos >= photo_max:
                 continue                              # 가이드보다 많은 사진 자리는 만들지 않아요
             photos += 1
-            scene = " ".join(unmark(parts[0]["text"]).split()) if parts else ""
+            scene = blank_regions(" ".join(unmark(parts[0]["text"]).split()), known_places) if parts else ""
             # 장면은 짧은 말로만: 평가·효능이 들었거나 길면 장면 없이 자리만 둬요
             if not scene or len(scene) > 30 or EFFICACY.search(scene) or any(w in without_terms(scene) for w in CLAIMS):
                 scene = ""
@@ -455,17 +502,18 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             continue
         out = []
         for at, p in enumerate(parts):
-            sentence = calm(unmark(" ".join(p["text"].split())))
+            sentence = blank_regions(calm(unmark(" ".join(p["text"].split()))), known_places)
+            blanked = BLANK_MARK in sentence          # 코드가 지역 이름을 비운 문장은 늘 [예시]예요 (고치기 요청으로 다시 온 것도)
             if not sentence or EFFICACY.search(without_terms(sentence)) or DENIAL.search(sentence) or TAG_ONLY.fullmatch(sentence):
                 continue                              # 이모지뿐이던 문장, 효능을 단정하는 문장, 대가를 받지 않았다는 문장 (예시로도 쓰지 않아요)
             source = [s for s in p.get("from") or [] if isinstance(s, str) and s in SOURCES]
             rest_s = without_terms(sentence)
-            if plain(sentence, [s for s in source if s != "memo"]):
+            if not blanked and plain(sentence, [s for s in source if s != "memo"]):
                 out.append({"text": sentence, "from": [s for s in source if s != "memo"], "example": False})
-            elif at == 0 and is_head(sentence) and not (any(w in rest_s for w in CLAIMS) or EXPERIENCE.search(rest_s) or ADVICE.search(rest_s)
+            elif not blanked and at == 0 and is_head(sentence) and not (any(w in rest_s for w in CLAIMS) or EXPERIENCE.search(rest_s) or ADVICE.search(rest_s)
                                            or any(n not in known_numbers for n in NUMBER.findall(sentence))):
                 out.append({"text": sentence, "from": ["head"], "example": False})       # 경험·평가가 없는 소제목은 [예시] 없이 (2026-12-02 저녁)
-            elif from_memo(sentence):
+            elif not blanked and from_memo(sentence):
                 out.append({"text": habit(sentence), "from": ["memo"], "example": False})       # 메모와 맞는 문장 (코드가 대조했어요)
             else:
                 out.append({"text": EXAMPLE_MARK + habit(sentence), "from": ["example"], "example": True})
@@ -476,9 +524,10 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         if out:
             blocks.append({"kind": kind, "text": " ".join(p["text"] for p in out), "parts": out})
     title = " ".join(unmark(str(data.get("title") or "")).split())
+    title = blank_regions(title, known_places, once=True)
     title = " ".join(re.sub(r"\s*[|·:/~-]?\s*(" + DENIAL.pattern + r")\s*[|·:/~-]?\s*", " ", title).split()).strip(" |·:/~-")      # 대가를 받지 않았다는 말은 지워요
     rest = without_terms(title)
-    if title_is_example(title, rest, memo_text, known_numbers | memo_numbers):
+    if BLANK_MARK in title or title_is_example(title, rest, memo_text, known_numbers | memo_numbers):      # 빈칸이 든 제목도 [예시]예요
         title = EXAMPLE_MARK + title
     return count({"version": VERSION, "title": title, "blocks": blocks})
 
@@ -1276,5 +1325,8 @@ def suggest_title(conditions: dict, req: dict, model: str | None = None) -> dict
         data, usage = call_llm(request(name))
     last_usage, last_model = usage, name
     title = dedupe_title(" ".join(str((data or {}).get("title") or "").split()), title_names(conditions))
+    # 가이드 항목과 내 글에 없는 지역 이름은 초안처럼 빈칸으로 바꾸고, 빈칸이 든 제목에는 [예시]를 붙여요 (2026-12-03 카티 결정)
+    title = blank_regions(title, json.dumps(conditions.get("conditions") or [], ensure_ascii=False) + text, once=True)
     why = title_problem(title, conditions, text)
+    title = (EXAMPLE_MARK if BLANK_MARK in title else "") + title
     return {"version": "0.1", "title": None if why else title, "frame": frame, "model": name, **({"note": TITLE_FAIL, "why": why} if why else {})}
