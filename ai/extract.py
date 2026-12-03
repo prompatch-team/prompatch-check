@@ -19,7 +19,7 @@ import os
 import re
 from pathlib import Path
 
-from be.phrases import DISCLOSURE_TERMS
+from be import phrases
 
 from . import client
 from .prompt import OUTPUT_SCHEMA, SYSTEM_PROMPT, TYPES
@@ -1085,7 +1085,7 @@ def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
     # ② 협찬 표현이 든 "꼭 넣을 문구"는 협찬 표시예요. 가이드가 예로 든 문구면 문구를 비우고, 자리 말(맨 위 등)이 있으면 담아요
     for c in [c for c in kept if c["type"] == "required_phrase" and c["params"].get("scope") != "title"]:
         phrase, q = c["params"]["phrase"], c["guide_quote"]
-        if not any(term.replace(" ", "") in re.sub(r"\s+", "", phrase) for term in DISCLOSURE_TERMS):
+        if not any(term.replace(" ", "") in re.sub(r"\s+", "", phrase) for term in phrases.DISCLOSURE_TERMS):
             continue
         line = _line_of(lines, q["start"]) or q["text"]
         at = line.find(phrase)
