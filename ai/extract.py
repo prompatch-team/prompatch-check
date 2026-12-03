@@ -1023,6 +1023,7 @@ DISCLOSURE_ASK = re.compile(r"공정위\s*(?:문구|표기|배너)|대가성\s*(
 TOP_PLACE = re.compile(r"상단|맨\s*위|맨\s*앞|첫\s*(?:줄|부분|문단|머리)|서두")
 EXAMPLE_BEFORE = re.compile(r"(?:ex|e\.g|예시|예)\s*[.:)]?\s*[\"“”'‘’(\[]*\s*$", re.I)
 EXAMPLE_AFTER = re.compile(r"[\"“”'‘’)\]]*\s*(?:등|[과와]\s*같|같은|처럼)")
+BANNER_ASK_LABEL = "협찬 배너 넣기"
 LENGTH_LINE = re.compile(r"(?P<n>\d[\d,]*)\s*자\s*이상")
 SPACES = ((re.compile(r"(?:공백|띄어쓰기)\s*[을를은는]?\s*(?:제외|빼고|미포함)"), "no"), (re.compile(r"(?:공백|띄어쓰기)\s*[을를은는]?\s*포함"), "yes"))
 LENGTH_FILL_MIN = 300            # 이보다 작은 "N자 이상"은 한 줄 평 같은 다른 글의 숫자일 수 있어서 만들지 않아요 (우리 기준)
@@ -1098,9 +1099,16 @@ def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
     blog = [ln for ln in lines if not _not_blog(lines, spans, ln[0])]
     if not any(c["type"] == "disclosure" or c["params"].get("banner") for c in kept):
         asks = [ln for ln in blog if DISCLOSURE_ASK.search(ln[2]) and len(ln[2]) <= MAX_QUOTE]
-        top = next((ln for ln in asks if TOP_PLACE.search(ln[2])), None)
-        if asks:
-            kept.append(_rule(guide, top or asks[0], {"type": "disclosure", "label": "협찬 표시" + (" (글 맨 위)" if top else ""),
+        banners = [ln for ln in asks if "배너" in ln[2]]
+        pool = banners or asks
+        top = next((ln for ln in pool if TOP_PLACE.search(ln[2])), None)
+        if banners:
+            # 배너는 그림이라 글자로 셀 수 없어요. 코드가 읽는 배너 문장(fixed_sentences)과 같은 모양으로 만들어요: 점검에서 늘 지킴 아니면
+            # 판단 보류예요 ("고칠 것"으로 나오지 않아요). 가이드가 자리를 안 적었어도 맨 위 배너로 봐요 (공정위 기준이 글 맨 앞이라서요)
+            kept.append(_rule(guide, top or pool[0], {"type": "judgment", "label": BANNER_ASK_LABEL, "question": "글 맨 위에 협찬 배너를 넣었는가",
+                                                     "banner": "top"}))
+        elif asks:
+            kept.append(_rule(guide, top or pool[0], {"type": "disclosure", "label": "협찬 표시" + (" (글 맨 위)" if top else ""),
                                                      "position": "top" if top else None}))
     if not any(c["type"] == "length" and c["countable"] for c in kept):
         for ln in blog:

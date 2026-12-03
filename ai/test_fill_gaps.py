@@ -137,9 +137,29 @@ class Fill(unittest.TestCase):
         self.assertEqual(GUIDE[made[1]["guide_quote"]["start"]:made[1]["guide_quote"]["end"]], made[1]["guide_quote"]["text"])
 
     def test_place_only_when_the_guide_says_it(self):
-        doc, _ = build("안내\n공정위 배너\n배너를 함께 올려 주세요\n")
+        doc, _ = build("안내\n- 공정위 문구를 꼭 넣어 주세요\n")
         (c,) = doc["conditions"]
         self.assertEqual((c["type"], c["label"], c["params"]), ("disclosure", "협찬 표시", {"phrase": None, "position": None}))
+
+    def test_a_banner_line_becomes_a_banner_item_that_is_never_something_to_fix(self):
+        """배너는 그림이라 글자로 셀 수 없어요. 코드가 읽는 배너 문장과 같은 모양으로 만들어서, 점검에서 "고칠 것"으로 나오지 않아요."""
+        from be import engine
+        for guide in ("안내\n공정위 배너\n배너를 함께 올려 주세요\n", "안내\n배너를 내려받아 글 맨 위에 붙여 주세요\n- 공정위 문구도 적어 주세요\n"):
+            doc, _ = build(guide)
+            (c,) = doc["conditions"]
+            self.assertEqual((c["type"], c["label"], c["countable"], c["source"]), ("judgment", "협찬 배너 넣기", False, "rule"))
+            self.assertEqual(c["params"], {"question": "글 맨 위에 협찬 배너를 넣었는가", "banner": "top"})
+            self.assertIn("배너", c["guide_quote"]["text"])
+            request = {"version": "0.4", "input_mode": "html", "counts_source": "parsed", "title": "달빛국수 다녀온 후기",
+                       "draft_text": "국물이 진했어요.\n면이 쫄깃했어요.", "photo_count": 3, "video_count": 0, "has_map": None,
+                       "links": [], "hashtags": [], "media": []}
+            self.assertEqual(engine.check(doc, request)["results"][0]["status"], "hold")                       # 배너를 못 찾아도 직접 볼 것
+            self.assertEqual(engine.check(doc, {**request, "banner_top": True})["results"][0]["status"], "kept")
+        # 글자로 적으라는 줄에서 만든 협찬 표시는 글에 없으면 고칠 것, 있으면 지킴이에요
+        doc, _ = build("안내\n- 글 맨 위에 공정위 문구를 넣어 주세요\n")
+        self.assertEqual(engine.check(doc, request)["results"][0]["status"], "missing")
+        with_words = {**request, "draft_text": "업체에서 식사권을 제공받아 썼어요.\n국물이 진했어요."}
+        self.assertEqual(engine.check(doc, with_words)["results"][0]["status"], "kept")
 
     def test_nothing_is_made_when_an_item_is_already_there(self):
         doc, _ = build(GUIDE, said("disclosure", "글 맨 위에 공정위 문구를 넣어 주세요", "협찬 문구", position="top"),
