@@ -1,6 +1,6 @@
 # 독자 엔진
 
-- 상태: 계획. 코드와 형식 파일이 없어요. 규칙을 문서에 옮기는 PR이 열려 있어요
+- 상태: 계획. 코드와 형식 파일이 없어요. 만들 때 따를 규칙은 PR [#104](https://github.com/prompatch-team/prompatch-check/pull/104)에 있어요
 - owner(설계·책임): kartee-dev
 - 지금까지 구현: 없음 (main에 코드가 없어요)
 
@@ -20,7 +20,7 @@
 
 ## 설계와 이유
 
-만들 때 따를 선은 정했고, 그 선을 CLAUDE.md에 옮기는 PR [#104](https://github.com/prompatch-team/prompatch-check/pull/104)가 열려 있어요. 여기에는 옮겨 적지 않아요. 다른 기능과 같은 원칙이에요: AI가 낸 것은 참고로만 보여 주고, 가이드에 없는 사실은 지어내지 않아요.
+만들 때 따를 선은 정했고, PR [#104](https://github.com/prompatch-team/prompatch-check/pull/104)가 그 선을 CLAUDE.md에 옮겨요. 여기에는 옮겨 적지 않아요. 다른 기능과 같은 원칙이에요: AI가 낸 것은 참고로만 보여 주고, 가이드에 없는 사실은 지어내지 않아요.
 
 ## 완료 기준
 
@@ -30,4 +30,4 @@
 
 - 코드, 테스트, 형식 파일: 없어요
 - 이슈: [#103](https://github.com/prompatch-team/prompatch-check/issues/103)
-- PR: [#104](https://github.com/prompatch-team/prompatch-check/pull/104) (열림. CLAUDE.md와 README에 규칙을 옮기는 PR이에요)
+- PR: [#104](https://github.com/prompatch-team/prompatch-check/pull/104) (CLAUDE.md와 README에 규칙을 옮기는 PR이에요)

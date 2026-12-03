@@ -2,7 +2,7 @@
 
 - 상태: 만든 것
 - owner(설계·책임): donghwan2928-ops (BE)
-- 지금까지 구현: kartee-dev (커밋 41, PR 25), donghwan2928-ops (커밋 1, PR 1)
+- 지금까지 구현: 첫 버전: donghwan2928-ops ([#14](https://github.com/prompatch-team/prompatch-check/pull/14), 세기 첫 판), kartee-dev ([#22](https://github.com/prompatch-team/prompatch-check/pull/22), 엔진)
 
 ## 문제와 목표
 

@@ -2,7 +2,7 @@
 
 - 상태: 만든 것
 - owner(설계·책임): hoon5198 (AI, 연결 ①)
-- 지금까지 구현: kartee-dev (커밋 25, PR 17), hoon5198 (커밋 5, PR 3)
+- 지금까지 구현: 첫 버전: kartee-dev ([#24](https://github.com/prompatch-team/prompatch-check/pull/24)) / 이어받은 수정: hoon5198 ([#52](https://github.com/prompatch-team/prompatch-check/pull/52), [#53](https://github.com/prompatch-team/prompatch-check/pull/53), [#73](https://github.com/prompatch-team/prompatch-check/pull/73))
 
 ## 문제와 목표
 

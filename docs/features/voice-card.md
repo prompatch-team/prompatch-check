@@ -2,7 +2,7 @@
 
 - 상태: 만든 것 (웹에 붙여 넣어 만들기). 확장에서 발행된 내 글을 읽어 만드는 것은 확인 필요
 - owner(설계·책임): gimg72407-alt (FE). 초안에서 쓰는 쪽은 kartee-dev (연결 ④)
-- 지금까지 구현: kartee-dev (커밋 6, PR 4)
+- 지금까지 구현: 첫 버전: kartee-dev ([#92](https://github.com/prompatch-team/prompatch-check/pull/92))
 
 ## 문제와 목표
 

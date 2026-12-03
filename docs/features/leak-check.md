@@ -2,7 +2,7 @@
 
 - 상태: 만든 것
 - owner(설계·책임): 공용 (`tools/`). 이슈 담당은 kartee-dev
-- 지금까지 구현: kartee-dev (커밋 6, PR 5)
+- 지금까지 구현: 첫 버전: kartee-dev ([#20](https://github.com/prompatch-team/prompatch-check/pull/20))
 
 ## 문제와 목표
 

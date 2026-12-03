@@ -2,7 +2,7 @@
 
 - 상태: 만든 것 (시험용. 크롬 웹 스토어에는 올리지 않았어요)
 - owner(설계·책임): kartee-dev
-- 지금까지 구현: kartee-dev (커밋 25, PR 16)
+- 지금까지 구현: 첫 버전: kartee-dev ([#51](https://github.com/prompatch-team/prompatch-check/pull/51))
 
 ## 문제와 목표
 

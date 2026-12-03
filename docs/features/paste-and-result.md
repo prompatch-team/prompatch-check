@@ -2,7 +2,7 @@
 
 - 상태: 만든 것
 - owner(설계·책임): gimg72407-alt (FE, 연결 ②)
-- 지금까지 구현: kartee-dev (커밋 38, PR 25)
+- 지금까지 구현: 첫 버전: kartee-dev ([#29](https://github.com/prompatch-team/prompatch-check/pull/29))
 
 ## 문제와 목표
 

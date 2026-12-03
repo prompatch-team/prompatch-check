@@ -2,7 +2,7 @@
 
 - 상태: 만든 것 (확장에서만. 진짜 글쓰기 화면에서의 손 확인은 확인 필요)
 - owner(설계·책임): kartee-dev (연결 ③)
-- 지금까지 구현: kartee-dev (커밋 26, PR 14)
+- 지금까지 구현: 첫 버전: kartee-dev ([#80](https://github.com/prompatch-team/prompatch-check/pull/80))
 
 ## 문제와 목표
 

@@ -55,7 +55,7 @@ flowchart LR
 
 | 역할 | GitHub | 맡은 것 |
 | --- | --- | --- |
-| 기획·기준 | kartee-dev | 정답지(`criteria/`), 크롬 확장, 연결 ③④⑤ |
+| 팀장·기획 | kartee-dev | 기준(정답지 `criteria/`), 크롬 확장, 연결 ③④⑤ |
 | AI | hoon5198 | 가이드에서 조건 뽑기(`ai/`), 연결 ① |
 | BE | donghwan2928-ops | 세기·판정·서버·배포(`be/`) |
 | FE | gimg72407-alt | 붙여넣기 화면과 결과 화면(`fe/`), 연결 ② |
@@ -93,9 +93,9 @@ flowchart LR
 
 정해진 일정이 아니라, 열린 이슈와 PR을 차례로 늘어놓은 것이에요.
 
-1. 열린 PR [#102](https://github.com/prompatch-team/prompatch-check/pull/102)와 [#104](https://github.com/prompatch-team/prompatch-check/pull/104)를 리뷰하고 합쳐요.
+1. 열린 PR [#102](https://github.com/prompatch-team/prompatch-check/pull/102)를 리뷰하고 합쳐요.
 2. 가이드 읽기의 빈틈([#82](https://github.com/prompatch-team/prompatch-check/issues/82)~[#84](https://github.com/prompatch-team/prompatch-check/issues/84))을 형식 owner와 맞춰 고쳐요.
 3. 배포 판에서 처음부터 끝까지 점검하고([#2](https://github.com/prompatch-team/prompatch-check/issues/2), [#55](https://github.com/prompatch-team/prompatch-check/issues/55)), 결과 숫자를 [docs/metrics.md](metrics.md)에 적어요.
-4. 독자 엔진은 규칙을 먼저 정하고([#103](https://github.com/prompatch-team/prompatch-check/issues/103)) 형식 파일부터 만들어요.
+4. 독자 엔진은 정해 둔 규칙([#103](https://github.com/prompatch-team/prompatch-check/issues/103))을 따라 형식 파일부터 만들어요.
 
 정확도와 속도를 잰 기록은 [docs/metrics.md](metrics.md)에 있어요. 점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요.

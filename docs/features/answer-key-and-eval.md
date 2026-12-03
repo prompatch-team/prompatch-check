@@ -2,7 +2,7 @@
 
 - 상태: 만든 것
 - owner(설계·책임): kartee-dev (기준). 도구는 `ai/`에 있어요
-- 지금까지 구현: kartee-dev (커밋 9, PR 6)
+- 지금까지 구현: 첫 버전: kartee-dev ([#25](https://github.com/prompatch-team/prompatch-check/pull/25))
 
 ## 문제와 목표
 

@@ -2,7 +2,7 @@
 
 - 상태: 만든 것
 - owner(설계·책임): donghwan2928-ops (BE). 화면은 gimg72407-alt (FE)
-- 지금까지 구현: kartee-dev (커밋 36, PR 21)
+- 지금까지 구현: 첫 버전: kartee-dev ([#22](https://github.com/prompatch-team/prompatch-check/pull/22), 조언 카드는 [#99](https://github.com/prompatch-team/prompatch-check/pull/99))
 
 ## 문제와 목표
 

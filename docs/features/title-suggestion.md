@@ -2,7 +2,7 @@
 
 - 상태: 만든 것. 지역 이름을 빈칸으로 바꾸는 부분은 만드는 중
 - owner(설계·책임): kartee-dev (연결 ⑤)
-- 지금까지 구현: kartee-dev (커밋 56, PR 24)
+- 지금까지 구현: 첫 버전: kartee-dev ([#99](https://github.com/prompatch-team/prompatch-check/pull/99))
 
 ## 문제와 목표
 
