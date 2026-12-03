@@ -19,6 +19,8 @@ import os
 import re
 from pathlib import Path
 
+from be import phrases
+
 from . import client
 from .prompt import OUTPUT_SCHEMA, SYSTEM_PROMPT, TYPES
 
@@ -918,6 +920,24 @@ def fixed_sentences(lines: list) -> list:
     return []
 
 
+# ── 사고 나서 돌려받는 캠페인 (2026-12-03 카티 결정 22) ──────────────────────────
+# 코드가 가이드 원문의 줄에서 낱말로 찾아요 (be/phrases.py의 payback. AI에 묻지 않아요).
+# 연결 형식에 칸을 더하지 않아요: 그 줄을 인용한 "원고 밖" 항목 하나를 내고, 점검(be/engine.py의 payback_quotes)이 항목의 인용에서
+# 같은 낱말로 알아봐요. AI가 낸 항목이 이미 그 줄을 인용하고 있으면 더 만들지 않아요.
+PAYBACK_LABEL = "사고 나서 돌려받는 캠페인"
+
+
+def add_payback(guide: str, kept: list[dict]) -> None:
+    if any(phrases.payback(q["text"]) for c in kept for q in (c["guide_quote"], *c.get("extra_quotes", []))):
+        return
+    lines = [ln for ln in _guide_lines(guide) if phrases.payback(ln[2]) and len(ln[2]) <= MAX_QUOTE]
+    if not lines:
+        return
+    start, end, text = max(lines, key=lambda ln: len(ln[2]))      # 까닭으로 보여 줄 줄: 칸 이름보다 풀어 쓴 문장
+    kept.append({"id": "", "type": "outside_draft", "label": PAYBACK_LABEL, "countable": False, "params": {"what": PAYBACK_LABEL},
+                 "guide_quote": {"text": guide[start:end], "start": start, "end": end}, "source": "rule"})
+
+
 # ── 가이드 안에서 말이 다른 곳 (10단계): 하나를 고르지 않고 "확인해 주세요"로 보여 줘요 ──
 CONFLICT = "가이드 안에서 말이 달라요"
 MISSION_LINK = re.compile(r"링크.{0,20}(필수|삽입|넣어|첨부|포함)")
@@ -1112,6 +1132,7 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
     drop_noise_judgments(kept, dropped)
     add_notices(guide, kept, dropped, blocks)
     gangnam_guideline_outside(guide, kept, shape)
+    add_payback(guide, kept)                 # 사고 나서 돌려받는 캠페인이면 그 줄을 "원고 밖" 항목으로 (점검이 인용에서 알아봐요)
     kept.sort(key=lambda c: c["guide_quote"]["start"])     # 가이드에 나온 순서. 같은 자리는 LLM이 낸 순서
     for i, cond in enumerate(kept, 1):
         cond["id"] = f"c{i}"
