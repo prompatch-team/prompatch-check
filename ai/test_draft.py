@@ -1070,6 +1070,8 @@ class MadeUpRegions(unittest.TestCase):
             self.assertEqual(draft.suggest_title({"conditions": []}, {"text": post})["title"], EX + "[○○ 카페] 하늘계단 라떼 후기")
             self.assertEqual(draft.suggest_title({"conditions": []}, {"text": "성수동 " + post})["title"], "[성수동 카페] 하늘계단 라떼 후기")
             self.assertEqual(draft.suggest_title(self.DOC, {"text": post})["title"], EX + "[○○ 카페] 하늘계단 라떼 후기")
+        with mock.patch.object(draft, "call_llm", lambda request: ({"title": "부산에서 마신 하늘계단 라떼 후기"}, None)):
+            self.assertEqual(draft.suggest_title({"conditions": []}, {"text": post})["title"], EX + "○○에서 마신 하늘계단 라떼 후기")     # 대괄호 밖의 지역도 (빈칸 때문에 "내 글에 없는 말"로 걸리지 않아요)
         with mock.patch.object(draft, "call_llm", lambda request: ({"title": "[전포동 카페] 하늘계단 라떼 후기"}, None)):
             self.assertEqual(draft.suggest_title(self.DOC, {"text": post})["title"], "[전포동 카페] 하늘계단 라떼 후기")       # 가이드 키워드의 지역
         with mock.patch.object(draft, "call_llm", lambda request: ({"title": "[성수동 카페] 하늘계단 내돈내산 후기"}, None)):
