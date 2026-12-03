@@ -49,7 +49,7 @@ flowchart LR
 | 가이드는 블로거 기기 안에만 두고, 서버는 받은 글을 저장하지 않아요 | 원고와 가이드는 블로거와 광고주의 것이에요. 서버 기록에는 숫자와 정해진 코드만 남겨요 |
 | 초안의 경험 문장은 코드가 `[예시]`로 표시해요 | 겪지 않은 일을 겪은 것처럼 쓴 글이 그대로 올라가면 안 돼요. `[예시]`가 남아 있으면 점검에서 "고칠 것"으로 알려요 |
 
-만드는 중인 결정이 하나 더 있어요. AI 초안이 가이드와 메모에 없는 지역 이름을 지어내면 코드가 빈칸(○○)으로 바꾸는 것이에요. 틀린 지역 이름은 바로 거짓 정보가 되기 때문이에요. 코드는 열린 PR [#102](https://github.com/prompatch-team/prompatch-check/pull/102)에 있고 아직 main에 없어요.
+결정이 하나 더 있어요. AI 초안이 가이드와 메모에 없는 지역 이름을 지어내면 코드가 빈칸(○○)으로 바꾸는 것이에요. 틀린 지역 이름은 바로 거짓 정보가 되기 때문이에요. 코드는 PR [#102](https://github.com/prompatch-team/prompatch-check/pull/102)로 main에 들어갔어요.
 
 ## 팀과 협업 방식
 
@@ -73,13 +73,12 @@ flowchart LR
 - 가이드에서 조건 뽑기, 조건 14가지와 원칙 점검을 코드로 판정하는 엔진, 붙여넣기 화면과 결과 화면
 - 셀 수 없는 조건의 AI 참고, 팁과 조언 카드
 - 크롬 확장(시험용)과 사진 확인
-- 캠페인 보관함·캘린더, 내 말투 카드, AI 말투 초안과 가이드 뼈대, 추천 제목
+- 캠페인 보관함·캘린더, 내 말투 카드, AI 말투 초안과 가이드 뼈대(없는 지역 이름은 빈칸으로), 추천 제목
 - 정답지와 정확도 재기, 커밋 전 대조 도구
-- 테스트: `python -m unittest` 601개 통과, 1개 건너뜀 (2026-12-03에 직접 돌린 값)
+- 테스트: `python -m unittest` 608개 통과, 1개 건너뜀 (2026-12-03에 직접 돌린 값)
 
 만드는 중 (열린 이슈나 PR이 있어요):
 
-- 초안의 지역 이름을 빈칸으로: [#101](https://github.com/prompatch-team/prompatch-check/issues/101), [#102](https://github.com/prompatch-team/prompatch-check/pull/102)
 - 가이드 읽기의 알려진 빈틈: [#82](https://github.com/prompatch-team/prompatch-check/issues/82), [#83](https://github.com/prompatch-team/prompatch-check/issues/83), [#84](https://github.com/prompatch-team/prompatch-check/issues/84)
 - AI 참고의 이유 문장 말투: [#85](https://github.com/prompatch-team/prompatch-check/issues/85)
 - 배포 판 마지막 점검과 발표 전 점검: [#2](https://github.com/prompatch-team/prompatch-check/issues/2), [#55](https://github.com/prompatch-team/prompatch-check/issues/55)
@@ -93,9 +92,8 @@ flowchart LR
 
 정해진 일정이 아니라, 열린 이슈와 PR을 차례로 늘어놓은 것이에요.
 
-1. 열린 PR [#102](https://github.com/prompatch-team/prompatch-check/pull/102)를 리뷰하고 합쳐요.
-2. 가이드 읽기의 빈틈([#82](https://github.com/prompatch-team/prompatch-check/issues/82)~[#84](https://github.com/prompatch-team/prompatch-check/issues/84))을 형식 owner와 맞춰 고쳐요.
-3. 배포 판에서 처음부터 끝까지 점검하고([#2](https://github.com/prompatch-team/prompatch-check/issues/2), [#55](https://github.com/prompatch-team/prompatch-check/issues/55)), 결과 숫자를 [docs/metrics.md](metrics.md)에 적어요.
-4. 독자 엔진은 정해 둔 규칙([#103](https://github.com/prompatch-team/prompatch-check/issues/103))을 따라 형식 파일부터 만들어요.
+1. 가이드 읽기의 빈틈([#82](https://github.com/prompatch-team/prompatch-check/issues/82)~[#84](https://github.com/prompatch-team/prompatch-check/issues/84))을 형식 owner와 맞춰 고쳐요.
+2. 배포 판에서 처음부터 끝까지 점검하고([#2](https://github.com/prompatch-team/prompatch-check/issues/2), [#55](https://github.com/prompatch-team/prompatch-check/issues/55)), 결과 숫자를 [docs/metrics.md](metrics.md)에 적어요.
+3. 독자 엔진은 정해 둔 규칙([#103](https://github.com/prompatch-team/prompatch-check/issues/103))을 따라 형식 파일부터 만들어요.
 
 정확도와 속도를 잰 기록은 [docs/metrics.md](metrics.md)에 있어요. 점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요.

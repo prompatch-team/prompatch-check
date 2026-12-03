@@ -20,20 +20,20 @@
 | 캠페인 보관함과 캘린더 | 만든 것 | gimg72407-alt | 첫 버전: kartee-dev ([#70](https://github.com/prompatch-team/prompatch-check/pull/70)) | [campaign-vault.md](campaign-vault.md) | [#70](https://github.com/prompatch-team/prompatch-check/pull/70) |
 | 내 말투 카드 | 만든 것 | gimg72407-alt | 첫 버전: kartee-dev ([#92](https://github.com/prompatch-team/prompatch-check/pull/92)) | [voice-card.md](voice-card.md) | [#92](https://github.com/prompatch-team/prompatch-check/pull/92), [#95](https://github.com/prompatch-team/prompatch-check/pull/95), [#96](https://github.com/prompatch-team/prompatch-check/pull/96) |
 | AI 말투 초안과 가이드 뼈대 | 만든 것 | kartee-dev | 첫 버전: kartee-dev ([#92](https://github.com/prompatch-team/prompatch-check/pull/92)) | [draft.md](draft.md) | [#92](https://github.com/prompatch-team/prompatch-check/pull/92), [#94](https://github.com/prompatch-team/prompatch-check/pull/94), [#96](https://github.com/prompatch-team/prompatch-check/pull/96), [#97](https://github.com/prompatch-team/prompatch-check/pull/97), [#99](https://github.com/prompatch-team/prompatch-check/pull/99). 보류 [#59](https://github.com/prompatch-team/prompatch-check/issues/59) |
-| 초안·추천 제목의 지역 이름을 빈칸으로 | 만드는 중 | kartee-dev | 아직 main에 없어요 (열린 PR [#102](https://github.com/prompatch-team/prompatch-check/pull/102), 작성 kartee-dev) | [draft.md](draft.md) | [#101](https://github.com/prompatch-team/prompatch-check/issues/101), [#102](https://github.com/prompatch-team/prompatch-check/pull/102) |
+| 초안·추천 제목의 지역 이름을 빈칸으로 | 만든 것 | kartee-dev | 첫 버전: kartee-dev ([#102](https://github.com/prompatch-team/prompatch-check/pull/102)) | [draft.md](draft.md) | [#101](https://github.com/prompatch-team/prompatch-check/issues/101), [#102](https://github.com/prompatch-team/prompatch-check/pull/102) |
 | 추천 제목 | 만든 것 | kartee-dev | 첫 버전: kartee-dev ([#99](https://github.com/prompatch-team/prompatch-check/pull/99)) | [title-suggestion.md](title-suggestion.md) | [#99](https://github.com/prompatch-team/prompatch-check/pull/99) |
 | 정답지와 정확도 재기 | 만든 것 | kartee-dev | 첫 버전: kartee-dev ([#25](https://github.com/prompatch-team/prompatch-check/pull/25)) | [answer-key-and-eval.md](answer-key-and-eval.md) | [#1](https://github.com/prompatch-team/prompatch-check/issues/1), [#27](https://github.com/prompatch-team/prompatch-check/issues/27), [#25](https://github.com/prompatch-team/prompatch-check/pull/25), [#31](https://github.com/prompatch-team/prompatch-check/pull/31) |
 | 커밋 전 대조 | 만든 것 | 공용 | 첫 버전: kartee-dev ([#20](https://github.com/prompatch-team/prompatch-check/pull/20)) | [leak-check.md](leak-check.md) | [#19](https://github.com/prompatch-team/prompatch-check/issues/19), [#20](https://github.com/prompatch-team/prompatch-check/pull/20), [#26](https://github.com/prompatch-team/prompatch-check/pull/26), [#98](https://github.com/prompatch-team/prompatch-check/pull/98) |
 | 로그인·계정과 서버 보완 | 계획 (보류, 이슈 [#56](https://github.com/prompatch-team/prompatch-check/issues/56)~[#58](https://github.com/prompatch-team/prompatch-check/issues/58)) | donghwan2928-ops, gimg72407-alt | 없음 (main에 코드가 없어요) | [account.md](account.md) | [#56](https://github.com/prompatch-team/prompatch-check/issues/56), [#57](https://github.com/prompatch-team/prompatch-check/issues/57), [#58](https://github.com/prompatch-team/prompatch-check/issues/58) |
 | 독자 엔진 | 계획 | kartee-dev | 없음 (main에 코드가 없어요) | [reader-engine.md](reader-engine.md) | [#103](https://github.com/prompatch-team/prompatch-check/issues/103), [#104](https://github.com/prompatch-team/prompatch-check/pull/104) |
 
-"지금까지 구현"은 기능 파일의 코드 경로를 고친 머지된 PR을 기준으로 골랐어요 (2026-12-03, main ddd4a9e). 첫 버전은 그 기능의 코드를 처음 넣은 PR이고, 이어받은 수정은 그 뒤에 다른 사람이 올린 PR이에요.
+"지금까지 구현"은 기능 파일의 코드 경로를 고친 머지된 PR을 기준으로 골랐어요 (2026-12-03, main 0870f96). 첫 버전은 그 기능의 코드를 처음 넣은 PR이고, 이어받은 수정은 그 뒤에 다른 사람이 올린 PR이에요.
 
 ## 읽을 때 알아 둘 것
 
 - "owner(설계·책임)"는 [README.md](../../README.md)의 영역 담당과 [contracts/README.md](../../contracts/README.md)의 연결 owner를 따랐어요.
 - "만든 것"이어도 열린 이슈가 있으면 표에 "열림"으로 같이 적었어요. 알려진 빈틈이에요.
-- 테스트 수는 2026-12-03에 main(ddd4a9e)에서 직접 돌린 값이에요. 전체는 `python -m unittest` 601개 통과, 1개 건너뜀이에요.
+- 테스트 수는 2026-12-03에 main(0870f96)에서 직접 돌린 값이에요. 전체는 `python -m unittest` 608개 통과, 1개 건너뜀이에요.
 - 정확도와 속도를 잰 숫자는 여기에 옮기지 않았어요. [docs/metrics.md](../metrics.md)에 잰 방법과 같이 있어요.
 - 예시가 필요한 곳에는 지어낸 예시만 썼어요. 실제 가이드와 글은 이 저장소에 없어요.
 

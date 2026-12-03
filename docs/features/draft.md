@@ -31,7 +31,7 @@
 
 ## 완료 기준
 
-- AI 키 없이 `python -m unittest ai.test_draft be.test_draft_api`가 통과해요 (2026-12-03: 62개, 13개).
+- AI 키 없이 `python -m unittest ai.test_draft be.test_draft_api`가 통과해요 (2026-12-03: 69개, 13개).
 - AI 키가 있을 때: 지어낸 가이드로 초안을 만들면 경험 문장이 모두 `[예시]`로 시작하고, 그 초안을 그대로 점검하면 "예시 문장이 N곳 남아 있어요"가 고칠 것으로 나와요. 이 확인은 AI를 불러요.
 - AI 금지 항목이 있는 지어낸 가이드에서는 초안 단추 대신 뼈대가 나와요.
 
@@ -40,6 +40,6 @@
 - 코드: `ai/draft.py`, `ai/draft_eval.py`, `be/server.py`의 `/api/draft`, `fe/draft.js`
 - 형식: `contracts/draft-request.schema.json`, `contracts/draft-result.schema.json`
 - 테스트: `ai/test_draft.py`, `be/test_draft_api.py`, `fe/test_fe.py`의 `Skeleton`, `VoiceAndDraftOnTheScreen`
-- PR: [#92](https://github.com/prompatch-team/prompatch-check/pull/92), [#94](https://github.com/prompatch-team/prompatch-check/pull/94), [#96](https://github.com/prompatch-team/prompatch-check/pull/96), [#97](https://github.com/prompatch-team/prompatch-check/pull/97), [#99](https://github.com/prompatch-team/prompatch-check/pull/99). 처음 판 [#61](https://github.com/prompatch-team/prompatch-check/pull/61)은 합치지 않고 닫았어요
-- 만드는 중: 가이드와 메모에 없는 지역 이름은 코드가 빈칸(○○)으로 바꿔요. 이슈 [#101](https://github.com/prompatch-team/prompatch-check/issues/101), PR [#102](https://github.com/prompatch-team/prompatch-check/pull/102) (열림, 아직 main에 없어요)
+- PR: [#92](https://github.com/prompatch-team/prompatch-check/pull/92), [#94](https://github.com/prompatch-team/prompatch-check/pull/94), [#96](https://github.com/prompatch-team/prompatch-check/pull/96), [#97](https://github.com/prompatch-team/prompatch-check/pull/97), [#99](https://github.com/prompatch-team/prompatch-check/pull/99), [#102](https://github.com/prompatch-team/prompatch-check/pull/102). 처음 판 [#61](https://github.com/prompatch-team/prompatch-check/pull/61)은 합치지 않고 닫았어요
+- 가이드와 메모에 없는 지역 이름은 코드가 빈칸(○○)으로 바꿔요. 이슈 [#101](https://github.com/prompatch-team/prompatch-check/issues/101), PR [#102](https://github.com/prompatch-team/prompatch-check/pull/102)
 - 보류: 지침에서 메모에 없는 평가·권유 문장 줄이기 [#59](https://github.com/prompatch-team/prompatch-check/issues/59)
