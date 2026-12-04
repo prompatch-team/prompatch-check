@@ -1082,7 +1082,7 @@ class FixedSentences(unittest.TestCase):
         self.assertNotIn("1. 메일링 안내", text)                 # NOTICE의 다른 줄도 고정 문장이라 가려요 (2026-11-27)
 
     def test_gangnam_notice_is_outside_the_draft_and_the_banner_stays_a_condition(self):
-        """강남맛집 "리뷰 시 주의사항"과 NOTICE 1~3·5는 코드가 원고 밖 조건 하나로, NOTICE의 스폰서 배너만 조건으로 남아요.
+        """플랫폼 B의 "리뷰 시 주의사항"과 NOTICE 1~3·5는 코드가 원고 밖 조건 하나로, NOTICE의 배너 문장만 체험단 배너 항목으로 남아요.
         AI에 보내는 사본에는 "리뷰 시 주의사항"부터 끝까지가 가림 표시 하나예요. AI는 부르지 않아요."""
         doc = rule_doc(GANGNAM)
         outside = [c for c in doc["conditions"] if c["type"] == "outside_draft"]
@@ -1102,12 +1102,12 @@ class FixedSentences(unittest.TestCase):
         self.assertEqual(r["status"], "hold")
 
     def test_banner_condition_carries_the_mark_and_ai_cannot_set_it(self):
-        """스폰서 배너 항목에는 코드가 banner: top을 붙여요. AI 답이 붙인 것은 받지 않아요. 글 AI에도 묻지 않아요."""
+        """체험단 배너 항목에는 코드가 banner: top을 붙여요. AI 답이 붙인 것은 받지 않아요. 글 AI에도 묻지 않아요."""
         from ai import judge
         doc = rule_doc(GANGNAM)
         (banner,) = [c for c in doc["conditions"] if c["label"] == ex.BANNER_LABEL]
         self.assertEqual((banner["params"], banner["countable"], banner["source"]),
-                         ({"question": "본문 맨 위에 스폰서 배너를 넣었는가", "banner": "top"}, False, "rule"))
+                         ({"question": "본문 맨 위에 체험단 배너를 넣었는가", "banner": "top"}, False, "rule"))
         self.assertNotIn(banner["id"], [c["id"] for c in judge.qualitative(doc)])
         guide = "사진은 화사하게 찍어 주세요.\n"
         got, _ = ex.extract(guide, llm=fake([{**said("judgment", "사진은 화사하게 찍어 주세요.", question="사진이 화사한가"), "banner": "top"}]))
