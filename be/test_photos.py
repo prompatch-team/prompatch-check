@@ -254,8 +254,8 @@ class Subjects(PhotoCase):
         self.assertEqual((static["status"], static["note"]), ("hold", "사진을 봐야 알 수 있어요. 사진을 보고 직접 확인해 주세요"))
 
     def test_banner_item_follows_the_same_reading_as_the_principle(self):
-        """스폰서 배너 항목(params.banner)은 p1과 같은 배너를 보는 것이라, 사진 확인에서도 같이 바뀌어요 (2026-12-01)."""
-        banner = cond("c1", "judgment", countable=False, question="본문 맨 위에 스폰서 배너를 넣었는가", banner="top")
+        """체험단 배너 항목(params.banner)은 p1과 같은 배너를 보는 것이라, 사진 확인에서도 같이 바뀌어요 (2026-12-01)."""
+        banner = cond("c1", "judgment", countable=False, question="본문 맨 위에 체험단 배너를 넣었는가", banner="top")
         pictures = [picture(1, "banner", top=True, name="banner-faint.jpg")]
         static = engine.check(doc(banner), request(banner=True))
         self.assertEqual((static["results"][0]["status"], p1_of(static)["status"]), ("kept", "kept"))
