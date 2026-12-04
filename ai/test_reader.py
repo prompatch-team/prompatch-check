@@ -74,8 +74,8 @@ class Engine(unittest.TestCase):
         self.assertEqual((out["reasons"][0]["source"], out["reasons"][0]["quote"]), ("guide", SIDE_LINE))
         self.assertEqual(out["search"], {"words": [{"word": "시장 백반 맛집", "source": "guide"}, {"word": "혼밥 점심", "source": "blogger"}], "note": None})
         self.assertEqual(out["hypothesis"]["grade"], "holds")
-        self.assertEqual(out["hypothesis"]["sentence"], "점심시간이 짧은 근처 직장인은 평일 점심 전에 검색창에 '시장 백반 맛집'을 쳐 볼 것이고, "
-                                                         "근처 다른 백반집 대신 매일 새로 무친 반찬 때문에 여기를 고를 것이다.")
+        self.assertEqual(out["hypothesis"]["sentence"], "점심시간이 짧은 근처 직장인은 평일 점심 전에 검색창에 '시장 백반 맛집'을 쳐 볼 거예요. "
+                                                         "근처 다른 백반집 대신 매일 새로 무친 반찬 때문에 여기를 고를 거예요.")
         self.assertEqual(out["read_to_end"]["order"][0], reader.DISCLOSURE_PART)       # 협찬 표시는 늘 맨 앞
         self.assertIsNone(out["failed"])
         # 가이드가 협찬 자리(맨 위)를 정했어요: 첫 문장은 주지만 미리보기 추천은 아니에요
@@ -88,7 +88,7 @@ class Engine(unittest.TestCase):
         out = run(Fake(answer(title="반찬 여섯 가지 점심")), conditions=conds())
         self.assertEqual(out["search"], {"words": [], "note": reader.NO_WORDS})
         self.assertEqual((out["hypothesis"]["links"]["search"], out["hypothesis"]["grade"]), ("unknown", "tentative"))
-        self.assertIn("평일 점심 전에 검색해 볼 것이고", out["hypothesis"]["sentence"])
+        self.assertIn("평일 점심 전에 검색해 볼 거예요.", out["hypothesis"]["sentence"])
 
     def test_a_reason_without_a_guide_sentence_is_a_guess_and_the_hypothesis_is_tentative(self):
         out = run(Fake(answer(reasons=[{"text": "혼자 앉는 자리", "quote": ""}])))
@@ -240,9 +240,26 @@ class Engine(unittest.TestCase):
         sent = fake.calls[0]["messages"][0]["content"]
         self.assertEqual((sent.count("</guide>"), sent.count("<fix>")), (1, 0))
 
+    def test_shown_sentences_are_haeyo(self):
+        """화면에 보이는 문장은 해요체예요 (2026-12-04 카티 결정). 가설 문장은 코드 틀이 해요체이고, 해요체가 아닌 까닭은 비워요."""
+        self.assertIn("해요체", reader.SYSTEM)
+        for ok in ("처음 가는 사람이 먼저 궁금해해요", "고를 이유를 보여 줘요.", "볼 거예요. 고를 거예요."):
+            self.assertTrue(reader.haeyo(ok), ok)
+        for bad in ("위치를 먼저 짚어야 한다", "제형을 보여 줌", "먼저 알려요. 그다음 보여 준다.", "", "핵심 차별점"):
+            self.assertFalse(reader.haeyo(bad), bad)
+        order = [{"part": "가게 찾아가는 길", "why": "처음 가는 사람이 헤매지 않게 위치를 먼저 짚는다"},
+                 {"part": "반찬과 백반", "why": "고를 이유를 보여 줘요"}]
+        out = run(Fake(answer(order=order)))
+        self.assertEqual([(o["part"], o["why"]) for o in out["read_to_end"]["order"][1:]],
+                         [("가게 찾아가는 길", ""), ("반찬과 백반", "고를 이유를 보여 줘요")])
+        sentence = out["hypothesis"]["sentence"]
+        self.assertTrue(reader.haeyo(sentence), sentence)
+        self.assertNotIn("것이다", sentence)
+        self.assertNotIn("것이고", sentence)
+
     def test_hypothesis_uses_this_product_when_not_a_visit(self):
         out = run(Fake(answer(meet="ship")))
-        self.assertTrue(out["hypothesis"]["sentence"].endswith("이 제품을 고를 것이다."))
+        self.assertTrue(out["hypothesis"]["sentence"].endswith("이 제품을 고를 거예요."))
         self.assertEqual((reader.josa("국수", "을를"), reader.josa("직장인", "은는")), ("를", "은"))
 
 
