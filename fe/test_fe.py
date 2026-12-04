@@ -845,7 +845,9 @@ class GuideTextInTheRequest(unittest.TestCase):
         app = read("app.js")
         final = app[app.index("function finalRequest()"):app.index("// quiet: 결과 화면을 그대로 두고")]
         self.assertIn("if (!Api.mock && guide.trim() && guide.length <= GUIDE_MAX) req.guide_text = guide;", final)
-        self.assertEqual(app.count("guide_text"), 1)                               # 넣는 곳은 여기 한 곳이에요
+        # 넣는 곳은 둘이에요: 점검 요청, 그리고 AI 초안·제목을 청할 때 (2026-12-04. 서버가 생성형 AI 금지를 가이드로 다시 판단하는 데만 써요)
+        self.assertEqual(app.count("guide_text"), 2)
+        self.assertIn("{ ...request, guide_text: guide }", app[app.index("async function askAi("):])
         self.assertIn("const GUIDE_MAX = 20000;", app)
         server = (ROOT / "be" / "server.py").read_text(encoding="utf-8")
         self.assertIn("MAX_GUIDE = 20_000", server)                                # 화면 한도와 서버 한도가 같아요
@@ -856,8 +858,9 @@ class GuideTextInTheRequest(unittest.TestCase):
 
     def test_privacy_page_says_so(self):
         page = read("privacy.html")
-        self.assertIn("내 글에 가이드 문장을 그대로 옮긴 곳이 있는지 찾는 데만 써요", page)
-        self.assertIn("옮긴 곳을 찾는 일은 우리 서버의 코드가 해요 (AI를 쓰지 않아요)", page)
+        self.assertIn("내 글에 가이드 문장을 그대로 옮긴 곳이 있는지 찾는 데, 가이드가 AI 사용을 막는지 확인하는 데만 써요", page)
+        self.assertIn("옮긴 곳을 찾는 일과 AI 사용 금지 확인은 우리 서버의 코드가 해요 (AI를 쓰지 않아요)", page)
+        self.assertIn("AI 말투 초안이나 추천 제목을 청할 때도 가이드 글을 우리 서버로 같이 보내요. 이 글은 AI 서비스로 보내지 않고 저장하지 않아요.", page)
 
     def test_schema_allows_it_and_keeps_it_optional(self):
         schema = json.loads((ROOT / "contracts" / "check-request.schema.json").read_text(encoding="utf-8"))
@@ -1036,14 +1039,12 @@ class Skeleton(unittest.TestCase):
         named = {"conditions": [{"id": "x", "type": "outside_draft", "label": "추가 안내사항 (생성형 AI 금지)", "countable": False, "params": {},
                                  "guide_quote": {"text": "", "start": 0, "end": 0}}]}        # ai_ban 칸이 없는 옛 저장 캠페인
         quote = {"text": "  - 생성형 AI는 글 작성에 이용 불가 ", "start": 0, "end": 22}
-        cases = [cls.doc, {**named, "ai_ban": {"banned": True, "quotes": [quote]}}, {**named, "ai_ban": {"banned": False, "quotes": []}}, named]
+        cases = [cls.doc, {**named, "ai_ban": {"banned": True, "quotes": [quote]}}, {**named, "ai_ban": {"banned": False, "quotes": []}}, named,
+                 {**named, "ai_ban": {"banned": True, "quotes": []}}]
         expr = ("(() => { const doc = " + json.dumps(cls.doc, ensure_ascii=False) + ";"
                 " const made = Draft.skeleton(doc, Style.card(" + json.dumps(texts, ensure_ascii=False) + "));"
-                " const cases = " + json.dumps(cases, ensure_ascii=False) + ", named = cases[3];"
-                " const old = [Draft.withBan(named), Draft.withBan({ conditions: [] }, '리뷰 안내\\n- 생성형 AI 이용 불가\\n- 사진 10장'),"
-                "   Draft.withBan({ conditions: [] }, 'AI 스피커 체험단 가이드'), Draft.withBan(cases[2], '- 생성형 AI 이용 불가')];"
+                " const cases = " + json.dumps(cases, ensure_ascii=False) + ";"
                 " return { made, text: Draft.textOf(made), ban: cases.map(c => Draft.banned(c)), why: cases.map(c => Draft.banReason(c)),"
-                " old: old.map(d => d.ai_ban), oldWhy: Draft.banReason(old[0]),"
                 " empty: Draft.skeleton({ conditions: [] }, null), request: Draft.requestOf(null),"
                 " lines: [Draft.progressLine({ items: 9, kept: 7, examples: 3, chars_short: 1240, photos: 12 }),"
                 " Draft.progressLine({ items: 4, kept: 4, examples: 0, chars_short: 0, photos: 0 })],"
@@ -1075,19 +1076,20 @@ class Skeleton(unittest.TestCase):
         self.assertEqual(made["blanks"], self.got["text"].count("○○") + made["title"].count("○○"))
         self.assertGreater(made["blanks"], 0)
         # 생성형 AI 금지는 조건 목록의 ai_ban 칸으로만 알아요 (2026-12-03). 화면은 판단하지 않아요: 항목 이름에 금지라는 말이 있어도 칸이 없으면 아니에요
-        self.assertEqual(self.got["ban"], [False, True, False, False])
-        # 금지로 본 까닭: 걸린 가이드 문장 (결정 21)
-        self.assertEqual(self.got["why"], ["", '금지로 본 까닭: "- 생성형 AI는 글 작성에 이용 불가"', "", ""])
-        # 칸이 없는 옛 저장 캠페인에만 옛 규칙(항목 이름, 가이드 글의 줄)으로 칸을 채워요. 문장은 싣지 않고, 칸이 있으면 건드리지 않아요
-        no = {"banned": False, "quotes": []}
-        line = {"text": "- 생성형 AI 이용 불가", "start": 6, "end": 20}          # 가이드 글에서 걸린 줄은 까닭으로 실어요 (위치는 가이드 글 기준)
-        self.assertEqual(self.got["old"], [{"banned": True, "quotes": []}, {"banned": True, "quotes": [line]}, no, no])
-        self.assertEqual("리뷰 안내\n- 생성형 AI 이용 불가\n- 사진 10장"[line["start"]:line["end"]], line["text"])
-        self.assertEqual(self.got["oldWhy"], "추가 안내 칸이 있어서 금지로 봤어요. 금지 문장은 못 찾았어요. 그 칸을 직접 봐 주세요.")
-        draft_js = read("draft.js")
-        self.assertEqual(draft_js.count("LEGACY_AI_BAN.test("), 2)                      # 옛 규칙은 withBan 안에서만 써요
-        self.assertNotIn("tools.guide", draft_js)
-        self.assertIn("Draft.withBan(c.doc, c.guide)", read("app.js"))                  # 보관함의 캠페인을 열 때 한 번
+        self.assertEqual(self.got["ban"], [False, True, False, False, True])
+        # 금지로 본 까닭: 걸린 가이드 문장 (결정 21). 문장 없이 금지로 온 캠페인은 직접 보라고 해요
+        self.assertEqual(self.got["why"], ["", '금지로 본 까닭: "- 생성형 AI는 글 작성에 이용 불가"', "", "", "금지로 본 문장은 못 찾았어요. 가이드를 직접 봐 주세요."])
+        # 칸이 없는 옛 저장 캠페인을 화면이 옛 규칙으로 채우지 않아요 (2026-12-04). AI 초안·제목을 청할 때 가이드 글을 같이 보내고,
+        # 서버가 금지로 보면 돌려준 칸(ai_ban)을 조건 목록에 받아 적어요
+        draft_js, app_js = read("draft.js"), read("app.js")
+        for gone in ("withBan", "LEGACY_AI_BAN", "tools.guide"):
+            self.assertNotIn(gone, draft_js + app_js, gone)
+        self.assertIn("draft: request => askAi(Api.draft, request)", app_js)
+        self.assertIn("return askAi(Api.title, {", app_js)
+        ask = app_js[app_js.index("async function askAi("):app_js.index('// "추천 제목 받기"')]
+        self.assertIn("{ ...request, guide_text: guide }", ask)
+        self.assertIn("if (why.ai_ban) for (const doc of [S.doc, S.original]) if (doc) doc.ai_ban = why.ai_ban;", ask)
+        self.assertIn("data.ai_ban ? { ai_ban: data.ai_ban } : {}", read("api.js"))
         # 가이드 항목이 하나도 없어도 첫 줄은 분명한 협찬 문구예요 (체험단 글이라서요. 2026-12-01)
         blank, head = "○○(직접 적어 주세요)", "소제목: ○○(직접 적어 주세요)"
         self.assertEqual([b["text"] for b in self.got["empty"]["blocks"]], ["본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.", blank, head, blank, head, blank])

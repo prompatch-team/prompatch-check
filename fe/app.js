@@ -160,8 +160,8 @@ function openSaved(c) {
   Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), gone: new Set(c.gone || []), formPick: null, error: null,
     sampleGuide: null, draftStale: false });
   if (typeof Draft === 'object') Draft.forget();         // 다른 캠페인의 뼈대를 보여 주지 않아요
-  // 생성형 AI 금지 칸(ai_ban)이 없는 옛 저장 캠페인은 여기서 한 번 채워요 (2026-12-03). 그 뒤로는 화면도 서버도 그 칸만 읽어요
-  const doc = typeof Draft === 'object' ? Draft.withBan(c.doc, c.guide) : c.doc;
+  // 생성형 AI 금지 칸(ai_ban)이 없는 옛 저장 캠페인은 화면이 채우지 않아요 (2026-12-04). AI 초안·제목을 청할 때 서버가 가이드 글로 판단해요 (askAi)
+  const doc = c.doc;
   Object.assign(S, { original: clone(doc), doc: withEdits(doc), dropped: [], form: shownForm(c.form), readGuide: c.guide,
     aiState: c.full ? 'done' : 'failed', aiMsg: '', removed: doc.conditions.filter(x => S.gone.has(sig(x))).map(clone),
     last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false, picking: false });
@@ -298,7 +298,7 @@ function viewInput() {
   // 초안 칸: 보관함의 캠페인을 열었거나, 지금 가이드 칸의 가이드를 이미 읽었으면(점검했거나 예시로 해 보기) 보여 줘요 (2026-12-02).
   // 가이드를 고쳐서 닫았으면 그 자리에 "가이드가 바뀌었어요" 한 줄을 둬요
   const draftBox = typeof Draft === 'object' && VAULT && draftReady() ? Draft.view(S.doc, VOICE && VOICE.get(), {
-    copy: copyText, draft: request => Api.draft(S.doc, request), event: name => Api.event(name), guide: S.guide,
+    copy: copyText, draft: request => askAi(Api.draft, request), event: name => Api.event(name), guide: S.guide,
     notice: { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } },
   }) : (S.draftStale && S.guide.trim() ? staleLine() : null);
   const samples = Api.mock && h('details', { class: 'samples', id: 'samples' },
@@ -748,12 +748,23 @@ function applySuggest(t, btn) {
   else S.draft = S.draft.slice(0, s.at) + '\n' + s.text + S.draft.slice(s.at);
   start();
 }
+// AI 초안·추천 제목을 청할 때 가이드 글도 같이 보내요 (2026-12-04): 서버가 생성형 AI 금지를 가이드로 다시 판단하는 데만 써요.
+// AI로 가지 않고 서버에 남지 않아요. 서버가 금지로 보면 그 까닭(ai_ban)을 조건 목록에 받아 적어서, 화면이 금지 안내로 바뀌어요
+async function askAi(send, request) {
+  const guide = S.readGuide || currentGuide();
+  try {
+    return await send(S.doc, guide.trim() && guide.length <= GUIDE_MAX ? { ...request, guide_text: guide } : request);
+  } catch (why) {
+    if (why.ai_ban) for (const doc of [S.doc, S.original]) if (doc) doc.ai_ban = why.ai_ban;
+    throw why;
+  }
+}
 // "추천 제목 받기" (2026-12-02 밤): 예시 모드와 AI 금지 캠페인에서는 단추가 없어요. 누를 때만 AI를 한 번 불러요
 function aiTitle() {
   if (Api.mock || !S.doc || (typeof Draft === 'object' && Draft.banned(S.doc)) || !S.res) return null;
   return () => {
     const req = finalRequest();
-    return Api.title(S.doc, { version: '0.1', title: req.title || null, text: String(S.res.request.draft_text || '').slice(0, 20000),
+    return askAi(Api.title, { version: '0.1', title: req.title || null, text: String(S.res.request.draft_text || '').slice(0, 20000),
       ...(req.title_habit ? { title_habit: req.title_habit } : {}) });
   };
 }

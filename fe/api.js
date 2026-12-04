@@ -28,7 +28,8 @@ const Api = (() => {
       throw new Error('서버에 닿지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.');
     }
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || '서버에서 문제가 생겼어요. 잠시 뒤에 다시 해 주세요.');
+    // 서버가 생성형 AI 금지로 봤으면 그 까닭(ai_ban)도 같이 와요. 화면이 조건 목록에 받아 적어요
+    if (!res.ok) throw Object.assign(new Error(data.error || '서버에서 문제가 생겼어요. 잠시 뒤에 다시 해 주세요.'), data.ai_ban ? { ai_ban: data.ai_ban } : {});
     return data;
   }
 

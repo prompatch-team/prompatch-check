@@ -21,10 +21,8 @@ const Draft = (() => {
   const BLANK = '○○(직접 적어 주세요)';
   const FIXED_DISCLOSURE = '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.';     // fe/app.js의 협찬 문구 예시와 같아요
   // 가이드가 생성형 AI를 막는지는 조건 목록의 ai_ban 칸으로만 알아요 (2026-12-03). 판단은 가이드를 읽는 서버 코드 한 곳(ai/extract.py)에서 해요.
-  // 아래 옛 규칙은 그 칸이 없는 옛 저장 캠페인(2026-12-03 전에 읽은 것)에 칸을 한 번 채울 때만 써요 (withBan).
-  // ponytail: 보관함의 옛 캠페인이 다 지워지면(마감 14일 뒤, 마감일을 모르면 넣은 지 60일 뒤) LEGACY_AI_BAN과 withBan의 채우는 부분을 지워요
-  const LEGACY_AI_BAN = /(생성형\s*)?AI.{0,25}(금지|불가|사용하지|쓰지|이용하지)/i;
-  const BAN_NO_QUOTE = '추가 안내 칸이 있어서 금지로 봤어요. 금지 문장은 못 찾았어요. 그 칸을 직접 봐 주세요.';     // 문장 없이 칸 이름으로만 본 옛 캠페인
+  // 칸이 없는 옛 저장 캠페인은 화면이 채우지 않아요 (2026-12-04): AI 초안·제목을 청할 때 서버가 가이드 글로 판단하고, 금지면 그 칸을 돌려줘요
+  const BAN_NO_QUOTE = '금지로 본 문장은 못 찾았어요. 가이드를 직접 봐 주세요.';     // 걸린 문장 없이 금지로 온 캠페인
   const EXAMPLE_MARK = '[예시] ';      // 예시 문장의 맨 앞 (ai/draft.py의 EXAMPLE_MARK)
   const EXAMPLE_NOTE = '내 경험으로 바꿔 쓸 예시 문장이에요';
   const KEYWORD_KEEP = '굵은 글자는 가이드 키워드예요. 바꿔 쓸 때도 남겨 주세요.';     // [예시] 안에 키워드가 있을 때 (2026-12-02 저녁)
@@ -56,24 +54,11 @@ const Draft = (() => {
 
   // 가이드가 생성형 AI를 막는지: 조건 목록의 ai_ban 칸만 읽어요. 여기서 판단하지 않아요
   const banned = doc => !!(doc && doc.ai_ban && doc.ai_ban.banned === true);
-  // 금지로 본 까닭 (결정 21): 걸린 가이드 문장. 문장이 없을 때만(옛 저장 캠페인) 칸 이름 때문이라고 말해요
+  // 금지로 본 까닭 (결정 21): 걸린 가이드 문장
   function banReason(doc) {
     const q = banned(doc) ? (doc.ai_ban.quotes || []).find(x => x && typeof x.text === 'string' && x.text.trim()) : null;
     return !banned(doc) ? '' : q ? `금지로 본 까닭: "${q.text.trim()}"` : BAN_NO_QUOTE;
   }
-  // ai_ban 칸이 없는 조건 목록(옛 저장 캠페인)에 칸을 채워서 돌려줘요. 옛 규칙 그대로: 가이드 글의 줄, 그리고 항목 이름·인용.
-  // 가이드 글에서 걸린 줄이 있으면 그 줄을 까닭으로 실어요. 항목 이름으로만 걸렸으면 문장 없이(quotes: []) 둬요. 칸이 있으면 그대로 돌려줘요
-  function withBan(doc, guide = '') {
-    if (!doc || !Array.isArray(doc.conditions) || (doc.ai_ban && typeof doc.ai_ban === 'object')) return doc;
-    const text = String(guide), raw = text.split('\n').find(line => LEGACY_AI_BAN.test(line));
-    const points = s => [...s].length;                              // 위치는 연결 형식대로 글자(코드 포인트) 수로
-    const at = raw === undefined ? -1 : text.indexOf(raw) + raw.indexOf(raw.trim());
-    const quotes = at < 0 ? [] : [{ text: raw.trim(), start: points(text.slice(0, at)), end: points(text.slice(0, at)) + points(raw.trim()) }];
-    const named = doc.conditions.some(c => [c.label, params(c).question, params(c).what, (c.guide_quote || {}).text, ...(c.extra_quotes || []).map(q => q.text)]
-      .some(t => typeof t === 'string' && LEGACY_AI_BAN.test(t)));
-    return { ...doc, ai_ban: { banned: named || quotes.length > 0, quotes } };
-  }
-
   // 협찬 문구 줄 → { top: 첫 문단에 넣을 줄들, bottom: 맨 아래에 넣을 줄(없으면 null) }
   function disclosureLines(doc) {
     const c = doc.conditions.find(x => x.type === 'disclosure'), p = c ? params(c) : {};
@@ -285,7 +270,7 @@ const Draft = (() => {
     return box;
   }
 
-  return { BLANK, EXAMPLE_MARK, AI_MARK, AI_COPIED, SUBHEAD, MEMO_MAX, banned, banReason, withBan, skeleton, disclosureLines, textOf, progressLine, requestOf, view, memoBox, sentLine,
+  return { BLANK, EXAMPLE_MARK, AI_MARK, AI_COPIED, SUBHEAD, MEMO_MAX, banned, banReason, skeleton, disclosureLines, textOf, progressLine, requestOf, view, memoBox, sentLine,
     // forget(): 다른 가이드·캠페인으로 가면 초안을 잊어요. 적던 메모는 남겨요 (가이드를 읽어 보관함에 넣을 때도 불려서요). all이면 메모도 비워요 ("칸 비우기")
     examplesLeft, forget(all = false) { made = null; error = ''; busy = ''; aiAsk = false; if (all) { memo = ''; memoOpen = false; } } };
 })();
