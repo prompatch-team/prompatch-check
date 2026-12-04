@@ -633,8 +633,9 @@ class FixedFields(unittest.TestCase):
         self.assertEqual(ex.read_fixed(self.read("guide-sample.md")), [])
         self.assertEqual(ex.read_fixed(GUIDE), [])
         doc, _ = ex.build(self.read("guide-sample.md"), EMPTY)
-        # 고정 칸은 읽지 않아요. 글자 수 줄은 어느 가이드에서나 코드가 원문에서 메워요 (2026-12-03, ai/test_fill_gaps.py)
-        self.assertEqual([(c["type"], c["source"]) for c in doc["conditions"]], [("length", "rule")])
+        # 고정 칸은 읽지 않아요. 글자 수 줄과 협찬 표시 줄은 어느 가이드에서나 코드가 원문에서 메워요 (2026-12-03, ai/test_fill_gaps.py).
+        # 협찬 표시는 "제공받아 작성한 글입니다 문구를 넣어 주세요"처럼 협찬 문구라는 말 없이 요구해도 메워요 (2026-12-04 밤)
+        self.assertEqual([(c["type"], c["source"]) for c in doc["conditions"]], [("length", "rule"), ("disclosure", "rule")])
         # 칸 이름이 하나뿐이면 리뷰플레이스 모양으로 보지 않아요
         self.assertEqual(ex.read_fixed("리뷰어 미션\n링크 삽입\n1,000자 이상"), [])
 
@@ -734,10 +735,10 @@ class FixedFields(unittest.TestCase):
         self.assertEqual((disclosure["params"], disclosure["source"], disclosure["guide_quote"]["text"]),
                          ({"phrase": None, "position": "top"}, "rule", line))
         self.assertEqual(notices(doc), [])
-        # 리뷰플레이스 모양이 아닌 가이드에서는 코드가 만들지 않으니 안내가 떠요
+        # 고정 칸 모양이 아닌 가이드에서도 그 줄에서 협찬 표시를 메우니(2026-12-03), 같은 줄의 안내는 띄우지 않아요 (2026-12-04 밤)
         plain = "체험단 안내\n" + line + "\n사진은 3장 이상 넣어주세요."
         doc, _ = ex.build(plain, {"campaign_type": "체험", "conditions": [said("required_phrase", line, position="top")]})
-        self.assertEqual([n["guide_quote"]["text"] for n in notices(doc)], [line])
+        self.assertEqual(([c["params"] for c in doc["conditions"] if c["type"] == "disclosure"], notices(doc)), ([{"phrase": None, "position": "top"}], []))
 
     def test_link_with_address_and_mission_link_are_still_one(self):
         """AI가 주소 있는 링크만 냈어도, 코드가 읽은 "링크 삽입"과 하나로 합쳐져요."""

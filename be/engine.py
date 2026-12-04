@@ -1177,6 +1177,20 @@ def banner_asked_apart(c, d) -> bool:
     return apart and bool(DISCLOSURE_WORDS.search(words) and DISCLOSURE_ASKED.search(words))
 
 
+# 가이드가 문구를 정하지 않고 "협찬받은 글이라는 걸 밝혀 주세요"처럼 블로거 말로 밝히라고 한 항목 (2026-12-04 밤 카티 결정).
+# 협찬 표현 목록(우리 기준)에서 못 찾아도 "광고를 포함하고 있어요"처럼 다른 말로 밝혔을 수 있어서, 빠짐 대신 직접 볼 것으로 둬요.
+# ponytail: 가이드 문장의 낱말로만 알아봐요 (우리 기준). "공정위 문구를 넣어 주세요"처럼 문구를 넣으라는 항목은 그대로 빠짐이에요
+OWN_WORDS = re.compile(r"밝히|밝혀|알려|알리|(?:라는|다는|이라는)\s*(?:걸|것|사실|내용|문장)")
+OWN_WORDS_NOTE = "협찬 표현 목록에서 못 찾았어요 (우리 기준). 다른 말로 밝혔다면 직접 확인해 주세요"
+# 다른 말로 밝혔을 수 있는 낱말이 글에 있을 때만 직접 볼 것이에요. 이런 말도 없으면 빠짐(고칠 것)이에요 (우리 기준)
+MAYBE_SAID = re.compile(r"광고|유료|대가|무상|후원|스폰서|무료로\s*(?:받|제공|이용|체험)|무료\s*체험|(?<![A-Za-z])(?:AD|PPL)(?![A-Za-z])|sponsored", re.I)
+
+
+def own_words(c: dict) -> bool:
+    quotes = [c.get("guide_quote") or {}, *(c.get("extra_quotes") or [])]
+    return any(isinstance(q, dict) and isinstance(q.get("text"), str) and OWN_WORDS.search(q["text"]) for q in quotes)
+
+
 def rule_disclosure(c, p, d):
     phrase = p.get("phrase")
     alone = not phrase and not banner_asked_apart(c, d)       # 문구를 정하지 않았고 배너와 문구를 각각 요구하지도 않았을 때만 배너가 문구를 대신해요
@@ -1205,6 +1219,8 @@ def rule_disclosure(c, p, d):
         return result(c, "hold", BANNER_UNSEEN + (f". {TITLE_UNKNOWN}" if d.title is None else ""))
     if d.title is None:
         return result(c, "hold", f"본문에서 협찬 문구를 못 찾았어요{by_list}. {TITLE_UNKNOWN}")
+    if not phrase and own_words(c) and MAYBE_SAID.search(" ".join(x for x in (d.title, d.text) if x)):
+        return result(c, "hold", OWN_WORDS_NOTE)
     note = "가이드가 정한 협찬 문구를 넣어 주세요" if phrase else f"협찬 문구를 넣어 주세요{by_list}"
     if phrase and any(is_top(d, s) for s in disclosure_hits(d, [], use_terms=True)):
         note += ". 첫 부분에 협찬 표현은 있지만 가이드 문구와 같지 않아요"

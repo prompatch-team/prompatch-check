@@ -191,6 +191,28 @@ class Fill(unittest.TestCase):
         self.assertEqual(made[1]["guide_quote"]["text"], "- 글 맨 위에 공정위 문구를 넣어 주세요")          # 블로그 부분의 줄
         self.assertEqual(GUIDE[made[1]["guide_quote"]["start"]:made[1]["guide_quote"]["end"]], made[1]["guide_quote"]["text"])
 
+    def test_disclosure_asked_in_other_words(self):
+        """협찬·광고 문구라는 말 없이 "지원받은 글이라는 사실을 밝혀 주세요"라고 한 줄도 협찬 표시를 하라는 줄이에요 (2026-12-04 밤).
+        AI가 그 줄을 문구 없는 "꼭 넣을 문구"로 내서 버렸으면, 같은 줄의 "직접 봐 주세요" 안내는 내지 않아요."""
+        line = "- 업체에서 지원받은 글이라는 사실을 꼭 밝혀 주세요"
+        doc, _ = build(f"안내\n- 사진 8장 이상\n{line}\n", said("required_phrase", line, "협찬 문장", phrase=""))
+        self.assertEqual([(c["type"], c["params"]) for c in doc["conditions"] if c["type"] != "photo_count"],
+                         [("disclosure", {"phrase": None, "position": None})])
+        for told_not in ("- 다른 가게 광고 문구는 넣지 마세요", "- 협찬받은 사실은 따로 밝히지 않아도 돼요"):
+            with self.subTest(line=told_not):
+                doc, _ = build(f"안내\n{told_not}\n")
+                self.assertFalse([c for c in doc["conditions"] if c["type"] == "disclosure"])
+
+    def test_a_phrase_that_says_what_was_received_is_a_disclosure(self):
+        """협찬·제공 낱말이 없어도 "…을 받아 작성했어요"처럼 대가를 받고 썼다는 문구는 협찬 표시예요. 가이드의 자리 말도 담아요."""
+        line = '- 글 첫 줄에 "가게에서 이용권을 받아 작성한 글이에요"를 넣어 주세요'
+        doc, _ = build(f"안내\n{line}\n", said("required_phrase", line, "첫 줄 문구", phrase="가게에서 이용권을 받아 작성한 글이에요"))
+        (c,) = doc["conditions"]
+        self.assertEqual((c["type"], c["params"]), ("disclosure", {"phrase": "가게에서 이용권을 받아 작성한 글이에요", "position": "top"}))
+        line = '- 본문에 "주말에 다녀온 솔직 후기"를 넣어 주세요'
+        doc, _ = build(f"안내\n{line}\n", said("required_phrase", line, "문구", phrase="주말에 다녀온 솔직 후기"))
+        self.assertEqual([c["type"] for c in doc["conditions"]], ["required_phrase"])
+
     def test_place_only_when_the_guide_says_it(self):
         doc, _ = build("안내\n- 공정위 문구를 꼭 넣어 주세요\n")
         (c,) = doc["conditions"]
@@ -384,6 +406,31 @@ class EmptyValues(unittest.TestCase):
     def test_the_kind_comes_from_a_fixed_list_never_from_what_the_ai_wrote(self):
         doc, _ = build("안내\n- 제목에 키워드를 넣어 주세요\n", {"type": "<b>엉뚱한 종류</b>", "label": "x", "quote": "제목에 키워드를 넣어 주세요"})
         self.assertEqual([c["label"] for c in doc["conditions"]], [ex.NOTICE_LABEL])
+
+
+class SoftLength(unittest.TestCase):
+    """권장 글자 수 (2026-12-04 밤): "쯤", "정도", "좋아요", "강제는 아니에요" 같은 말도 권장 말이에요. 숫자 뒤로 더 멀리 보되,
+    다른 숫자·문장 끝·쉼표에서 멈추고, 숫자와 권장 말 사이에 "필수"·"꼭"·"써 주셔야" 같은 말이 있으면 꼭 지킬 숫자예요."""
+
+    def kind(self, line: str, n: int) -> str:
+        doc, _ = build(f"안내\n{line}\n", said("length", line, f"{n}자", min=n))
+        (c,) = doc["conditions"]
+        return "soft" if c["type"] == "judgment" and c["params"].get("unverified") else "firm" if c["type"] == "length" else c["type"]
+
+    def test_soft_words(self):
+        for line, n in (("- 글은 1,500자쯤 써 주시면 돼요", 1500), ("- 분량은 1,000자 내외로 부탁드려요", 1000),
+                        ("- 글 길이는 800자 정도 써 주시면 좋고 정해진 건 없어요", 800),
+                        ("- 글자 수는 1,200자 이상 써 주시면 좋아요", 1200)):
+            with self.subTest(line=line):
+                self.assertEqual(self.kind(line, n), "soft")
+
+    def test_firm_when_a_must_word_comes_first_or_the_soft_word_belongs_elsewhere(self):
+        for line, n in (("- 글자 수 1,200자 이상 필수, 더 길면 좋아요", 1200),
+                        ("- 본문 1,000자 이상 써 주셔야 하고 사진은 추천 메뉴 위주로 담아 주세요", 1000),
+                        ("- 본문은 2,000자 이상이고, 사진은 가게 안팎을 골고루 담아 주세요", 2000),
+                        ("- 글자 수 1,300자 이상 (1,800자 정도면 더 좋아요)", 1300)):
+            with self.subTest(line=line):
+                self.assertEqual(self.kind(line, n), "firm")
 
 
 if __name__ == "__main__":
