@@ -413,7 +413,7 @@ class Limits(PhotoCase):
     def test_check_result_is_the_same_as_before(self):
         """사진 확인을 넣어도 /api/check는 엔진 결과 그대로예요 (AI 확인을 끈 사람은 달라지는 것이 없어요)."""
         conditions, req = load("contracts", "conditions.example.json"), load("contracts", "check-request.example.json")
-        self.assertEqual(self.post("/api/check", {"conditions": conditions, "request": req}).json(), engine.check(conditions, req))
+        self.assertEqual(self.post("/api/check", {"conditions": conditions, "request": req}).json(), {**engine.check(conditions, req), "reader": True})
         self.assertEqual(self.calls, [])
 
 

@@ -80,7 +80,7 @@ class RecordedServer(unittest.TestCase):
             self.assertEqual(result.status_code, 200)
             self.assertEqual(result.json()["summary"], {"kept": 1, "missing": 4, "hold": 3})      # 정답지 예시의 요약
             judged = self.post("/api/judge", {"conditions": doc, "request": load("contracts", "check-request.example.json")})
-            self.assertEqual(judged.json(), result.json())                                       # AI 없이 코드로 센 결과
+            self.assertEqual({**judged.json(), "reader": True}, result.json())                   # AI 없이 코드로 센 결과 (점검 답에만 독자 엔진 표시가 붙어요)
 
     def test_platform_form_comes_from_the_example(self):
         guide = (ROOT / "samples" / "guide-sample-2.md").read_text(encoding="utf-8")

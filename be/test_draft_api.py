@@ -49,10 +49,11 @@ class DraftApi(ServerCase):
     def test_reader_goes_to_the_ai_but_not_the_logs(self):
         """글 방향 추천 (#155): 초안 요청에 실린 reader는 AI로만 가고 기록에 남지 않아요. 모양이 틀리면 422예요."""
         reader = {"who": "아무도몰라야하는독자", "situation": "점심시간이 짧은", "reasons": ["매일 새로 무친 반찬"], "order": ["반찬 소개"]}
-        self.assertEqual(self.draft(reader=reader).status_code, 200)
-        self.assertNotIn("<reader>", self.calls[-1]["messages"][0]["content"])      # 스위치가 꺼져 있으면 AI로 보내지 않아요
+        with mock.patch.dict("os.environ", {server.READER_ENV: "0"}):
+            self.assertEqual(self.draft(reader=reader).status_code, 200)
+        self.assertNotIn("<reader>", self.calls[-1]["messages"][0]["content"])      # 스위치를 끄면(PROMPATCH_READER=0) AI로 보내지 않아요
         self.calls.clear()
-        switch = mock.patch.object(server, "reader_on", lambda: True)
+        switch = mock.patch.dict("os.environ", {server.READER_ENV: ""})          # 기본은 켜짐이에요 (2026-12-05)
         switch.start()
         self.addCleanup(switch.stop)
         with captured() as logs:
@@ -322,8 +323,9 @@ class TitleApi(ServerCase):
         reader = {"who": "아무도몰라야하는독자", "situation": "주말 오후에 쉬고 싶은", "reasons": ["넓은 창가 자리"], "order": ["글차례만의말"]}
         ask = lambda: self.post("/api/title", {"conditions": doc, "request": {"version": "0.1", "title": None, "text": self.TEXT, "reader": reader}})
         with mock.patch.object(ai_draft, "call_llm", fake):
-            self.assertEqual(ask().status_code, 200)
-            with captured() as logs, mock.patch.object(server, "reader_on", lambda: True):
+            with mock.patch.dict("os.environ", {server.READER_ENV: "0"}):
+                self.assertEqual(ask().status_code, 200)
+            with captured() as logs, mock.patch.dict("os.environ", {server.READER_ENV: ""}):
                 r = ask()
         self.assertEqual(r.status_code, 200, r.text)
         self.assertNotIn("<reader>", sent[0]["messages"][0]["content"])           # 꺼져 있으면 보내지 않아요
@@ -336,8 +338,9 @@ class TitleApi(ServerCase):
         """독자 엔진 스위치 (#162): 보관함에서 다시 연 캠페인은 가이드를 다시 읽지 않아서 점검 답에도 표시를 실어요. 꺼져 있으면 답이 지금과 같아요."""
         doc = json.loads((ROOT / "contracts" / "conditions.example.json").read_text(encoding="utf-8"))
         req = json.loads((ROOT / "contracts" / "check-request.example.json").read_text(encoding="utf-8"))
-        off = self.post("/api/check", {"conditions": doc, "request": req})
-        with mock.patch.object(server, "reader_on", lambda: True):
+        with mock.patch.dict("os.environ", {server.READER_ENV: "0"}):
+            off = self.post("/api/check", {"conditions": doc, "request": req})
+        with mock.patch.dict("os.environ", {server.READER_ENV: ""}):
             on = self.post("/api/check", {"conditions": doc, "request": req})
         self.assertEqual((off.status_code, on.status_code), (200, 200))
         self.assertNotIn("reader", off.json())
@@ -348,8 +351,9 @@ class TitleApi(ServerCase):
     def test_extract_says_reader_only_when_the_switch_is_on(self):
         """독자 엔진 스위치 (#155): 꺼져 있으면 가이드 읽기 답이 지금과 같고(reader 칸 없음), 켜면 reader: true가 붙어요."""
         guide = "지어낸 백반집 체험단 안내\n사진은 10장 이상 올려 주세요.\n"
-        off = self.post("/api/extract", {"guide": guide, "ai": False})
-        with mock.patch.object(server, "reader_on", lambda: True):
+        with mock.patch.dict("os.environ", {server.READER_ENV: "0"}):
+            off = self.post("/api/extract", {"guide": guide, "ai": False})
+        with mock.patch.dict("os.environ", {server.READER_ENV: ""}):
             on = self.post("/api/extract", {"guide": guide, "ai": False})
         self.assertEqual((off.status_code, on.status_code), (200, 200))
         self.assertNotIn("reader", off.json())
