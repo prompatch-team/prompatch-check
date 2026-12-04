@@ -1156,8 +1156,30 @@ def banner_unseen(d: Draft, phrase) -> str:
     return ". 맨 위에 체험단 배너 그림을 넣었다면 괜찮아요" if d.banner_top is None and not phrase else ""
 
 
+# 가이드가 맨 위 배너와 협찬 문구를 각각 따로 요구하는지 볼 때 쓰는 말 (우리 기준)
+DISCLOSURE_WORDS = re.compile(r"(?:문구|문장|멘트|글귀)(?!\s*[(\[（]?\s*배너)")       # 글자로 적는 것을 말해요 ("문구(배너)"는 배너예요)
+DISCLOSURE_ASKED = re.compile(r"주세요|주셔야|주십시오|해야|하셔야|바랍니다|부탁|필수|반드시|꼭|넣어|삽입|기재|적어|명시")
+BOTH_ASKED = re.compile(r"둘\s*다|각각|추가로|(?:배너|문구|문장)[와과]\s*함께|(?:배너|문구|문장)[를을은는]?\s*도(?![가-힣])")
+
+
+def banner_asked_apart(c, d) -> bool:
+    """가이드가 배너와 협찬 문구를 각각 따로 요구하는지 (2026-12-04 카티 결정).
+    그럴 때만 배너가 문구를 대신하지 않아요: 배너가 있어도 글에 문구가 없으면 고칠 것이에요.
+    둘 다 넣으라는 말("문구도", "각각", "둘 다")이 있거나, 배너와 다른 줄에서 문구를 글자로 적어 달라고 문장으로 요구했을 때예요.
+    줄 이름뿐인 가이드("협찬 표기" / "협찬 문구(배너)")는 배너가 곧 협찬 표시라서 전처럼 배너만 있어도 돼요. 애매하면 이쪽이에요."""
+    q = c.get("guide_quote") or {}
+    words, asks = q.get("text") or "", getattr(d, "banner_asks", ())
+    if not asks:
+        return False
+    if BOTH_ASKED.search(words) or any(BOTH_ASKED.search(text) for _, _, text in asks):
+        return True
+    apart = any(not (s < q.get("end", 0) and q.get("start", 0) < e) for s, e, _ in asks)
+    return apart and bool(DISCLOSURE_WORDS.search(words) and DISCLOSURE_ASKED.search(words))
+
+
 def rule_disclosure(c, p, d):
     phrase = p.get("phrase")
+    alone = not phrase and not banner_asked_apart(c, d)       # 문구를 정하지 않았고 배너와 문구를 각각 요구하지도 않았을 때만 배너가 문구를 대신해요
     position = p.get("position")
     if position not in (None, "top"):
         return result(c, "hold", "이 위치는 아직 자동으로 못 봐요. 글을 보고 직접 확인해 주세요")
@@ -1173,13 +1195,13 @@ def rule_disclosure(c, p, d):
         return result(c, "kept", f"협찬 문구가 있어요{by_list}{said}", hits[:1])
     if top:
         return result(c, "kept", f"{where_top(top[0])}{by_list}{said}", top[:1])
-    if d.banner_top and not phrase:        # 가이드가 문구를 정하지 않았으면 맨 위 체험단 배너도 대가성 표시예요
+    if d.banner_top and alone:             # 가이드가 문구를 정하지 않았으면 맨 위 체험단 배너도 대가성 표시예요
         return result(c, "kept", BANNER_TOP_NOTE)
-    if d.banner_guess and not phrase:      # 목록에 없는 배너일 수 있어요
+    if d.banner_guess and alone:           # 목록에 없는 배너일 수 있어요
         return result(c, "hold", banner_guess_note(d), hits[:1])
     if hits:
-        return result(c, "missing", f"협찬 문구를 글 맨 앞으로 옮겨 주세요. 지금은 뒤쪽에 있어요{by_list}" + banner_unseen(d, phrase), hits)
-    if not phrase and d.banner_top is None:
+        return result(c, "missing", f"협찬 문구를 글 맨 앞으로 옮겨 주세요. 지금은 뒤쪽에 있어요{by_list}" + banner_unseen(d, not alone), hits)
+    if alone and d.banner_top is None:
         return result(c, "hold", BANNER_UNSEEN + (f". {TITLE_UNKNOWN}" if d.title is None else ""))
     if d.title is None:
         return result(c, "hold", f"본문에서 협찬 문구를 못 찾았어요{by_list}. {TITLE_UNKNOWN}")
@@ -2114,6 +2136,9 @@ def check(conditions: dict, request: dict) -> dict:
     d = Draft(request)
     conds = conditions.get("conditions") or []
     d.exact_words = exact_words(conds)
+    # 가이드가 맨 위 배너를 요구한 줄들 (rule_disclosure가 배너와 문구를 각각 요구했는지 볼 때 써요)
+    d.banner_asks = [(q.get("start", 0), q.get("end", 0), q.get("text") or "") for c in conds if (c.get("params") or {}).get("banner") == "top"
+                     for q in [c.get("guide_quote") or {}]]
     # 본문에서 가이드가 정한 협찬 문구가 있는 자리 (키워드 횟수 결과에 "협찬 문구 안 N번 포함"을 붙일 때 써요)
     d.disclosure_ranges = [(s, s + len(ph)) for c in countable(conds, "disclosure") for ph in [c["params"].get("phrase")]
                            if isinstance(ph, str) and ph.strip() for s in find_all(d.text, ph)]

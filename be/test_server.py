@@ -452,7 +452,9 @@ class Privacy(ServerCase):
         self.assertTrue(all(c.get("source") == "rule" for c in r.json()["conditions"]["conditions"]))
         self.assertEqual(r.json()["form"], "reviewplace")
         general = self.post("/api/extract", {"guide": guide, "ai": False, "form": "general"}).json()   # "바꾸기"에서 일반 가이드
-        self.assertEqual((general["form"], general["conditions"]["conditions"]), (None, []))
+        self.assertIsNone(general["form"])
+        # 고정 칸은 읽지 않아요. 협찬 표시와 글자 수 줄은 어느 가이드에서나 코드가 원문에서 메워요 (2026-12-03, AI를 부르지 않아요)
+        self.assertEqual(sorted((c["type"], c["source"]) for c in general["conditions"]["conditions"]), [("disclosure", "rule"), ("length", "rule")])
 
     @needs_screen
     def test_pages_are_served_but_not_scripts_and_tests(self):

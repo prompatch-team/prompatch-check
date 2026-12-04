@@ -477,6 +477,44 @@ class BannerDisclosure(unittest.TestCase):
         named = {"phrase": "체험단으로 제공받았어요", "position": "top"}
         self.assertEqual(one("disclosure", named, req(self.TEXT, title="교재 후기", banner_top=True))["status"], "missing")
 
+    def test_a_banner_asked_on_another_line_does_not_stand_in_for_the_words(self):
+        """2026-12-04 카티 결정: 가이드가 배너와 협찬 문구를 각각 따로 요구할 때만, 배너가 있어도 글에 문구가 없으면 고칠 것이에요."""
+        banner = {**cond("judgment", {"question": "글 맨 위에 협찬 배너를 넣었는가", "banner": "top"}, countable=False, cid="c1"),
+                  "guide_quote": {"text": "배너를 붙여 주세요", "start": 0, "end": 10}}
+        words = {**cond("disclosure", {"phrase": None, "position": "top"}, cid="c2"), "guide_quote": {"text": "문구도 적어 주세요", "start": 11, "end": 21}}
+        status = lambda conds, request: [r["status"] for r in run(conds, request)["results"]]
+        self.assertEqual(status([banner, words], req(self.TEXT, title="교재 후기", banner_top=True)), ["kept", "missing"])
+        self.assertEqual(status([banner, words], req("업체에서 교재를 제공받아 썼어요.\n" + self.TEXT, title="교재 후기", banner_top=True)), ["kept", "kept"])
+        self.assertEqual(status([banner, words], req(self.TEXT, title="교재 후기", input_mode="text", counts_source="user")), ["hold", "missing"])
+        self.assertNotIn("배너 그림을 넣었다면 괜찮아요", run([banner, words], req(self.TEXT, title="교재 후기", input_mode="text", counts_source="user"))["results"][1]["note"])
+        # 같은 줄에서 나온 두 항목이면 전처럼 배너가 협찬 표시예요
+        same = {**words, "guide_quote": banner["guide_quote"]}
+        self.assertEqual(status([banner, same], req(self.TEXT, title="교재 후기", banner_top=True)), ["kept", "kept"])
+
+    def test_a_banner_that_is_the_disclosure_is_enough_on_its_own(self):
+        """2026-12-04 카티 결정: 배너가 곧 협찬 표시인 가이드에서는 배너만 있어도 "고칠 것"이 뜨지 않아요.
+        줄 이름만 다른 줄에 있거나("협찬 표기" / "협찬 문구(배너)") 문구를 글자로 적으라고 요구하지 않았으면 전처럼 배너가 문구를 대신해요."""
+        pair = lambda banner_line, words_line, same=False: [
+            {**cond("judgment", {"question": "글 맨 위에 협찬 배너를 넣었는가", "banner": "top"}, countable=False, cid="c1"),
+             "guide_quote": {"text": banner_line, "start": 0, "end": len(banner_line)}},
+            {**cond("disclosure", {"phrase": None, "position": "top"}, cid="c2"),
+             "guide_quote": {"text": banner_line if same else words_line, "start": 0 if same else 100, "end": len(banner_line) if same else 100 + len(words_line)}}]
+        status = lambda conds, **kw: [r["status"] for r in run(conds, req(self.TEXT, title="교재 후기", **kw))["results"]]
+        for banner_line, words_line in (("협찬 문구(배너)", "협찬 표기"), ("협찬 배너", "협찬 문구"), ("협찬 배너", "협찬 문구 표기"),
+                                        ("- 받은 배너를 글 맨 위에 넣어 주세요", "- 협찬 표기를 꼭 해 주세요"),          # 표기가 곧 배너일 수 있어요
+                                        ("- 배너는 사진과 함께 맨 위에 넣어 주세요", "협찬 표기")):
+            with self.subTest(banner=banner_line, words=words_line):
+                self.assertEqual(status(pair(banner_line, words_line), banner_top=True), ["kept", "kept"])
+                self.assertEqual(status(pair(banner_line, words_line), banner_top=False), ["hold", "missing"])     # 배너도 문구도 없으면 협찬 표시가 고칠 것이에요 (배너 항목은 그림이라 늘 직접 볼 것)
+                self.assertEqual(status(pair(banner_line, words_line), input_mode="text", counts_source="user"), ["hold", "hold"])   # 글만 붙여 넣으면 배너를 못 봐요
+        # 각각 따로 요구한 가이드: 다른 줄에서 문구를 글자로 적어 달라고 했거나, 둘 다 넣으라는 말이 있어요
+        for banner_line, words_line, same in (("- 받은 배너를 글 맨 위에 넣어 주세요", "※ 협찬 문구를 글 첫 줄에 꼭 적어 주세요 (예: 제품을 제공받아 썼어요)", False),
+                                              ("협찬 배너 필수", "협찬 문구 필수", False),
+                                              ("- 배너도 꼭 넣어 주세요", "협찬 표기", False),
+                                              ("배너와 협찬 문구 둘 다 넣어 주세요", "", True)):
+            with self.subTest(banner=banner_line, words=words_line):
+                self.assertEqual(status(pair(banner_line, words_line, same), banner_top=True), ["kept", "missing"])
+
 
 class Decisions(unittest.TestCase):
     """2026-11-26 카티 결정 (정답지 03~07을 재고 나서 정한 세는 규칙). 1번은 2026-11-27에 바뀌었어요."""

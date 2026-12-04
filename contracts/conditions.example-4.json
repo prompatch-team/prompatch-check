@@ -219,7 +219,7 @@
     {
       "id": "c13",
       "type": "judgment",
-      "label": "자동으로 확인하기 어려운 부분",
+      "label": "자동으로 확인하기 어려운 부분 (글자 수)",
       "countable": false,
       "params": {
         "question": "가이드의 이 부분을 직접 봐 주세요",
