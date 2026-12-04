@@ -36,7 +36,11 @@ class Steps(unittest.TestCase):
         self.assertIn("단계: 제목·미리보기 첫 두 줄·대표 사진", msg)
         self.assertIn("블로거가 고른 까닭: 말이 어색해요", msg)
         self.assertIn(self.old["click"]["title"]["text"], msg.split("<redo>")[1])   # 앞 답과 다르게
-        self.assertEqual(fake.calls[0]["system"], client.cached_system(reader.SYSTEM))   # 같은 지시예요
+        self.assertEqual(fake.calls[0]["system"], client.cached_system(reader.SYSTEM + reader.REDO_RULE))   # 같은 지시 끝에 다시 만들기 한 단락만
+        plain = Fake(answer())
+        run(plain, **REQ)
+        self.assertEqual(plain.calls[0]["system"], client.cached_system(reader.SYSTEM))   # 보통 추천의 지시는 그대로예요
+        self.assertNotIn("<redo>", str(plain.calls[0]))
 
     def test_new_readers_recount_the_sentence_and_keep_reasons(self):
         fake = Fake(answer(readers=[{"who": "시장 상인", "situation": "가게를 오래 비울 수 없는", "when": "장사 사이에", "wants": "빨리 나오는지",
