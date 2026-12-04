@@ -232,6 +232,11 @@ input.title-input:focus { background: var(--c-surface); }
 .opt em { color: var(--c-text-2); font-style: normal; }
 .go .use-ai { font-size: var(--t-sm); max-width: 32em; }
 .samples { margin-top: var(--s-4); }
+/* 점검하기를 누르면 먼저 묻는 칸 (2026-12-04): 세부 항목 점검을 고르고 점검 시작 */
+.ask-ai { flex-basis: 100%; display: grid; gap: var(--s-3); max-width: 40em; padding: var(--s-4); border: 1px solid var(--c-line, #ddd); border-radius: 12px; }
+.ask-ai .ask-title { margin: 0; font-weight: 700; }
+.ask-ai .use-ai { font-size: var(--t-sm); }
+.ask-ai .ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-5); }
 .sample-list { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }
 .sample-list .quiet { background: var(--c-sunken); border-color: var(--c-line); font-weight: 400; }
 .sample-list .quiet:hover { background: var(--c-surface); border-color: var(--c-line-strong); }
