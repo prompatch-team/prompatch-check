@@ -284,8 +284,10 @@ function suggestBox(t, onApply, onTitle = null) {
 // 글 방향 추천 카드 (독자 엔진 첫 판, #155): "더 많이 눌리게" 묶음 맨 위예요. 서버의 스위치가 켜졌을 때만 생겨요.
 // 판정이 아니라서 고칠 것에 넣지 않아요. 가이드가 정한 자리는 추천하지 않고 가이드대로 쓰라고만 해요. 모두 복사만 해요
 // onReader: 누르면 추천을 받는 함수 (+ ok, okBox, warn, got, copy). app.js의 aiReader가 만들어요
-const READER_GRADE = { holds: '성립', tentative: '임시', none: '못 세움' };
-const READER_FROM = { guide: '가이드', memo: '메모', blogger: '내가 적음', guess: '추정' };
+// 안에서 쓰는 이름(가설·성립·임시·못 세움·추정)은 화면에 쓰지 않아요 (#162, docs/plain-words.md)
+const readerFit = x => x.grade === 'holds' ? '잘 맞아요' : x.grade === 'none' ? '방향을 아직 못 잡았어요'
+  : x.links && x.links.search === 'unknown' ? '키워드를 더 적으면 좋아요' : '고를 이유를 가이드에서 더 찾아보면 좋아요';
+const READER_FROM = { guide: '가이드', memo: '내 메모', blogger: '내가 적음', guess: '짐작' };
 const READER_SLOTS = [['title', '제목'], ['first_sentence', '첫 문장'], ['cover_photo', '대표 사진']];
 const readerFrom = s => h('small', { class: 'from', text: READER_FROM[s] || '' });
 function readerResult(r, copy) {
@@ -300,19 +302,21 @@ function readerResult(r, copy) {
       s.note ? h('p', { class: 'hint', text: s.note }) : null);
   };
   const end = r.read_to_end;
+  // 처음에는 글 방향 한 줄과 맞는 정도만 보여 주고, 나머지는 펼쳐서 봐요 (#162)
   return [
-    h('p', { class: 'reader-hypo', id: 'reader-hypo' }, h('small', { class: 'from', text: `가설 · ${READER_GRADE[r.hypothesis.grade]}` }), ' ',
-      r.hypothesis.sentence || '가설을 세우지 못했어요.'),
-    r.failed ? h('p', { class: 'hint', id: 'reader-failed', text: `다시 받아도 못 넘은 것: ${r.failed}` }) : null,
-    h('h3', { text: '읽을 사람' }), h('ul', { class: 'reader-list', id: 'reader-who' }, r.readers.map(x => line(`${x.who} · ${x.situation}`, x.source))),
-    h('h3', { text: '고를 이유' }), h('ul', { class: 'reader-list', id: 'reader-why' }, r.reasons.map(x => line(x.text, x.source))),
-    h('h3', { text: '검색어' }), r.search.words.length ? h('ul', { class: 'reader-list', id: 'reader-words' }, r.search.words.map(x => line(x.word, x.source)))
-      : h('p', { class: 'hint', id: 'reader-words', text: r.search.note || '가이드에 키워드가 없어요.' }),
-    h('h3', { text: '눌리게: 첫 화면' }), h('ul', { class: 'reader-list', id: 'reader-click' }, READER_SLOTS.map(slot)),
-    h('h3', { text: '끝까지 읽히게: 글 차례' }), end.locked ? h('p', { class: 'hint', id: 'reader-order', text: end.note || '가이드대로 써요.' })
-      : h('ol', { class: 'reader-list', id: 'reader-order' }, end.order.map(x => h('li', {}, x.part, h('small', { class: 'why', text: ` ${x.why}` })))),
-    r.to_check.length ? [h('h3', { text: '가서 확인할 것' }), h('p', { class: 'hint', text: '가이드에 없어서 비워 둔 것이에요.' }),
-      h('ul', { class: 'reader-list', id: 'reader-check' }, r.to_check.map(t => h('li', { text: t })))] : null,
+    h('p', { class: 'reader-hypo', id: 'reader-hypo' }, h('small', { class: 'from', text: `글 방향 · ${readerFit(r.hypothesis)}` }), ' ',
+      r.hypothesis.sentence || '글 방향을 잡지 못했어요.'),
+    h('details', { class: 'more reader-more', id: 'reader-more' }, h('summary', { text: '자세히' }), ...tidy(
+      r.failed ? h('p', { class: 'hint', id: 'reader-failed', text: `한 번 더 받아도 남은 것: ${r.failed}` }) : null,
+      h('h3', { text: '읽을 사람' }), h('ul', { class: 'reader-list', id: 'reader-who' }, r.readers.map(x => line(`${x.who} · ${x.situation}`, x.source))),
+      h('h3', { text: '고를 이유' }), h('ul', { class: 'reader-list', id: 'reader-why' }, r.reasons.map(x => line(x.text, x.source))),
+      h('h3', { text: '검색어' }), r.search.words.length ? h('ul', { class: 'reader-list', id: 'reader-words' }, r.search.words.map(x => line(x.word, x.source)))
+        : h('p', { class: 'hint', id: 'reader-words', text: r.search.note || '가이드에 키워드가 없어요.' }),
+      h('h3', { text: '첫 화면' }), h('ul', { class: 'reader-list', id: 'reader-click' }, READER_SLOTS.map(slot)),
+      h('h3', { text: '끝까지 읽히는 글 차례' }), end.locked ? h('p', { class: 'hint', id: 'reader-order', text: end.note || '가이드대로 써요.' })
+        : h('ol', { class: 'reader-list', id: 'reader-order' }, end.order.map(x => h('li', {}, x.part, h('small', { class: 'why', text: ` ${x.why}` })))),
+      r.to_check.length ? [h('h3', { text: '가서 확인할 것' }), h('p', { class: 'hint', text: '가이드에 없어서 비워 둔 것이에요.' }),
+        h('ul', { class: 'reader-list', id: 'reader-check' }, r.to_check.map(t => h('li', { text: t })))] : null)),
     h('p', { class: 'hint', text: '참고용 추천이에요. 가이드가 먼저예요.' }),
   ];
 }

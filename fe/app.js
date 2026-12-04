@@ -59,7 +59,7 @@ const S = {
   photo: { state: 'idle' }, photoDone: null,
   selected: null,
   campaign: null,                   // 보관함에서 고른(또는 방금 넣은) 캠페인
-  reader: null,                     // 글 방향 추천 (독자 엔진, #155): { guide, result }. 이 화면에만 둬요 (기기와 서버에 저장하지 않아요)
+  reader: null,                     // 글 방향 추천 (독자 엔진, #155): { guide, result }. 보관함 캠페인과 같이 이 기기 안에 둬요 (#162). 서버에는 두지 않아요
   draftStale: false,                // 가이드를 고쳐서 초안 칸을 닫았는지 ("가이드가 바뀌었어요" 한 줄을 보여 줘요)
   onboarded: true,                  // 첫 사용 안내를 닫았는지. 저장소에서 읽기 전에는 보이지 않게 true로 시작해요
 };
@@ -89,8 +89,10 @@ function markChanged(skip = new Set()) {
 const currentGuide = () => S.guide.replace(/\r\n?/g, '\n');
 const GUIDE_MAX = 20000;                             // 점검 요청에 같이 보내는 가이드 글의 한도 (be/server.py의 MAX_GUIDE와 같아요)
 // 보관함에 둘 것: 가이드, 읽은 항목, 고친 숫자, 뺀 항목, 지난 결과의 항목별 상태. 내 글은 넣지 않아요
+// 글 방향 추천(#162)은 지금 가이드의 것을 받았을 때만 같이 둬요. 없으면 칸을 넣지 않아서 스위치가 꺼져 있으면 저장이 지금과 같아요
 const savedNow = () => ({ guide: S.readGuide, doc: clone(S.original), form: S.form, full: S.aiState === 'done',
-  edits: clone(S.edits), gone: [...S.gone], last: S.last, product: productNow() });
+  edits: clone(S.edits), gone: [...S.gone], last: S.last, product: productNow(),
+  ...(S.reader && S.reader.guide === S.readGuide ? { reader: S.reader.result } : {}) });
 // 결과가 나올 때마다 "지난 결과"로 기억해요. 보관함에도 적어서, 화면을 닫았다 열어도 "지난번과 달라졌어요"가 나와요
 function keepLast(result) {
   S.last = statuses(result);
@@ -178,13 +180,14 @@ function openSaved(c) {
   const doc = c.doc;
   Object.assign(S, { original: clone(doc), doc: withEdits(doc), dropped: [], form: shownForm(c.form), readGuide: c.guide,
     aiState: c.full ? 'done' : 'failed', aiMsg: '', removed: doc.conditions.filter(x => S.gone.has(sig(x))).map(clone),
-    last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false, picking: false });
+    last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false, picking: false,
+    reader: c.reader ? { guide: c.guide, result: c.reader } : null });      // 받아 둔 글 방향 추천은 AI를 다시 부르지 않고 그대로 보여 줘요 (#162)
   show('input', 'check');
 }
 // 지운 캠페인이 지금 올려 둔 것이면 처음 화면을 비워요
 function forgetSaved(id) {
   if (S.campaign === id) Object.assign(S, { guide: '', campaign: null, doc: null, original: null, readGuide: null, res: null, last: null,
-    changed: null, judged: null, edits: {}, gone: new Set(), aiState: 'idle', aiMsg: '', draftStale: false });
+    changed: null, judged: null, edits: {}, gone: new Set(), aiState: 'idle', aiMsg: '', draftStale: false, reader: null });
   show('input', 'page-title');
 }
 
@@ -771,7 +774,8 @@ function aiTitle() {
   const ask = () => {
     const req = finalRequest();
     return askAi(Api.title, { version: '0.1', title: req.title || null, text: String(S.res.request.draft_text || '').slice(0, 20000),
-      ...(typeof Draft === 'object' ? Draft.productPart(productNow()) : {}), ...(req.title_habit ? { title_habit: req.title_habit } : {}) });
+      ...(typeof Draft === 'object' ? Draft.productPart(productNow()) : {}), ...(req.title_habit ? { title_habit: req.title_habit } : {}),
+      ...(readerForDraft() ? { reader: readerForDraft() } : {}) });      // 받은 글 방향 추천도 초안과 같은 모양으로 실어요 (#162)
   };
   // 가이드 확인 칸 (2026-12-04): 금지로 잡히지 않은 캠페인에서는 눌러야 단추가 켜져요. 초안 칸과 같은 확인이에요.
   // 금지 캠페인에는 확인 칸이 없고, 단추를 누르면 경고(warn)를 먼저 보여 줘요. "알겠습니다"는 초안 칸과 같이 기억해요
@@ -783,7 +787,7 @@ function aiTitle() {
 }
 // 글 방향 추천 (독자 엔진 첫 판, #155): 서버의 스위치가 켜졌을 때만(가이드 읽기 답의 표시) 카드가 생겨요. 꺼져 있으면 null이라 화면이 지금과 같아요.
 // 누를 때만 AI를 불러요. 추천 제목과 같은 확인 칸(제품 이름, 가이드 확인)과 금지 캠페인 경고를 써요. 적은 키워드("키워드 보기")도 같이 보내요.
-// 받은 결과는 이 화면에만 둬요. 기기에 둘지는 아직 정하지 않았어요 (계획 문서 결정 7·11·17)
+// 받은 결과는 보관함 캠페인과 같이 이 기기 안에 둬요 (#162, 2026-12-04 카티 결정). 가이드가 같으면 다시 부르지 않고, 가이드가 바뀌면 새 캠페인이라 다시 받아요
 const readerGuide = () => S.readGuide || currentGuide();
 function aiReader() {
   if (!Api.readerOn() || !S.doc || typeof Draft !== 'object') return null;
@@ -792,6 +796,7 @@ function aiReader() {
   const ask = async () => {
     const got = await askAi(Api.reader, { version: '0.1', ...Draft.productPart(productNow()), ...(words.length ? { keywords: words } : {}) });
     S.reader = { guide, result: got };
+    if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
     return got;
   };
   const ban = () => Draft.banned(S.doc), named = () => !!productNow().trim();
@@ -800,7 +805,7 @@ function aiReader() {
     okBox: (id, on) => [Draft.productBox('reader-product', { product: productNow, setProduct }, on), ban() ? null : Draft.banOkBox(id, on)],
     warn: onOk => (ban() && !Draft.banAck() ? Draft.banWarn(S.doc, 'reader-ban-warn', onOk) : null) });
 }
-// 초안 요청에 싣는 글 방향 추천 (draft-request의 reader): 받은 추천이 지금 가이드의 것일 때만. 읽을 사람 한 명, 고를 이유, 글 차례 (가이드가 정했으면 빈 목록)
+// 초안·추천 제목 요청에 싣는 글 방향 추천 (draft-request·title-request의 reader): 받은 추천이 지금 가이드의 것일 때만. 읽을 사람 한 명, 고를 이유, 글 차례 (가이드가 정했으면 빈 목록)
 function readerForDraft() {
   const r = S.reader && S.reader.guide === readerGuide() ? S.reader.result : null;
   const who = r && r.readers[0];

@@ -613,6 +613,7 @@ mark.example { background: #FFE98A; color: inherit; padding: 0 2px; border-radiu
 .reader-card .reader-hypo { margin: var(--s-1) 0; font-size: var(--t-sm); }
 .reader-card .from, .reader-card .why { color: var(--c-text-2); font-size: var(--t-xs); }
 .reader-card button { margin-left: var(--s-1); }
+.reader-more > summary { font-size: var(--t-sm); color: var(--c-text-2); cursor: pointer; }
 .advice-more > summary { font-size: var(--t-sm); color: var(--c-text-2); cursor: pointer; }
 .bundle { margin: 0 0 var(--s-3); font-size: var(--t-sm); font-weight: 700; color: var(--c-text-2); letter-spacing: .02em; }
 #bundle-advice { margin-top: var(--s-6); padding-top: var(--s-4); border-top: 2px solid var(--c-line-strong); }

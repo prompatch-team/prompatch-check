@@ -1,7 +1,8 @@
 // 캠페인 보관함 (웹과 크롬 확장 같이 써요). 블로거가 넣은 가이드를 캠페인별로 이 기기 안(store.js: 확장 저장소, 웹은 이 브라우저)에 둬요.
 //
 // 지키는 선 (extension/README.md):
-// - 저장하는 것: 캠페인 이름, 가이드 글, 가이드에서 읽은 항목, 마감일, 지난 결과의 항목별 상태(잘 지킴·고칠 것·직접 볼 것), 확인한 제품 이름(#142).
+// - 저장하는 것: 캠페인 이름, 가이드 글, 가이드에서 읽은 항목, 마감일, 지난 결과의 항목별 상태(잘 지킴·고칠 것·직접 볼 것), 확인한 제품 이름(#142),
+//   받은 글 방향 추천(#162. 독자 엔진을 켰을 때만. 캠페인과 같이 지워지고 내보내져요).
 // - 저장하지 않는 것: 내 글(제목·본문). 이 파일은 내 글을 받지도 않아요.
 // - 우리 서버에는 저장하지 않아요. 서버는 지금처럼 요청 때만 받아요.
 // - 마감일이 지나고 KEEP_AFTER_DEADLINE일 뒤에 스스로 지워요. 캠페인마다 지우기 버튼이 있어요.
@@ -87,6 +88,9 @@ const PromPatchVault = (() => {
     fileNote = '파일로 내보냈어요. 가이드가 들어 있으니 다른 사람에게 보내지 마세요.';
     render();
   }
+  // 글 방향 추천(#162)은 화면이 그릴 수 있는 모양일 때만 가져와요
+  const readerOk = r => !!r && r.version === '0.1' && Array.isArray(r.readers) && Array.isArray(r.reasons) && !!r.search && Array.isArray(r.search.words)
+    && !!r.click && !!r.read_to_end && Array.isArray(r.read_to_end.order) && Array.isArray(r.to_check) && !!r.hypothesis;
   // 가져온 캠페인은 아는 칸만 남겨요 (모양이 다르면 버려요)
   function fromFile(c) {
     if (!c || typeof c.id !== 'string' || !/^c[a-z0-9]{4,20}$/.test(c.id) || typeof c.name !== 'string' || typeof c.guide !== 'string'
@@ -94,7 +98,8 @@ const PromPatchVault = (() => {
     return { id: c.id, savedAt: c.savedAt, name: c.name.slice(0, 30), deadline: c.deadline || null, deadlineFrom: c.deadlineFrom === 'manual' ? 'manual' : 'guide',
       guide: c.guide, doc: c.doc, form: typeof c.form === 'string' ? c.form : null, full: !!c.full,
       edits: c.edits && typeof c.edits === 'object' ? c.edits : {}, gone: Array.isArray(c.gone) ? c.gone.filter(g => typeof g === 'string') : [],
-      last: c.last && typeof c.last === 'object' ? c.last : null, ...(typeof c.product === 'string' ? { product: c.product.slice(0, 60) } : {}) };
+      last: c.last && typeof c.last === 'object' ? c.last : null, ...(typeof c.product === 'string' ? { product: c.product.slice(0, 60) } : {}),
+      ...(readerOk(c.reader) ? { reader: c.reader } : {}) };
   }
   // 가져오기: 같은 캠페인은 파일의 것으로 바꾸고, 지울 날이 지난 것은 바로 지워요
   async function importFile(file) {

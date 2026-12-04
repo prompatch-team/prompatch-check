@@ -686,18 +686,46 @@
     const ready = !$('reader-ask').disabled && asked === null;
     $('reader-ask').click();
     await until(() => !!$('reader-hypo'));
-    const shown = $('reader-hypo').textContent.includes('가설 · 임시') && $('reader-who').textContent.includes('근처 직장인 · 점심시간이 짧은')
+    const folded = !!$('reader-more') && !$('reader-more').open && $('reader-more').contains($('reader-who'))      // 처음에는 한 줄만 (#162)
+      && !/가설|성립|임시|못 세움|추정/.test($('reader-card').textContent);                                           // 안에서 쓰는 이름은 화면에 없어요
+    $('reader-more').open = true;
+    const shown = folded && $('reader-hypo').textContent.includes('글 방향 · 키워드를 더 적으면 좋아요') && $('reader-who').textContent.includes('근처 직장인 · 점심시간이 짧은')
       && q('#reader-click [data-slot="title"]').textContent.includes('가이드대로 써요') && !q('#reader-click [data-slot="title"] [data-copy]')
       && q('#reader-click mark.example').textContent === '[예시] 점심이 짧은 날 찾았어요.' && $('reader-words').textContent.includes('넣고 싶은 키워드')
       && all('#reader-order li').length === 2 && all('#reader-check li').length === 2 && !q('#notes #reader-card');
-    ok('글 방향 추천: 꺼져 있으면 카드가 없고, 켜면 더 많이 눌리게 맨 위에 생겨 확인 뒤에만 받으며, 잠긴 자리는 가이드대로·[예시]는 노란색',
+    ok('글 방향 추천: 꺼져 있으면 카드가 없고, 켜면 더 많이 눌리게 맨 위에 생겨 확인 뒤에만 받으며, 처음에는 한 줄만·쉬운 말, 잠긴 자리는 가이드대로·[예시]는 노란색',
       off && placed && ready && shown && !!asked && asked.version === '0.1' && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
     const forDraft = readerForDraft();
     render();
     await settle();
-    ok('받은 추천은 이 화면에만 두고(다시 그려도 그대로), 초안 요청에는 읽을 사람 한 명·고를 이유·글 차례만 실음',
+    await until(() => !!S.campaign && !!VAULT.get(S.campaign) && !!VAULT.get(S.campaign).reader);
+    const saved = VAULT.get(S.campaign);
+    ok('받은 추천은 보관함 캠페인과 같이 이 기기에 두고(다시 그려도 그대로), 초안·제목 요청에는 읽을 사람 한 명·고를 이유·글 차례만 실음 (#162)',
       !!$('reader-hypo') && JSON.stringify(forDraft) === JSON.stringify({ who: '근처 직장인', situation: '점심시간이 짧은', reasons: ['매일 새로 무친 반찬'], order: ['협찬 표시', '반찬 소개'] })
-      && !Object.values(localStorage).some(v => String(v).includes('근처 직장인')));
+      && saved.reader.readers[0].who === '근처 직장인' && saved.guide === S.readGuide);
+    // 보관함에서 다시 열면 AI를 다시 부르지 않고 저장한 카드를 보여 줘요. 가이드가 다른 캠페인에는 그 카드가 따라가지 않아요
+    const calls = { n: 0 };
+    Api.reader = async () => { calls.n++; return fake; };
+    S.reader = null;
+    openSaved(saved);
+    await settle();
+    S.res ? render() : await check();
+    await settle();
+    const reopened = !!$('reader-hypo') && !$('reader-ask') && calls.n === 0;
+    const other = { ...saved, id: 'cother1', guide: saved.guide + '\n다른 줄', reader: undefined };
+    openSaved(other);
+    await check();
+    await settle();
+    const fresh = !$('reader-hypo') && !!$('reader-ask') && readerForDraft() === null;
+    Api.readerOn = realOn;
+    openSaved(saved);
+    await check();
+    await settle();
+    const hiddenOff = !$('reader-card') && readerForDraft() !== null;        // 꺼지면 카드를 그리지 않아요 (둔 것은 지우지 않아요)
+    ok('보관함에서 다시 연 캠페인은 저장한 카드를 다시 부르지 않고 보여 주고, 가이드가 다르면 새로 받으며, 꺼지면 카드가 없음 (#162)',
+      reopened && fresh && hiddenOff);
+    delete VAULT.get(saved.id).reader;                                         // 다른 시험에 남지 않게 지워요
+    await VAULT.keep(saved.id, {});
     Object.assign(S, { reader: null, product: keptProduct });
     Api.readerOn = realOn;
     Api.reader = realReader;

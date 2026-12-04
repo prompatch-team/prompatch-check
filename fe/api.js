@@ -61,6 +61,8 @@ const Api = (() => {
     async check(doc, request, scenarioId) {
       if (live) {
         const result = await post('check', { conditions: doc, request });
+        // 보관함에서 다시 연 캠페인은 가이드를 다시 읽지 않아서, 점검 답에도 스위치 표시가 와요 (#162). 결과에는 남기지 않아요
+        if (result.reader === true) { readerOn = true; delete result.reader; }
         return { result, request: copy(request), doc: copy(doc), exact: true };
       }
       const hit = MOCK.scenarios.find(s => s.id === scenarioId) || MOCK.scenarios[0];
