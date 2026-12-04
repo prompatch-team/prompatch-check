@@ -553,6 +553,25 @@
   }
   ok('예시 모드에서는 "크롬 확장 프로그램 설치"가 보이지 않음 (받을 서버가 없어요)', !$('get-ext') && !$('side-ext'));
   ok('주소(URL) 입력칸이 없음', !q('input[type="url"]'));
+  {
+    // 시험 기간 이용 열쇠 (2026-12-05): 서버가 열쇠를 거절하면 열쇠 칸만 보이고, 맞는 열쇠를 넣으면 이 기기에 두고 원래 화면으로 돌아와요
+    const realUse = Api.useKey;
+    Api.useKey = async k => { if (k !== 'Ab3dEf7h') throw Object.assign(new Error('x'), { status: 403, key: true }); return { need: true, role: 'tester' }; };
+    Object.assign(S, { locked: true, keyMsg: '' });
+    render();
+    const gate = !!$('key-gate') && !$('guide') && $('key-title').textContent === '지금은 시험 기간이라 초대받은 분만 쓸 수 있어요.';
+    $('access-key').value = 'zzzzzzzz';
+    $('key-go').click();
+    const wrong = await until(() => $('access-key-err').textContent.includes('맞지 않아요')) && !!$('key-gate');
+    $('access-key').value = 'Ab3dEf7h';
+    $('key-go').click();
+    const opened = await until(() => !$('key-gate') && !!$('guide')) && S.role === 'tester' && localStorage.getItem('pp.accessKey') === '"Ab3dEf7h"';
+    ok('시험 기간 열쇠: 거절되면 열쇠 칸만 보이고, 틀리면 칸 옆에 알리고, 맞으면 기기에 두고 원래 화면으로', gate && wrong && opened);
+    Api.useKey = realUse;
+    Object.assign(S, { role: null, locked: false });
+    await Store.set({ 'pp.accessKey': null });
+    render();
+  }
   $('check').click();
   await settle();
   ok('빈 칸으로 누르면 무엇이 빠졌는지 칸 옆에 알려 줌 (예시 모드는 묻는 칸 없이 바로)', !$('ask-ai') && S.view === 'input' && $('guide-err').textContent === '가이드를 붙여 넣어 주세요.'
@@ -763,8 +782,8 @@
       reopened && fresh && hiddenOff);
     ok('옛 추천(0.1)은 PromReader 줄과 미리보기 첫 두 줄 없이 그리고, 초안 요청에도 그 칸이 없음 (2026-12-05)', oldShown);
     {
-      // 단계별 확인 시험 (2026-12-05): 참가 번호가 없거나 참여하지 않기로 했으면 카드가 바이트까지 같고 시험 요청도 없어요.
-      // 번호가 있으면 동의를 한 번 묻고, 동의한 뒤에만 카드 묶음마다 좋아요·다시 만들기가 생겨요 (들어오는 길은 좋아요만)
+      // 단계별 확인 시험 (2026-12-05): 열쇠가 없거나 참여하지 않기로 했으면 카드가 바이트까지 같고 시험 요청도 없어요.
+      // 참가 열쇠면 동의를 한 번 묻고, 동의한 뒤에만 카드 묶음마다 좋아요·다시 만들기가 생겨요 (들어오는 길은 좋아요만)
       Api.readerOn = () => true;
       const stepCalls = [], realStep = Api.step;
       let redoAsked = null;
@@ -775,12 +794,12 @@
         next.click.cover_photo = slot('새로 받은 대표 사진 장면');
         return next;
       };
-      Object.assign(S, { tester: null, testerOk: null });
+      Object.assign(S, { role: null, testerOk: null });
       openSaved(saved);
       await check();
       await settle();
       const plain = new XMLSerializer().serializeToString($('reader-card'));
-      Object.assign(S, { tester: '7-abcdef', testerOk: false });
+      Object.assign(S, { role: 'tester', testerOk: false });
       render();
       await settle();
       const declined = new XMLSerializer().serializeToString($('reader-card'));
@@ -791,16 +810,16 @@
       const asking = !!$('step-consent') && !q('#reader-card [data-step]');
       $('step-join').click();
       await until(() => !!q('#reader-card [data-step]'));
-      const joined = stepCalls.length === 1 && stepCalls[0].action === 'join' && stepCalls[0].participant === '7-abcdef' && !$('step-consent')
+      const joined = stepCalls.length === 1 && JSON.stringify(stepCalls[0]) === '{"action":"join"}' && !$('step-consent')
         && all('#reader-card [data-step]').length === 6 && !q('[data-step="path"] [data-redo]') && S.testerOk === true;
       q('[data-like="path"]').click();
       await settle();
-      const liked = JSON.stringify(stepCalls[1]) === JSON.stringify({ participant: '7-abcdef', action: 'like', stage: 'path' });
+      const liked = JSON.stringify(stepCalls[1]) === JSON.stringify({ action: 'like', stage: 'path' });
       q('[data-redo="click"]').click();
       q('[data-step="click"] [data-reason="plain"]').click();
       await until(() => $('reader-card').textContent.includes('새로 받은 대표 사진 장면'));
       const r = redoAsked && redoAsked.redo;
-      const redone = !!r && redoAsked.version === '0.2' && r.stage === 'click' && r.reason === 'plain' && r.participant === '7-abcdef'
+      const redone = !!r && redoAsked.version === '0.3' && r.stage === 'click' && r.reason === 'plain' && !('participant' in r)
         && /^[0-9a-f]{16}$/.test(r.card) && r.keep.version === '0.2' && !('text' in r) && S.reader.redos.click === 1
         && q('[data-redo="click"]').textContent === '다시 만들기 (남은 4번)' && $('reader-more').open
         && JSON.stringify(stepCalls.map(x => x.action)) === '["join","like"]';
@@ -808,14 +827,19 @@
       render();
       await settle();
       const capped = q('[data-redo="click"]').disabled && !q('[data-redo="who"]').disabled;
+      Object.assign(S, { role: 'admin', testerOk: null });                // 관리자 열쇠: 동의를 묻지 않고, 횟수 없이 다시 만들기
+      render();
+      await settle();
+      const admin = !$('step-consent') && q('[data-redo="click"]').textContent === '다시 만들기' && !q('[data-redo="click"]').disabled;
+      Object.assign(S, { role: 'tester', testerOk: true });
       openSaved({ ...saved, id: 'cold02', reader: oldCard });
       await check();
       await settle();
       const oldNone = !!$('reader-hypo') && !q('#reader-card [data-step]');
-      ok('단계별 확인: 번호가 없거나 참여 안 하면 카드가 같고 요청이 없으며, 동의한 뒤에만 좋아요·다시 만들기(단계마다 5번)가 생김',
-        quiet && asking && joined && liked && redone && capped && oldNone);
+      ok('단계별 확인: 열쇠가 없거나 참여 안 하면 카드가 같고 요청이 없으며, 참가 열쇠는 동의한 뒤에만 좋아요·다시 만들기(단계마다 5번), 관리자 열쇠는 묻지 않고 횟수 없음',
+        quiet && asking && joined && liked && redone && capped && admin && oldNone);
       Api.step = realStep;
-      Object.assign(S, { tester: null, testerOk: null });
+      Object.assign(S, { role: null, testerOk: null });
       Api.readerOn = realOn;
     }
     delete VAULT.get(saved.id).reader;                                         // 다른 시험에 남지 않게 지워요
