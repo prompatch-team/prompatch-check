@@ -18,7 +18,7 @@ OTHER_AS_BLOG = {"u04", "u07", "u09", "u12", "u23", "u33"}
 # 꼭 지킬 글자 수가 있는데 항목이 없는 가이드: "1,000자 ↑", "1,000자를 넘겨", 한글 숫자처럼 "N자 이상" 꼴이 아니에요
 LENGTH_MISSED = {"u01", "u08", "u16", "u25", "u31"}
 # 협찬 표시를 요구하는데 항목이 없는 가이드: "문구·표기·배너"라는 말 없이 적었어요 ("협찬 사실 명시", "제공받았다고 밝혀 주세요")
-DISCLOSURE_MISSED = {"u01", "u02", "u03", "u05", "u09", "u11", "u12", "u14", "u23", "u31", "u33", "u35"}
+DISCLOSURE_MISSED = {"u02", "u03", "u05", "u09", "u11", "u12", "u14", "u23", "u31", "u33", "u35"}      # u01은 2026-12-04 밤에 메워요 ("제공받아 쓴 글입니다" 문장을 넣어 달라는 줄)
 # 협찬과 상관없는 배너(행사 배너 등)를 협찬 배너 항목으로 만든 가이드. 12/10 뒤 할 일이에요. 배너 항목은 "고칠 것"으로 나오지 않아요
 OTHER_BANNER = {"u10", "u34"}
 
@@ -72,10 +72,10 @@ class UnseenParts(unittest.TestCase):
         # 배너만 요구하는 가이드("문구는 따로 안 써도 돼요")에는 협찬 문구 항목까지 만들지 않아요
         only_banner = {n for n in kind("required") if TRUTH[n]["banner"] and not TRUTH[n]["disclosure_phrase_asked"]}
         self.assertEqual((len(only_banner), {n for n in only_banner if marked[n][0]}), (2, set()))
-        # 알려진 놓침: 배너와 문구를 둘 다 요구하는 가이드 4개. 문구 줄에 "문구·표기"라는 말이 없어서 코드만으로는 문구 항목이 안 나와요.
-        # AI가 그 줄을 뽑으면 배너 항목과 함께 둘 다 나와요 (ai/test_fill_gaps.py의 test_a_banner_line_and_a_wording_line_make_both_items)
+        # 배너와 문구를 둘 다 요구하는 가이드 4개. 2026-12-04 밤부터 "제공받아 작성한 문장을 넣어 주세요"처럼 문구라는 말 없이 요구해도 둘이 나와요.
+        # 알려진 놓침 둘은 문구 줄에 그런 말도 없어요. AI가 그 줄을 뽑으면 둘 다 나와요 (ai/test_fill_gaps.py의 test_a_banner_line_and_a_wording_line_make_both_items)
         both = {n for n in kind("required") if TRUTH[n]["banner"] and TRUTH[n]["disclosure_phrase_asked"]}
-        self.assertEqual((len(both), {n for n in both if all(marked[n])}), (4, set()))
+        self.assertEqual((len(both), {n for n in both if all(marked[n])}), (4, {"u16", "u21"}))
 
     def test_photo_keyword_and_link_only_from_crowded_lines(self):
         """사진 수·키워드 횟수·링크는 조건이 여럿 든 줄에서만 메워요. 만든 것은 모두 정답과 같아요."""

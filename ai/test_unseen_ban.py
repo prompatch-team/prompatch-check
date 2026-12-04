@@ -12,8 +12,9 @@ from ai import extract as ex
 
 UNSEEN = Path(__file__).resolve().parent.parent / "samples" / "unseen"
 TRUTH = json.loads((UNSEEN / "truth.json").read_text(encoding="utf-8"))
-# 알려진 놓침: 막는 말이 AI를 말한 문장의 다음 문장에 있어요 ("이런 글은 받지 않으니", "그걸로 쓴 글은 사양하겠습니다")
-KNOWN_MISSES = {"u30", "u35"}
+# 알려진 놓침: 막는 말이 AI를 말한 문장의 다음 문장에 있는데, 앞을 가리키는 말이 "그걸로"예요 ("그걸로 쓴 글은 사양하겠습니다")
+# 2026-12-04 밤에 다음 문장을 보게 해서 하나가 줄었어요
+KNOWN_MISSES = {"u35"}
 
 
 class UnseenBan(unittest.TestCase):

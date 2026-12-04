@@ -44,6 +44,12 @@ BANNED = (
     "AI 글쓰기 도구로 뽑은 문장을 붙여 넣은 글은 검수에서 걸러지며 재작성을 요청드립니다.",
     "생성형 AI 서비스가 만든 문장으로 채운 후기는 약정 위반으로 봅니다.",
     "AI 생성 문장이 섞인 글은 수정 요청 대상입니다.",
+    # 2026-12-04 밤: AI라는 말 없이 도구 이름으로 말하는 꼴
+    "대필 업체나 자동 생성 프로그램으로 만든 원고는 받지 않아요",
+    "글쓰기 도구로 뽑아낸 후기는 반려돼요.",
+    # 2026-12-04 밤: 막는 말이 다음 문장(다음 줄까지)에 있고 그 문장이 앞을 가리키거나 주어 없이 바로 막을 때
+    "인공지능으로 쓴 글 얘기도 할게요. 그런 글은 다시 써 달라고 해요.",
+    "후기를 대신 써 주는 글 생성 툴 얘기를 해 둘게요.\n저희는 받지 않아요.",
     # AI와 상관없는 금지지만 같은 문장 60자 안이라 금지로 봐요. 애매하면 금지 쪽이에요 (12/10 뒤에 좁혀요)
     "AI 사용 여부와 관계없이 다른 블로그 글을 복사하는 것은 금지예요.",
 )
@@ -68,6 +74,9 @@ NOT_BANNED = (
     "AI 자동 추천 기능을 써 보고 느낀 점을 적어 주세요",
     "챗봇 상담 기능이 편리했는지 알려 주세요",
     "반려동물 동반 가능, AI 스피커 체험 포함",
+    # 다음 문장의 막는 말이 다른 것을 막을 때, 도구 이름이 상품 기능일 때 (2026-12-04 밤)
+    "AI가 만든 추천 메뉴를 먹어 본 소감을 적어 주세요. 가격 언급은 금지예요.",
+    "자동 작성 기능이 있는 키보드를 써 보고 느낀 점을 적어 주세요",
 )
 
 
@@ -114,7 +123,7 @@ class AiBan(unittest.TestCase):
 
     def test_an_item_the_ai_named_as_a_ban_is_a_ban_too(self):
         """안전망 (2026-12-04 카티 결정): 가이드 문장 규칙이 놓쳐도 AI가 뽑은 항목의 이름·물음이 금지를 말하면 금지예요. 하나라도 금지면 금지."""
-        line = "- 자동 글쓰기 도구로 만든 원고는 받지 않아요"
+        line = "- 사람이 직접 쓰지 않은 원고는 받지 않아요"                          # AI나 도구 이름이 없어요
         guide = f"리뷰 안내\n- 본문 1,000자 이상\n{line}\n"
         at = guide.index(line)
         item = {"type": "judgment", "label": "생성형 AI 사용 금지", "countable": False, "params": {"question": "직접 썼는가"},
@@ -151,7 +160,7 @@ class AiBan(unittest.TestCase):
             self.assertTrue(doc["ai_ban"]["banned"])
             self.assertEqual(doc["ai_ban"]["quotes"][0]["text"], "- 생성형 AI는 글 작성에 이용 불가")
             self.assertEqual([e.message for e in Draft202012Validator(SCHEMA).iter_errors(doc)], [])
-        line = "자동 글쓰기 도구로 만든 원고는 받지 않으니 꼭 직접 써 주세요"
+        line = "사람이 직접 쓰지 않은 원고는 받지 않으니 꼭 직접 써 주세요"
         quiet = f"리뷰 안내\n- 본문 1,000자 이상\n{line}\n"
         named = said("judgment", line, "생성형 AI 사용 금지", question="AI를 쓰지 않고 직접 썼는가")
         doc, _ = ex.build(quiet, {"campaign_type": None, "conditions": [named]})

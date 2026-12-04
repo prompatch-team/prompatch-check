@@ -458,8 +458,12 @@ _AI_USE = (r"사용|이용|활용|작성|생성|제작|쓴|쓰|써|만든|만들
            r"|이미지|사진|그림")
 _BAN = (r"금지|불가|사용하지|쓰지|이용하지|말아|마세요|삼가|청구|반환|제한|페널티|패널티|불이익|안\s*(?:됩|돼|되)|인정(?:되|하|받)?지\s*않|적발"
         r"|반려(?!동물|견|묘|식물)|재작성|다시\s*써|받지\s*않|안\s*받|접수(?:하지|되지)\s*않|걸러|위반|수정\s*요청|사양|(?<![A-Za-z])X(?![A-Za-z])")
+# AI라는 말 없이 글 쓰는 도구를 말하는 꼴 (2026-12-04 밤 카티 결정): "대필", "자동 작성", "글 생성 프로그램", "글쓰기 도구" 같은 말이에요.
+# ponytail: 흔한 도구 이름 꼴만이에요 (우리 기준). "대필"은 사람이 대신 써 주는 것도 막는 말이라 같이 금지로 봐요
+_TOOL = (r"대필|자동\s*(?:작성|생성|글쓰기)|(?:글|문장|원고|후기|리뷰|텍스트|콘텐츠|컨텐츠)\s*(?:자동\s*)?(?:생성|작성|쓰기)\s*(?:프로그램|도구|툴|서비스|앱|사이트)"
+         r"|(?:글쓰기|작문)\s*(?:프로그램|도구|툴|서비스|앱|사이트)")
 _IN_SENTENCE = r"(?:(?![.!?。]\s).)"
-AI_HEAD = re.compile(rf"생성형\s*(?:{_AI})|(?:{_AI})[가-힣]{{0,2}}[\s(]{{0,2}}(?={_AI_USE})", re.I)
+AI_HEAD = re.compile(rf"생성형\s*(?:{_AI})|(?:{_AI})[가-힣]{{0,2}}[\s(]{{0,2}}(?={_AI_USE})|{_TOOL}", re.I)
 BAN_AFTER = re.compile(rf"(?P<between>{_IN_SENTENCE}{{0,60}}?)(?:{_BAN})")
 BAN_BEFORE = re.compile(rf"(?:{_BAN}){_IN_SENTENCE}{{0,12}}$")
 # 허락하는 말은 AI 말 바로 뒤에 붙을 때만 봐요. "수정 요청이 가능하며 불이익이…"처럼 뒤쪽에 나오는 "가능"은 금지 문장이에요
@@ -470,6 +474,14 @@ AI_TEXT = re.compile(r"글|원고|작성|텍스트|문장|포스팅")
 AI_WORD = re.compile(rf"생성형|{_AI}", re.I)
 BAN_WORD = re.compile(_BAN)
 SENTENCE_END = re.compile(r"[.!?。]\s+")
+# 막는 말이 다음 문장에 있는 꼴 (2026-12-04 밤): "AI가 대신 써 준 후기 얘기도 할게요. 그런 글은 다시 써 달라고 해요", 다음 줄의 "저희는 받지 않아요".
+# 다음 문장(다음 줄까지, 문장 둘)에서 서술어로 막는 말이 있고, 그 문장이 앞을 가리키거나("그런", "해당 글") 주어 없이 바로 막을 때만이에요.
+# "AI로 사진을 정리해요. 무단 도용은 금지예요"처럼 다른 것을 막는 문장은 아니에요
+NEXT_BAN = re.compile(r"받지\s*않|안\s*받|다시\s*(?:써|작성)|재작성|반려(?!동물|견|묘|식물)|접수(?:하지|되지)\s*않|인정(?:되|하)지\s*않"
+                      r"|금지(?:합니다|입니다|예요|이에요|돼요|됩니다|해요)|불가(?:합니다|입니다|예요|해요)|(?:사용|이용|활용)하지\s*(?:마|말|않)|쓰지\s*(?:마|말)")
+NEXT_POINT = re.compile(r"그런|이런|그렇게|이렇게|그와\s*같|(?:해당|그|이)\s*(?:글|원고|후기|리뷰|프로그램|도구|툴|서비스)")
+NEXT_BARE = re.compile(r"\s*(?:저희(?:는|도|가)?|이건|그건|이것은|그것은|이\s*역시|절대|모두|전부)?\s*")
+NEXT_SENTENCES = 2
 # 막는 말이 든 제목 줄과 그 밑의 목록
 BAN_HEADING = re.compile(r"금지|불가|안\s*되는|하지\s*말|삼가")
 BAN_HEADING_PLAIN = re.compile(r"사항|항목|목록|다음|아래|[:：]\s*$")     # 글머리표 없는 목록의 제목 줄은 이런 말이 있을 때만
@@ -500,7 +512,18 @@ def _listed_under_ban(lines: list) -> set[int]:
     return listed
 
 
-def _ban_span(text: str, listed: bool) -> tuple[int, int] | None:
+def _next_ban(text: str, head_end: int, next_line: str) -> bool:
+    """AI 말이 든 문장 뒤의 문장 둘(다음 줄까지)에 그 말을 막는 문장이 있는지."""
+    end = SENTENCE_END.search(text, head_end)
+    rest = (text[end.end():] if end else "") + "\n" + next_line
+    for sentence in [s for s in re.split(r"(?<=[.!?。])\s+|\n", rest) if s.strip()][:NEXT_SENTENCES]:
+        m = NEXT_BAN.search(sentence)
+        if m and (NEXT_POINT.search(sentence[:m.start()]) or NEXT_BARE.fullmatch(sentence[:m.start()])):
+            return True
+    return False
+
+
+def _ban_span(text: str, listed: bool, next_line: str = "") -> tuple[int, int] | None:
     """한 줄에서 금지로 걸린 곳 (시작, 끝). AI 말마다 따로 봐요: 앞의 AI 말이 허락이어도 뒤의 AI 말이 금지일 수 있어요."""
     for head in AI_HEAD.finditer(text):
         rest = text[head.end():]
@@ -514,7 +537,7 @@ def _ban_span(text: str, listed: bool) -> tuple[int, int] | None:
         before = BAN_BEFORE.search(text[start:head.start()])
         if before:
             return start + before.start(), head.end()
-        if listed:
+        if listed or _next_ban(text, head.end(), next_line):
             return head.start(), head.end()
     return None
 
@@ -546,7 +569,7 @@ def ai_ban(guide: str, conds: list[dict] | tuple = ()) -> dict:
     lines = _guide_lines(guide if isinstance(guide, str) else "")
     listed = _listed_under_ban(lines)
     for i, (start, _, text) in enumerate(lines):
-        hit = _ban_span(text, i in listed)
+        hit = _ban_span(text, i in listed, lines[i + 1][2] if i + 1 < len(lines) else "")
         if hit is None:
             continue
         # 문장 하나만 실어요: 걸린 곳 앞의 문장 끝부터 뒤의 문장 끝까지. 길면 걸린 곳부터 잘라요
@@ -1152,7 +1175,14 @@ HEAD_MAX = 30                    # 제목 줄로 보는 길이
 SECTION_MAX_LINES = 12           # 이 줄 수 안에 부분의 끝이 안 보이면 부분으로 보지 않아요 (애매하면 블로그 조건으로 남겨요)
 DISCLOSURE_ASK = re.compile(r"공정위\s*(?:문구|표기|배너)|대가성\s*(?:문구|표기)|(?:스폰서|협찬)\s*배너|배너.{0,30}(?:붙여|삽입|첨부|올려)"
                             r"|(?:협찬|광고)\s*(?:문구|표기|표시)")
-PHRASE_ASK = re.compile(r"(?:공정위|대가성|협찬|광고)\s*(?:문구|표기|표시)(?!\s*[(\[]?\s*배너)")       # 글자로 적으라는 말 (배너 얘기가 아닌 것)
+# "협찬받은 글이라는 걸 밝히는 문장은 꼭 넣어 주세요", "광고임을 밝혀 주세요", "제공받았다는 내용을 적어 주세요" (2026-12-04 밤)
+DISCLOSURE_SAY = (r"(?:협찬|광고|대가|제공\s*받|지원\s*받)[^.\n]{0,15}?(?=밝히|밝혀|명시|고지|알려|알리)"     # 하라는 말 앞에서 끝내요 ("밝히지 않아도"를 하지 말라는 줄로 보게)
+                  r"|(?:협찬|광고|대가|제공\s*받|지원\s*받)[^.\n]{0,15}?(?:문장|문구|내용|사실)(?=[^.\n]{0,8}(?:넣|적|써|쓰|기재|포함|남겨))")
+DISCLOSURE_ASK = re.compile(DISCLOSURE_ASK.pattern + "|" + DISCLOSURE_SAY)
+PHRASE_ASK = re.compile(r"(?:공정위|대가성|협찬|광고)\s*(?:문구|표기|표시)(?!\s*[(\[]?\s*배너)|" + DISCLOSURE_SAY)       # 글자로 적으라는 말 (배너 얘기가 아닌 것)
+# 대가를 받고 썼다는 문구 ("구매 금액을 돌려받는 조건으로 작성했어요", "제품을 받아 사용해 보고 쓴 글입니다"). 협찬·제공 낱말이 없어도 협찬 표시예요 (2026-12-04 밤)
+# ponytail: "받아/받는/받고 … 작성/쓴" 꼴만 봐요 (우리 기준). 가이드가 넣으라고 한 문구일 때만 써요
+REWARD_PHRASE = re.compile(r"받(?:아|고|은|는|았|으며|으면서)[^.!?\n]{0,20}?(?:작성|쓴|썼|씁|쓰는)")
 EXAGGERATED = re.compile(r"(?:과장|과대|허위|거짓)[^\n]{0,6}광고")                        # "과장 광고 문구"는 협찬 표시 얘기가 아니에요
 # 협찬 표시를 하지 말라는 줄 ("협찬 표기 없이", "광고 문구 금지", "표기하지 않으셔도"). 빠뜨리지 말라는 줄("누락 금지", "없으면 반려")은 하라는 줄이에요
 TOLD_NOT = r"없이|없어도|금지|불가|불필요|피해|피하|지양|자제|삼가|필요\s*(?:없|하지\s*않)|생략(?:해도|\s*가능)|(?:안|않)\s*(?:해|써|넣어|적어|하셔|쓰셔)도|[가-힣]지\s*(?:않|말|마)"
@@ -1165,8 +1195,13 @@ LENGTH_LINE = re.compile(r"(?P<n>\d[\d,]*)\s*자\s*이상")
 LENGTH_NUMBER = re.compile(r"(?P<n>\d[\d,]*)\s*자")       # AI가 낸 글자 수 항목의 숫자를 그 줄에서 찾을 때 ("1,500자 권장"처럼 "이상"이 없어도 돼요)
 SPACES = ((re.compile(r"(?:공백|띄어쓰기)\s*[을를은는]?\s*(?:제외|빼고|미포함)"), "no"), (re.compile(r"(?:공백|띄어쓰기)\s*[을를은는]?\s*포함"), "yes"))
 LENGTH_FILL_MIN = 300            # 이보다 작은 "N자 이상"은 한 줄 평 같은 다른 글의 숫자일 수 있어서 만들지 않아요 (우리 기준)
-SOFT = re.compile(r"권장|권고|추천|권해|가급적|되도록|가능하면|좋겠|강제[는가]?\s*아니|강제[는가]?\s*아닙|필수[는가]?\s*아니|필수[는가]?\s*아닙")      # 꼭 지킬 숫자가 아니라는 말 (숫자 앞뒤 SOFT_NEAR자 안에서만 봐요)
-SOFT_NEAR = 20
+SOFT = re.compile(r"권장|권고|추천|권해|가급적|되도록|가능하면|좋겠|강제[는가]?\s*아니|강제[는가]?\s*아닙|필수[는가]?\s*아니|필수[는가]?\s*아닙"
+                  r"|쯤|정도|내외|안팎|가량|좋아요|좋습니다|좋을\s*것|정해진\s*(?:건|것은?|게)\s*없|정해\s*두지\s*않|자유|상관\s*없")      # 꼭 지킬 숫자가 아니라는 말
+SOFT_NEAR = 20                   # 숫자 앞에서 보는 길이
+SOFT_FAR = 40                    # 숫자 뒤에서 보는 길이 (다른 숫자, 문장 끝, 쉼표에서 멈춰요. 2026-12-04 밤에 20에서 넓혔어요)
+FIRM = re.compile(r"필수(?![는가]?\s*아니|[는가]?\s*아닙)|반드시|꼭|최소|무조건|미달|미만|[가-힣]야\s*(?:하|합|해|돼|됩)")      # 숫자와 권장 말 사이에 있으면 꼭 지킬 숫자예요
+CLAUSE_END = re.compile(r"[,，]\s")
+NUMBER_UNIT = re.compile(r"\d[\d,]*\s*(?:자|장|회|번|개)")
 # AI가 빠뜨린 사진 수·키워드 횟수·링크 (2026-12-04): 한 줄에 조건이 여럿 든 가이드에서 AI가 하나만 뽑을 때가 있어요.
 # ponytail: 조건 꼴이 둘 이상 든 줄에서만, "N장 이상"·"N회 이상"·"링크 … 첨부" 꼴만 봐요. 조건이 하나뿐인 줄에서 AI가 놓친 것은 메우지 않아요.
 #           넓히려면 AI가 다른 종류(직접 볼 것)로 낸 줄과 겹치지 않게 하는 규칙이 먼저 있어야 해요
@@ -1257,7 +1292,22 @@ def _disclosure_ask(text: str) -> bool:
 
 
 def _soft(text: str, m: re.Match) -> bool:
-    return bool(SOFT.search(text[max(0, m.start() - SOFT_NEAR):m.end() + SOFT_NEAR]))
+    """숫자(m) 옆에 꼭 지킬 숫자가 아니라는 말이 있는지. 앞은 SOFT_NEAR자, 뒤는 SOFT_FAR자까지 보되 다른 숫자와 문장 끝에서 멈춰요.
+    뒤쪽 권장 말보다 먼저 꼭 지킬 말("필수", "꼭")이 나오면 꼭 지킬 숫자예요 ("1,000자 이상 필수, 더 길면 좋아요")."""
+    lo, hi = max(0, m.start() - SOFT_NEAR), min(len(text), m.end() + SOFT_FAR)
+    for o in NUMBER_UNIT.finditer(text):
+        if o.end() <= m.start():
+            lo = max(lo, o.end())
+        elif o.start() >= m.end():
+            hi = min(hi, o.start())
+            break
+    lo = max([lo] + [e.end() for e in SENTENCE_END.finditer(text, lo, m.start())])
+    stops = [s for s in (SENTENCE_END.search(text, m.end(), hi), CLAUSE_END.search(text, m.end(), hi)) if s]      # 뒤쪽은 쉼표에서도 멈춰요 ("…써 주셔야 하고, 사진은 추천 화면…")
+    hi = min(s.start() for s in stops) + 1 if stops else hi
+    if SOFT.search(text[lo:m.start()]):
+        return True
+    after = SOFT.search(text, m.end(), hi)
+    return bool(after) and not FIRM.search(text, m.end(), after.start())
 
 
 def _soft_length(guide: str, line: tuple, n: int) -> dict:
@@ -1290,7 +1340,7 @@ def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
     # ② 협찬 표현이 든 "꼭 넣을 문구"는 협찬 표시예요. 가이드가 예로 든 문구면 문구를 비우고, 자리 말(맨 위 등)이 있으면 담아요
     for c in [c for c in kept if c["type"] == "required_phrase" and c["params"].get("scope") != "title"]:
         phrase, q = c["params"]["phrase"], c["guide_quote"]
-        if not any(term.replace(" ", "") in re.sub(r"\s+", "", phrase) for term in phrases.DISCLOSURE_TERMS):
+        if not any(term.replace(" ", "") in re.sub(r"\s+", "", phrase) for term in phrases.DISCLOSURE_TERMS) and not REWARD_PHRASE.search(phrase):
             continue
         line = _line_of(lines, q["start"]) or q["text"]
         at = line.find(phrase)
@@ -1407,6 +1457,9 @@ def add_notices(guide: str, kept: list[dict], dropped: list[dict], blocks: list[
         span, exact = locate_line(guide, lines, d.get("quote"), line_pairs)
         if exact and any(bs < span[1] and span[0] < be for bs, be in blocks):
             continue                      # 인용이 고정 칸의 줄에 실제로 있으면, 그 줄은 코드가 직접 읽었어요
+        if exact and d.get("code") == SCHEMA_INVALID and d.get("type") in ("required_phrase", "exact_phrase", "disclosure") and any(
+                c["type"] == "disclosure" and c["guide_quote"]["start"] < span[1] and span[0] < c["guide_quote"]["end"] for c in kept):
+            continue                      # 같은 줄에서 협찬 표시 항목이 이미 나왔어요
         key = span or (d.get("type") if d.get("type") in TYPES else None)
         if key in seen or len(seen) >= MAX_NOTICES:
             continue
