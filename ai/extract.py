@@ -1011,15 +1011,24 @@ def apply_fixed(guide: str, kept: list[dict], dropped: list[dict], form: str | N
 # 순서: ① 블로그 글이 아닌 부분(방문 리뷰·영수증 리뷰 등)의 조건을 "원고 밖"으로 옮기고
 #       ② "꼭 넣을 문구"로 나온 협찬 문구를 협찬 표시로 바로잡고
 #       ③ 협찬 표시·글자 수 항목이 하나도 없을 때만 블로그 부분의 줄에서 찾아 만들어요 (source: "rule").
+#          사진 수·키워드 횟수·링크는 조건이 여럿 든 줄에서만 메워요.
+# 애매하면 블로그 조건으로 남겨요 (2026-12-04 카티 결정): 부분의 끝이 분명할 때만 "블로그 글이 아닌 부분"으로 봐요.
 # 실제 가이드 문장은 넣지 않고 낱말로만 찾아요. 낱말과 숫자는 실제 가이드로 잰 우리 기준이에요.
 OTHER_REVIEW = re.compile(r"(?:방문자?|영수증|플레이스|지도)\s*리뷰|구매평")     # ponytail: 새 이름이 나오면 낱말을 더해요 ("방문 후기"는 블로그 글에도 써서 뺐어요)
-BLOG_WORD = re.compile(r"블로그|포스팅|원고")
-BULLET = re.compile(r"[-*•·▶►▷◼■□※★☆✔✅]|\d+[.)]")
+BLOG_WORD = re.compile(r"블로그|포스팅|원고|본문")
+# 줄 맨 앞의 표시: 번호("1.", "2)", "①")와 글자·숫자·괄호·따옴표가 아닌 기호(-, ■, ※, 👉 …)
+BULLET = re.compile(r"\d+[.)]|[①-⑳]|[^\w\s\[\](){}<>\"'“”‘’「」『』【】〈〉《》#@~]+")
+ITEM_MARKS = ("-", "*", "•", "·")    # 목록 항목의 표시. 이 표시가 붙은 줄은 부분의 제목 줄로 보지 않아요
 SENTENCE_TAIL = re.compile(r"[.!?]$|(?:니다|세요|어요|아요|해요|예요|에요)\)?$")
 HEAD_MAX = 30                    # 제목 줄로 보는 길이
-SECTION_MAX_LINES = 12           # ponytail: 다음 제목 줄을 못 찾아도 여기서 끊어요 (끝을 넓게 잡지 않으려고요)
+SECTION_MAX_LINES = 12           # 이 줄 수 안에 부분의 끝이 안 보이면 부분으로 보지 않아요 (애매하면 블로그 조건으로 남겨요)
 DISCLOSURE_ASK = re.compile(r"공정위\s*(?:문구|표기|배너)|대가성\s*(?:문구|표기)|(?:스폰서|협찬)\s*배너|배너.{0,30}(?:붙여|삽입|첨부|올려)"
                             r"|(?:협찬|광고)\s*(?:문구|표기|표시)")
+PHRASE_ASK = re.compile(r"(?:공정위|대가성|협찬|광고)\s*(?:문구|표기|표시)(?!\s*[(\[]?\s*배너)")       # 글자로 적으라는 말 (배너 얘기가 아닌 것)
+EXAGGERATED = re.compile(r"(?:과장|과대|허위|거짓)[^\n]{0,6}광고")                        # "과장 광고 문구"는 협찬 표시 얘기가 아니에요
+# 협찬 표시를 하지 말라는 줄 ("협찬 표기 없이", "광고 문구 금지", "표기하지 않으셔도"). 빠뜨리지 말라는 줄("누락 금지", "없으면 반려")은 하라는 줄이에요
+TOLD_NOT = r"없이|없어도|금지|불가|불필요|피해|피하|지양|자제|삼가|필요\s*(?:없|하지\s*않)|생략(?:해도|\s*가능)|(?:안|않)\s*(?:해|써|넣어|적어|하셔|쓰셔)도|[가-힣]지\s*(?:않|말|마)"
+TOLD_MUST = re.compile(r"누락|빠뜨리|빠트리|빠지|미기재|미표기|미표시|생략\s*(?:하지|금지|불가|시)|없으면|없을\s*(?:시|경우)|않으면|없이\s*[가-힣]+면|안\s*[가-힣]{1,2}면")
 TOP_PLACE = re.compile(r"상단|맨\s*위|맨\s*앞|첫\s*(?:줄|부분|문단|머리)|서두")
 EXAMPLE_BEFORE = re.compile(r"(?:ex|e\.g|예시|예)\s*[.:)]?\s*[\"“”'‘’(\[]*\s*$", re.I)
 EXAMPLE_AFTER = re.compile(r"[\"“”'‘’)\]]*\s*(?:등|[과와]\s*같|같은|처럼)")
@@ -1027,24 +1036,53 @@ BANNER_ASK_LABEL = "협찬 배너 넣기"
 LENGTH_LINE = re.compile(r"(?P<n>\d[\d,]*)\s*자\s*이상")
 SPACES = ((re.compile(r"(?:공백|띄어쓰기)\s*[을를은는]?\s*(?:제외|빼고|미포함)"), "no"), (re.compile(r"(?:공백|띄어쓰기)\s*[을를은는]?\s*포함"), "yes"))
 LENGTH_FILL_MIN = 300            # 이보다 작은 "N자 이상"은 한 줄 평 같은 다른 글의 숫자일 수 있어서 만들지 않아요 (우리 기준)
+SOFT = re.compile(r"권장|권고|추천|권해|가급적|되도록|가능하면|좋겠|강제[는가]?\s*아니|강제[는가]?\s*아닙|필수[는가]?\s*아니|필수[는가]?\s*아닙")      # 꼭 지킬 숫자가 아니라는 말 (숫자 앞뒤 SOFT_NEAR자 안에서만 봐요)
+SOFT_NEAR = 20
+# AI가 빠뜨린 사진 수·키워드 횟수·링크 (2026-12-04): 한 줄에 조건이 여럿 든 가이드에서 AI가 하나만 뽑을 때가 있어요.
+# ponytail: 조건 꼴이 둘 이상 든 줄에서만, "N장 이상"·"N회 이상"·"링크 … 첨부" 꼴만 봐요. 조건이 하나뿐인 줄에서 AI가 놓친 것은 메우지 않아요.
+#           넓히려면 AI가 다른 종류(직접 볼 것)로 낸 줄과 겹치지 않게 하는 규칙이 먼저 있어야 해요
+PHOTO_FILL = re.compile(r"(?:사진|이미지)[^\d\n]{0,12}(?P<n>\d+)\s*장\s*이상")
+KEYWORD_FILL = re.compile(r"키워드[^\d\n]{0,20}(?P<n>\d+)\s*(?:회|번)\s*이상")
+LINK_FILL = re.compile(r"링크[^\n.,]{0,15}(?:첨부|삽입|넣어|포함|걸어|달아|필수)")
+LINK_NOT = re.compile(r"금지|불가|마세요|말아|않")
+
+
+def _lead(text: str) -> tuple[str, str]:
+    """(맨 앞 표시, 표시를 뗀 글자). 번호("1.", "2)", "①")는 모두 "1"로 봐요. 표시가 없으면 ""예요."""
+    m = BULLET.match(text)
+    if not m:
+        return "", text
+    return ("1" if m.group()[0].isdigit() or "①" <= m.group() <= "⑳" else m.group()), text[m.end():].strip()
 
 
 def _is_head(text: str) -> bool:
-    """제목 줄: 짧고, 숫자와 글머리표가 없고, 문장으로 끝나지 않는 줄."""
-    return len(text) <= HEAD_MAX and not re.search(r"\d", text) and not BULLET.match(text) and not SENTENCE_TAIL.search(text)
+    """제목 줄: 짧고, 문장으로 끝나지 않고, 맨 앞 표시(글머리표·번호)를 떼면 숫자가 없는 줄."""
+    bare = _lead(text)[1]
+    return len(text) <= HEAD_MAX and bool(bare) and not re.search(r"\d", bare) and not SENTENCE_TAIL.search(bare)
 
 
 def other_review_spans(lines: list) -> list[tuple[int, int]]:
-    """블로그 글이 아닌 리뷰(방문 리뷰·영수증 리뷰 등)를 다루는 부분들: 그 이름이 든 제목 줄부터 다음 제목 줄 앞까지."""
+    """블로그 글이 아닌 리뷰(방문 리뷰·영수증 리뷰 등)를 다루는 부분들: 그 이름이 든 제목 줄부터 다음 제목 줄 앞까지.
+    제목 줄에는 번호나 ■ 같은 표시가 붙어도 돼요 (목록 표시 "-"가 붙은 줄과, 바로 아랫줄과 표시가 같은 줄은 목록의 한 항목이라 아니에요).
+    다음 제목 줄은 ① 시작한 제목 줄과 표시가 같거나 ② 부분 안의 줄과 표시가 다르거나 ③ 블로그를 말하는 제목 줄이에요.
+    SECTION_MAX_LINES 안에 다음 제목 줄도 가이드의 끝도 안 나오면 부분으로 보지 않아요: 애매하면 블로그 조건으로 남겨요 (2026-12-04)."""
     spans, i = [], 0
     while i < len(lines):
         text = lines[i][2]
-        if not (_is_head(text) and OTHER_REVIEW.search(text) and "블로그" not in text):
+        mark = _lead(text)[0]
+        body = _lead(lines[i + 1][2])[0] if i + 1 < len(lines) else ""
+        if not (_is_head(text) and OTHER_REVIEW.search(text) and "블로그" not in text and mark not in ITEM_MARKS and (not mark or mark != body)):
             i += 1
             continue
+        # 제목 줄에 표시가 있으면, 같은 표시가 붙은 다음 줄은 제목 줄이 아니어도 옆 항목이에요 ("5) 방문자 리뷰" 다음의 "6) …")
+        ends = lambda t: bool(mark and _lead(t)[0] == mark) or (
+            _is_head(t) and (_lead(t)[0] == mark or _lead(t)[0] != body or bool(BLOG_WORD.search(t) and not OTHER_REVIEW.search(t))))
         j = i + 1
-        while j < len(lines) and j - i <= SECTION_MAX_LINES and not _is_head(lines[j][2]):
+        while j < len(lines) and j - i <= SECTION_MAX_LINES and not ends(lines[j][2]):
             j += 1
+        if j < len(lines) and j - i > SECTION_MAX_LINES:
+            i += 1                       # 끝이 안 보여요. 부분으로 보지 않아요
+            continue
         spans.append((lines[i][0], lines[j - 1][1]))
         i = j
     return spans
@@ -1055,7 +1093,7 @@ def _line_of(lines: list, pos: int) -> str:
 
 
 def _not_blog(lines: list, spans: list, pos: int) -> bool:
-    """이 자리가 블로그 글이 아닌 리뷰의 조건인지: 그런 부분 안이거나, 줄이 그 리뷰만 가리킬 때."""
+    """이 자리가 블로그 글이 아닌 리뷰의 조건인지: 그런 부분 안이거나, 줄이 그 리뷰만 가리킬 때 (블로그·본문 같은 말이 같이 있으면 아니에요)."""
     line = _line_of(lines, pos)
     return any(s <= pos < e for s, e in spans) or bool(OTHER_REVIEW.search(line) and not BLOG_WORD.search(line))
 
@@ -1080,6 +1118,19 @@ def move_other_reviews(guide: str, kept: list[dict]) -> None:
             c.update(type="outside_draft", countable=False, params={"what": c["label"]})
 
 
+def _disclosure_ask(text: str) -> bool:
+    """협찬 표시를 하라는 줄인지. 하지 말라는 줄과 과장 광고 얘기는 아니에요. 빠뜨리지 말라는 줄은 하라는 줄이에요."""
+    text = EXAGGERATED.sub("", text)
+    m = DISCLOSURE_ASK.search(text)
+    if not m:
+        return False
+    return not re.match(rf"[^.,\n]{{0,25}}?(?:{TOLD_NOT})", text[m.end():]) or bool(TOLD_MUST.search(text))
+
+
+def _soft(text: str, m: re.Match) -> bool:
+    return bool(SOFT.search(text[max(0, m.start() - SOFT_NEAR):m.end() + SOFT_NEAR]))
+
+
 def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
     lines = _guide_lines(guide)
     spans = other_review_spans(lines)
@@ -1096,26 +1147,58 @@ def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
             continue
         c.update(type="disclosure", params={"phrase": None if example else phrase, "position": "top" if TOP_PLACE.search(line) else None})
     # ③ 메우기: 블로그 부분의 줄에서만 찾아요
-    blog = [ln for ln in lines if not _not_blog(lines, spans, ln[0])]
-    if not any(c["type"] == "disclosure" or c["params"].get("banner") for c in kept):
-        asks = [ln for ln in blog if DISCLOSURE_ASK.search(ln[2]) and len(ln[2]) <= MAX_QUOTE]
-        banners = [ln for ln in asks if "배너" in ln[2]]
-        pool = banners or asks
-        top = next((ln for ln in pool if TOP_PLACE.search(ln[2])), None)
-        if banners:
-            # 배너는 그림이라 글자로 셀 수 없어요. 코드가 읽는 배너 문장(fixed_sentences)과 같은 모양으로 만들어요: 점검에서 늘 지킴 아니면
-            # 판단 보류예요 ("고칠 것"으로 나오지 않아요). 가이드가 자리를 안 적었어도 맨 위 배너로 봐요 (공정위 기준이 글 맨 앞이라서요)
-            kept.append(_rule(guide, top or pool[0], {"type": "judgment", "label": BANNER_ASK_LABEL, "question": "글 맨 위에 협찬 배너를 넣었는가",
-                                                     "banner": "top"}))
-        elif asks:
-            kept.append(_rule(guide, top or pool[0], {"type": "disclosure", "label": "협찬 표시" + (" (글 맨 위)" if top else ""),
-                                                     "position": "top" if top else None}))
+    blog = [ln for ln in lines if not _not_blog(lines, spans, ln[0]) and len(ln[2]) <= MAX_QUOTE]
+    has = lambda kind: any(c["type"] == kind for c in kept)
+    on = lambda ln, kind: any(c["type"] == kind and c["guide_quote"]["start"] < ln[1] and ln[0] < c["guide_quote"]["end"] for c in kept)
+    first = lambda pool: next((ln for ln in pool if TOP_PLACE.search(ln[2])), pool[0])
+    asks = [ln for ln in blog if _disclosure_ask(ln[2])]
+    banners = [ln for ln in asks if "배너" in ln[2]]
+    worded = [ln for ln in asks if PHRASE_ASK.search(EXAGGERATED.sub("", ln[2]))]
+    made_any = has("disclosure") or any(c["params"].get("banner") for c in kept)
+    # 배너 줄과 문구 줄이 따로 있으면 둘 다 만들어요 (2026-12-04 카티 결정): 배너는 직접 볼 것까지, 문구는 글에 없으면 고칠 것이에요.
+    # AI가 배너 줄을 협찬 표시로 읽었으면 그 줄에서 배너 항목을 또 만들지 않아요
+    if banners and not any(c["params"].get("banner") for c in kept) and not any(on(ln, "disclosure") for ln in banners) and (worded or not made_any):
+        # 배너는 그림이라 글자로 셀 수 없어요. 코드가 읽는 배너 문장(fixed_sentences)과 같은 모양으로 만들어요: 점검에서 늘 지킴 아니면
+        # 판단 보류예요 ("고칠 것"으로 나오지 않아요). 가이드가 자리를 안 적었어도 맨 위 배너로 봐요 (공정위 기준이 글 맨 앞이라서요)
+        kept.append(_rule(guide, first(banners), {"type": "judgment", "label": BANNER_ASK_LABEL, "question": "글 맨 위에 협찬 배너를 넣었는가", "banner": "top"}))
+    if worded and not has("disclosure"):
+        line = first(worded)
+        top = bool(TOP_PLACE.search(line[2]))
+        kept.append(_rule(guide, line, {"type": "disclosure", "label": "협찬 표시" + (" (글 맨 위)" if top else ""), "position": "top" if top else None}))
     if not any(c["type"] == "length" and c["countable"] for c in kept):
-        for ln in blog:
-            m = LENGTH_LINE.search(ln[2])
-            if m and LENGTH_FILL_MIN <= _number(m) <= MAX_MIN and len(ln[2]) <= MAX_QUOTE:
-                spaces = next((value for pattern, value in SPACES if pattern.search(ln[2])), None)      # 가이드가 정했을 때만 담아요
-                kept.append(_rule(guide, ln, {"type": "length", "label": f"{_number(m):,}자 이상", "min": _number(m), "count_spaces": spaces}))
+        found = [(ln, m) for ln in blog for m in [LENGTH_LINE.search(ln[2])] if m and LENGTH_FILL_MIN <= _number(m) <= MAX_MIN]
+        must = next(((ln, m) for ln, m in found if not _soft(ln[2], m)), None)
+        if must:
+            ln, m = must
+            spaces = next((value for pattern, value in SPACES if pattern.search(ln[2])), None)      # 가이드가 정했을 때만 담아요
+            kept.append(_rule(guide, ln, {"type": "length", "label": f"{_number(m):,}자 이상", "min": _number(m), "count_spaces": spaces}))
+        elif found and not any(c["guide_quote"]["start"] < found[0][0][1] and found[0][0][0] < c["guide_quote"]["end"] for c in kept):
+            # "권장" 글자 수는 꼭 지킬 숫자로 넣지 않아요 (2026-12-04 카티 결정). 판단 보류("직접 볼 것")로만 보여 줘요. AI에도 묻지 않아요
+            ln, m = found[0]
+            soft = _rule(guide, ln, {"type": "judgment", "label": f"글자 수 {_number(m):,}자 이상 (권장)", "question": f"권장 글자 수({_number(m):,}자 이상)를 채웠는가"})
+            soft["params"]["unverified"] = True
+            kept.append(soft)
+    crowded = [ln for ln in blog if sum(bool(p.search(ln[2])) for p in (LENGTH_LINE, PHOTO_FILL, KEYWORD_FILL, LINK_FILL)) >= 2]
+    if not has("photo_count"):
+        for ln in crowded:
+            m = PHOTO_FILL.search(ln[2])
+            if m and 1 <= _number(m) <= MAX_MIN and not _soft(ln[2], m) and not photo_subject(ln[2]) and not GIF_COUNT.search(ln[2]):
+                video = bool(re.search(r"동영상[을를]?\s*포함", ln[2]))
+                kept.append(_rule(guide, ln, {"type": "photo_count", "label": f"사진 {_number(m)}장 이상", "min": _number(m), **({"include_video": True} if video else {})}))
+                break
+    if not has("keyword_count"):
+        for ln in crowded:
+            m = KEYWORD_FILL.search(ln[2])
+            if m and 1 <= _number(m) <= MAX_MIN and not _soft(ln[2], m):
+                # 어떤 키워드인지는 이 줄만으로 몰라요. 자율 키워드처럼 비워 두고 블로거가 조건표에서 적어요 (그때까지 판단 보류)
+                scope = "title_and_body" if "제목" in ln[2] and "본문" in ln[2] else "body"
+                kept.append(_rule(guide, ln, {"type": "keyword_count", "label": f"키워드 {_number(m)}회 이상", "min": _number(m), "free": True, "scope": scope}))
+                break
+    if not has("link"):
+        for ln in crowded:
+            m = LINK_FILL.search(ln[2])
+            if m and not MAP_LINE.search(ln[2]) and "배너" not in ln[2] and not LINK_NOT.search(ln[2][m.start():]):
+                kept.append(_rule(guide, ln, {"type": "link", "label": "링크 넣기", "min": 1}))
                 break
 
 
