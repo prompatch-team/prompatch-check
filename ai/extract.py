@@ -525,9 +525,10 @@ NAMED_WRITE = re.compile(rf"(?:{_AI})\s*(?:도구|툴|서비스|프로그램)?\s
 NAMED_NOT = re.compile(r"않|아닐|아닌|아님|아니|없이|없음|없을|말\s*것|말기")
 
 
-def _named_ban(cond: dict) -> bool:
+def named_ban(cond: dict) -> bool:
     """AI가 뽑은 항목의 이름·물음이 AI 금지를 말하는지 (안전망). 코드가 만든 항목(source: rule)은 보지 않아요: 틀의 칸 이름일 뿐이에요.
-    막는 말("금지", "불가")이 있거나, AI로 쓰지 말라는 부정 꼴이면 금지예요. 그림만 막는 항목은 아니에요."""
+    막는 말("금지", "불가")이 있거나, AI로 쓰지 말라는 부정 꼴이면 금지예요. 그림만 막는 항목은 아니에요.
+    초안·추천 제목의 AI 요청에서 이런 항목을 빼는 데도 써요 (ai/draft.py의 brief)."""
     if not isinstance(cond, dict) or cond.get("source") == "rule":
         return False
     params = cond.get("params") if isinstance(cond.get("params"), dict) else {}
@@ -555,7 +556,7 @@ def ai_ban(guide: str, conds: list[dict] | tuple = ()) -> dict:
         quotes.append({"text": text[s:e], "start": start + s, "end": start + e})
         if len(quotes) >= MAX_BAN_QUOTES:
             break
-    named = [c for c in conds if _named_ban(c)]
+    named = [c for c in conds if named_ban(c)]
     for c in named:                  # 까닭으로 보여 줄 문장: 그 항목이 가리킨 가이드 문장 (이미 실은 문장과 겹치면 넘어가요)
         q = c.get("guide_quote") if isinstance(c.get("guide_quote"), dict) else {}
         s, e = q.get("start"), q.get("end")

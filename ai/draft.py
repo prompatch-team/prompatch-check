@@ -32,7 +32,7 @@ import re
 from be import engine as rules
 from be import phrases
 
-from . import client
+from . import client, extract
 
 DEFAULT_MODEL = "claude-sonnet-5-5"     # .env의 PROMPATCH_DRAFT_MODEL로 바꿔요
 FALLBACK_MODEL = "claude-haiku-5-5"     # 초안 요청을 거절하면 이 모델로 한 번 더 불러요
@@ -299,10 +299,12 @@ def how(c: dict) -> str | None:
 
 
 def brief(conditions: dict) -> list[dict]:
-    """AI에 보내는 가이드 항목: 이름과 값, 지키는 법. 가이드 문장과 위치는 보내지 않아요. 협찬 문구는 코드가 넣어서 보내지 않아요."""
+    """AI에 보내는 가이드 항목: 이름과 값, 지키는 법. 가이드 문장과 위치는 보내지 않아요. 협찬 문구는 코드가 넣어서 보내지 않아요.
+    AI 금지 항목("AI로 쓴 글이 아닐 것" 등)도 보내지 않아요 (2026-12-04 밤 카티 결정: 경고를 본 뒤 만드는 초안·추천 제목이라 AI가 지킬 항목이 아니에요.
+    점검은 그대로 이 항목을 봐요). 알아보는 규칙은 ai/extract.py의 named_ban 한 곳이에요."""
     out = []
     for c in conditions.get("conditions") or []:
-        if c.get("type") in ("outside_draft", "disclosure"):
+        if c.get("type") in ("outside_draft", "disclosure") or extract.named_ban(c):
             continue
         item = {"id": c.get("id"), "type": c.get("type"), "label": c.get("label"), "params": c.get("params") or {}}
         if how(c):

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
+from ai import draft
 from ai import extract as ex
 from ai.test_extract import said
 
@@ -158,6 +159,36 @@ class AiBan(unittest.TestCase):
         self.assertEqual([e.message for e in Draft202012Validator(SCHEMA).iter_errors(doc)], [])
         doc, _ = ex.build(quiet, {"campaign_type": None, "conditions": []})
         self.assertEqual(doc["ai_ban"], {"banned": False, "quotes": []})
+    def test_draft_and_title_requests_leave_out_the_ban_items(self):
+        """2026-12-04 밤 카티 결정: 금지 캠페인도 경고를 본 뒤 초안·추천 제목을 만들어요. 그때 AI 금지 항목은 AI 요청에 싣지 않아요.
+        알아보는 규칙은 금지 판단의 안전망과 같아요 (named_ban). 다른 항목과 AI가 상품 이름의 일부인 항목은 그대로 가요. AI를 부르지 않아요."""
+        def item(cid, kind, label, **params):
+            return {"id": cid, "type": kind, "label": label, "countable": kind != "judgment", "params": params,
+                    "guide_quote": {"text": label, "start": 0, "end": len(label)}}
+        keep = item("c1", "photo_count", "사진 12장 이상", min=12)
+        speaker = item("c2", "judgment", "AI 스피커 후기를 과장 없이 작성", question="과장 없이 썼는가")
+        bans = [item(f"b{i}", "judgment", label, question=question) for i, (label, question) in enumerate((
+            ("AI로 작성한 글이 아닐 것", "생성형 AI로 쓴 티가 나는 글이 아닌가"),
+            ("직접 작성", "챗GPT 같은 AI를 쓰지 않고 직접 썼는가"),
+            ("생성형 AI 사용 금지", "직접 썼는가")))]
+        doc = {"version": "0.4", "platform": None, "campaign_type": "체험", "conditions": [keep, speaker, *bans]}
+        self.assertEqual([c["label"] for c in draft.brief(doc)], ["사진 12장 이상", "AI 스피커 후기를 과장 없이 작성"])
+        sent = []
+        real = draft.call_llm
+        draft.call_llm = lambda request: (sent.append(request["messages"][0]["content"]), ({"title": "사진 12장 후기", "blocks": []}, None))[1]
+        try:
+            draft.suggest_title(doc, {"version": "0.1", "title": "", "text": "사진 12장 후기"})
+            draft.call_llm = lambda request: (sent.append(request["messages"][0]["content"]), ({"title": "제목", "blocks": [
+                {"kind": "text", "parts": [{"text": "지어낸 문장이에요.", "from": ["example"]}]}]}, None))[1]
+            draft.make(doc, None)
+        finally:
+            draft.call_llm = real
+        self.assertEqual(len(sent), 2)                                   # 추천 제목 한 번, 초안 한 번
+        for content in sent:
+            self.assertIn("사진 12장 이상", content)
+            for word in ("AI로 작성한", "챗GPT", "생성형 AI 사용 금지"):
+                self.assertNotIn(word, content, word)
+
 
 if __name__ == "__main__":
     unittest.main()
