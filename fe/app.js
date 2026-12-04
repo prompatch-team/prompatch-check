@@ -810,8 +810,11 @@ function readerForDraft() {
   const r = S.reader && S.reader.guide === readerGuide() ? S.reader.result : null;
   const who = r && r.readers[0];
   if (!who || !who.who) return null;
+  const t = r.promreader;               // PromReader와 글 꼴 (2026-12-05). 옛 추천에는 없어서 싣지 않아요
   return { who: who.who, situation: who.situation, reasons: r.reasons.map(x => x.text).filter(Boolean),
-    order: r.read_to_end.locked ? [] : r.read_to_end.order.map(x => x.part).filter(Boolean) };
+    order: r.read_to_end.locked ? [] : r.read_to_end.order.map(x => x.part).filter(Boolean),
+    ...(t ? { type: { code: t.code, name: t.name }, layout: t.layout.map(b => ({ part: b.part, chars: b.chars, photos: b.photos })),
+      shots: t.shots.map(s => ({ scene: s.scene, count: s.count })) } : {}) };
 }
 // "자리 보기": 팁 자리를 내 글에 연한 색으로 켜고 그 자리로 가요
 function openTip(i) {
