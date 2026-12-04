@@ -42,6 +42,7 @@
 | `POST /api/event`    | `{"name"}`                                           | 뼈대·초안을 만든 수와 복사한 수만 개수로 세요. 정해진 이름 셋만 받아요 |
 | `POST /api/photos`   | 사진 확인 요청 (`contracts/photo-request`)            | 점검 결과에 덧붙일 조각 (`contracts/photo-result`). 확장에서 AI 확인을 켰을 때만 와요. 사진과 읽은 글자는 남기지 않고, 기록은 사진 수·오류 종류·토큰 수·걸린 시간뿐이에요 (`be/photos.py`, 2026-12-01) |
 | `POST /api/feedback` | `{"consent": true, "kind", "id", "label", "status"}` | 동의했을 때만 조건 이름과 판정을 `be/data/`에 저장                                      |
+| `POST /api/reader-step` | `{"participant", "action": "join"\|"like", "stage"}` | 단계별 확인 시험. 참가 번호가 맞을 때만 숫자·단계·한 일을 `be/data/reader-steps.jsonl`에 (번호는 `python -m be.testers make 1 20`, 표는 `python -m be.testers table`) |
 | `POST /api/timing`   | `{"first_ms", "full_ms", "ai"}`                      | 화면이 잰 시간(숫자만)                                                                  |
 | `GET /api/health`    | -                                                    | `{"ok": true}`                                                                          |
 | `GET /extension.zip` | -                                                    | 크롬 확장 zip. 이 서버 주소가 미리 들어가 있어요. `extension/make.py`와 같은 방식으로 주소마다 한 번만 만들어 메모리에 둬요. 주소는 `PROMPATCH_PUBLIC_URL`, 없으면 요청이 들어온 주소(https만. 내 PC는 http도). 서버에 `extension/`과 `fe/` 폴더가 같이 있어야 해요 |

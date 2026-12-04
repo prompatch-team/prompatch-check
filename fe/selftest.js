@@ -762,6 +762,62 @@
     ok('보관함에서 다시 연 캠페인은 저장한 카드를 다시 부르지 않고 보여 주고, 가이드가 다르면 새로 받으며, 꺼지면 카드가 없음 (#162)',
       reopened && fresh && hiddenOff);
     ok('옛 추천(0.1)은 PromReader 줄과 미리보기 첫 두 줄 없이 그리고, 초안 요청에도 그 칸이 없음 (2026-12-05)', oldShown);
+    {
+      // 단계별 확인 시험 (2026-12-05): 참가 번호가 없거나 참여하지 않기로 했으면 카드가 바이트까지 같고 시험 요청도 없어요.
+      // 번호가 있으면 동의를 한 번 묻고, 동의한 뒤에만 카드 묶음마다 좋아요·다시 만들기가 생겨요 (들어오는 길은 좋아요만)
+      Api.readerOn = () => true;
+      const stepCalls = [], realStep = Api.step;
+      let redoAsked = null;
+      Api.step = async p => { stepCalls.push(p); return { saved: true }; };
+      Api.reader = async (doc, request) => {
+        redoAsked = request;
+        const next = JSON.parse(JSON.stringify(fake));
+        next.click.cover_photo = slot('새로 받은 대표 사진 장면');
+        return next;
+      };
+      Object.assign(S, { tester: null, testerOk: null });
+      openSaved(saved);
+      await check();
+      await settle();
+      const plain = new XMLSerializer().serializeToString($('reader-card'));
+      Object.assign(S, { tester: '7-abcdef', testerOk: false });
+      render();
+      await settle();
+      const declined = new XMLSerializer().serializeToString($('reader-card'));
+      const quiet = plain === declined && !q('#reader-card [data-step]') && !$('step-consent') && stepCalls.length === 0 && redoAsked === null;
+      S.testerOk = null;
+      render();
+      await settle();
+      const asking = !!$('step-consent') && !q('#reader-card [data-step]');
+      $('step-join').click();
+      await until(() => !!q('#reader-card [data-step]'));
+      const joined = stepCalls.length === 1 && stepCalls[0].action === 'join' && stepCalls[0].participant === '7-abcdef' && !$('step-consent')
+        && all('#reader-card [data-step]').length === 6 && !q('[data-step="path"] [data-redo]') && S.testerOk === true;
+      q('[data-like="path"]').click();
+      await settle();
+      const liked = JSON.stringify(stepCalls[1]) === JSON.stringify({ participant: '7-abcdef', action: 'like', stage: 'path' });
+      q('[data-redo="click"]').click();
+      q('[data-step="click"] [data-reason="plain"]').click();
+      await until(() => $('reader-card').textContent.includes('새로 받은 대표 사진 장면'));
+      const r = redoAsked && redoAsked.redo;
+      const redone = !!r && redoAsked.version === '0.2' && r.stage === 'click' && r.reason === 'plain' && r.participant === '7-abcdef'
+        && /^[0-9a-f]{16}$/.test(r.card) && r.keep.version === '0.2' && !('text' in r) && S.reader.redos.click === 1
+        && q('[data-redo="click"]').textContent === '다시 만들기 (남은 4번)' && $('reader-more').open
+        && JSON.stringify(stepCalls.map(x => x.action)) === '["join","like"]';
+      S.reader.redos.click = 5;
+      render();
+      await settle();
+      const capped = q('[data-redo="click"]').disabled && !q('[data-redo="who"]').disabled;
+      openSaved({ ...saved, id: 'cold02', reader: oldCard });
+      await check();
+      await settle();
+      const oldNone = !!$('reader-hypo') && !q('#reader-card [data-step]');
+      ok('단계별 확인: 번호가 없거나 참여 안 하면 카드가 같고 요청이 없으며, 동의한 뒤에만 좋아요·다시 만들기(단계마다 5번)가 생김',
+        quiet && asking && joined && liked && redone && capped && oldNone);
+      Api.step = realStep;
+      Object.assign(S, { tester: null, testerOk: null });
+      Api.readerOn = realOn;
+    }
     delete VAULT.get(saved.id).reader;                                         // 다른 시험에 남지 않게 지워요
     await VAULT.keep(saved.id, {});
     Object.assign(S, { reader: null, product: keptProduct });

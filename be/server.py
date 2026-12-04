@@ -10,6 +10,7 @@ API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. a
 - POST /api/draft     {"conditions": 조건 목록, "request": 초안 요청} → 초안 결과 (AI 말투 초안. 로그인 없이 IP 한도로만 막아요)
 - POST /api/photos    사진 확인 요청(contracts/photo-request) → 점검 결과에 덧붙일 조각(photo-result). 확장에서 AI 확인을 켰을 때만 와요
 - POST /api/feedback  {"consent": true, "kind", "id", "label", "status"} → {"saved": true}
+- POST /api/reader-step  {"participant", "action": "join"|"like", "stage"} → {"saved": true}  (단계별 확인 시험, 참가 번호가 있을 때만)
 - GET  /api/health
 - GET  /extension.zip  크롬 확장 zip (extension/make.py와 같은 방식으로 한 번 만들어 두고 내려줘요. 웹 화면의 "확장 프로그램 받기")
 
@@ -38,7 +39,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from jsonschema import Draft202012Validator
 
-from . import engine, photos, recorded
+from . import engine, photos, recorded, testers
 from .events import log_event, ms
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -691,21 +692,73 @@ async def api_reader(request: Request):
     require_ai_allowed(conditions, req, "reader")             # 가이드 글과 확인 칸을 요청에서 빼요
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 독자 추천을 받을 수 없어요.")
+    redo = req.pop("redo", None)
     if not limiters["reader"].allow(client_ip(request)):
         log_event("limited", route="reader")
         raise Problem(429, f"독자 추천을 너무 자주 받았어요. {READER_RETRY}.")
+    job = redo_job(redo)                          # 참가 번호는 한도를 지난 뒤에 봐요 (번호를 마구 대 보지 못하게)
     started = time.perf_counter()
     try:
-        made = await _in_thread(ai_reader.make, conditions, {**req, "guide_text": guide_text})
+        if job:
+            made = await _in_thread(ai_reader.redo, conditions, {**req, "guide_text": guide_text}, job["keep"], job["stage"], job["reason"])
+        else:
+            made = await _in_thread(ai_reader.make, conditions, {**req, "guide_text": guide_text})
     except ai_client.AIError as why:
         log_event("ai_error", route="reader", code=why.code, ai_ms=ms(started))
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{READER_RETRY}.") from None
     cost = ai_client.cost_krw(ai_reader.last_usage, ai_reader.last_model or "")
     log_event("reader", ai_ms=ms(started), **{**tokens(ai_reader.last_usage), "cost_krw": cost}, model=made["model"],
               tries=ai_reader.last_tries, grade=made["hypothesis"]["grade"], failed=made["failed"] is not None,
-              guide_chars=len(guide_text), readers=len(made["readers"]), reasons=len(made["reasons"]))
+              guide_chars=len(guide_text), readers=len(made["readers"]), reasons=len(made["reasons"]), **({"redo": job["stage"]} if job else {}))
     require_shape("reader-result", made, "독자 엔진 결과")
+    if job:
+        with _redo_lock:
+            _redos[job["key"]] = _redos.get(job["key"], 0) + 1
+        testers.write(job["n"], job["stage"], "regen", job["reason"])
     return made
+
+
+# 단계 다시 만들기 (2026-12-05, 단계별 확인 시험): 참가 번호가 맞을 때만, 카드 하나의 단계마다 다섯 번까지예요
+# ponytail: 횟수는 서버 메모리에만 세요. 서버를 다시 켜면 0부터예요 (시험 기간에는 충분해요). 오래 쓰려면 기록 파일로 세요
+_redos: dict[tuple, int] = {}
+_redo_lock = threading.Lock()
+
+
+def redo_job(redo) -> dict | None:
+    if redo is None:
+        return None
+    n = testers.number(redo["participant"])
+    if n is None:
+        raise Problem(403, "참가 번호를 확인하지 못했어요.")
+    if redo["stage"] not in ai_reader.STAGES:
+        raise Problem(422, "이 단계는 다시 만들 수 없어요.")
+    require_shape("reader-result", redo["keep"], "앞 추천")
+    if redo["keep"]["version"] != ai_reader.VERSION:
+        raise Problem(422, "예전 추천이에요. 추천을 새로 받아 주세요.")
+    key = (n, redo["stage"], redo["card"])
+    with _redo_lock:
+        if _redos.get(key, 0) >= ai_reader.REDO_MAX:
+            raise Problem(429, f"이 단계는 {ai_reader.REDO_MAX}번까지 다시 만들 수 있어요.")
+    return {"n": n, "key": key, "stage": redo["stage"], "reason": redo["reason"], "keep": redo["keep"]}
+
+
+@app.post("/api/reader-step")
+@quiet
+async def api_reader_step(request: Request):
+    """단계별 확인 시험의 기록: 동의(join)와 좋아요(like). 참가 숫자·단계·한 일만 남겨요. 글은 받지 않아요."""
+    data = await body(request)
+    if set(data) - {"participant", "action", "stage"} or data.get("action") not in ("join", "like") \
+            or (data["action"] == "like") != (data.get("stage") in testers.STAGES) or (data["action"] == "join" and "stage" in data):
+        raise Problem(422, "보낸 내용을 읽지 못했어요.")
+    if not limiters["feedback"].allow(client_ip(request)):       # 참가 번호를 보기 전에 세요 (번호를 마구 대 보지 못하게)
+        raise Problem(429, "너무 자주 보냈어요. 조금 뒤에 다시 해 주세요.")
+    n = testers.number(data.get("participant"))
+    if n is None:
+        raise Problem(403, "참가 번호를 확인하지 못했어요.")
+    if not testers.write(n, data.get("stage"), data["action"]):
+        log_event("error", kind="STEPS_FULL", path="/api/reader-step")
+        raise Problem(503, "지금은 받을 수 없어요. 나중에 다시 해 주세요.")
+    return {"saved": True}
 
 
 @app.post("/api/event")

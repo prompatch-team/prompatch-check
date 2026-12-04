@@ -1,4 +1,4 @@
-// 서버와 만나는 곳은 이 파일 하나예요. 화면(app.js)은 Api.extract, Api.check, Api.judge, Api.photos, Api.feedback, Api.draft, Api.reader, Api.event만 불러요.
+// 서버와 만나는 곳은 이 파일 하나예요. 화면(app.js)은 Api.extract, Api.check, Api.judge, Api.photos, Api.feedback, Api.draft, Api.reader, Api.step, Api.event만 불러요.
 //
 // - 서버에서 열었을 때(http, https): 우리 서버의 /api/ 주소만 불러요. 다른 곳으로는 아무것도 보내지 않아요.
 //   가이드와 원고는 점검하려고 우리 서버로 보내고, 서버는 저장하지 않아요.
@@ -104,6 +104,12 @@ const Api = (() => {
     async reader(doc, request) {
       if (!live) throw new Error('예시 모드에서는 글 방향 추천을 받을 수 없어요.');
       return post('reader', { conditions: doc, request }, 60000);
+    },
+
+    // 단계별 확인 시험 (2026-12-05): 참가 번호가 있고 동의한 블로거만. 참가 번호·단계·한 일만 보내요 (글은 보내지 않아요)
+    async step(payload) {
+      if (!live) throw new Error('예시 모드에서는 보낼 수 없어요.');
+      return post('reader-step', payload, 15000);
     },
 
     // 화면에서 일어난 일을 이름 하나로 보내요 (서버는 개수만 세요). 실패해도 화면에는 알리지 않아요

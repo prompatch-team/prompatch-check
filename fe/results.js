@@ -310,7 +310,52 @@ function readerShape(t) {
   ];
 }
 const readerFrom = s => h('small', { class: 'from', text: READER_FROM[s] || '' });
-function readerResult(r, copy) {
+// 단계별 확인 시험 (2026-12-05): 참가 번호가 있는 블로거에게만 카드 묶음마다 "좋아요"와 "다시 만들기"가 생겨요.
+// 번호가 없거나 참여하지 않기로 했으면 steps가 null이라 카드가 전과 같아요. "기타"에는 글칸이 없어요 (글은 받지 않아요)
+const STEP_REASONS = [['fit', '나와 안 맞아요'], ['guide', '가이드와 달라요'], ['plain', '너무 뻔해요'], ['awkward', '말이 어색해요'], ['other', '기타']];
+function stepBar(steps, stage, r, redraw) {
+  if (!steps || !steps.on() || r.version !== '0.2') return null;
+  const msg = h('small', { class: 'hint step-msg' });
+  const like = button('좋아요', 'quiet', async e => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    try { await steps.like(stage); msg.textContent = '좋아요를 남겼어요'; } catch (err) { msg.textContent = err.message; b.disabled = false; }
+  }, { 'data-like': stage });
+  if (stage === 'path') return h('div', { class: 'step-bar', 'data-step': stage }, like, msg);        // 검색어는 코드가 정해서 다시 만들 것이 없어요
+  const left = steps.left(stage);
+  const reasons = h('div', { class: 'step-reasons', hidden: true }, h('small', { class: 'hint', text: '어디가 아쉬웠나요?' }),
+    STEP_REASONS.map(([key, text]) => button(text, 'quiet', async e => {
+      const el = e.currentTarget;
+      reasons.hidden = true;
+      msg.textContent = '다시 만들고 있어요';
+      try { redraw(await steps.redo(stage, key), el); } catch (err) { msg.textContent = err.message; }
+    }, { 'data-reason': key })));
+  const again = button(`다시 만들기 (남은 ${left}번)`, 'quiet', () => { reasons.hidden = !reasons.hidden; }, { 'data-redo': stage, disabled: left <= 0 });
+  return h('div', { class: 'step-bar', 'data-step': stage }, like, again, reasons, msg);
+}
+function stepConsent(steps, redraw, r) {
+  if (!steps || !steps.asking()) return null;
+  const msg = h('small', { class: 'hint' });
+  return h('div', { class: 'step-consent', id: 'step-consent' },
+    h('p', { text: '단계별 확인 시험에 참여할까요?' }),
+    h('p', { class: 'hint', text: '카드마다 좋아요와 다시 만들기를 누를 수 있어요.' }),
+    h('p', { class: 'hint', text: '참가 번호, 단계, 누른 일, 고른 까닭, 시각만 남겨요.' }),
+    h('p', { class: 'hint', text: '가이드, 글, AI가 쓴 글은 남기지 않아요.' }),
+    h('p', { class: 'hint', text: '다시 만들기를 누르면 가이드와 지금 추천이 AI로 가요.' }),
+    button('동의하고 참여해요', 'quiet', async e => {
+      const el = e.currentTarget;
+      try { await steps.join(); redraw(r, el); } catch (err) { msg.textContent = err.message; }
+    }, { id: 'step-join' }),
+    button('참여하지 않아요', 'quiet', async e => { const el = e.currentTarget; await steps.decline(); redraw(r, el); }, { id: 'step-no' }), msg);
+}
+function readerResult(r, copy, steps = null) {
+  const redraw = (got, el) => {                             // 다시 만든 카드를 그 자리에 다시 그리고 "자세히"를 펼쳐 둬요
+    const card = el.closest('#reader-card');
+    card.replaceChildren(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(got, copy, steps)));
+    const more = document.getElementById('reader-more');
+    if (more && steps && steps.on()) more.open = true;
+  };
+  const bar = stage => stepBar(steps, stage, r, redraw);
   const line = (text, src) => h('li', {}, text, ' ', readerFrom(src));
   const slot = ([key, name]) => {
     const s = r.click[key];
@@ -339,20 +384,22 @@ function readerResult(r, copy) {
   // 처음에는 두 줄만 보여요: 맞는 정도와 읽을 사람, 고를 이유 하나. AI가 쓴 긴 문장과 나머지는 펼쳐서 봐요 (#162)
   return [
     t ? readerType(t) : null,
+    stepConsent(steps, redraw, r),
     h('p', { class: 'reader-hypo', id: 'reader-hypo' }, h('small', { class: 'from', text: readerFit(r.hypothesis) }), ' ',
       who && who.who ? `읽을 사람: ${who.who}${who.situation ? ` (${who.situation})` : ''}` : '글 방향을 아직 못 잡았어요.'),
     why && why.text ? h('p', { class: 'reader-lead', id: 'reader-lead' }, `고를 이유: ${why.text}`) : null,
     h('details', { class: 'more reader-more', id: 'reader-more' }, h('summary', { text: '자세히' }), ...tidy(
       t ? readerShape(t) : null,
+      t ? bar('type') : null,
       r.hypothesis.sentence ? h('p', { class: 'hint', id: 'reader-sentence', text: r.hypothesis.sentence }) : null,
       r.failed ? h('p', { class: 'hint', id: 'reader-failed', text: `한 번 더 받아도 남은 것: ${r.failed}` }) : null,
-      h('h3', { text: '읽을 사람' }), h('ul', { class: 'reader-list', id: 'reader-who' }, r.readers.map(x => line(`${x.who} · ${x.situation}`, x.source))),
-      h('h3', { text: '고를 이유' }), h('ul', { class: 'reader-list', id: 'reader-why' }, r.reasons.map(x => line(x.text, x.source))),
+      h('h3', { text: '읽을 사람' }), h('ul', { class: 'reader-list', id: 'reader-who' }, r.readers.map(x => line(`${x.who} · ${x.situation}`, x.source))), bar('who'),
+      h('h3', { text: '고를 이유' }), h('ul', { class: 'reader-list', id: 'reader-why' }, r.reasons.map(x => line(x.text, x.source))), bar('why'),
       h('h3', { text: '검색어' }), r.search.words.length ? h('ul', { class: 'reader-list', id: 'reader-words' }, r.search.words.map(x => line(x.word, x.source)))
-        : h('p', { class: 'hint', id: 'reader-words', text: r.search.note || '가이드에 키워드가 없어요.' }),
-      h('h3', { text: '첫 화면' }), h('ul', { class: 'reader-list', id: 'reader-click' }, READER_SLOTS.map(slot)),
+        : h('p', { class: 'hint', id: 'reader-words', text: r.search.note || '가이드에 키워드가 없어요.' }), bar('path'),
+      h('h3', { text: '첫 화면' }), h('ul', { class: 'reader-list', id: 'reader-click' }, READER_SLOTS.map(slot)), bar('click'),
       h('h3', { text: '끝까지 읽히는 글 차례' }), end.locked ? h('p', { class: 'hint', id: 'reader-order', text: end.note || '가이드대로 써요.' })
-        : h('ol', { class: 'reader-list', id: 'reader-order' }, end.order.map(x => h('li', {}, x.part, h('small', { class: 'why', text: ` ${x.why}` })))),
+        : h('ol', { class: 'reader-list', id: 'reader-order' }, end.order.map(x => h('li', {}, x.part, h('small', { class: 'why', text: ` ${x.why}` })))), bar('order'),
       r.to_check.length ? [h('h3', { text: '가서 확인할 것' }), h('p', { class: 'hint', text: '가이드에 없어서 비워 둔 것이에요.' }),
         h('ul', { class: 'reader-list', id: 'reader-check' }, r.to_check.map(t => h('li', { text: t })))] : null)),
     h('p', { class: 'hint', text: '참고용 추천이에요. 가이드가 먼저예요.' }),
@@ -361,7 +408,7 @@ function readerResult(r, copy) {
 function readerCard(onReader) {
   const box = h('div', { class: 'suggest reader-card', id: 'reader-card' });
   const done = onReader.got();
-  if (done) { box.append(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(done, onReader.copy))); return box; }
+  if (done) { box.append(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(done, onReader.copy, onReader.steps))); return box; }
   const hint = h('p', { class: 'hint', id: 'reader-hint', text: '누가 왜 고를지, 어떻게 눌리고 끝까지 읽힐지 추천해요.' });
   const ask = button('글 방향 추천 받기', 'quiet', async e => {
     const btn = e.currentTarget;
@@ -373,7 +420,7 @@ function readerCard(onReader) {
     hint.textContent = '추천을 받고 있어요';
     try {
       const got = await onReader();
-      box.replaceChildren(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(got, onReader.copy)));
+      box.replaceChildren(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(got, onReader.copy, onReader.steps)));
     } catch (err) { hint.textContent = err.message || '추천을 받지 못했어요'; btn.disabled = false; }
   }, { id: 'reader-ask', disabled: !onReader.ok() });
   box.append(hint, ...tidy(onReader.okBox('reader-ban-ok', () => { ask.disabled = !onReader.ok(); })), ask,
