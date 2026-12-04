@@ -879,7 +879,7 @@ class ResultGroups(unittest.TestCase):
         self.assertIn("(BASIS_TAGS[r.rule_id] || []).some(t => t.startsWith('우리 기준')) ? 'ours' : 'official';", results)
         tags = results[results.index("const BASIS_TAGS = {"):results.index("const tagRow")]
         ours = sorted(m.group(1) for m in re.finditer(r"\b(p\d+): \[[^\]]*우리 기준", tags))
-        self.assertEqual(ours, ["p10", "p3", "p4", "p5", "p7", "p8", "p9"])          # p9는 이름표만 우리 기준이고 묶음은 "AI 초안 예시"예요
+        self.assertEqual(ours, ["p10", "p11", "p3", "p4", "p5", "p7", "p8", "p9"])          # p9는 이름표만 우리 기준이고 묶음은 "AI 초안 예시"예요
         for rule in ours:                                                          # 서버의 설명도 우리 기준이라고 말해요
             self.assertIn("우리 기준", engine.BASIS[rule] + (ROOT / "be" / "engine.py").read_text(encoding="utf-8"), rule)
         view = app[app.index("function viewResult()"):]

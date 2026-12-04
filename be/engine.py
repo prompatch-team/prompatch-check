@@ -84,6 +84,9 @@ BASIS = {
     "p10": "네이버 콘텐츠 작성 가이드(2026-05-26) \"반복적인 키워드 나열\" … \"걸러질 가능성이 높습니다\", "
            "네이버 검색 공식블로그(2016) \"제목은 글의 내용을 대표할 수 있는, 명확하고 간결한 것이 좋습니다.\"",
     "p9": "우리 기준, 공식 근거 아님: PromPatch AI 초안이 블로거가 자기 경험으로 바꿔 쓸 자리에 붙인 [예시] 표시가 남아 있어요 (2026-12-02 카티 결정)",
+    "p11": "공정위 추천보증심사지침(2024-12-01 시행) 예시 \"추천글을 작성한 후, 구매대금을 환급받는 경우\", "
+           "공정위 안내서 Q&A(2025-12-02) \"경제적 이해관계를 표시해야 합니다.\" "
+           "직접 샀다는 말을 짚는 것은 우리 기준이에요(공식 근거 아님). 사실일 수 있어서 막지 않고 직접 보게 해요 (2026-12-03 카티 결정)",
     "p7": "우리 기준, 공식 근거 아님: 체험단 가이드에 생성형 AI 이용을 막는 안내가 흔해요(레뷰 등). \"AI 활용\" 표시가 네이버가 붙이는 것인지는 확인 필요",
 }
 PATTERN_NOTE = "네이버·공정위가 불리하다고 밝힌 패턴이에요"     # p1 (근거가 둘 다)
@@ -1633,6 +1636,31 @@ def copied_spans(guide: str, d, conds: list[dict]) -> list[tuple[int, int]]:
     return [(at[a], at[b - 1] + 1) for a, b in runs if (b - a) - sum(wanted[a:b]) > COPY_CHARS]
 
 
+# ── p11: 사고 나서 돌려받는 캠페인의 "직접 샀다"는 말 (2026-12-03 카티 결정 20·21·22) ──────────────────
+def payback_quotes(conds: list[dict]) -> list[dict]:
+    """사고 나서 돌려받는 캠페인이면 그렇게 본 가이드 문장들 (조건의 인용에서 찾아요). 아니면 빈 목록.
+    점검은 가이드 원문을 못 봐요. 가이드를 읽는 코드(ai/extract.py의 add_payback)가 그 줄을 "원고 밖" 항목으로 실어 줘요.
+    낱말 규칙은 be/phrases.py 한 곳에 있어요 (payback)."""
+    quotes = [q for c in conds for q in (c.get("guide_quote"), *(c.get("extra_quotes") or [])) if isinstance(q, dict)]
+    return [q for q in quotes if phrases.payback(q.get("text"))]
+
+
+def p11(conds, d):
+    """돌려받는 캠페인의 글에 직접 샀다는 말이 있으면 "직접 볼 것"으로 알려요. 늘 판단 보류예요 (막지 않아요: 사실일 수 있어요).
+    돌려받는 캠페인이 아니거나 그런 말이 없으면 결과에 넣지 않아요.
+    공식 근거로 말하는 것은 "돌려받는 글도 협찬 표시가 필요해요"까지예요 (2026-12-04 카티 결정). 직접 샀다는 말을 짚는 것은 우리 기준이에요."""
+    if not payback_quotes(conds):
+        return None
+    spans = [span("title", m.start(), m.end()) for m in phrases.BOUGHT.finditer(d.title or "")] \
+        + [body_span(m.start(), m.end()) for m in phrases.BOUGHT.finditer(d.text)]
+    if not spans:
+        return None
+    return principle("p11", "직접 샀다는 말", "hold",
+                     f"가이드에 사고 나서 돌려받는다는 안내가 있어요. 공정위는 돌려받는 글도 협찬 표시를 하라고 안내해요. "
+                     f"글에 직접 샀다는 말이 {len(spans)}곳 있어요. "
+                     "협찬 표시와 함께 읽어도 괜찮은지 직접 봐 주세요. 우리 기준이에요", spans)
+
+
 EXAMPLE_TAG = "[예시]"          # AI 초안의 예시 문장 표시 (ai/draft.py의 EXAMPLE_MARK)
 
 
@@ -2173,6 +2201,9 @@ def check(conditions: dict, request: dict) -> dict:
     left_over = p9(d)
     if left_over:                                     # [예시] 표시가 남았을 때만 (없으면 결과가 지금과 같아요)
         principles.append(left_over)
+    bought = p11(conds, d)
+    if bought:                                        # 돌려받는 캠페인의 글에 직접 샀다는 말이 있을 때만 (없으면 결과가 지금과 같아요)
+        principles.append(bought)
     if d.flat:
         flat_holds(conds, results, principles, d)
     # 링크 위치처럼 여러 항목이 같은 위치 객체를 나눠 쓰기도 해요. 객체마다 한 번만 바꿔요.
