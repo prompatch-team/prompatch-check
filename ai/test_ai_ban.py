@@ -122,8 +122,18 @@ class AiBan(unittest.TestCase):
         self.assertEqual(ex.ai_ban(guide, [item]), {"banned": True, "quotes": [item["guide_quote"]]})      # 까닭은 그 항목이 가리킨 가이드 문장
         asked = {**item, "label": "직접 작성", "params": {"question": "챗GPT 같은 AI를 쓰지 않고 직접 썼는가"}}
         self.assertTrue(ex.ai_ban(guide, [asked])["banned"])                           # 물음이 말해도 금지예요
+        # 2026-12-04 밤 카티 결정: 막는 낱말이 없어도 이름이 "AI로 쓰지 말라"는 부정 꼴이면 금지예요 (AI가 항목 이름을 이렇게 지어요)
+        for label in ("AI로 쓴 글이 아닐 것", "챗봇으로 쓰지 않음", "AI 도구 문장을 그대로 붙여 넣지 않음", "AI 생성 문장 없이 사람이 작성",
+                      "인공지능으로 쓴 글이 아닌지", "챗GPT가 대신 쓴 글이 아님"):
+            with self.subTest(label=label):
+                self.assertTrue(ex.ai_ban(guide, [{**item, "label": label}])["banned"])
+                self.assertTrue(ex.ai_ban(guide, [{**item, "label": "직접 작성", "params": {"question": label}}])["banned"])
         for not_a_ban in ({**item, "source": "rule"},                                 # 코드가 만든 항목의 이름(틀의 칸 이름)은 보지 않아요
                           {**item, "label": "AI로 만든 이미지 사용 금지"},              # 그림만 막는 항목
+                          {**item, "label": "AI 생성 이미지를 넣지 않음"},              # 부정 꼴이어도 그림만 말하면 아니에요
+                          {**item, "label": "AI 스피커 후기를 과장 없이 작성"},         # AI가 상품 이름의 일부예요
+                          {**item, "label": "AI 추천 기능을 과장하지 않음"},
+                          {**item, "label": "AI로 쓴 글도 괜찮음"},                     # 부정하는 말이 없어요
                           {**item, "label": "AI 검색에 실리게 쓰기"}, "엉뚱한 값"):
             with self.subTest(item=not_a_ban):
                 self.assertFalse(ex.ai_ban(guide, [not_a_ban])["banned"])

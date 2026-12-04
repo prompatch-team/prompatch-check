@@ -517,12 +517,22 @@ def _ban_span(text: str, listed: bool) -> tuple[int, int] | None:
     return None
 
 
+# AI가 뽑은 항목 이름의 부정 꼴 (2026-12-04 밤 카티 결정): "AI로 작성한 글이 아닐 것", "챗봇으로 쓰지 않음", "AI 생성 문장 없이 사람이 작성".
+# AI 말 바로 뒤에 글을 쓴다는 말이 붙고(도구·조사만 사이에), 이름 어딘가에 부정하는 말이 있을 때예요.
+# "AI 스피커 후기를 과장 없이 작성"처럼 AI가 상품 이름의 일부인 이름은 아니에요.
+NAMED_WRITE = re.compile(rf"(?:{_AI})\s*(?:도구|툴|서비스|프로그램)?\s*(?:으로|로|가|이|를|을|에게|한테)?\s*(?:자동\s*|대신\s*)?"
+                         r"(?:작성|생성|쓴|쓰|써|만든|만들|대필|문장|글|원고)", re.I)
+NAMED_NOT = re.compile(r"않|아닐|아닌|아님|아니|없이|없음|없을|말\s*것|말기")
+
+
 def _named_ban(cond: dict) -> bool:
-    """AI가 뽑은 항목의 이름·물음이 AI 금지를 말하는지 (안전망). 코드가 만든 항목(source: rule)은 보지 않아요: 틀의 칸 이름일 뿐이에요."""
+    """AI가 뽑은 항목의 이름·물음이 AI 금지를 말하는지 (안전망). 코드가 만든 항목(source: rule)은 보지 않아요: 틀의 칸 이름일 뿐이에요.
+    막는 말("금지", "불가")이 있거나, AI로 쓰지 말라는 부정 꼴이면 금지예요. 그림만 막는 항목은 아니에요."""
     if not isinstance(cond, dict) or cond.get("source") == "rule":
         return False
     params = cond.get("params") if isinstance(cond.get("params"), dict) else {}
-    return any(isinstance(t, str) and AI_WORD.search(t) and BAN_WORD.search(t) and not (AI_IMAGE.search(t) and not AI_TEXT.search(t))
+    return any(isinstance(t, str) and AI_WORD.search(t) and not (AI_IMAGE.search(t) and not AI_TEXT.search(t))
+               and (BAN_WORD.search(t) or (NAMED_WRITE.search(t) and NAMED_NOT.search(t)))
                for t in (cond.get("label"), params.get("question"), params.get("what")))
 
 
