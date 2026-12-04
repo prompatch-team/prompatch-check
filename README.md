@@ -6,7 +6,7 @@
 체험단 블로거가 원고를 내기 전에, 광고주 가이드의 조건을 지켰는지 **조건별 숫자와 원문 위치**로 보여 주는 서비스예요.
 빠진 것을 정확히 보여 주고, 초안은 가이드에 맞춰 만들되 경험 부분은 [예시]로 채워 블로거가 자기 경험으로 바꿔 쓰게 해요.
 
-PRE-SOMA 부산 PromPatch 팀 저장소예요. 제품 이슈는 이 저장소의 [Issues](https://github.com/prompatch-team/prompatch-check/issues)에 있어요. [prompatch-common](https://github.com/prompatch-team/prompatch-common)에는 닫힌 이슈 기록만 남아 있어요.
+PRE-SOMA 부산 PromPatch 팀 저장소예요. 제품 이슈는 이 저장소의 [Issues](https://github.com/prompatch-team/prompatch-check/issues)에 있어요.
 
 ## 구조
 
