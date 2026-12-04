@@ -1820,9 +1820,9 @@ class HunCheck(unittest.TestCase):
         self.assertEqual(rule(plain, "p3")["status"], "hold")
 
     def test_banner_item_uses_the_same_banner_as_the_principle(self):
-        """가이드의 "스폰서 배너 최상단" 항목(params.banner)은 원칙 점검 p1과 같은 배너 판정을 써요. 못 찾아도 고칠 것은 아니에요."""
-        banner = {"id": "c1", "type": "judgment", "label": "스폰서 배너를 본문 최상단에", "countable": False, "source": "rule",
-                  "params": {"question": "본문 맨 위에 스폰서 배너를 넣었는가", "banner": "top"},
+        """가이드의 체험단 배너 최상단 항목(params.banner)은 원칙 점검 p1과 같은 배너 판정을 써요. 못 찾아도 고칠 것은 아니에요."""
+        banner = {"id": "c1", "type": "judgment", "label": "체험단 배너를 본문 최상단에", "countable": False, "source": "rule",
+                  "params": {"question": "본문 맨 위에 체험단 배너를 넣었는가", "banner": "top"},
                   "guide_quote": {"text": "스폰서 배너는 본문 최상단에", "start": 0, "end": 14}}
         body = "[사진]\n\n주말에 다녀왔어요.\n\n창가 자리가 넓었어요."
         found = run(banner, req(body, banner_count=1, banner_top=True))
@@ -1836,7 +1836,7 @@ class HunCheck(unittest.TestCase):
         self.assertEqual(pasted["results"][0]["status"], "hold")
         self.assertIn("글만 붙여 넣으면 못 봐요", pasted["results"][0]["note"])
         # 표시가 없는 셀 수 없는 조건은 지금처럼 직접 볼 것이에요
-        other = dict(banner, params={"question": "본문 맨 위에 스폰서 배너를 넣었는가"})
+        other = dict(banner, params={"question": "본문 맨 위에 체험단 배너를 넣었는가"})
         self.assertEqual(run(other, req(body, banner_count=1, banner_top=True))["results"][0]["status"], "hold")
 
     def test_outside_links_say_what_was_left_out(self):
@@ -2003,10 +2003,10 @@ class BannerGuessAndGifCount(unittest.TestCase):
         self.assertNotIn("네이버 밖 주소", rule(found, "p1")["note"])
         pasted = run([], req(self.BODY, input_mode="text", counts_source="user", title="주말 브런치 후기", banner_candidate_host="banner.example.invalid"))
         self.assertNotIn("네이버 밖 주소", rule(pasted, "p1")["note"])
-        # 가이드의 협찬 항목(문구를 정하지 않음)과 스폰서 배너 항목도 같은 안내예요
+        # 가이드의 협찬 항목(문구를 정하지 않음)과 체험단 배너 항목도 같은 안내예요
         loose = cond("disclosure", {"phrase": None, "position": "top"}, cid="c1")
-        banner = {"id": "c2", "type": "judgment", "label": "스폰서 배너를 본문 최상단에", "countable": False, "source": "rule",
-                  "params": {"question": "본문 맨 위에 스폰서 배너를 넣었는가", "banner": "top"}, "guide_quote": {"text": "스폰서 배너는 본문 최상단에", "start": 0, "end": 14}}
+        banner = {"id": "c2", "type": "judgment", "label": "체험단 배너를 본문 최상단에", "countable": False, "source": "rule",
+                  "params": {"question": "본문 맨 위에 체험단 배너를 넣었는가", "banner": "top"}, "guide_quote": {"text": "스폰서 배너는 본문 최상단에", "start": 0, "end": 14}}
         both = run([loose, banner], req(self.BODY, banner_candidate_host="banner.example.invalid", **base))
         self.assertEqual([r["status"] for r in both["results"]], ["hold", "hold"])
         for r in both["results"]:

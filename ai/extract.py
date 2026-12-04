@@ -315,7 +315,7 @@ PARAMS = {
         "position": _choice(rc, "position", ("top",), None),
     },
     "outside_draft": lambda rc: {"what": _short(rc, "what") or _short(rc, "label") or "원고 밖 조건"},
-    # banner: 코드가 읽은 스폰서 배너 문장에만 붙어요 (AI 답의 banner는 _build가 떼요)
+    # banner: 코드가 읽은 체험단 배너 문장에만 붙어요 (AI 답의 banner는 _build가 떼요)
     "judgment": lambda rc: {"question": _need(_short(rc, "question") or _short(rc, "label"), "물음"),
                             **({"banner": "top"} if rc.get("banner") == "top" else {})},
 }
@@ -1053,7 +1053,7 @@ FORM_READERS.update({"reviewplace": _reviewplace, "revu": _revu, "gangnam": _gan
 # 바로 아래의 괄호 줄(블로그 밖 SNS에 쓸 때의 안내)과 "ex." 예시 줄도 같은 칸으로 가려요 (블로그 원고 조건이 아니에요).
 # 리뷰플레이스의 "공정위 대가성 문구 … 상단" 줄은 이미 _reviewplace가 읽어요. 실제 가이드 문장은 넣지 않고 낱말로만 찾아요.
 BANNER_TOP = re.compile(r"스폰서\s*배너.{0,30}(최상단|맨\s*위|상단)")
-BANNER_LABEL = "스폰서 배너를 본문 최상단에"
+BANNER_LABEL = "체험단 배너를 본문 최상단에"
 
 
 def fixed_sentences(lines: list) -> list:
@@ -1066,7 +1066,7 @@ def fixed_sentences(lines: list) -> list:
                 break
             last = nxt
         # banner: "top" = 엔진이 원칙 점검과 같은 배너 판정으로 보는 항목이에요 (2026-12-01. AI에는 묻지 않아요)
-        return [({"type": "judgment", "label": BANNER_LABEL, "question": "본문 맨 위에 스폰서 배너를 넣었는가", "banner": "top"},
+        return [({"type": "judgment", "label": BANNER_LABEL, "question": "본문 맨 위에 체험단 배너를 넣었는가", "banner": "top"},
                  lines[i], (start, last[1]))]
     return []
 

@@ -815,7 +815,7 @@ class AiReference(unittest.TestCase):
         self.assertIn("const aboutPhoto = c => c.type === 'judgment' && (c.params || {}).about === 'photo';", app)
         ask = app[app.index("const qualitative = doc =>"):app.index("function statuses(")]
         self.assertIn("&& !aboutPhoto(c)", ask)                                 # 글 AI에는 묻지 않아요
-        self.assertIn("&& !isBannerItem(c)", ask)                                   # 스폰서 배너 항목도 묻지 않아요 (서버의 코드가 봐요)
+        self.assertIn("&& !isBannerItem(c)", ask)                                   # 체험단 배너 항목도 묻지 않아요 (서버의 코드가 봐요)
         self.assertIn('params.get("banner") == "top"', (ROOT / "ai" / "judge.py").read_text(encoding="utf-8"))
         subject = app[app.index("const isSubject = c =>"):app.index("function photoNeeds(")]
         self.assertIn("aboutPhoto(c) && !!(c.params || {}).question", subject)   # 사진 확인의 show가 봐요

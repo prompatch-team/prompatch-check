@@ -1,6 +1,6 @@
-# AI 말투 초안과 가이드 뼈대
+# AI 말투 초안
 
-- 상태: 만든 것. 지역 이름을 빈칸으로 바꾸는 부분은 만드는 중
+- 상태: 만든 것
 - owner(설계·책임): kartee-dev (연결 ④). AI 지침은 hoon5198
 - 지금까지 구현: 첫 버전: kartee-dev ([#92](https://github.com/prompatch-team/prompatch-check/pull/92))
 
@@ -16,7 +16,7 @@
 4. 복사해서 네이버 글쓰기 화면에 직접 붙여 넣어요.
 5. 점검하면 남은 `[예시]`가 "고칠 것"으로 나와요.
 
-가이드에 생성형 AI 금지 항목이 있으면 AI 초안 대신 가이드 뼈대만 나와요. 문단 차례와 사진·키워드·문구 자리, 빈칸(○○)이 있는 틀이에요.
+가이드에 생성형 AI 금지 항목이 있으면 단추를 누를 때 금지로 본 가이드 문장과 함께 먼저 경고하고, '알겠습니다'를 눌러야 만들어요. 금지로 안 잡힌 캠페인에서는 '가이드에 AI 사용 금지가 없는지 확인했어요'를 눌러야 해요. 누른 것은 저장하지 않고 캠페인마다 다시 물어요. 초안 탭의 "AI 초안 만들기"(가이드 읽기와 초안 만들기를 한 번에)도 같아요 (2026-12-04 밤).
 
 ## 설계와 이유
 
@@ -24,7 +24,7 @@
 - 처음에는 "메모에 없는 경험·평가는 만들지 않는다"였어요. 2026-12-02에 메모가 없어도 만들되 경험 문장은 모두 `[예시]`로 표시하는 쪽으로 바꿨어요 (연결 ④ 0.5 → 0.6).
 - 대가를 받지 않았다는 말과, 화장품·건강 제품의 효능을 단정하는 말은 초안에 쓰지 않아요. 지시문과 코드 검사 둘 다로 막아요.
 - 글자 수, 태그 줄, 협찬 문구, 모자란 키워드 자리는 코드가 맞춰요. AI에 세게 하지 않아요.
-- 가이드 뼈대는 코드로만 만들어요. AI 금지 가이드에서 서버는 초안 요청을 거절해요.
+- 금지 캠페인에서 AI 없이 만들던 가이드 뼈대는 없앴어요 (2026-12-04 밤). 서버는 금지 캠페인의 초안 요청을 블로거가 경고를 보고 "알겠습니다"를 눌렀을 때만 받아요.
 - 초안을 네이버 화면에 자동으로 넣지 않아요. 블로거가 복사해서 붙여 넣어요.
 - "가이드 점검 통과" 같은 표시는 쓰지 않아요. "가이드 항목 N개 중 M개 반영"과 남은 일로 보여 줘요.
 - 메모, 말투 카드, 초안은 서버에 저장하지 않아요. 로그인이 없고 사용량은 IP 한도로 막아요.
@@ -33,13 +33,14 @@
 
 - AI 키 없이 `python -m unittest ai.test_draft be.test_draft_api`가 통과해요 (2026-12-03: 69개, 13개).
 - AI 키가 있을 때: 지어낸 가이드로 초안을 만들면 경험 문장이 모두 `[예시]`로 시작하고, 그 초안을 그대로 점검하면 "예시 문장이 N곳 남아 있어요"가 고칠 것으로 나와요. 이 확인은 AI를 불러요.
-- AI 금지 항목이 있는 지어낸 가이드에서는 초안 단추 대신 뼈대가 나와요.
+- AI 금지 항목이 있는 지어낸 가이드에서는 단추를 누르면 경고가 먼저 뜨고, "알겠습니다"를 누르기 전에는 AI를 부르지 않아요.
 
 ## 관련 자료
 
 - 코드: `ai/draft.py`, `ai/draft_eval.py`, `be/server.py`의 `/api/draft`, `fe/draft.js`
 - 형식: `contracts/draft-request.schema.json`, `contracts/draft-result.schema.json`
-- 테스트: `ai/test_draft.py`, `be/test_draft_api.py`, `fe/test_fe.py`의 `Skeleton`, `VoiceAndDraftOnTheScreen`
+- 테스트: `ai/test_draft.py`, `be/test_draft_api.py`, `fe/test_fe.py`의 `VoiceAndDraftOnTheScreen`
 - PR: [#92](https://github.com/prompatch-team/prompatch-check/pull/92), [#94](https://github.com/prompatch-team/prompatch-check/pull/94), [#96](https://github.com/prompatch-team/prompatch-check/pull/96), [#97](https://github.com/prompatch-team/prompatch-check/pull/97), [#99](https://github.com/prompatch-team/prompatch-check/pull/99), [#102](https://github.com/prompatch-team/prompatch-check/pull/102). 처음 판 [#61](https://github.com/prompatch-team/prompatch-check/pull/61)은 합치지 않고 닫았어요
 - 가이드와 메모에 없는 지역 이름은 코드가 빈칸(○○)으로 바꿔요. 이슈 [#101](https://github.com/prompatch-team/prompatch-check/issues/101), PR [#102](https://github.com/prompatch-team/prompatch-check/pull/102)
-- 보류: 지침에서 메모에 없는 평가·권유 문장 줄이기 [#59](https://github.com/prompatch-team/prompatch-check/issues/59)
+- 닫힘: 지침에서 메모에 없는 평가·권유 문장 줄이기 [#59](https://github.com/prompatch-team/prompatch-check/issues/59) (12/2에 초안 규칙이 바뀌어 경험 문장은 코드가 [예시]로 표시해요)
+- 금지 캠페인 경고와 가이드 확인 칸: PR [#120](https://github.com/prompatch-team/prompatch-check/pull/120)
