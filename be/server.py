@@ -490,7 +490,7 @@ async def api_check(request: Request):
     require_lengths(req)
     require_small(conditions)
     require_one_post(req)
-    result = checked("check", conditions, req)
+    result = with_reader(checked("check", conditions, req))     # 스위치 표시 (#162): 보관함에서 다시 연 캠페인은 가이드를 다시 읽지 않아요
     require_shape("check-result", result, "점검 결과")
     return result
 
@@ -656,7 +656,8 @@ async def api_title(request: Request):
         raise Problem(429, f"제목을 너무 자주 받았어요. {DRAFT_RETRY}.")
     started = time.perf_counter()
     try:
-        made = await _in_thread(ai_draft.suggest_title, conditions, req)
+        # 받은 글 방향 추천 (#162): 스위치가 꺼져 있으면 AI로 보내지 않아요. 기록에 남기지 않아요
+        made = await _in_thread(ai_draft.suggest_title, conditions, req if reader_on() else {k: v for k, v in req.items() if k != "reader"})
     except ai_client.AIError as why:
         log_event("ai_error", route="title", code=why.code, ai_ms=ms(started))
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
