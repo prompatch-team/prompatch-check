@@ -216,6 +216,22 @@ const MOCK = {
         "end": 203
        },
        "source": "rule"
+      },
+      {
+       "id": "c2",
+       "type": "disclosure",
+       "label": "협찬 표시 (글 맨 위)",
+       "countable": true,
+       "params": {
+        "phrase": null,
+        "position": "top"
+       },
+       "guide_quote": {
+        "text": "4. 글 첫 부분에 \"업체로부터 음료를 제공받아 작성한 글입니다\" 문구를 넣어 주세요.",
+        "start": 250,
+        "end": 298
+       },
+       "source": "rule"
       }
      ]
     },
@@ -223,7 +239,7 @@ const MOCK = {
     "result": {
      "version": "0.4",
      "summary": {
-      "kept": 0,
+      "kept": 1,
       "missing": 1,
       "hold": 0
      },
@@ -237,6 +253,21 @@ const MOCK = {
        "unit": "자",
        "note": "36자 더 써 주세요 (지금 414자 · 가이드 450자 이상). 띄어쓰기는 빼고 셌어요. 띄어쓰기 포함 550자, 띄어쓰기 빼고 414자예요(줄바꿈은 세지 않아요). 본문 글자만 셌어요 ([사진] 줄, 링크 카드·동영상 제목은 빼요). 글자만 붙여 넣어서, 블로그 화면의 제목·작성자 줄은 규칙으로 뺐어요",
        "draft_spans": []
+      },
+      {
+       "condition_id": "c2",
+       "label": "협찬 표시 (글 맨 위)",
+       "status": "kept",
+       "expected": null,
+       "actual": null,
+       "unit": null,
+       "note": "본문 첫 문단에 있어요 (협찬 표현 목록은 우리 기준)",
+       "draft_spans": [
+        {
+         "start": 0,
+         "end": 24
+        }
+       ]
       }
      ],
      "principles": [
