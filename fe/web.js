@@ -234,7 +234,7 @@ const PromPatchWeb = (() => {
   // 단추 하나로 가이드 읽기(보관함 저장)와 초안 만들기까지 이어서 해요 (처음 한 번은 생성형 AI 안내가 먼저 떠요. AI 금지 캠페인은 뼈대)
   function draftStart(p) {
     if (p.draftBox && p.draftBox.id === 'draft-box') return opened(p.draftBox);
-    const go = () => openDraftArea(() => { const b = $('draft-ai') || $('draft-make'); if (b) b.click(); });
+    const go = () => openDraftArea(() => { const b = $('draft-make') || $('draft-ai'); if (b) b.click(); });      // AI 금지 캠페인은 전처럼 뼈대부터 (AI 단추는 경고가 먼저라서요)
     return [p.draftBox,                               // 가이드를 고쳐서 닫았으면 "가이드가 바뀌었어요" 한 줄
       h('section', { class: 'w-card draft-start', id: 'draft-start', 'aria-labelledby': 'draft-start-title' },
         h('h2', { class: 'w-title', id: 'draft-start-title', text: '이 가이드로 초안 만들기' }),

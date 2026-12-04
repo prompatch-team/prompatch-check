@@ -249,7 +249,7 @@ const adviceRank = t => { const r = ADVICE_FIRST.indexOf(t.kind); return r < 0 ?
 function suggestBox(t, onApply, onTitle = null) {
   const s = t.suggest;
   if (!s || !s.text) return null;
-  // 제목 추천 (2026-12-02 밤): 틀은 복사만 해요. "추천 제목 받기"를 누를 때만 AI가 내 글에 맞는 제목 하나를 줘요 (AI 금지 캠페인에서는 단추가 없어요)
+  // 제목 추천 (2026-12-02 밤): 틀은 복사만 해요. "추천 제목 받기"를 누를 때만 AI가 내 글에 맞는 제목 하나를 줘요 (AI 금지 캠페인에서는 먼저 경고해요)
   if (t.kind === 'title_pick') {
     const text = h('p', { class: 'suggest-text', id: 'title-pick-text', text: s.text });
     const hint = h('p', { class: 'hint', id: 'title-pick-hint', text: '제목 틀 (○○는 내 글에 맞게 채워요)' });
@@ -259,6 +259,10 @@ function suggestBox(t, onApply, onTitle = null) {
     const ask = onTitle ? button('추천 제목 받기', 'quiet', async e => {
       const btn = e.currentTarget;
       if (!ok()) return;
+      // AI 금지 캠페인: 금지로 본 가이드 문장과 함께 먼저 경고하고, "알겠습니다"를 누르면 이어서 받아요 (2026-12-04 밤)
+      const old = document.getElementById('title-ban-warn'), warn = onTitle.warn ? onTitle.warn(() => btn.click()) : null;
+      if (old) old.remove();
+      if (warn) return btn.before(warn);
       btn.disabled = true;
       hint.textContent = '내 글에 맞는 제목을 받고 있어요';
       try {

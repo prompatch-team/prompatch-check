@@ -39,6 +39,11 @@ const Draft = (() => {
   // 우리 판단이 금지를 놓칠 수 있어서예요. 이 캠페인을 보는 동안만 기억하고 저장하지 않아요 (다른 가이드·캠페인으로 가면 다시 눌러요)
   let banOk = false;
   const BAN_OK = '가이드에 AI 사용 금지가 없는지 확인했어요';
+  // AI 금지 캠페인의 경고 (2026-12-04 밤 카티 결정): 금지로 잡힌 캠페인도 AI 초안·추천 제목을 막지 않아요. 단추를 누르면 금지로 본 가이드 문장과 함께
+  // 먼저 경고하고, "알겠습니다"를 눌러야 만들어요. 누른 것은 이 캠페인을 보는 동안만 기억하고 저장하지 않아요 (다른 가이드·캠페인으로 가면 다시 물어요)
+  let banAck = false, banAsk = false;
+  const BAN_WARN = '이 캠페인은 가이드가 AI 사용을 막고 있어요.';
+  const BAN_WARN_MORE = 'AI로 만든 글은 가이드에 어긋날 수 있어요. 그래도 만들려면 눌러 주세요.';
   const MEMO_MAX = 1000;               // contracts/draft-request의 memo 한도
   const hasMemo = () => !!memo.trim();
   const memoPart = () => (hasMemo() ? { memo: Array.from(memo.trim()).slice(0, MEMO_MAX).join('') } : {});
@@ -151,6 +156,13 @@ const Draft = (() => {
         : b.text)));
   }
 
+  // 금지 캠페인의 경고 하나를 만들어요: 안내, 금지로 본 가이드 문장, "알겠습니다" (초안 칸과 추천 제목 칸이 같이 써요)
+  function banWarn(doc, id, onOk) {
+    return h('div', { class: 'banner', id, role: 'alert' },
+      h('p', { text: BAN_WARN }), h('p', { text: banReason(doc) }), h('p', { text: BAN_WARN_MORE }),
+      button('알겠습니다', 'quiet', () => { banAck = true; onOk(); }, { id: `${id}-ok` }));
+  }
+
   // 확인 칸 하나를 만들어요. 누르면 onChange로 알려서 옆의 AI 단추를 켜고 꺼요 (초안 칸과 추천 제목 칸이 같이 써요)
   function banOkBox(id, onChange) {
     const box = h('input', { type: 'checkbox', id });
@@ -169,7 +181,9 @@ const Draft = (() => {
     // 생성형 AI 사전 안내(AI 기본법): 처음 누를 때 한 번 보여 주고, 봤다는 것만 이 기기에 기억해요 (기억하는 곳은 받은 도구)
     const remembers = !!notice;
     const makeAi = async () => {
-      if (!banOk) return;                                 // 가이드 확인 칸을 누르기 전에는 AI를 부르지 않아요
+      if (!ban && !banOk) return;                         // 가이드 확인 칸을 누르기 전에는 AI를 부르지 않아요
+      if (ban && !banAck) { banAsk = true; error = ''; return redraw(); }      // 금지 캠페인: 경고를 보고 "알겠습니다"를 눌러야 불러요
+      banAsk = false;
       if (remembers && !notice.seen()) { aiAsk = true; error = ''; return redraw(); }
       aiAsk = false;
       error = '';
@@ -203,6 +217,7 @@ const Draft = (() => {
       h('p', { text: AI_NOTICE }),
       h('p', { text: hasMemo() ? '가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 가요.' : '가이드 항목과 말투 카드가 AI 서비스(Anthropic)로 가요.' }),
       button('알겠어요', 'quiet', async () => { await notice.see(); makeAi(); }, { id: 'ai-notice-ok' }));
+    const warn = ban && banAsk && !banAck && banWarn(doc, 'ban-warn', makeAi);
     const d = made && made.draft;
     // 초안을 점검기로 본 결과 (초안 결과의 left): 잘 지킨 것이 아닌 항목만 보여 줘요. 다 됐다는 표시는 쓰지 않아요
     const left = (d && d.left) || [], n = status => left.filter(x => x.status === status).length;
@@ -254,16 +269,17 @@ const Draft = (() => {
         : '빈칸(○○)과 사진 자리 표시는 글을 채운 뒤 지워 주세요. 다 쓰고 "점검하기"로 한 번 더 확인해요.' }));
     return h('details', { class: 'fold draft-box', id: 'draft-box' },
       h('summary', { text: ban ? '초안 틀 잡기 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안 틀 잡기' }),     // 펼치기 전에 미리 알려요
-      ban ? h('p', { class: 'banner', id: 'draft-ban', text: '이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요. 뼈대는 AI 없이 정해진 틀로 만들어요.' })
+      ban ? h('p', { class: 'banner', id: 'draft-ban', text: `${BAN_WARN} 뼈대는 AI 없이 정해진 틀로 만들어요.` })
         : h('p', { class: 'hint', text: '가이드에 맞춘 초안을 만들어요. 경험 부분은 [예시]로 채워 둬요. 내 경험으로 바꿔 써 주세요.' }),
       ban ? h('p', { class: 'hint', id: 'draft-ban-why', text: banReason(doc) }) : null,
-      ban ? null : memoBox(),
+      memoBox(),
       ban ? null : banOkBox('draft-ban-ok', () => { const b = document.getElementById('draft-ai'); if (b) b.disabled = !!busy || !banOk; }),
       h('div', { class: 'draft-actions' },
-        // 뼈대는 AI 사용 금지 캠페인에서만 (2026-12-02 카티 결정). 보통 캠페인은 "AI 말투 초안 만들기" 단추 하나예요
-        ban ? button('가이드 뼈대 만들기', 'quiet', makeSkeleton, { id: 'draft-make', disabled: !!busy })
-          : button('AI 말투 초안 만들기', 'primary', makeAi, { id: 'draft-ai', disabled: !!busy || !banOk })),
-      ban ? null : h('p', { class: 'hint', id: 'draft-ai-help', text: sentLine() }),
+        // 뼈대는 AI 사용 금지 캠페인에서만 (2026-12-02 카티 결정). AI 초안 단추는 금지 캠페인에도 있고, 누르면 먼저 경고해요 (2026-12-04 밤)
+        ban ? button('가이드 뼈대 만들기', 'quiet', makeSkeleton, { id: 'draft-make', disabled: !!busy }) : null,
+        button('AI 말투 초안 만들기', ban ? 'quiet' : 'primary', makeAi, { id: 'draft-ai', disabled: !!busy || (!ban && !banOk) })),
+      h('p', { class: 'hint', id: 'draft-ai-help', text: sentLine() }),
+      warn,
       ask,
       busy && h('p', { class: 'banner reading', id: 'draft-busy', role: 'status', text: busy }),
       error && h('p', { class: 'field-err', id: 'draft-fail', role: 'alert', text: error }),
@@ -284,7 +300,7 @@ const Draft = (() => {
     return box;
   }
 
-  return { BLANK, EXAMPLE_MARK, AI_MARK, AI_COPIED, SUBHEAD, MEMO_MAX, banned, banReason, BAN_OK, banOkBox, banOk: () => banOk, skeleton, disclosureLines, textOf, progressLine, requestOf, view, memoBox, sentLine,
+  return { BLANK, EXAMPLE_MARK, AI_MARK, AI_COPIED, SUBHEAD, MEMO_MAX, banned, banReason, BAN_OK, banOkBox, banOk: () => banOk, BAN_WARN, banWarn, banAck: () => banAck, skeleton, disclosureLines, textOf, progressLine, requestOf, view, memoBox, sentLine,
     // forget(): 다른 가이드·캠페인으로 가면 초안을 잊어요. 적던 메모는 남겨요 (가이드를 읽어 보관함에 넣을 때도 불려서요). all이면 메모도 비워요 ("칸 비우기")
-    examplesLeft, forget(all = false) { made = null; error = ''; busy = ''; aiAsk = false; banOk = false; if (all) { memo = ''; memoOpen = false; } } };
+    examplesLeft, forget(all = false) { made = null; error = ''; busy = ''; aiAsk = false; banOk = false; banAck = false; banAsk = false; if (all) { memo = ''; memoOpen = false; } } };
 })();

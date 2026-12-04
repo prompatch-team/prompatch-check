@@ -749,26 +749,32 @@ function applySuggest(t, btn) {
   start();
 }
 // AI 초안·추천 제목을 청할 때 가이드 글도 같이 보내요 (2026-12-04): 서버가 생성형 AI 금지를 가이드로 다시 판단하는 데만 써요.
-// AI로 가지 않고 서버에 남지 않아요. 서버가 금지로 보면 그 까닭(ai_ban)을 조건 목록에 받아 적어서, 화면이 금지 안내로 바뀌어요
+// AI로 가지 않고 서버에 남지 않아요. 서버가 금지로 보면 그 까닭(ai_ban)을 조건 목록에 받아 적어서, 화면이 금지 안내로 바뀌어요.
+// 금지 캠페인에서 블로거가 경고를 보고 "알겠습니다"를 눌렀으면 그것도 같이 보내요 (ban_ack. 2026-12-04 밤). 저장하지 않아요
 async function askAi(send, request) {
   const guide = S.readGuide || currentGuide();
+  const asked = typeof Draft === 'object' && Draft.banned(S.doc) && Draft.banAck() ? { ...request, ban_ack: true } : request;
   try {
-    return await send(S.doc, guide.trim() && guide.length <= GUIDE_MAX ? { ...request, guide_text: guide } : request);
+    return await send(S.doc, guide.trim() && guide.length <= GUIDE_MAX ? { ...asked, guide_text: guide } : asked);
   } catch (why) {
     if (why.ai_ban) for (const doc of [S.doc, S.original]) if (doc) doc.ai_ban = why.ai_ban;
     throw why;
   }
 }
-// "추천 제목 받기" (2026-12-02 밤): 예시 모드와 AI 금지 캠페인에서는 단추가 없어요. 누를 때만 AI를 한 번 불러요
+// "추천 제목 받기" (2026-12-02 밤): 예시 모드에서는 단추가 없어요. 누를 때만 AI를 한 번 불러요.
+// AI 금지 캠페인에도 단추가 있고, 누르면 먼저 경고해요 (2026-12-04 밤 카티 결정. 전에는 단추가 없었어요)
 function aiTitle() {
-  if (Api.mock || !S.doc || (typeof Draft === 'object' && Draft.banned(S.doc)) || !S.res) return null;
+  if (Api.mock || !S.doc || !S.res) return null;
   const ask = () => {
     const req = finalRequest();
     return askAi(Api.title, { version: '0.1', title: req.title || null, text: String(S.res.request.draft_text || '').slice(0, 20000),
       ...(req.title_habit ? { title_habit: req.title_habit } : {}) });
   };
-  // 가이드 확인 칸 (2026-12-04): 금지로 잡히지 않은 캠페인에서도 눌러야 단추가 켜져요. 초안 칸과 같은 확인이에요
-  return typeof Draft === 'object' ? Object.assign(ask, { ok: Draft.banOk, okBox: Draft.banOkBox }) : ask;
+  // 가이드 확인 칸 (2026-12-04): 금지로 잡히지 않은 캠페인에서는 눌러야 단추가 켜져요. 초안 칸과 같은 확인이에요.
+  // 금지 캠페인에는 확인 칸이 없고, 단추를 누르면 경고(warn)를 먼저 보여 줘요. "알겠습니다"는 초안 칸과 같이 기억해요
+  const ban = () => Draft.banned(S.doc);
+  return typeof Draft === 'object' ? Object.assign(ask, { ok: () => ban() || Draft.banOk(), okBox: (id, on) => (ban() ? null : Draft.banOkBox(id, on)),
+    warn: onOk => (ban() && !Draft.banAck() ? Draft.banWarn(S.doc, 'title-ban-warn', onOk) : null) }) : ask;
 }
 // "자리 보기": 팁 자리를 내 글에 연한 색으로 켜고 그 자리로 가요
 function openTip(i) {

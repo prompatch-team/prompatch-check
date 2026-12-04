@@ -847,7 +847,7 @@ class GuideTextInTheRequest(unittest.TestCase):
         self.assertIn("if (!Api.mock && guide.trim() && guide.length <= GUIDE_MAX) req.guide_text = guide;", final)
         # 넣는 곳은 둘이에요: 점검 요청, 그리고 AI 초안·제목을 청할 때 (2026-12-04. 서버가 생성형 AI 금지를 가이드로 다시 판단하는 데만 써요)
         self.assertEqual(app.count("guide_text"), 2)
-        self.assertIn("{ ...request, guide_text: guide }", app[app.index("async function askAi("):])
+        self.assertIn("{ ...asked, guide_text: guide }", app[app.index("async function askAi("):])
         self.assertIn("const GUIDE_MAX = 20000;", app)
         server = (ROOT / "be" / "server.py").read_text(encoding="utf-8")
         self.assertIn("MAX_GUIDE = 20_000", server)                                # 화면 한도와 서버 한도가 같아요
@@ -1087,7 +1087,10 @@ class Skeleton(unittest.TestCase):
         self.assertIn("draft: request => askAi(Api.draft, request)", app_js)
         self.assertIn("return askAi(Api.title, {", app_js)
         ask = app_js[app_js.index("async function askAi("):app_js.index('// "추천 제목 받기"')]
-        self.assertIn("{ ...request, guide_text: guide }", ask)
+        self.assertIn("{ ...asked, guide_text: guide }", ask)
+        # 금지 캠페인에서 "알겠습니다"를 눌렀을 때만 확인 칸(ban_ack)을 같이 보내요 (2026-12-04 밤)
+        self.assertIn("const asked = typeof Draft === 'object' && Draft.banned(S.doc) && Draft.banAck() ? { ...request, ban_ack: true } : request;", ask)
+        self.assertEqual((draft_js + app_js + read("results.js")).count("ban_ack"), 2)       # 보내는 곳은 한 곳뿐이에요 (설명 한 줄과 코드 한 줄)
         self.assertIn("if (why.ai_ban) for (const doc of [S.doc, S.original]) if (doc) doc.ai_ban = why.ai_ban;", ask)
         self.assertIn("data.ai_ban ? { ai_ban: data.ai_ban } : {}", read("api.js"))
         # 가이드 항목이 하나도 없어도 첫 줄은 분명한 협찬 문구예요 (체험단 글이라서요. 2026-12-01)
@@ -1138,20 +1141,39 @@ class Skeleton(unittest.TestCase):
         self.assertIn("소제목 자리와 짧은 문단으로 나눠 뒀어요. 소제목은 직접 지어 주세요.", code)
         self.assertIn("ban ? '초안 틀 잡기 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안 틀 잡기'", code)      # 펼치기 전에 미리 알려요
         # 뼈대 단추는 AI 사용 금지 캠페인에서만, 보통 캠페인은 AI 초안 단추 하나 (2026-12-02 카티 결정)
-        self.assertIn("ban ? button('가이드 뼈대 만들기', 'quiet', makeSkeleton, { id: 'draft-make', disabled: !!busy })", code)
-        self.assertIn(": button('AI 말투 초안 만들기', 'primary', makeAi, { id: 'draft-ai', disabled: !!busy || !banOk })", code)
+        self.assertIn("ban ? button('가이드 뼈대 만들기', 'quiet', makeSkeleton, { id: 'draft-make', disabled: !!busy }) : null,", code)
+        self.assertIn("button('AI 말투 초안 만들기', ban ? 'quiet' : 'primary', makeAi, { id: 'draft-ai', disabled: !!busy || (!ban && !banOk) })", code)
         self.confirm_step(code)
+        self.warn_step(code)
+
+    def warn_step(self, code):
+        """2026-12-04 밤 카티 결정: 금지로 잡힌 캠페인도 AI 초안·추천 제목을 막지 않아요. 단추를 누르면 금지로 본 가이드 문장과 함께 먼저 경고하고,
+        "알겠습니다"를 눌러야 만들어요. 누른 것은 저장하지 않고, 다른 가이드·캠페인으로 가면 다시 물어요."""
+        self.assertIn("const BAN_WARN = '이 캠페인은 가이드가 AI 사용을 막고 있어요.';", code)
+        self.assertIn("h('p', { text: BAN_WARN }), h('p', { text: banReason(doc) }), h('p', { text: BAN_WARN_MORE }),", code)      # 안내와 금지로 본 까닭
+        self.assertIn("button('알겠습니다', 'quiet', () => { banAck = true; onOk(); }, { id: `${id}-ok` })", code)
+        self.assertIn("if (ban && !banAck) { banAsk = true; error = ''; return redraw(); }", code)       # 누르기 전에는 AI를 부르지 않아요
+        self.assertIn("const warn = ban && banAsk && !banAck && banWarn(doc, 'ban-warn', makeAi);", code)
+        self.assertIn("banAck = false; banAsk = false; if (all)", code)                   # forget(): 캠페인마다 다시 물어요
+        for kept_nowhere in ("store.js", "vault.js"):
+            self.assertNotIn("banAck", read(kept_nowhere))                                # 저장하지 않아요
+        self.assertNotIn("뼈대와 점검만 드려요", code)                                    # 이제 막지 않아요
+        app, results = read("app.js"), read("results.js")
+        self.assertIn("warn: onOk => (ban() && !Draft.banAck() ? Draft.banWarn(S.doc, 'title-ban-warn', onOk) : null)", app)
+        self.assertIn("ok: () => ban() || Draft.banOk(), okBox: (id, on) => (ban() ? null : Draft.banOkBox(id, on)),", app)
+        self.assertIn("warn = onTitle.warn ? onTitle.warn(() => btn.click()) : null;", results)
+        self.assertIn("if (warn) return btn.before(warn);", results)
+        self.assertLess(results.index("if (warn) return btn.before(warn);"), results.index("const got = await onTitle();"))      # 경고가 AI 부르기보다 먼저예요
 
     def confirm_step(self, code):
         """2026-12-04 카티 결정: AI 금지로 잡히지 않은 캠페인에서도, 초안·추천 제목을 만들기 전에 블로거가 가이드를 확인했다고 눌러요.
-        금지로 잡힌 캠페인은 전처럼 AI 단추가 없어요. 눌렀다는 것은 저장하지 않고, 다른 가이드·캠페인으로 가면 잊어요."""
+        금지로 잡힌 캠페인에는 이 칸 대신 경고가 떠요 (warn_step). 눌렀다는 것은 저장하지 않고, 다른 가이드·캠페인으로 가면 잊어요."""
         self.assertIn("const BAN_OK = '가이드에 AI 사용 금지가 없는지 확인했어요';", code)
-        self.assertIn("if (!banOk) return;", code)                                        # 단추가 꺼져 있어도 한 번 더 막아요
-        self.assertIn("ban ? null : banOkBox('draft-ban-ok',", code)                      # 금지 캠페인에는 확인 칸도 없어요 (뼈대뿐이에요)
-        self.assertIn("aiAsk = false; banOk = false; if (all)", code)                     # forget(): 다른 가이드·캠페인이면 다시 눌러요
+        self.assertIn("if (!ban && !banOk) return;", code)                                # 단추가 꺼져 있어도 한 번 더 막아요
+        self.assertIn("ban ? null : banOkBox('draft-ban-ok',", code)                      # 금지 캠페인에는 확인 칸이 없어요 (경고가 대신해요)
+        self.assertIn("aiAsk = false; banOk = false; banAck = false;", code)              # forget(): 다른 가이드·캠페인이면 다시 눌러요
         self.assertNotIn("banOk", read("store.js"))                                       # 저장하지 않아요
         app, results = read("app.js"), read("results.js")
-        self.assertIn("Object.assign(ask, { ok: Draft.banOk, okBox: Draft.banOkBox })", app)
         self.assertIn("{ id: 'title-pick-ask', disabled: !ok() }", results)
         self.assertIn("onTitle.okBox('title-ban-ok', () => { ask.disabled = !ok(); })", results)
         self.assertIn("if (!ok()) return;", results)
@@ -1291,7 +1313,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("'AI 말투 초안을 만들면 가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 전송돼요. 내 글은 보내지 않아요.'", code)
         self.assertIn("hasMemo() ? '가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 가요.'", code)
         self.assertIn("requestOf(card, memoPart())", code)
-        self.assertIn("forget(all = false) { made = null; error = ''; busy = ''; aiAsk = false; banOk = false; if (all) { memo = ''; memoOpen = false; } }", code)      # 가이드를 읽어 보관함에 넣어도 메모는 남아요
+        self.assertIn("forget(all = false) { made = null; error = ''; busy = ''; aiAsk = false; banOk = false; banAck = false; banAsk = false; if (all) { memo = ''; memoOpen = false; } }", code)      # 가이드를 읽어 보관함에 넣어도 메모는 남아요
         self.assertIn("if (typeof Draft === 'object') Draft.forget(true);", read("web.js"))      # 칸 비우기는 메모도 비워요
         self.assertIn("경험 메모를 적었으면 그 메모도", read("privacy.html"))
         voice = read("voice.js")
@@ -1436,7 +1458,7 @@ class WebShell(unittest.TestCase):
         self.assertIn("pane === 'draft' ? h('div', { class: 'pair draft-pane', id: 'draft-area' }, guideCard(p, null), h('div', { class: 'draft-side' }, draftStart(p)))", web)
         self.assertIn(": pane === 'voice' ? h('div', { class: 'voice-pane', id: 'voice-area' }, opened(p.voice))", web)
         self.assertEqual(web.count("guideCard(p, "), 2)                           # 두 탭이 같은 가이드 칸을 써요 (한 번에 한 탭만 그려요)
-        self.assertIn("const go = () => openDraftArea(() => { const b = $('draft-ai') || $('draft-make'); if (b) b.click(); });", web)
+        self.assertIn("const go = () => openDraftArea(() => { const b = $('draft-make') || $('draft-ai'); if (b) b.click(); });", web)
         opener = app[app.index("async function openDraftArea("):app.index("// \"예시로 해 보기\"(웹의 새 화면)")]
         self.assertIn("if (WEBUI) WEBUI.pane('draft');", opener)
         self.assertIn("if (then) then();", opener)
@@ -1557,7 +1579,7 @@ class AdviceScreen(unittest.TestCase):
         self.assertIn("if (t.kind === 'title_pick') return copyText(s.text, btn, '복사했어요');", fn)    # 제목 추천은 어디서나 복사만 (2026-12-02 밤)
         ai = app[app.index("function aiTitle() {"):app.index("// \"자리 보기\"")]
         self.assertIn("Api.mock", ai)
-        self.assertIn("Draft.banned(S.doc)", ai)                              # AI 금지 캠페인에서는 단추가 없어요
+        self.assertNotIn("Draft.banned(S.doc)) ||", ai)                       # AI 금지 캠페인에도 단추가 있어요 (누르면 먼저 경고. 2026-12-04 밤)
         results = read("results.js")
         self.assertIn("'추천 제목 받기'", results)
         self.assertNotIn("'이 제목으로 바꾸기'", results[results.index("if (t.kind === 'title_pick') {"):results.index("return h('div', { class: 'suggest', 'data-suggest': s.field }")])
