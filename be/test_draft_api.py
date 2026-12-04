@@ -119,14 +119,25 @@ class DraftApi(ServerCase):
         self.assertNotIn("제공받아 작성한 글입니다", body)                             # 코드가 넣은 문단은 AI에게 다시 보내지 않아요
 
     def test_guides_that_ban_generative_ai_are_refused_before_calling_the_ai(self):
+        """2026-12-04 밤 카티 결정: 금지 캠페인도 막지 않아요. 다만 블로거가 경고를 보고 "알겠습니다"를 누른 요청(ban_ack)만 만들어요."""
         banned = json.loads(json.dumps(DOC))
         banned["ai_ban"] = {"banned": True, "quotes": [{"text": "생성형 AI 이용 불가", "start": 0, "end": 11}]}
+        for not_yet in (REQUEST, {**REQUEST, "ban_ack": False}):
+            with captured() as logs:
+                r = self.post("/api/draft", {"conditions": banned, "request": not_yet})
+            self.assertEqual((r.status_code, r.json()), (422, {"error": "이 캠페인은 가이드가 AI 사용을 막고 있어요. 까닭을 보고 다시 눌러 주세요.", "ai_ban": banned["ai_ban"]}))
+            self.assertEqual(self.calls, [])
+            self.assertIn({"code": "AI_BANNED", "event": "refused"}, [{k: e[k] for k in ("code", "event") if k in e} for e in logs.events])
+        self.assertIn("'이 캠페인은 가이드가 AI 사용을 막고 있어요.'", (ROOT / "fe" / "draft.js").read_text(encoding="utf-8"))      # 화면의 경고와 같은 문장
         with captured() as logs:
-            r = self.post("/api/draft", {"conditions": banned, "request": REQUEST})
-        self.assertEqual((r.status_code, r.json()), (422, {"error": "이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요.", "ai_ban": banned["ai_ban"]}))
+            r = self.post("/api/draft", {"conditions": banned, "request": {**REQUEST, "ban_ack": True}})
+        self.assertEqual((r.status_code, len(self.calls)), (200, 1), r.text)          # 확인했으면 보통 캠페인과 똑같이 만들어요
+        self.assertNotIn("ban_ack", json.dumps(self.calls, ensure_ascii=False))       # 확인 칸은 AI로 가지 않고
+        self.assertNotIn("ban_ack", json.dumps(logs.events, ensure_ascii=False))      # 기록에도 남지 않아요
+        self.assertNotIn("refused", [e.get("event") for e in logs.events])
+        self.calls.clear()
+        self.assertEqual(self.post("/api/draft", {"conditions": banned, "request": {**REQUEST, "ban_ack": "yes"}}).status_code, 422)      # 형식에 안 맞는 값
         self.assertEqual(self.calls, [])
-        self.assertIn({"code": "AI_BANNED", "event": "refused"}, [{k: e[k] for k in ("code", "event") if k in e} for e in logs.events])
-        self.assertIn("이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요.", (ROOT / "fe" / "draft.js").read_text(encoding="utf-8"))
         # 코드가 만든 항목의 이름(틀의 칸 이름)은 금지로 보지 않아요: ai_ban 칸이 금지가 아니고 가이드 글도 금지가 아니면 막지 않아요
         named = json.loads(json.dumps(DOC))
         named["ai_ban"] = {"banned": False, "quotes": []}
@@ -156,6 +167,13 @@ class DraftApi(ServerCase):
         title = {"version": "0.1", "title": None, "text": "전포동 카페 하늘계단에 다녀왔어요. 창가 자리가 넓었어요."}
         self.assertEqual(self.post("/api/title", {"conditions": old, "request": title}).json(), {"error": server.AI_BAN_UNKNOWN})
         self.assertEqual(self.post("/api/title", {"conditions": old, "request": {**title, "guide_text": guide}}).json()["ai_ban"], want)
+        # 알 수 없을 때는 "알겠습니다"를 눌렀어도 만들지 않아요. 서버가 가이드 글에서 금지를 찾았으면 눌렀을 때만 만들어요 (2026-12-04 밤)
+        r = self.post("/api/draft", {"conditions": old, "request": {**REQUEST, "ban_ack": True}})
+        self.assertEqual((r.status_code, r.json(), self.calls), (422, {"error": server.AI_BAN_UNKNOWN}, []))
+        r = self.post("/api/draft", {"conditions": old, "request": {**REQUEST, "guide_text": guide, "ban_ack": True}})
+        self.assertEqual((r.status_code, len(self.calls)), (200, 1), r.text)
+        self.assertNotIn("하늘계단표식", json.dumps(self.calls, ensure_ascii=False))
+        self.calls.clear()
         # AI가 뽑은 항목의 이름이 금지를 말하면, 가이드 문장 규칙이 놓쳐도 금지예요 (안전망)
         named = json.loads(json.dumps(old))
         named["conditions"].append({"id": "x1", "type": "judgment", "label": "생성형 AI 사용 금지", "countable": False,
@@ -247,10 +265,10 @@ class TitleApi(ServerCase):
     """/api/title (2026-12-02 밤): 누를 때만 AI 한 번, 초안과 같은 한도, AI 금지면 막고, 받은 제목은 코드가 다시 봐요. 모두 지어낸 글이에요."""
     TEXT = "업체로부터 음료를 제공받아 작성한 글입니다\n안녕하세요\n전포동 카페 하늘계단에 다녀왔어요. 창가 자리가 넓었어요. 라떼가 고소했어요."
 
-    def ask(self, answer, conditions=None):
+    def ask(self, answer, conditions=None, **more):
         doc = conditions or json.loads((ROOT / "contracts" / "conditions.example.json").read_text(encoding="utf-8"))
         with mock.patch.object(ai_draft, "call_llm", lambda request: ({"title": answer}, {"input_tokens": 100, "output_tokens": 20})):
-            return self.post("/api/title", {"conditions": doc, "request": {"version": "0.1", "title": None, "text": self.TEXT}})
+            return self.post("/api/title", {"conditions": doc, "request": {"version": "0.1", "title": None, "text": self.TEXT, **more}})
 
     def test_good_title_comes_back(self):
         r = self.ask("전포동 카페 하늘계단 창가 자리 넓어서 좋았던 후기")
@@ -278,5 +296,7 @@ class TitleApi(ServerCase):
         ban["ai_ban"] = {"banned": True, "quotes": []}
         r = self.ask("전포동 카페 후기", ban)
         self.assertEqual((r.status_code, r.json()["error"]), (422, server.AI_BANNED))
+        r = self.ask("전포동 카페 하늘계단 창가 자리 넓어서 좋았던 후기", ban, ban_ack=True)      # 경고를 보고 "알겠습니다"를 눌렀으면 받아요 (2026-12-04 밤)
+        self.assertEqual((r.status_code, bool(r.json().get("title"))), (200, True), r.text)
         codes = [self.ask("전포동 카페 하늘계단 후기").status_code for _ in range(server.DRAFT_PER_IP + 1)]
         self.assertEqual(codes[-1], 429)

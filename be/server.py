@@ -133,7 +133,7 @@ DRAFT_PER_IP = env_number("PROMPATCH_DRAFT_PER_IP", 6)              # IP 하나�
 DRAFT_PER_DAY = env_number("PROMPATCH_DRAFT_PER_DAY", 200)          # 서버 전체가 하루에
 DRAFT_MAX_PREVIOUS = 12_000      # 고치기 요청에 실어 보내는 지난 초안과 고칠 것의 글자 수 (우리 기준. 초안 하나는 보통 1~3천 자예요)
 DRAFT_RETRY = "AI 초안은 잠시 뒤 다시 해 주세요"
-AI_BANNED = "이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요."      # fe/draft.js의 안내와 같은 문장
+AI_BANNED = "이 캠페인은 가이드가 AI 사용을 막고 있어요. 까닭을 보고 다시 눌러 주세요."      # 첫 문장은 fe/draft.js의 경고와 같아요. 경고를 확인하지 않은 요청에 돌려줘요
 AI_BAN_UNKNOWN = "AI 사용 금지 여부를 확인하지 못했어요. 가이드를 다시 읽어 주세요."      # ai_ban 칸도 가이드 글도 안 왔을 때 (통과시키지 않아요)
 # 개수만 세는 화면 일 (서버 기록의 ui). 여기 없는 이름은 받지 않아요
 UI_EVENTS = ("skeleton_make", "draft_make", "draft_copy")
@@ -362,12 +362,15 @@ def judged_ban(conditions: dict, guide_text) -> dict | None:
 
 
 def require_ai_allowed(conditions: dict, req: dict, route: str) -> None:
-    """AI 초안·추천 제목을 만들기 전에: 금지면 422(금지로 본 까닭 ai_ban도 같이), 알 수 없으면 422. 가이드 글은 요청에서 빼요 (AI 쪽으로 넘기지 않아요)."""
+    """AI 초안·추천 제목을 만들기 전에: 금지인데 경고를 확인하지 않았으면 422(금지로 본 까닭 ai_ban도 같이), 알 수 없으면 422.
+    2026-12-04 밤 카티 결정: 금지여도 블로거가 화면의 경고를 보고 "알겠습니다"를 눌렀으면(ban_ack) 만들어요. 알 수 없을 때는 눌렀어도 만들지 않아요.
+    가이드 글과 확인 칸은 요청에서 빼요 (AI 쪽으로 넘기지 않고, 저장하거나 기록하지 않아요)."""
     guide_text = req.pop("guide_text", None)
+    ack = req.pop("ban_ack", None) is True
     if len(guide_text or "") > MAX_GUIDE:
         raise Problem(413, f"가이드가 너무 길어요. {MAX_GUIDE:,}자까지 돼요.")
     ban = judged_ban(conditions, guide_text)
-    if ban is None or ban["banned"]:
+    if ban is None or (ban["banned"] and not ack):
         log_event("refused", code="AI_BAN_UNKNOWN" if ban is None else "AI_BANNED", **({} if route == "draft" else {"route": route}))
         raise Problem(422, AI_BAN_UNKNOWN) if ban is None else Problem(422, AI_BANNED, {"ai_ban": ban})
 
