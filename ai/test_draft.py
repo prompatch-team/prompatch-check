@@ -80,6 +80,21 @@ class Request(unittest.TestCase):
         self.assertNotIn('"example": true', body)
         self.assertNotIn("제공받아 작성한 글입니다", body)            # 코드가 넣은 협찬 문구는 다시 보내지 않아요
 
+    def test_title_reader_goes_only_when_given_without_the_order(self):
+        """추천 제목에도 글 방향 추천 (#162): 받았을 때만 <reader>로 가고, 글 차례는 보내지 않아요."""
+        sent = []
+        req = {"version": "0.1", "title": None, "text": "전포동 카페 하늘계단에 다녀왔어요. 창가 자리가 넓었어요."}
+        reader = {"who": "주말에 쉬고 싶은 사람", "situation": "조용한 자리를 찾는", "reasons": ["넓은 창가 자리"], "order": ["글차례만의말"]}
+        with mock.patch.object(draft, "call_llm", lambda r: (sent.append(r), ({"title": "하늘계단 창가 자리 넓은 카페"}, {}))[1]):
+            draft.suggest_title(DOC, req)
+            draft.suggest_title(DOC, {**req, "reader": reader})
+        plain, told = (s["messages"][0]["content"] for s in sent)
+        self.assertNotIn("<reader>", plain)
+        self.assertIn(draft.TITLE_READER_RULE, told)
+        self.assertIn("주말에 쉬고 싶은 사람", told)
+        self.assertNotIn("글차례만의말", told)
+        self.assertEqual(plain, told.replace(draft.reader_part(reader, draft.TITLE_READER_RULE, ("who", "situation", "reasons")) + "\n\n", ""))
+
     def test_reader_goes_only_when_given_and_as_data(self):
         """글 방향 추천 (#155): 받았을 때만 <reader>로 가요. 없으면 요청이 지금과 같아요."""
         self.assertEqual(draft.build_request(DOC, CARD), draft.build_request(DOC, CARD, reader=None))

@@ -144,7 +144,7 @@ class DeviceStorage(unittest.TestCase):
         self.assertIn("Store.web ? button('이 브라우저에서 모두 지우기'", code)      # 모두 지우기는 웹에서만
         app = read("app.js")
         saved = app[app.index("const savedNow"):app.index("function keepLast")]            # 보관함에 넘기는 것: 가이드 쪽 값뿐이에요
-        self.assertEqual(sorted(set(re.findall(r"S\.(\w+)", saved))), ["aiState", "edits", "form", "gone", "last", "original", "readGuide"])
+        self.assertEqual(sorted(set(re.findall(r"S\.(\w+)", saved))), ["aiState", "edits", "form", "gone", "last", "original", "readGuide", "reader"])      # reader: 받은 글 방향 추천 (#162)
 
     def test_web_page_loads_the_shared_files(self):
         page = read("index.html")
@@ -1216,6 +1216,10 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("'AI 말투 초안을 만들면 가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 전송돼요. 내 글은 보내지 않아요.'", code)
         self.assertIn("hasMemo() ? '가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 가요.'", code)
         self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...readerPart() })", code)      # 확인한 제품 이름도 실어요 (#142)
+        app = read("app.js")                                                  # 받은 글 방향 추천은 추천 제목 요청에도 같은 모양으로 실어요 (#162)
+        self.assertIn("...(readerForDraft() ? { reader: readerForDraft() } : {}) });", app)
+        self.assertIn("...(readerOk(c.reader) ? { reader: c.reader } : {}) };", read("vault.js"))      # 가져오기는 그릴 수 있는 모양만
+        self.assertNotRegex(read("results.js"), "'(가설|성립|임시|못 세움|추정)")                     # 안에서 쓰는 이름은 화면 글자에 없어요
         self.assertIn("forget(all = false) { made = null; error = ''; busy = ''; aiAsk = false; banOk = false; banAck = false; banAsk = false; if (all) { memo = ''; memoOpen = false; } }", code)      # 가이드를 읽어 보관함에 넣어도 메모는 남아요
         self.assertIn("if (typeof Draft === 'object') Draft.forget(true);", read("web.js"))      # 칸 비우기는 메모도 비워요
         self.assertIn("경험 메모를 적었으면 그 메모도", read("privacy.html"))

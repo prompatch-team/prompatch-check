@@ -310,6 +310,41 @@ class TitleApi(ServerCase):
             self.assertIn("직접 써 주세요", r.json()["note"])
             self.assertNotIn("why", r.json())
 
+    def test_title_takes_the_reader_only_when_the_switch_is_on(self):
+        """글 방향 추천 (#162): 제목 요청에 실린 reader는 스위치가 켜졌을 때만 AI로 가요. 글 차례는 안 보내고 기록에 남기지 않아요."""
+        sent = []
+
+        def fake(request):
+            sent.append(request)
+            return {"title": "전포동 카페 하늘계단 창가 자리 넓어서 좋았던 후기"}, {"input_tokens": 100, "output_tokens": 20}
+
+        doc = json.loads((ROOT / "contracts" / "conditions.example.json").read_text(encoding="utf-8"))
+        reader = {"who": "아무도몰라야하는독자", "situation": "주말 오후에 쉬고 싶은", "reasons": ["넓은 창가 자리"], "order": ["글차례만의말"]}
+        ask = lambda: self.post("/api/title", {"conditions": doc, "request": {"version": "0.1", "title": None, "text": self.TEXT, "reader": reader}})
+        with mock.patch.object(ai_draft, "call_llm", fake):
+            self.assertEqual(ask().status_code, 200)
+            with captured() as logs, mock.patch.object(server, "reader_on", lambda: True):
+                r = ask()
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertNotIn("<reader>", sent[0]["messages"][0]["content"])           # 꺼져 있으면 보내지 않아요
+        body = sent[1]["messages"][0]["content"]
+        self.assertIn("아무도몰라야하는독자", body)
+        self.assertNotIn("글차례만의말", body)
+        self.assertNotIn("아무도몰라야하는독자", "\n".join(logs.output))
+
+    def test_check_says_reader_only_when_the_switch_is_on(self):
+        """독자 엔진 스위치 (#162): 보관함에서 다시 연 캠페인은 가이드를 다시 읽지 않아서 점검 답에도 표시를 실어요. 꺼져 있으면 답이 지금과 같아요."""
+        doc = json.loads((ROOT / "contracts" / "conditions.example.json").read_text(encoding="utf-8"))
+        req = json.loads((ROOT / "contracts" / "check-request.example.json").read_text(encoding="utf-8"))
+        off = self.post("/api/check", {"conditions": doc, "request": req})
+        with mock.patch.object(server, "reader_on", lambda: True):
+            on = self.post("/api/check", {"conditions": doc, "request": req})
+        self.assertEqual((off.status_code, on.status_code), (200, 200))
+        self.assertNotIn("reader", off.json())
+        got = on.json()
+        self.assertIs(got.pop("reader"), True)
+        self.assertEqual(got, off.json())
+
     def test_extract_says_reader_only_when_the_switch_is_on(self):
         """독자 엔진 스위치 (#155): 꺼져 있으면 가이드 읽기 답이 지금과 같고(reader 칸 없음), 켜면 reader: true가 붙어요."""
         guide = "지어낸 백반집 체험단 안내\n사진은 10장 이상 올려 주세요.\n"
