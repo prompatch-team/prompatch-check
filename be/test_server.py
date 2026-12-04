@@ -519,8 +519,9 @@ class Browser(unittest.TestCase):
         report = re.search(r'id="selftest"[^>]*>서버 자체 시험 (\d+)/(\d+) 통과<', dom)
         self.assertIsNotNone(report, "서버 자체 시험 결과가 화면에 나오지 않았어요")
         self.assertEqual(failed, [])
-        self.assertGreaterEqual(int(report.group(2)), 17)                                      # 4단계 시험 7개 포함. "예시로 해 보기"가 AI를 안 부르는지도 (2026-12-02)
-        self.assertIn("예시로 해 보기는 미리 만들어 둔 항목으로 바로 결과를 보여 주고, 가이드 읽기·AI 확인을 한 번도 부르지 않음", dom)
+        self.assertGreaterEqual(int(report.group(2)), 17)                                      # 4단계 시험 7개 포함
+        # 2026-12-04: 점검하기를 누르면 먼저 묻는 칸이 뜨고 기본은 켬 ("예시로 해 보기"는 뺐어요)
+        self.assertIn('점검하기를 누르면 먼저 묻는 칸이 뜨고, "세부 항목까지 함께 점검하기"가 기본으로 켜져 있음', dom)
         self.assertEqual([json.loads(line)["id"] for line in saved.splitlines()], ["c3"])    # 동의한 피드백 1건이 저장됨
 
 
