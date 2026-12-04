@@ -446,7 +446,7 @@ class InBrowser(unittest.TestCase):
             self.assertIn("&text=시험 캠페인 · 리뷰 마감&dates=" + due.replace("-", ""), google)
         # 점검한 가이드도 들어가요. 저장한 것은 가이드 쪽뿐이고, 내 글(제목·본문)은 없어요
         self.assertEqual(vault["count"], 2)
-        self.assertEqual(vault["keys"], ["deadline", "deadlineFrom", "doc", "edits", "form", "full", "gone", "guide", "id", "last", "name", "savedAt"])
+        self.assertEqual(vault["keys"], ["deadline", "deadlineFrom", "doc", "edits", "form", "full", "gone", "guide", "id", "last", "name", "product", "savedAt"])      # 확인한 제품 이름 (#142)
         self.assertFalse(vault["hasPost"])
         # 다시 열면: 지울 날이 지난 캠페인은 지워지고(마감 14일 뒤), 막 지난 것은 남아요. 고르면 가이드를 다시 읽지 않아요
         self.assertTrue(vault["oldGone"])
