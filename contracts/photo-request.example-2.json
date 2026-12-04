@@ -153,10 +153,10 @@
       {
         "id": "c10",
         "type": "judgment",
-        "label": "스폰서 배너를 본문 최상단에",
+        "label": "체험단 배너를 본문 최상단에",
         "countable": false,
         "params": {
-          "question": "본문 맨 위에 스폰서 배너를 넣었는가",
+          "question": "본문 맨 위에 체험단 배너를 넣었는가",
           "banner": "top"
         },
         "guide_quote": {
