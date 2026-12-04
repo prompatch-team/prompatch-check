@@ -230,6 +230,9 @@ HARNESS = r"""
   const pause = async () => { for (let i = 0; i < 40; i++) await tick(); };
   const during = async promise => { let done = false; promise.then(() => { done = true; }, () => { done = true; }); while (!done) await tick(); return promise; };
   const type = v => { $('guide').value = v; $('guide').dispatchEvent(new Event('input')); };
+  const aiDefault = S.ai;
+  // 2026-12-04: 점검하기를 누르면 먼저 묻는 칸이 떠요. 이 시험은 AI 확인을 끄고 "점검 시작"을 눌러요
+  const go = () => { $('check').click(); if ($('use-ai') && $('use-ai').checked) $('use-ai').click(); $('check-go').click(); };
   const KEY = 'pp.campaigns';
   const stored = async () => (await during(chrome.storage.local.get(KEY)))[KEY] || {};
   const rows = () => [...document.querySelectorAll('#vault-list [data-campaign]')];
@@ -248,7 +251,7 @@ HARNESS = r"""
   // 보관함 2: 다른 가이드를 붙여 넣고 점검하면 그 캠페인도 들어가요 (가이드를 고치면 고른 캠페인이 풀려요)
   type(DATA.guide);
   vault.unpicked = S.campaign === null && !!$('vault-put');
-  $('check').click();
+  go();
   await settle(() => S.view === 'result' && ['done', 'failed'].includes(S.aiState) && S.campaign);
   const paste = Reader.fromPaste(DATA.body, '').request;
   const first = { view: S.view, ai: S.aiState, error: S.error, request: S.res && S.res.request,
@@ -271,7 +274,7 @@ HARNESS = r"""
   vault.oldGone = !(await stored()).old;
   document.querySelector(`[data-campaign="${mine.id}"] .vault-name`).click();
   vault.reopened = S.campaign === mine.id && S.view === 'input' && S.aiState === 'done' && $('guide').value === mine.guide;
-  $('check').click();
+  go();
   await settle(() => S.view === 'result' && S.changed && !S.judging);
   vault.changed = [...(S.changed || [])];
   vault.flip = flip;
@@ -290,7 +293,7 @@ HARNESS = r"""
     before, ...first, paste, vault,
     emptyTitle: Panel.clean({ title: DATA.emptyTitle, body: '' }).title,
     coverTitle: Panel.clean({ title: DATA.coverTitle, body: '' }).title, plainCoverTitle: Panel.clean({ title: DATA.plainCoverTitle, body: '' }).title,
-    privacy: document.getElementById('privacy-link').href, useAi: S.ai, real, grabbed,
+    privacy: document.getElementById('privacy-link').href, useAi: aiDefault, real, grabbed,
   });
  } catch (why) {                                         // 시험 코드가 멈추면 어디서 멈췄는지 보여 줘요
   await report({ harnessError: String(why && why.stack || why) });
@@ -422,7 +425,7 @@ class InBrowser(unittest.TestCase):
         self.assertIn("se-main-container", text("samples", "viewer", "viewer-test.html"))      # 보기 화면도 같은 class를 써요
         self.assertEqual(got["real"], {"error": "글쓰기 화면을 찾지 못했어요. 네이버 블로그 글쓰기 화면을 연 탭에서 눌러 주세요."})
         self.assertEqual(got["privacy"], f"http://127.0.0.1:{port}/privacy.html")
-        self.assertFalse(got["useAi"])                             # AI로 확인하기는 기본 꺼짐
+        self.assertTrue(got["useAi"])                              # AI로 확인하기는 기본 켬, 점검하기를 누르면 먼저 물어요 (2026-12-04)
         # 캠페인 보관함: 가이드만 넣어도 이름·마감일·주요 항목이 목록에 나와요 (등록기간 12.02 ~ 12.09의 뒤 날짜)
         vault = got["vault"]
         self.assertTrue(vault["empty"])
@@ -533,13 +536,17 @@ PHOTO_HARNESS = r"""
   await PromPatchVault.load();
   render();
   out.onboardPhoto = $('onboard-photo') ? $('onboard-photo').textContent : null;
+  $('check').click();                                    // 점검하기를 누르면 먼저 묻는 칸 (2026-12-04)
   out.switchText = $('use-ai').closest('label').textContent;
+  $('check-cancel').click();
   await setBase();
 
   // 1. AI 확인을 끈 채로 점검: 찍기 0번, 사진 자리도 읽지 않아요
   out.steps.push('off');
   $('guide').value = DATA.guide; $('guide').dispatchEvent(new Event('input'));
   $('check').click();
+  if ($('use-ai').checked) $('use-ai').click();      // 묻는 칸에서 끄고 점검해요
+  $('check-go').click();
   await settled('끈 채로 점검');
   out.off = await snap();
   out.request = S.res.request;
@@ -588,6 +595,7 @@ PHOTO_HARNESS = r"""
   $('guide').value = DATA.guide2; $('guide').dispatchEvent(new Event('input'));
   const guide2 = DATA.guide2.replace(/\r\n?/g, '\n');
   $('check').click();
+  $('check-go').click();                               // 켠 채로 점검 시작
   await until(() => S.view === 'result' && S.readGuide === guide2 && S.aiState === 'done', '새 가이드로 점검');
   await settled('가이드만 변경');
   out.guide = await snap();
