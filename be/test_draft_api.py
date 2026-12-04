@@ -49,6 +49,12 @@ class DraftApi(ServerCase):
     def test_reader_goes_to_the_ai_but_not_the_logs(self):
         """글 방향 추천 (#155): 초안 요청에 실린 reader는 AI로만 가고 기록에 남지 않아요. 모양이 틀리면 422예요."""
         reader = {"who": "아무도몰라야하는독자", "situation": "점심시간이 짧은", "reasons": ["매일 새로 무친 반찬"], "order": ["반찬 소개"]}
+        self.assertEqual(self.draft(reader=reader).status_code, 200)
+        self.assertNotIn("<reader>", self.calls[-1]["messages"][0]["content"])      # 스위치가 꺼져 있으면 AI로 보내지 않아요
+        self.calls.clear()
+        switch = mock.patch.object(server, "reader_on", lambda: True)
+        switch.start()
+        self.addCleanup(switch.stop)
         with captured() as logs:
             r = self.draft(reader=reader)
         self.assertEqual(r.status_code, 200, r.text)
