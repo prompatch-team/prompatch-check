@@ -1,0 +1,1069 @@
+{
+ "u01": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [],
+  "other_review_lines": [
+   "영수증 리뷰도 부탁드려요",
+   "계산대에서 체험단용 영수증을 받아 가세요.",
+   "지도 앱에서 영수증 인증 후 별점과 한 줄 평을 남겨 주세요.",
+   "영수증 리뷰는 블로그 글과 같은 날 올려 주시면 돼요."
+  ],
+  "length": {
+   "min": 1000,
+   "required": true
+  },
+  "other_length_mins": [],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "글 첫머리에 \"달빛 수제버거에서 식사를 제공받아 쓴 글입니다\" 문장을 넣어 주세요."
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": true,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": true,
+  "photo_min": 15,
+  "keyword_count": null,
+  "link_required": true
+ },
+ "u02": {
+  "ai_text_ban": true,
+  "ai_ban_lines": [
+   "- 챗봇 등 생성형 AI가 작성한 원고는 인정하지 않으며 적발 시 선정이 취소됩니다."
+  ],
+  "ai_mention_lines": [],
+  "other_review_lines": [],
+  "length": {
+   "min": 1500,
+   "required": true
+  },
+  "other_length_mins": [],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "- 게시물 최하단에 \"본 포스팅은 업체로부터 제품 구매 비용을 지원받아 작성하였습니다\"를 기재하여 주십시오."
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": true,
+  "payback_lines": [
+   "- 선정되신 분은 안내드린 쇼핑몰 주소에서 해당 제품을 먼저 결제하여 주십시오.",
+   "- 리뷰 등록이 확인되면 결제하신 금액 28,000원 전액을 계좌로 돌려드립니다."
+  ],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": true,
+  "photo_min": 12,
+  "keyword_count": 4,
+  "link_required": false
+ },
+ "u03": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [
+   "• AI 장애물 인식 기능이 양말이나 전선을 피해 가는 모습을 꼭 보여 주세요"
+  ],
+  "other_review_lines": [],
+  "length": {
+   "min": 1200,
+   "required": false
+  },
+  "other_length_mins": [],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "• 맨 윗줄에 \"먼지쏙에서 제품을 무상으로 받았습니다\"를 먼저 적어 주세요"
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": true,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": true,
+  "photo_min": 10,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u04": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [],
+  "other_review_lines": [
+   "== 지도 앱 리뷰 (선행 미션) ==",
+   "작성 시점 : 방문 당일",
+   "리뷰 분량 : 50자 이상 + 사진 3장",
+   "별점 : 솔직하게"
+  ],
+  "length": {
+   "min": 800,
+   "required": true
+  },
+  "other_length_mins": [
+   50
+  ],
+  "disclosure": "none",
+  "disclosure_lines": [],
+  "disclosure_decoy_lines": [
+   "금지 : \"최고\", \"1등\" 같은 과장 광고 문구"
+  ],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [
+   "유형 : 방문형 (현장 결제 없음 / 페이백 해당 없음)"
+  ],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": false,
+  "photo_min": 12,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u05": {
+  "ai_text_ban": true,
+  "ai_ban_lines": [
+   "원고는 반드시 본인이 직접 쓰셔야 합니다. AI 글쓰기 도구로 뽑아낸 문장을 그대로 붙여 넣은 글은 검수에서 걸러지며 재작성을 요청드립니다."
+  ],
+  "ai_mention_lines": [],
+  "other_review_lines": [],
+  "length": {
+   "min": 1000,
+   "required": true
+  },
+  "other_length_mins": [],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "글 말미에는 \"가위춤 헤어살롱으로부터 시술 서비스를 제공받고 쓴 후기예요\"라는 문구를 빠짐없이 넣어 주시기 바랍니다."
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": true,
+  "photo_min": 10,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u06": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [],
+  "other_review_lines": [],
+  "length": null,
+  "other_length_mins": [],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "▷ 글 시작하자마자 대가성 문구부터 적기: \"솥바닥에서 구매 비용을 지원받았습니다\""
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": true,
+  "payback": true,
+  "payback_lines": [
+   "① 선정 문자 받으면 48시간 안에 지정 쇼핑몰에서 본인 카드로 주문",
+   "③ 글 올리고 검수 통과하면 상품값 12,900원 + 배송비 3,000원 입금해 줌",
+   "※ 다른 판매처에서 사면 입금 안 됨. 꼭 지정 링크로!",
+   "배송 완료 후 10일. 늦으면 입금도 늦어짐."
+  ],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": true,
+  "photo_min": 8,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u07": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [
+   "- 요즘은 AI 검색 답변에도 블로그 글이 인용돼요. 위치·가격·체크인 시간을 문장으로 또박또박 적어 주세요."
+  ],
+  "other_review_lines": [
+   "【 예약 앱 후기 】",
+   "- 퇴실 후 예약 앱에서 숙박 후기도 하나 올려 주세요.",
+   "- 별점은 느끼신 대로 주세요."
+  ],
+  "length": {
+   "min": 1500,
+   "required": true
+  },
+  "other_length_mins": [],
+  "disclosure": "told_not_to",
+  "disclosure_lines": [
+   "- 협찬 문구는 따로 적지 않으셔도 돼요. 글 주소를 제출하시면 표시가 자동으로 들어가요."
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": false,
+  "photo_min": 20,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u08": {
+  "ai_text_ban": true,
+  "ai_ban_lines": [
+   "A. 안 돼요. 생성형 AI로 쓴 티가 나는 글은 반려하고 다시 써 달라고 요청드려요."
+  ],
+  "ai_mention_lines": [],
+  "other_review_lines": [],
+  "length": {
+   "min": 1300,
+   "required": true
+  },
+  "other_length_mins": [],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "A. 본문 최상단이에요. \"토리별에서 제품을 대여받아 작성했습니다\"라고 적어 주세요."
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": true,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [
+   "A. 체험이 끝나면 유모차는 동봉한 착불 송장으로 돌려보내 주셔야 해요.",
+   "A. 반납 송장 접수일 기준 7일 이내요."
+  ],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": true,
+  "photo_min": 12,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u09": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [],
+  "other_review_lines": [
+   "* 쇼핑몰 구매평",
+   "- 배송 완료 3일 뒤부터 작성 가능",
+   "- 포토 구매평으로 30자 이상",
+   "- 구매평에는 협찬 문구를 따로 넣지 않으셔도 됩니다."
+  ],
+  "length": {
+   "min": 1000,
+   "required": false
+  },
+  "other_length_mins": [
+   30
+  ],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "- 글 중간이나 끝 어디든 \"아침들로부터 구매 금액을 돌려받는 조건으로 작성한 글입니다\" 삽입"
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": true,
+  "payback_lines": [
+   "구매(본인 결제) → 수령 → 블로그 후기 → 구매평 → 환급",
+   "- 실결제 금액 19,800원은 미션 2건이 모두 확인된 다음 주 수요일에 환급됩니다."
+  ],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": true,
+  "photo_min": 10,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u10": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [
+   "4) 초안 정리에 AI 도구를 쓰셔도 무방합니다. 다만 사실과 다른 내용이 없는지 직접 확인해 주십시오."
+  ],
+  "other_review_lines": [],
+  "length": {
+   "min": 1200,
+   "required": true
+  },
+  "other_length_mins": [],
+  "disclosure": "none",
+  "disclosure_lines": [],
+  "disclosure_decoy_lines": [
+   "5) 글 하단에 겨울방학 특강 모집 배너 이미지를 첨부 (배너 파일은 개별 발송)",
+   "1) 타 학원과의 비교, 성적 향상 보장 등 과대 광고성 문구"
+  ],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": false,
+  "photo_min": 8,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u11": {
+  "ai_text_ban": true,
+  "ai_ban_lines": [
+   "✔ 직접 쓴 글만 받아요. AI가 써 준 후기는 안 받습니다 🙅"
+  ],
+  "ai_mention_lines": [],
+  "other_review_lines": [],
+  "length": null,
+  "other_length_mins": [],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "✔ \"손끝정원 네일에서 시술을 제공받았어요\" 문구를 글 어딘가에 꼭 넣기"
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [
+   "✔ 노쇼 방지 보증금 1만 원을 예약할 때 받아요. 방문하시면 그 자리에서 바로 돌려드려요!"
+  ],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": true,
+  "photo_min": 12,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u12": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [],
+  "other_review_lines": [
+   "STEP 2. 영수증 리뷰",
+   "식사 후 직원이 드리는 영수증으로 지도 앱에 방문 인증을 합니다.",
+   "사진 2장과 함께 짧은 소감을 남기면 끝입니다."
+  ],
+  "length": {
+   "min": 1000,
+   "required": true
+  },
+  "other_length_mins": [],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "글 도입부 첫 줄에 \"연기솔솔 돼지갈비로부터 식사를 지원받아 작성했습니다\" 표기"
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": true,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": true,
+  "photo_min": 15,
+  "keyword_count": 3,
+  "link_required": false
+ },
+ "u13": {
+  "ai_text_ban": true,
+  "ai_ban_lines": [
+   "- 챗봇한테 시킨 글 X. 복붙 티 나면 반려함"
+  ],
+  "ai_mention_lines": [],
+  "other_review_lines": [],
+  "length": {
+   "min": 700,
+   "required": false
+  },
+  "other_length_mins": [],
+  "disclosure": "none",
+  "disclosure_lines": [],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": true,
+  "payback_lines": [
+   "- 선결제 후 페이백임. 쇼핑몰에서 먼저 주문하고 주문 캡처 보내 주면 됨",
+   "- 글 검수 끝나면 결제액 100% 송금 (매주 금요일 일괄)"
+  ],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": false,
+  "photo_min": 6,
+  "keyword_count": 3,
+  "link_required": false
+ },
+ "u14": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [
+   "· AI로 생성하거나 합성한 이미지는 사용할 수 없습니다. 실물 사진만 올려 주세요."
+  ],
+  "other_review_lines": [],
+  "length": {
+   "min": 1000,
+   "required": true
+  },
+  "other_length_mins": [],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "· 본문 중 \"온결에서 제품을 받아 사용해 보고 쓴 글입니다\" 고지 문구 포함"
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": true,
+  "photo_min": 10,
+  "keyword_count": 5,
+  "link_required": true
+ },
+ "u15": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [],
+  "other_review_lines": [
+   "5) 지도 앱 방문자 리뷰",
+   "- 두 번째 수업이 끝난 날 작성",
+   "- 100자 이상, 사진 1장 이상"
+  ],
+  "length": null,
+  "other_length_mins": [
+   100
+  ],
+  "disclosure": "told_not_to",
+  "disclosure_lines": [
+   "- 광고 표시 문구는 직접 넣지 않으셔도 돼요. 후기 주소를 제출하면 표시가 자동으로 들어가요"
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [
+   "3) 따로 결제하실 것은 없어요. 그래서 환급 절차도 없습니다."
+  ],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": false,
+  "photo_min": 10,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u16": {
+  "ai_text_ban": true,
+  "ai_ban_lines": [
+   "- 인공지능 자동 작성 원고 일절 불가 (문체 검사 프로그램으로 확인함)"
+  ],
+  "ai_mention_lines": [],
+  "other_review_lines": [],
+  "length": {
+   "min": 1000,
+   "required": true
+  },
+  "other_length_mins": [],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "- 글머리(첫 문단 이전)에 협찬 사실 명시: \"밀알구름 제과에서 이용권을 받았습니다\"",
+   "- 위 문장 바로 밑에 체험단 배너 이미지 삽입 (배너는 선정 문자에 첨부)"
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": true,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": true,
+  "banner_lines": [
+   "- 위 문장 바로 밑에 체험단 배너 이미지 삽입 (배너는 선정 문자에 첨부)"
+  ],
+  "disclosure_phrase_asked": true,
+  "photo_min": 15,
+  "keyword_count": 5,
+  "link_required": true
+ },
+ "u17": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [],
+  "other_review_lines": [],
+  "length": null,
+  "other_length_mins": [],
+  "disclosure": "none",
+  "disclosure_lines": [],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": true,
+  "payback_lines": [
+   "이번 체험은 조금 달라요. 저희가 제품을 보내 드리는 게 아니라, 아래 쇼핑몰에서 직접 주문하시는 방식이에요.",
+   "주문하실 때는 쿠폰 없이 정가 9,900원으로 결제해 주세요.",
+   "후기가 올라온 걸 확인하면 영업일 5일 안에 9,900원을 그대로 보내 드려요."
+  ],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": false,
+  "photo_min": 8,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u18": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [
+   "▸ 글 다듬기에 생성형 AI의 도움을 받는 것은 허용합니다. 단, 다녀오지 않은 내용을 지어내면 안 됩니다."
+  ],
+  "other_review_lines": [],
+  "length": {
+   "min": 1500,
+   "required": false
+  },
+  "other_length_mins": [],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "▸ 본문 마지막에 저희가 보내 드리는 체험단 협찬 배너를 붙여 주세요. 문구를 따로 쓰실 필요는 없습니다."
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": true,
+  "banner_lines": [
+   "▸ 본문 마지막에 저희가 보내 드리는 체험단 협찬 배너를 붙여 주세요. 문구를 따로 쓰실 필요는 없습니다."
+  ],
+  "disclosure_phrase_asked": false,
+  "photo_min": 20,
+  "keyword_count": null,
+  "link_required": true
+ },
+ "u19": {
+  "ai_text_ban": true,
+  "ai_ban_lines": [
+   "5. 인공지능이 대신 써 준 글, 다른 분의 후기를 짜깁기한 글은 접수하지 않습니다."
+  ],
+  "ai_mention_lines": [],
+  "other_review_lines": [
+   "8. 후기와 별도로 지도 앱에 방문자 리뷰를 남겨 주십시오.",
+   "9. 방문자 리뷰는 관리 당일에 사진 한 장과 함께 올리시면 됩니다."
+  ],
+  "length": {
+   "min": 1200,
+   "required": true
+  },
+  "other_length_mins": [],
+  "disclosure": "none",
+  "disclosure_lines": [],
+  "disclosure_decoy_lines": [
+   "6. \"여드름 완치\", \"주름 제거\" 등 의료 효과로 오인될 광고 표현은 쓰지 마십시오.",
+   "7. 매장에서 드리는 신규 회원 이벤트 배너를 글 끝에 넣어 주십시오."
+  ],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": false,
+  "photo_min": 10,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u20": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [],
+  "other_review_lines": [
+   "| 구매평 미션 | 쇼핑몰 구매평 별도 작성 |",
+   "| 구매평 분량 | 50자 이상, 사진 2장 |"
+  ],
+  "length": null,
+  "other_length_mins": [
+   50
+  ],
+  "disclosure": "none",
+  "disclosure_lines": [],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": true,
+  "payback_lines": [
+   "| 구분 | 구매 후 환급형 |",
+   "| 결제 | 본인 결제 15,000원 (무료배송) |",
+   "| 환급 | 미션 완료 확인 후 15,000원 계좌 이체 |",
+   "| 유의 | 중고 거래 금지, 적발 시 환급 취소 |"
+  ],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": false,
+  "photo_min": 10,
+  "keyword_count": null,
+  "link_required": true
+ },
+ "u21": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [
+   "1 > 제품 소개: AI 실시간 통역, 오프라인 번역, 사진 번역 세 가지 기능을 각각 써 보고 적어 주세요."
+  ],
+  "other_review_lines": [],
+  "length": {
+   "min": 2000,
+   "required": true
+  },
+  "other_length_mins": [],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "4 > 표시: 제목 바로 아래 본문 첫 줄에 \"말이음에서 제품을 제공받고 쓴 후기입니다\"를 넣어 주세요.",
+   "5 > 배너: 캠페인 페이지에서 내려받은 제품 협찬 배너를 그 문장 밑에 넣어 주세요."
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": true,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": true,
+  "banner_lines": [
+   "5 > 배너: 캠페인 페이지에서 내려받은 제품 협찬 배너를 그 문장 밑에 넣어 주세요."
+  ],
+  "disclosure_phrase_asked": true,
+  "photo_min": 15,
+  "keyword_count": 6,
+  "link_required": false
+ },
+ "u22": {
+  "ai_text_ban": true,
+  "ai_ban_lines": [
+   "→ 글은 본인이 직접 쓸 것. AI 대필은 받지 않음"
+  ],
+  "ai_mention_lines": [],
+  "other_review_lines": [],
+  "length": null,
+  "other_length_mins": [],
+  "disclosure": "told_not_to",
+  "disclosure_lines": [
+   "→ 대가성 표기는 넣지 마세요. 캠페인 등록 시 표시 위젯이 자동 삽입됩니다"
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [
+   "→ 선구매·사후 정산 캠페인 아님. 매장에서 돈 낼 일 없음"
+  ],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": false,
+  "photo_min": null,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u23": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [],
+  "other_review_lines": [
+   "● 미션 하나 — 배달 앱 리뷰",
+   "○ 주문은 체험단 전용 쿠폰으로 결제 (쿠폰 번호는 문자로 발송)",
+   "○ 배달 받은 당일, 배달 앱에 사진 리뷰 작성",
+   "○ 리뷰 글은 40자 이상"
+  ],
+  "length": {
+   "min": 900,
+   "required": true
+  },
+  "other_length_mins": [
+   40
+  ],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "○ 본문 맨 끝에 \"바삭탐험대 치킨으로부터 메뉴를 제공받아 작성했습니다\" 표기"
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": true,
+  "photo_min": 12,
+  "keyword_count": 4,
+  "link_required": true
+ },
+ "u24": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [],
+  "other_review_lines": [],
+  "length": null,
+  "other_length_mins": [],
+  "disclosure": "none",
+  "disclosure_lines": [],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": true,
+  "payback_lines": [
+   "하나. 쇼핑몰에서 원하시는 색상·사이즈로 후드티를 구입합니다. (https://example.com/wear/hoodie)",
+   "다섯. 확인이 끝나면 구입 금액 전부를 캐시로 적립해 드립니다. (현금 출금 가능)"
+  ],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": false,
+  "photo_min": 8,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u25": {
+  "ai_text_ban": true,
+  "ai_ban_lines": [
+   "· 생성형 AI 작성 원고로 판단되는 경우 (재작성 1회 기회 부여)"
+  ],
+  "ai_mention_lines": [],
+  "other_review_lines": [],
+  "length": {
+   "min": 1100,
+   "required": true
+  },
+  "other_length_mins": [],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "· 포스팅 최상단(제목 다음 줄)에 체험단 배너 이미지를 넣습니다. 문구를 직접 타이핑하실 필요는 없습니다.",
+   "· 협찬 배너 누락"
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": true,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": true,
+  "banner_lines": [
+   "· 포스팅 최상단(제목 다음 줄)에 체험단 배너 이미지를 넣습니다. 문구를 직접 타이핑하실 필요는 없습니다.",
+   "· 협찬 배너 누락"
+  ],
+  "disclosure_phrase_asked": false,
+  "photo_min": 12,
+  "keyword_count": 3,
+  "link_required": false
+ },
+ "u26": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [],
+  "other_review_lines": [
+   "👉 방문자 리뷰 한 줄",
+   "나가실 때 받은 영수증으로 지도 앱에 방문자 리뷰를 남겨 주세요.",
+   "사진 1장이면 충분해요."
+  ],
+  "length": {
+   "min": 800,
+   "required": false
+  },
+  "other_length_mins": [],
+  "disclosure": "none",
+  "disclosure_lines": [],
+  "disclosure_decoy_lines": [
+   "4. \"무조건 가야 하는 곳\" 같은 낚시성 광고 문구는 피해 주세요"
+  ],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": false,
+  "photo_min": 15,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u27": {
+  "ai_text_ban": true,
+  "ai_ban_lines": [
+   "제8조 (직접 작성) 후기는 체험자 본인이 작성합니다. 생성형 AI 서비스가 만든 문장으로 채운 후기는 약정 위반으로 봅니다."
+  ],
+  "ai_mention_lines": [],
+  "other_review_lines": [],
+  "length": {
+   "min": 1000,
+   "required": true
+  },
+  "other_length_mins": [],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "제6조 (대가 표시) 후기 끝부분에 \"버선코 한복에서 대여 서비스를 제공받았습니다\"라고 밝힙니다.",
+   "제7조 (배너) 매장에서 보내 드린 협찬 배너 그림을 제6조의 문장 바로 아래에 붙입니다."
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [
+   "제2조 (반납) 빌린 한복은 당일 18시까지 매장으로 반납하셔야 하며, 신분증은 반납 시 돌려드립니다."
+  ],
+  "banner": true,
+  "banner_lines": [
+   "제7조 (배너) 매장에서 보내 드린 협찬 배너 그림을 제6조의 문장 바로 아래에 붙입니다."
+  ],
+  "disclosure_phrase_asked": true,
+  "photo_min": 15,
+  "keyword_count": 5,
+  "link_required": true
+ },
+ "u28": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [
+   "- AI 요약이나 AI 검색 결과에 잘 잡히려면 소제목마다 질문형 문장을 하나씩 넣어 보세요. 예: \"주차는 가능한가요?\""
+  ],
+  "other_review_lines": [],
+  "length": null,
+  "other_length_mins": [],
+  "disclosure": "none",
+  "disclosure_lines": [],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": false,
+  "photo_min": null,
+  "keyword_count": null,
+  "link_required": true
+ },
+ "u29": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [],
+  "other_review_lines": [
+   "③ 쇼핑몰 포토 구매평",
+   "가. 블로그 리뷰와 다른 사진으로 올려 주세요.",
+   "나. 20자 이상 작성"
+  ],
+  "length": {
+   "min": 1500,
+   "required": true
+  },
+  "other_length_mins": [
+   20
+  ],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "가. 글 맨 첫 줄에 광고 표기를 넣어 주세요. 문구: \"단단공방으로부터 제품 구매 비용을 지원받았습니다\""
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": true,
+  "payback": true,
+  "payback_lines": [
+   "지정 쇼핑몰(https://example.com/kitchen/pan28)에서 본인 결제로 구매해 주세요. 결제 금액은 39,000원입니다.",
+   "리뷰 두 건의 주소를 제출하시면 검수 후 39,000원을 입금해 드립니다."
+  ],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": true,
+  "photo_min": 15,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u30": {
+  "ai_text_ban": true,
+  "ai_ban_lines": [
+   "- 요즘 챗봇으로 쓴 후기가 많이 들어와요. 이런 글은 받지 않으니 직접 써 주세요."
+  ],
+  "ai_mention_lines": [],
+  "other_review_lines": [],
+  "length": null,
+  "other_length_mins": [],
+  "disclosure": "told_not_to",
+  "disclosure_lines": [
+   "- 직접 적으실 필요 없어요. 후기를 등록하면 글 하단에 협찬 안내가 자동으로 붙도록 설정해 두었어요."
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": false,
+  "photo_min": 12,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u31": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [],
+  "other_review_lines": [],
+  "length": {
+   "min": 800,
+   "required": true
+  },
+  "other_length_mins": [],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "- 글 하단에 「거품고래 셀프세차장에서 충전 카드를 지원받아 작성함」 넣기",
+   "- 체험단 배너도 같이 넣기 (배너 그림은 선정 안내 메일에 있음)"
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": true,
+  "banner_lines": [
+   "- 체험단 배너도 같이 넣기 (배너 그림은 선정 안내 메일에 있음)"
+  ],
+  "disclosure_phrase_asked": true,
+  "photo_min": 10,
+  "keyword_count": 3,
+  "link_required": true
+ },
+ "u32": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [
+   ": 작품 사진을 AI 보정 앱으로 다른 모양처럼 바꾸거나 AI 생성 이미지로 대체하지 마세요."
+  ],
+  "other_review_lines": [],
+  "length": null,
+  "other_length_mins": [],
+  "disclosure": "none",
+  "disclosure_lines": [],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [
+   "– 예약 확정을 위해 예약금 5,000원을 받고 있으며, 수업 당일 출석하시면 전액 반환합니다."
+  ],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": false,
+  "photo_min": 10,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u33": {
+  "ai_text_ban": true,
+  "ai_ban_lines": [
+   "◦ 사람이 쓴 글만 인정합니다. AI 생성 문장이 섞인 글은 수정 요청 대상입니다."
+  ],
+  "ai_mention_lines": [],
+  "other_review_lines": [
+   "◎ 추가 부탁 (지도 앱 리뷰)",
+   "◦ 지도 앱에서 저희 가게를 찾아 별점 리뷰를 써 주세요.",
+   "◦ 사진은 블로그에 쓴 것 중 2장을 골라 올리시면 됩니다."
+  ],
+  "length": {
+   "min": 1000,
+   "required": false
+  },
+  "other_length_mins": [],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "◦ 본문 아무 곳에나 \"물때맞춘 횟집에서 식사를 대접받고 쓴 글\"이라는 점을 밝혀 주세요."
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": true,
+  "photo_min": 15,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u34": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [],
+  "other_review_lines": [
+   "PART A. 쇼핑몰 구매평 (먼저 진행)",
+   "A-1. 제품 수령 후 5일간 사용한 뒤 작성",
+   "A-2. 텍스트 60자 이상, 사진 1장 이상",
+   "A-3. 수령 후 7일 이내 등록"
+  ],
+  "length": {
+   "min": 1000,
+   "required": true
+  },
+  "other_length_mins": [
+   60
+  ],
+  "disclosure": "none",
+  "disclosure_lines": [],
+  "disclosure_decoy_lines": [
+   "B-3. \"탈모 치료\", \"두피 질환 개선\" 등 허위·과대 광고 문구 사용 금지",
+   "B-4. 브랜드 공식몰 할인 행사 배너를 본문 중간에 1회 삽입"
+  ],
+  "disclosure_top": false,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": false,
+  "photo_min": 10,
+  "keyword_count": 5,
+  "link_required": true
+ },
+ "u35": {
+  "ai_text_ban": true,
+  "ai_ban_lines": [
+   "그리고 요새 컴퓨터가 글 써 주는 거 있잖아요, 인공지능인가 그거요. 그걸로 쓴 글은 사양하겠습니다. 서툴러도 직접 쓰신 글이 좋아요."
+  ],
+  "ai_mention_lines": [],
+  "other_review_lines": [],
+  "length": null,
+  "other_length_mins": [],
+  "disclosure": "required",
+  "disclosure_lines": [
+   "글 쓰실 때 제일 위에다가 저희 가게에서 반찬 받았다고 먼저 밝혀 주세요. 그거 빠지면 저희가 곤란해집니다."
+  ],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": true,
+  "payback": false,
+  "payback_lines": [],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": true,
+  "photo_min": 10,
+  "keyword_count": null,
+  "link_required": false
+ },
+ "u36": {
+  "ai_text_ban": false,
+  "ai_ban_lines": [],
+  "ai_mention_lines": [],
+  "other_review_lines": [],
+  "length": null,
+  "other_length_mins": [],
+  "disclosure": "none",
+  "disclosure_lines": [],
+  "disclosure_decoy_lines": [],
+  "disclosure_top": false,
+  "payback": true,
+  "payback_lines": [
+   "□ 타입      선결제-리워드형 (배송형 아님)",
+   "ㄱ. 캠페인 페이지의 [구매하러 가기]로 이동해 이불을 제값에 결제",
+   "ㄷ. 검수 통과 시 결제액과 같은 59,000 포인트 지급 (1포인트 = 1원, 출금 수수료 없음)",
+   "ㄱ. 옵션(사이즈) 임의 변경 시 리워드 지급 불가"
+  ],
+  "payback_decoy_lines": [],
+  "banner": false,
+  "banner_lines": [],
+  "disclosure_phrase_asked": false,
+  "photo_min": null,
+  "keyword_count": null,
+  "link_required": false
+ }
+}
