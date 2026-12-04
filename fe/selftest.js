@@ -427,8 +427,25 @@
       ok('경험 메모 칸은 접혀 있다가 누르면 펼쳐지고, 적으면 "적은 메모"도 간다고 알리고 요청에 실림 (다시 그려도 펼친 채)',
         closedFirst && opened && $('draft-memo').open && $('draft-ai-help').textContent.includes('적은 메모가 AI 서비스(Anthropic)로 전송돼요')
         && !!sent && sent.memo === '라떼 고소했음, 직원 친절' && sent.version === '0.6' && sent.product_name === '시험 제품'      // 확인한 제품 이름도 실려요 (#142)
-        && sent.guide_text === '지어낸 가이드');                // 보관함에서 연 캠페인도 가이드 글이 같이 가요 (서버가 금지를 다시 판단해요)
+        && sent.guide_text === '지어낸 가이드' && !('reader' in sent) && !$('draft-reader'));      // 보관함에서 연 캠페인도 가이드 글이 같이 가요 (서버가 금지를 다시 판단해요). 추천을 안 받았으면 reader 칸이 없어요
       type($('draft-memo-text'), '');
+      // 글 방향 추천을 받았으면 (#155) 초안 요청에 실리고, 그렇다고 한 줄 알려요
+      S.reader = { guide: readerGuide(), result: { readers: [{ who: '근처 직장인', situation: '점심시간이 짧은' }], reasons: [{ text: '매일 새로 무친 반찬' }],
+        read_to_end: { order: [{ part: '반찬 소개' }], locked: false } } };
+      render();
+      await settle();
+      if ($('draft-box')) $('draft-box').open = true;
+      sent = null;
+      Api.draft = async (doc, request) => { sent = request; throw new Error('지어낸 실패'); };
+      const told = !!$('draft-reader');
+      $('draft-ai').click();
+      await until(() => !!$('draft-fail'));
+      Api.draft = realDraft;
+      ok('받은 글 방향 추천은 초안 요청에 실리고 그렇다고 한 줄 알림 (#155)', told && !!sent
+        && JSON.stringify(sent.reader) === JSON.stringify({ who: '근처 직장인', situation: '점심시간이 짧은', reasons: ['매일 새로 무친 반찬'], order: ['반찬 소개'] }));
+      S.reader = null;
+      render();
+      await settle();
     }
     // AI 초안 화면: 서버 대신 지어낸 초안 결과(0.6)를 돌려주게 하고 그려 봐요 (안내는 위에서 이미 봤어요)
     {
@@ -638,6 +655,55 @@
     S.extra.title = kept;
     ok('제목 칸에 적은 제목이 요청에 실리고, 비우면 받은 원고의 제목', typed === '적은 제목' && blank === (base || null));
     ok('가이드 글은 서버가 있을 때만 점검 요청에 넣음 (예시 모드에는 넣지 않아요)', ('guide_text' in finalRequest()) === !Api.mock);
+  }
+  {
+    // 글 방향 추천 카드 (#155): 스위치가 꺼져 있으면(예시 모드도) 카드도 초안 요청 칸도 없어요.
+    // 켜면 "더 많이 눌리게" 맨 위에 생기고, 제품 이름과 가이드 확인을 해야 단추가 켜지고, 누를 때만 받아요 (서버 대신 지어낸 결과)
+    const off = !$('reader-card') && !Api.readerOn() && readerForDraft() === null;
+    const realOn = Api.readerOn, realReader = Api.reader, keptProduct = S.product;
+    const slot = (text, locked = false, note = null) => ({ text, locked, source: locked ? 'guide' : 'guess', note });
+    const fake = { version: '0.1', model: 'claude-haiku-5-5',
+      readers: [{ who: '근처 직장인', situation: '점심시간이 짧은', when: '평일 점심 전에', wants: '빨리 나오는지', alternative: '근처 다른 백반집', source: 'guide', quote: '근처 직장인' }],
+      reasons: [{ text: '매일 새로 무친 반찬', source: 'guide', quote: '반찬을 매일 무쳐요' }],
+      search: { words: [], note: '가이드에 키워드가 없어요. 넣고 싶은 키워드를 적어 주세요' },
+      click: { title: slot(null, true, '가이드가 제목을 정했어요. 가이드대로 써요'), first_sentence: slot('[예시] 점심이 짧은 날 찾았어요.'), cover_photo: slot('반찬이 놓인 한 상'), preview: false },
+      read_to_end: { order: [{ part: '협찬 표시', why: '첫 부분에 둬요' }, { part: '반찬 소개', why: '고를 이유예요' }], locked: false, note: null },
+      hypothesis: { sentence: '점심시간이 짧은 근처 직장인은 검색해 볼 것이고, 매일 새로 무친 반찬을 보고 여기를 고를 것이다.',
+        links: { problem: 'ok', versus: 'ok', search: 'unknown', facts: 'ok' }, grade: 'tentative' },
+      to_check: ['가격', '영업시간'], failed: null };
+    let asked = null;
+    Api.readerOn = () => true;
+    Api.reader = async (doc, request) => { asked = request; return fake; };
+    Draft.forget();
+    setProduct('', false);
+    render();
+    await settle();
+    const card = $('reader-card');
+    const placed = !!card && !!card.closest('#advice-click') && card.parentElement.querySelector('#reader-card') === card && $('reader-ask').disabled;
+    type($('reader-product'), '지어낸 백반집');
+    $('reader-ban-ok').click();
+    await settle();
+    const ready = !$('reader-ask').disabled && asked === null;
+    $('reader-ask').click();
+    await until(() => !!$('reader-hypo'));
+    const shown = $('reader-hypo').textContent.includes('가설 · 임시') && $('reader-who').textContent.includes('근처 직장인 · 점심시간이 짧은')
+      && q('#reader-click [data-slot="title"]').textContent.includes('가이드대로 써요') && !q('#reader-click [data-slot="title"] [data-copy]')
+      && q('#reader-click mark.example').textContent === '[예시] 점심이 짧은 날 찾았어요.' && $('reader-words').textContent.includes('넣고 싶은 키워드')
+      && all('#reader-order li').length === 2 && all('#reader-check li').length === 2 && !q('#notes #reader-card');
+    ok('글 방향 추천: 꺼져 있으면 카드가 없고, 켜면 더 많이 눌리게 맨 위에 생겨 확인 뒤에만 받으며, 잠긴 자리는 가이드대로·[예시]는 노란색',
+      off && placed && ready && shown && !!asked && asked.version === '0.1' && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
+    const forDraft = readerForDraft();
+    render();
+    await settle();
+    ok('받은 추천은 이 화면에만 두고(다시 그려도 그대로), 초안 요청에는 읽을 사람 한 명·고를 이유·글 차례만 실음',
+      !!$('reader-hypo') && JSON.stringify(forDraft) === JSON.stringify({ who: '근처 직장인', situation: '점심시간이 짧은', reasons: ['매일 새로 무친 반찬'], order: ['협찬 표시', '반찬 소개'] })
+      && !Object.values(localStorage).some(v => String(v).includes('근처 직장인')));
+    Object.assign(S, { reader: null, product: keptProduct });
+    Api.readerOn = realOn;
+    Api.reader = realReader;
+    Draft.forget();
+    render();
+    await settle();
   }
   ok('고칠 곳 메모에 번호가 있으면 원고에도 같은 번호가 붙음',
     all('#notes .note-card[data-n]').every(c => !!q(`#manuscript sup.n[data-n="${c.dataset.n}"]`)));

@@ -281,14 +281,73 @@ function suggestBox(t, onApply, onTitle = null) {
     onApply ? button(s.field === 'title' ? '이 제목으로 바꾸기' : '이 줄 넣기', 'quiet', e => onApply(t, e.currentTarget), { 'data-apply': t.tip_id || t.kind }) : null);
 }
 
+// 글 방향 추천 카드 (독자 엔진 첫 판, #155): "더 많이 눌리게" 묶음 맨 위예요. 서버의 스위치가 켜졌을 때만 생겨요.
+// 판정이 아니라서 고칠 것에 넣지 않아요. 가이드가 정한 자리는 추천하지 않고 가이드대로 쓰라고만 해요. 모두 복사만 해요
+// onReader: 누르면 추천을 받는 함수 (+ ok, okBox, warn, got, copy). app.js의 aiReader가 만들어요
+const READER_GRADE = { holds: '성립', tentative: '임시', none: '못 세움' };
+const READER_FROM = { guide: '가이드', memo: '메모', blogger: '내가 적음', guess: '추정' };
+const READER_SLOTS = [['title', '제목'], ['first_sentence', '첫 문장'], ['cover_photo', '대표 사진']];
+const readerFrom = s => h('small', { class: 'from', text: READER_FROM[s] || '' });
+function readerResult(r, copy) {
+  const line = (text, src) => h('li', {}, text, ' ', readerFrom(src));
+  const slot = ([key, name]) => {
+    const s = r.click[key];
+    if (s.locked) return h('li', { 'data-slot': key }, h('strong', { text: `${name}: ` }), s.note || '가이드대로 써요.');
+    if (!s.text) return null;
+    const text = s.text.startsWith('[예시]') ? h('mark', { class: 'example', text: s.text }) : s.text;
+    return h('li', { 'data-slot': key }, h('strong', { text: `${name}: ` }), text, ' ', readerFrom(s.source),
+      key === 'cover_photo' ? null : button('복사하기', 'quiet', e => copy(s.text, e.currentTarget, '복사했어요'), { 'data-copy': key }),
+      s.note ? h('p', { class: 'hint', text: s.note }) : null);
+  };
+  const end = r.read_to_end;
+  return [
+    h('p', { class: 'reader-hypo', id: 'reader-hypo' }, h('small', { class: 'from', text: `가설 · ${READER_GRADE[r.hypothesis.grade]}` }), ' ',
+      r.hypothesis.sentence || '가설을 세우지 못했어요.'),
+    r.failed ? h('p', { class: 'hint', id: 'reader-failed', text: `다시 받아도 못 넘은 것: ${r.failed}` }) : null,
+    h('h3', { text: '읽을 사람' }), h('ul', { class: 'reader-list', id: 'reader-who' }, r.readers.map(x => line(`${x.who} · ${x.situation}`, x.source))),
+    h('h3', { text: '고를 이유' }), h('ul', { class: 'reader-list', id: 'reader-why' }, r.reasons.map(x => line(x.text, x.source))),
+    h('h3', { text: '검색어' }), r.search.words.length ? h('ul', { class: 'reader-list', id: 'reader-words' }, r.search.words.map(x => line(x.word, x.source)))
+      : h('p', { class: 'hint', id: 'reader-words', text: r.search.note || '가이드에 키워드가 없어요.' }),
+    h('h3', { text: '눌리게: 첫 화면' }), h('ul', { class: 'reader-list', id: 'reader-click' }, READER_SLOTS.map(slot)),
+    h('h3', { text: '끝까지 읽히게: 글 차례' }), end.locked ? h('p', { class: 'hint', id: 'reader-order', text: end.note || '가이드대로 써요.' })
+      : h('ol', { class: 'reader-list', id: 'reader-order' }, end.order.map(x => h('li', {}, x.part, h('small', { class: 'why', text: ` ${x.why}` })))),
+    r.to_check.length ? [h('h3', { text: '가서 확인할 것' }), h('p', { class: 'hint', text: '가이드에 없어서 비워 둔 것이에요.' }),
+      h('ul', { class: 'reader-list', id: 'reader-check' }, r.to_check.map(t => h('li', { text: t })))] : null,
+    h('p', { class: 'hint', text: '참고용 추천이에요. 가이드가 먼저예요.' }),
+  ];
+}
+function readerCard(onReader) {
+  const box = h('div', { class: 'suggest reader-card', id: 'reader-card' });
+  const done = onReader.got();
+  if (done) { box.append(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(done, onReader.copy))); return box; }
+  const hint = h('p', { class: 'hint', id: 'reader-hint', text: '누가 왜 고를지, 어떻게 눌리고 끝까지 읽힐지 추천해요.' });
+  const ask = button('글 방향 추천 받기', 'quiet', async e => {
+    const btn = e.currentTarget;
+    if (!onReader.ok()) return;
+    const old = document.getElementById('reader-ban-warn'), warn = onReader.warn(() => btn.click());
+    if (old) old.remove();
+    if (warn) return btn.before(warn);
+    btn.disabled = true;
+    hint.textContent = '추천을 받고 있어요';
+    try {
+      const got = await onReader();
+      box.replaceChildren(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(got, onReader.copy)));
+    } catch (err) { hint.textContent = err.message || '추천을 받지 못했어요'; btn.disabled = false; }
+  }, { id: 'reader-ask', disabled: !onReader.ok() });
+  box.append(hint, ...tidy(onReader.okBox('reader-ban-ok', () => { ask.disabled = !onReader.ok(); })), ask,
+    h('p', { class: 'hint', text: '누르면 가이드·제품 이름·적은 키워드를 AI로 보내요. 저장하지 않아요.' }));
+  return box;
+}
+
 // items: [[팁, 번호]] (번호는 원고의 자리 표시와 같아요)
-function adviceGroups(items, onShow, onApply = null, onTitle = null) {
+function adviceGroups(items, onShow, onApply = null, onTitle = null, onReader = null) {
   return ADVICE.map(([key, name, general]) => {
     const mine = items.filter(([t]) => t.group === key).sort((a, b) => adviceRank(a[0]) - adviceRank(b[0]));
     const open = mine.slice(0, ADVICE_OPEN), more = mine.slice(ADVICE_OPEN);
     return h('section', { class: 'side-group advice', id: `advice-${key}`, 'aria-labelledby': `advice-${key}-title` },
       h('h2', { id: `advice-${key}-title`, text: mine.length ? `${name} ${mine.length}개` : name }),
       h('p', { class: 'hint', text: ADVICE_LINE }),
+      key === 'click' && onReader ? readerCard(onReader) : null,
       open.length ? h('ul', { class: 'tip-list' }, open.map(([t, i]) => tipItem(t, i, onShow, onApply, onTitle)))
         : h('p', { class: 'clean', text: '내 글에서 짚을 곳은 없어요.' }),
       h('details', { class: 'more advice-more', id: `advice-${key}-more` },

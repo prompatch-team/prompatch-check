@@ -1,4 +1,4 @@
-// 서버와 만나는 곳은 이 파일 하나예요. 화면(app.js)은 Api.extract, Api.check, Api.judge, Api.photos, Api.feedback, Api.draft, Api.event만 불러요.
+// 서버와 만나는 곳은 이 파일 하나예요. 화면(app.js)은 Api.extract, Api.check, Api.judge, Api.photos, Api.feedback, Api.draft, Api.reader, Api.event만 불러요.
 //
 // - 서버에서 열었을 때(http, https): 우리 서버의 /api/ 주소만 불러요. 다른 곳으로는 아무것도 보내지 않아요.
 //   가이드와 원고는 점검하려고 우리 서버로 보내고, 서버는 저장하지 않아요.
@@ -13,6 +13,8 @@ const Api = (() => {
   const live = location.protocol !== 'file:';
   // 크롬 확장(extension/)에서는 화면이 서버 밖에 있어서, 만들 때 정한 서버 주소를 앞에 붙여요. 웹에서는 빈 글자예요
   const SERVER = typeof PROMPATCH_SERVER === 'string' ? PROMPATCH_SERVER : '';
+  // 독자 엔진 스위치 (#155): 서버가 켜 두었으면 가이드 읽기 답에 표시가 와요. 따로 묻는 요청은 없어요. 예시 모드에서는 늘 꺼져 있어요
+  let readerOn = false;
 
   // 우리 서버의 /api/ 아래로만 보내요. 주소는 여기 한 곳에서만 만들어요.
   // wait: 기다리는 시간(밀리초). 넘으면 멈추고 사람이 알아들을 말로 알려요
@@ -43,6 +45,7 @@ const Api = (() => {
     async extract(guide, { ai = true, form = null } = {}) {
       if (live) {
         const got = await post('extract', { guide, ai, ...(form ? { form } : {}) }, ai ? 90000 : 20000);
+        if (got.reader === true) readerOn = true;
         return { doc: got.conditions, dropped: got.dropped, form: got.form || null, scenario: null };
       }
       const hit = MOCK.scenarios.find(s => squash(s.guide) === squash(guide));
@@ -91,6 +94,14 @@ const Api = (() => {
     async title(doc, request) {
       if (!live) throw new Error('예시 모드에서는 AI 제목을 받을 수 없어요.');
       return post('title', { conditions: doc, request }, 30000);
+    },
+
+    // 글 방향 추천 (독자 엔진 첫 판, #155): 서버의 스위치가 켜졌을 때만 카드가 생기고, 블로거가 누를 때만 불러요.
+    // 가이드 글과 확인한 제품 이름, 적은 키워드가 AI 서비스로 가요. 저장하지 않아요. 예시 모드에는 AI가 없어요
+    readerOn: () => readerOn,
+    async reader(doc, request) {
+      if (!live) throw new Error('예시 모드에서는 글 방향 추천을 받을 수 없어요.');
+      return post('reader', { conditions: doc, request }, 60000);
     },
 
     // 화면에서 일어난 일을 이름 하나로 보내요 (서버는 개수만 세요). 실패해도 화면에는 알리지 않아요

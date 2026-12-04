@@ -59,6 +59,7 @@ const S = {
   photo: { state: 'idle' }, photoDone: null,
   selected: null,
   campaign: null,                   // 보관함에서 고른(또는 방금 넣은) 캠페인
+  reader: null,                     // 글 방향 추천 (독자 엔진, #155): { guide, result }. 이 화면에만 둬요 (기기와 서버에 저장하지 않아요)
   draftStale: false,                // 가이드를 고쳐서 초안 칸을 닫았는지 ("가이드가 바뀌었어요" 한 줄을 보여 줘요)
   onboarded: true,                  // 첫 사용 안내를 닫았는지. 저장소에서 읽기 전에는 보이지 않게 true로 시작해요
 };
@@ -304,6 +305,7 @@ function viewInput() {
   // 가이드를 고쳐서 닫았으면 그 자리에 "가이드가 바뀌었어요" 한 줄을 둬요
   const draftBox = typeof Draft === 'object' && VAULT && draftReady() ? Draft.view(S.doc, VOICE && VOICE.get(), {
     copy: copyText, draft: request => askAi(Api.draft, request), event: name => Api.event(name), guide: S.guide, product: productNow, setProduct,
+    reader: readerForDraft,
     notice: { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } },
   }) : (S.draftStale && S.guide.trim() ? staleLine() : null);
   // 웹: 새 틀이 자리를 잡아요 (같은 칸과 조각을 넘겨요). 아래는 확장 패널의 화면이에요
@@ -779,6 +781,33 @@ function aiTitle() {
     okBox: (id, on) => [Draft.productBox('title-product', { product: productNow, setProduct }, on), ban() ? null : Draft.banOkBox(id, on)],
     warn: onOk => (ban() && !Draft.banAck() ? Draft.banWarn(S.doc, 'title-ban-warn', onOk) : null) }) : ask;
 }
+// 글 방향 추천 (독자 엔진 첫 판, #155): 서버의 스위치가 켜졌을 때만(가이드 읽기 답의 표시) 카드가 생겨요. 꺼져 있으면 null이라 화면이 지금과 같아요.
+// 누를 때만 AI를 불러요. 추천 제목과 같은 확인 칸(제품 이름, 가이드 확인)과 금지 캠페인 경고를 써요. 적은 키워드("키워드 보기")도 같이 보내요.
+// 받은 결과는 이 화면에만 둬요. 기기에 둘지는 아직 정하지 않았어요 (계획 문서 결정 7·11·17)
+const readerGuide = () => S.readGuide || currentGuide();
+function aiReader() {
+  if (!Api.readerOn() || !S.doc || typeof Draft !== 'object') return null;
+  const guide = readerGuide();
+  const words = String(S.extra.mine || '').split(/[,，]/).map(s => s.trim()).filter(Boolean).slice(0, 10);
+  const ask = async () => {
+    const got = await askAi(Api.reader, { version: '0.1', ...Draft.productPart(productNow()), ...(words.length ? { keywords: words } : {}) });
+    S.reader = { guide, result: got };
+    return got;
+  };
+  const ban = () => Draft.banned(S.doc), named = () => !!productNow().trim();
+  return Object.assign(ask, { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null),
+    ok: () => named() && (ban() || Draft.banOk()),
+    okBox: (id, on) => [Draft.productBox('reader-product', { product: productNow, setProduct }, on), ban() ? null : Draft.banOkBox(id, on)],
+    warn: onOk => (ban() && !Draft.banAck() ? Draft.banWarn(S.doc, 'reader-ban-warn', onOk) : null) });
+}
+// 초안 요청에 싣는 글 방향 추천 (draft-request의 reader): 받은 추천이 지금 가이드의 것일 때만. 읽을 사람 한 명, 고를 이유, 글 차례 (가이드가 정했으면 빈 목록)
+function readerForDraft() {
+  const r = S.reader && S.reader.guide === readerGuide() ? S.reader.result : null;
+  const who = r && r.readers[0];
+  if (!who || !who.who) return null;
+  return { who: who.who, situation: who.situation, reasons: r.reasons.map(x => x.text).filter(Boolean),
+    order: r.read_to_end.locked ? [] : r.read_to_end.order.map(x => x.part).filter(Boolean) };
+}
 // "자리 보기": 팁 자리를 내 글에 연한 색으로 켜고 그 자리로 가요
 function openTip(i) {
   S.tipsOpen = true;
@@ -1117,7 +1146,7 @@ function viewResult() {
         // 낚시성 제목·썸네일과 유행 키워드는 판정하지 않고 안내 한 줄만 (2026-12-02 밤)
         h('p', { class: 'hint', id: 'bait-line', text: '제목·대표 사진이 글 내용과 맞는지 직접 봐 주세요. 글과 상관없는 유행 키워드는 빼 주세요.' }),
         h('p', { class: 'bundle', id: 'bundle-advice', text: '조언' }),
-        adviceGroups(advice, openTip, applySuggest, aiTitle()))),
+        adviceGroups(advice, openTip, applySuggest, aiTitle(), aiReader()))),
     h('div', { class: 'lists' },
       looseTips(loose, openTip),
       keywordView(shownResult().keyword_view, S.extra.mine, value => { S.extra.mine = value; check({ quiet: true }); }),
