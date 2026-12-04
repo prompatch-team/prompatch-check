@@ -1,0 +1,97 @@
+{
+  "version": "0.1",
+  "readers": [
+    {
+      "who": "근처 직장인",
+      "situation": "점심시간이 짧은",
+      "when": "평일 점심 전에",
+      "wants": "빨리 나오는지",
+      "alternative": "근처 다른 백반집",
+      "source": "guide",
+      "quote": "이런 분께 알려 주세요: 점심시간이 짧아서 빨리, 그래도 집밥처럼 먹고 싶은 근처 직장인"
+    },
+    {
+      "who": "시장 구경 온 사람",
+      "situation": "장 보러 나온",
+      "when": "주말 낮에",
+      "wants": "혼자 먹기 편한지",
+      "alternative": "시장 분식집",
+      "source": "guess",
+      "quote": null
+    }
+  ],
+  "reasons": [
+    {
+      "text": "매일 새로 무친 반찬",
+      "source": "guide",
+      "quote": "반찬 여섯 가지를 매일 아침 새로 무쳐요."
+    }
+  ],
+  "search": {
+    "words": [
+      {
+        "word": "시장 백반 맛집",
+        "source": "guide"
+      },
+      {
+        "word": "혼밥 점심",
+        "source": "blogger"
+      }
+    ],
+    "note": null
+  },
+  "click": {
+    "title": {
+      "text": "시장 백반 맛집에서 반찬 여섯 가지 점심",
+      "locked": false,
+      "source": "guess",
+      "note": null
+    },
+    "first_sentence": {
+      "text": "점심시간이 짧아도 집밥처럼 먹을 수 있는 곳이에요.",
+      "locked": false,
+      "source": "guess",
+      "note": "가이드가 협찬 자리를 정했어요. 미리보기는 협찬 문구가 차지할 수 있어요"
+    },
+    "cover_photo": {
+      "text": "반찬 여섯 가지가 한 상에 놓인 장면",
+      "locked": false,
+      "source": "guess",
+      "note": null
+    },
+    "preview": false
+  },
+  "read_to_end": {
+    "order": [
+      {
+        "part": "협찬 표시",
+        "why": "공정위는 첫 부분에 두라고 안내해요"
+      },
+      {
+        "part": "가게 찾아가는 길",
+        "why": "처음 가는 사람이 먼저 궁금해해요"
+      },
+      {
+        "part": "반찬과 백반",
+        "why": "고를 이유를 보여 줘요"
+      }
+    ],
+    "locked": false,
+    "note": null
+  },
+  "hypothesis": {
+    "sentence": "점심시간이 짧은 근처 직장인은 평일 점심 전에 검색창에 '시장 백반 맛집'을 쳐 볼 것이고, 근처 다른 백반집 대신 매일 새로 무친 반찬 때문에 여기를 고를 것이다.",
+    "links": {
+      "problem": "ok",
+      "versus": "ok",
+      "search": "ok",
+      "facts": "ok"
+    },
+    "grade": "holds"
+  },
+  "to_check": [
+    "백반 가격"
+  ],
+  "failed": null,
+  "model": "claude-haiku-5-5"
+}

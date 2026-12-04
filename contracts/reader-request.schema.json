@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "독자 엔진 요청 (연결 ⑥, 0.1)",
+  "description": "화면 → 서버. 가이드에서 읽을 사람·고를 이유·클릭과 끝까지 읽기 추천을 받아요 (2026-12-04, 첫 판). 가이드 항목(conditions)은 따로 실어요. 서버 스위치(PROMPATCH_READER)가 켜져 있을 때만 받아요. 서버는 저장하지 않아요",
+  "type": "object",
+  "required": ["version", "guide_text"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {"const": "0.1"},
+    "guide_text": {"type": "string", "minLength": 1, "maxLength": 20000, "description": "가이드 글 그대로. AI로 가요 (가이드 읽기와 같아요). 코드가 AI가 댄 가이드 문장이 여기 있는지 확인하고, 생성형 AI 금지도 다시 판단해요. 저장·기록하지 않아요"},
+    "product_name": {"type": "string", "maxLength": 60, "description": "없어도 돼요. 블로거가 제품 이름 칸에서 확인한 이름 (#142). 추천에 쓸 수 있는 제품 이름은 이것뿐이에요"},
+    "keywords": {"type": "array", "maxItems": 10, "items": {"type": "string", "minLength": 1, "maxLength": 40},
+                 "description": "없어도 돼요. 블로거가 적은 검색어. 가이드 키워드와 함께 검색 고리에 써요. 엔진은 검색어를 새로 만들지 않아요"},
+    "ban_ack": {"type": "boolean", "description": "없어도 돼요. 가이드가 생성형 AI를 막는 캠페인에서 블로거가 경고를 보고 \"알겠습니다\"를 눌렀을 때만 true예요 (추천 제목과 같은 규칙). 금지인데 true가 아니면 422"}
+  }
+}
