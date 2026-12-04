@@ -692,10 +692,11 @@ async def api_reader(request: Request):
     require_ai_allowed(conditions, req, "reader")             # 가이드 글과 확인 칸을 요청에서 빼요
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 독자 추천을 받을 수 없어요.")
-    job = redo_job(req.pop("redo", None))
+    redo = req.pop("redo", None)
     if not limiters["reader"].allow(client_ip(request)):
         log_event("limited", route="reader")
         raise Problem(429, f"독자 추천을 너무 자주 받았어요. {READER_RETRY}.")
+    job = redo_job(redo)                          # 참가 번호는 한도를 지난 뒤에 봐요 (번호를 마구 대 보지 못하게)
     started = time.perf_counter()
     try:
         if job:
@@ -749,11 +750,11 @@ async def api_reader_step(request: Request):
     if set(data) - {"participant", "action", "stage"} or data.get("action") not in ("join", "like") \
             or (data["action"] == "like") != (data.get("stage") in testers.STAGES) or (data["action"] == "join" and "stage" in data):
         raise Problem(422, "보낸 내용을 읽지 못했어요.")
+    if not limiters["feedback"].allow(client_ip(request)):       # 참가 번호를 보기 전에 세요 (번호를 마구 대 보지 못하게)
+        raise Problem(429, "너무 자주 보냈어요. 조금 뒤에 다시 해 주세요.")
     n = testers.number(data.get("participant"))
     if n is None:
         raise Problem(403, "참가 번호를 확인하지 못했어요.")
-    if not limiters["feedback"].allow(client_ip(request)):
-        raise Problem(429, "너무 자주 보냈어요. 조금 뒤에 다시 해 주세요.")
     if not testers.write(n, data.get("stage"), data["action"]):
         log_event("error", kind="STEPS_FULL", path="/api/reader-step")
         raise Problem(503, "지금은 받을 수 없어요. 나중에 다시 해 주세요.")

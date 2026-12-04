@@ -83,6 +83,10 @@ class StepsApi(ServerCase):
         with mock.patch.dict("os.environ", {testers.SECRET_ENV: ""}):
             self.assertEqual(self.post("/api/reader-step", {"participant": self.code, "action": "join"}).status_code, 403)
         self.assertEqual(len(self.rows()), 2)
+        with mock.patch.object(server, "limiters", server.new_limiters()):
+            for _ in range(20):
+                self.post("/api/reader-step", {"participant": "7-000000", "action": "join"})
+            self.assertEqual(self.post("/api/reader-step", {"participant": self.code, "action": "join"}).status_code, 429)   # 틀린 번호도 한도를 써요
 
     def test_redo_changes_one_stage_and_logs_a_number_row(self):
         r = self.again("click", "plain")
