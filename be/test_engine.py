@@ -312,14 +312,25 @@ class Rules(unittest.TestCase):
         for text in ("업체에서 이용권을 제공받아 작성했어요.\n\n본문이에요.", "본문이에요.\n이 글은 원고료를 받았어요."):
             with self.subTest(text=text):
                 self.assertEqual(run(said, req(text, title="후기"))["results"][0]["status"], "kept")
-        r = run(said, req("이 글은 광고를 포함하고 있어요.\n\n본문이에요.", title="후기"))["results"][0]
+        r = run(said, req("업체 후원으로 다녀왔어요.\n\n본문이에요.", title="후기"))["results"][0]
         self.assertEqual(r["status"], "hold")
         self.assertIn("직접 확인해 주세요", r["note"])
         self.assertEqual(run(said, req("본문이에요."))["results"][0]["status"], "hold")             # 제목을 몰라요
         self.assertEqual(run(said, req("본문이에요.", title="후기"))["results"][0]["status"], "missing")    # 밝힌 듯한 말이 아예 없으면 빠짐이에요
         phrase_line = cond("disclosure", {"phrase": None, "position": None})
         phrase_line["guide_quote"]["text"] = "공정위 문구를 넣어 주세요"
-        self.assertEqual(run(phrase_line, req("이 글은 광고를 포함하고 있어요.", title="후기"))["results"][0]["status"], "missing")
+        self.assertEqual(run(phrase_line, req("업체 후원으로 다녀왔어요.", title="후기"))["results"][0]["status"], "missing")
+
+    def test_clear_ad_words_are_a_disclosure_but_the_bare_word_is_not(self):
+        """협찬 뜻이 분명한 광고 말은 지킴, "광고" 낱말 하나만 든 말은 아니에요 (2026-12-04 밤 카티 결정)."""
+        top = {"phrase": None, "position": "top"}
+        for line in ("이 글은 유료 광고를 포함하고 있어요.", "유료광고 글이에요.", "이 글은 광고예요.", "업체에서 의뢰한 광고입니다.",
+                     "광고가 포함된 글이에요."):
+            with self.subTest(line=line):
+                self.assertEqual(one("disclosure", top, req(line + "\n\n본문이에요.", title="후기"))["status"], "kept")
+        for line in ("광고 문의는 메일로 주세요.", "광고 같지 않게 솔직히 썼어요.", "광고 없이 편하게 봤어요.", "광고에서 본 그 메뉴예요."):
+            with self.subTest(line=line):
+                self.assertNotEqual(one("disclosure", top, req(line + "\n\n본문이에요.", title="후기"))["status"], "kept")
 
     def test_disclosure_with_guide_phrase(self):
         p = {"phrase": "업체로부터 음료를 제공받아 작성한 글입니다", "position": "top"}
