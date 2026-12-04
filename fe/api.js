@@ -110,12 +110,12 @@ const Api = (() => {
     },
 
     // 시험 기간 이용 열쇠: 이 열쇠로 서버에 물어요. 시험 기간이 아니면 { need: false }, 맞으면 { need: true, role }.
-    // 틀리면 Error(key: true)이고 앞의 열쇠로 돌아가요. 예시 모드에는 열쇠가 없어요
+    // 틀리면 Error(key: true)이고 앞의 열쇠로 돌아가요. 서버에 닿지 못한 것 같은 다른 실패에는 넣은 열쇠를 그대로 둬요 (둔 열쇠를 잃지 않게). 예시 모드에는 열쇠가 없어요
     async useKey(k) {
       if (!live) return { need: false };
       const old = key;
       key = k || '';
-      try { return await post('key', {}, 15000); } catch (why) { key = old; throw why; }
+      try { return await post('key', {}, 15000); } catch (why) { if (why.key) key = old; throw why; }
     },
     onLocked(fn) { locked = fn; },
 

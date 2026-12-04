@@ -224,7 +224,7 @@ function viewKey() {
   };
   input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   return [h('section', { class: 'ask-ai key-gate', id: 'key-gate', 'aria-labelledby': 'key-title' },
-    h('h1', { class: 'ask-title', id: 'key-title', text: KEY_LOCKED }),
+    h('p', { class: 'ask-title', id: 'key-title', text: KEY_LOCKED }),
     h('label', { for: 'access-key', text: '이용 열쇠' }), input,
     h('p', { class: 'hint', id: 'access-key-help', text: '받은 열쇠를 넣어 주세요. 맞으면 이 기기에 두고 다시 묻지 않아요.' }),
     err,
