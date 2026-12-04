@@ -339,7 +339,7 @@ function stepConsent(steps, redraw, r) {
   return h('div', { class: 'step-consent', id: 'step-consent' },
     h('p', { text: '단계별 확인 시험에 참여할까요?' }),
     h('p', { class: 'hint', text: '카드마다 좋아요와 다시 만들기를 누를 수 있어요.' }),
-    h('p', { class: 'hint', text: '참가 번호, 단계, 누른 횟수, 고른 까닭만 남겨요.' }),
+    h('p', { class: 'hint', text: '참가 번호, 단계, 누른 일, 고른 까닭, 시각만 남겨요.' }),
     h('p', { class: 'hint', text: '가이드, 글, AI가 쓴 글은 남기지 않아요.' }),
     h('p', { class: 'hint', text: '다시 만들기를 누르면 가이드와 지금 추천이 AI로 가요.' }),
     button('동의하고 참여해요', 'quiet', async e => {
