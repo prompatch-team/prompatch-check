@@ -51,6 +51,7 @@ if AI_READY:
     from ai import extract as ai_extract
     from ai import judge as ai_judge
     from ai import photos as ai_photos
+    from ai import reader as ai_reader
 FE = ROOT / "fe"
 # 크롬 확장 폴더(extension/)가 있을 때만 확장 zip을 내려줘요. 없는 서버에서는 그 주소가 404예요
 EXT_READY = (ROOT / "extension" / "make.py").exists() and (FE / "app.js").exists()
@@ -133,6 +134,14 @@ DRAFT_PER_IP = env_number("PROMPATCH_DRAFT_PER_IP", 6)              # IP 하나�
 DRAFT_PER_DAY = env_number("PROMPATCH_DRAFT_PER_DAY", 200)          # 서버 전체가 하루에
 DRAFT_MAX_PREVIOUS = 12_000      # 고치기 요청에 실어 보내는 지난 초안과 고칠 것의 글자 수 (우리 기준. 초안 하나는 보통 1~3천 자예요)
 DRAFT_RETRY = "AI 초안은 잠시 뒤 다시 해 주세요"
+# 독자 엔진 첫 판 (2026-12-04): 스위치가 "1"일 때만 주소가 열려요. 기본은 꺼짐이에요 (docs/plan/2026-12-04-reader-engine-v0.md).
+# LLM을 쓰는 새 자리라서 CLAUDE.md의 "LLM은 다섯 곳" 줄을 고친 뒤에 켜요. 한도는 가이드 읽기와 같은 값을 따로 세요
+READER_ENV = "PROMPATCH_READER"
+READER_RETRY = "독자 추천은 잠시 뒤 다시 받아 주세요"
+
+
+def reader_on() -> bool:
+    return os.environ.get(READER_ENV, "").strip() == "1"
 AI_BANNED = "이 캠페인은 가이드가 AI 사용을 막고 있어요. 까닭을 보고 다시 눌러 주세요."      # 첫 문장은 fe/draft.js의 경고와 같아요. 경고를 확인하지 않은 요청에 돌려줘요
 AI_BAN_UNKNOWN = "AI 사용 금지 여부를 확인하지 못했어요. 가이드를 다시 읽어 주세요."      # ai_ban 칸도 가이드 글도 안 왔을 때 (통과시키지 않아요)
 # 개수만 세는 화면 일 (서버 기록의 ui). 여기 없는 이름은 받지 않아요
@@ -152,7 +161,8 @@ def _schema(name: str) -> Draft202012Validator:
 
 
 SCHEMAS = {name: _schema(name) for name in ("conditions", "check-request", "check-result", "photo-request", "photo-result",
-                                                 "draft-request", "draft-result", "title-request", "title-result")}
+                                                 "draft-request", "draft-result", "title-request", "title-result",
+                                                 "reader-request", "reader-result")}
 
 
 class Problem(Exception):
@@ -232,6 +242,7 @@ def new_limiters() -> dict[str, Limiter]:
         "download": Limiter(20, 5_000),                                        # 확장 zip 받기 (파일이 커서 횟수를 막아요)
         "draft": Limiter(lambda: DRAFT_PER_IP, lambda: DRAFT_PER_DAY),         # AI 말투 초안 (가장 비싸요)
         "event": Limiter(120, 50_000),                                         # 화면 일의 개수만 기록해요
+        "reader": Limiter(lambda: EXTRACT_PER_IP, lambda: EXTRACT_PER_DAY),    # 독자 엔진 (AI를 한 번, 검사에 걸리면 한 번 더)
     }
 
 
@@ -646,6 +657,45 @@ async def api_title(request: Request):
               text_chars=len(req.get("text") or ""), given=made["title"] is not None, why=made.get("why"))
     made.pop("why", None)
     require_shape("title-result", made, "제목 결과")
+    return made
+
+
+@app.post("/api/reader")
+@quiet
+async def api_reader(request: Request):
+    """독자 엔진 첫 판 (2026-12-04). 가이드 항목 + 독자 엔진 요청(reader-request 0.1) → 독자 엔진 결과(reader-result 0.1).
+
+    - 스위치(PROMPATCH_READER)가 꺼져 있으면 없는 주소처럼 404예요. 기본은 꺼짐이에요.
+    - AI는 한 번이에요. 코드 검사에 걸리면 까닭을 붙여 한 번만 더 불러요. 생성형 AI 금지 캠페인은 추천 제목과 같은 규칙이에요(경고 확인).
+    - 받은 가이드와 결과는 저장하지 않아요. 기록에는 숫자와 모델 이름, 등급, 다시 불렀는지만 남겨요.
+    """
+    if not reader_on():
+        raise Problem(404, "없는 주소예요.")
+    data = await body(request)
+    conditions, req = data.get("conditions"), data.get("request")
+    require_shape("conditions", conditions, "조건 목록")
+    require_shape("reader-request", req, "독자 엔진 요청")
+    require_small(conditions)
+    guide_text = req["guide_text"]
+    if len(guide_text) > AI_MAX_GUIDE:
+        raise Problem(413, f"가이드가 너무 길어요. {AI_MAX_GUIDE:,}자까지 돼요.")
+    require_ai_allowed(conditions, req, "reader")             # 가이드 글과 확인 칸을 요청에서 빼요
+    if recorded.active(AI_READY):
+        raise Problem(503, "지금은 독자 추천을 받을 수 없어요.")
+    if not limiters["reader"].allow(client_ip(request)):
+        log_event("limited", route="reader")
+        raise Problem(429, f"독자 추천을 너무 자주 받았어요. {READER_RETRY}.")
+    started = time.perf_counter()
+    try:
+        made = await _in_thread(ai_reader.make, conditions, {**req, "guide_text": guide_text})
+    except ai_client.AIError as why:
+        log_event("ai_error", route="reader", code=why.code, ai_ms=ms(started))
+        raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{READER_RETRY}.") from None
+    cost = ai_client.cost_krw(ai_reader.last_usage, ai_reader.last_model or "")
+    log_event("reader", ai_ms=ms(started), **{**tokens(ai_reader.last_usage), "cost_krw": cost}, model=made["model"],
+              tries=ai_reader.last_tries, grade=made["hypothesis"]["grade"], failed=made["failed"] is not None,
+              guide_chars=len(guide_text), readers=len(made["readers"]), reasons=len(made["reasons"]))
+    require_shape("reader-result", made, "독자 엔진 결과")
     return made
 
 
