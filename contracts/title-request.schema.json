@@ -9,7 +9,8 @@
     "version": {"const": "0.1"},
     "title": {"type": ["string", "null"], "maxLength": 200, "description": "지금 제목 (없으면 null)"},
     "text": {"type": "string", "minLength": 1, "maxLength": 20000, "description": "내 글 (점검한 원고 글자). AI로 가요. 저장하지 않아요"},
-    "guide_text": {"type": "string", "description": "없어도 돼요 (2026-12-04). 가이드 글 그대로. 서버가 생성형 AI 금지를 가이드로 다시 판단하는 데만 써요 (조건 목록의 ai_ban 칸과 이 판단 가운데 하나라도 금지면 422). AI로 보내지 않고 저장·기록하지 않아요. 20,000자까지"},
+    "guide_text": {"type": "string", "description": "없어도 돼요 (2026-12-04). 가이드 글 그대로. 서버가 생성형 AI 금지를 가이드로 다시 판단하는 데만 써요 (조건 목록의 ai_ban 칸과 이 판단 가운데 하나라도 금지이고 ban_ack가 true가 아니면 422). AI로 보내지 않고 저장·기록하지 않아요. 20,000자까지"},
+    "ban_ack": {"type": "boolean", "description": "없어도 돼요 (2026-12-04). 가이드가 생성형 AI를 막는 캠페인에서 블로거가 경고(금지로 본 가이드 문장)를 보고 \"알겠습니다\"를 눌렀을 때만 true예요. 금지인데 true가 아니면 422와 ai_ban을 돌려줘요. 금지가 아니면 보지 않아요. AI로 보내지 않고 저장·기록하지 않아요"},
     "title_habit": {
       "type": "object",
       "description": "제목 습관 (없어도 돼요, 2026-12-02). 붙여 넣은 글의 제목에서 모아요. 제목 글자는 넣지 않아요: 비율과 정해 둔 기호·끝맺음뿐이에요",
