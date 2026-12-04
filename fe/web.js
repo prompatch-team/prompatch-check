@@ -231,10 +231,10 @@ const PromPatchWeb = (() => {
       onclick: () => setPane(id) }, icon(name), h('span', { text: label }))));
   const opened = box => { if (box && box.tagName === 'DETAILS') box.open = true; return box; };
   // 초안 탭: 가이드를 읽어 둔 캠페인이면 초안 칸을 펼쳐 보여 주고, 아니면 "AI 초안 만들기" 단추 하나.
-  // 단추 하나로 가이드 읽기(보관함 저장)와 초안 만들기까지 이어서 해요 (처음 한 번은 생성형 AI 안내가 먼저 떠요. AI 금지 캠페인은 뼈대)
+  // 단추 하나로 가이드 읽기(보관함 저장)와 초안 만들기까지 이어서 해요 (처음 한 번은 생성형 AI 안내가 먼저 떠요. AI 금지 캠페인은 경고가 먼저)
   function draftStart(p) {
     if (p.draftBox && p.draftBox.id === 'draft-box') return opened(p.draftBox);
-    const go = () => openDraftArea(() => { const b = $('draft-make') || $('draft-ai'); if (b) b.click(); });      // AI 금지 캠페인은 전처럼 뼈대부터 (AI 단추는 경고가 먼저라서요)
+    const go = () => openDraftArea(() => { const b = $('draft-ai'); if (b) b.click(); });      // 초안 칸의 AI 단추와 같아요: 금지 캠페인은 경고, 확인 칸을 안 눌렀으면 그대로 (2026-12-04 밤)
     return [p.draftBox,                               // 가이드를 고쳐서 닫았으면 "가이드가 바뀌었어요" 한 줄
       h('section', { class: 'w-card draft-start', id: 'draft-start', 'aria-labelledby': 'draft-start-title' },
         h('h2', { class: 'w-title', id: 'draft-start-title', text: '이 가이드로 초안 만들기' }),

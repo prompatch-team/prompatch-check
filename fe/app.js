@@ -159,7 +159,7 @@ function campHead() {
 function openSaved(c) {
   Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), gone: new Set(c.gone || []), formPick: null, error: null,
     sampleGuide: null, draftStale: false });
-  if (typeof Draft === 'object') Draft.forget();         // 다른 캠페인의 뼈대를 보여 주지 않아요
+  if (typeof Draft === 'object') Draft.forget();         // 다른 캠페인의 초안을 보여 주지 않아요
   // 생성형 AI 금지 칸(ai_ban)이 없는 옛 저장 캠페인은 화면이 채우지 않아요 (2026-12-04). AI 초안·제목을 청할 때 서버가 가이드 글로 판단해요 (askAi)
   const doc = c.doc;
   Object.assign(S, { original: clone(doc), doc: withEdits(doc), dropped: [], form: shownForm(c.form), readGuide: c.guide,
@@ -293,7 +293,7 @@ function viewInput() {
   const options = [
     h('label', { class: 'opt', for: 'opt-captions' }, captions, h('span', { text: '사진 설명(캡션)도 글자 수에 넣기' })),
     h('label', { class: 'opt', for: 'opt-tips' }, tips, h('span', { text: '도움이 될 팁 보기 (키워드를 넣을 자리, 띄어쓰기 안내). 결과와 고칠 것 개수에는 넣지 않아요.' }))];
-  // 초안 틀 잡기: 보관함에서 고른 캠페인의 가이드 항목으로 뼈대를 만들어요 (뼈대는 코드로만 만들고 AI를 부르지 않아요).
+  // 초안 틀 잡기: 보관함에서 고른 캠페인의 가이드 항목으로 AI 말투 초안을 만들어요.
   // 로그인·유료 틀은 없어요. 생성형 AI 안내를 봤는지만 이 기기에 기억해요
   // 초안 칸: 보관함의 캠페인을 열었거나, 지금 가이드 칸의 가이드를 이미 읽었으면(점검했거나 예시로 해 보기) 보여 줘요 (2026-12-02).
   // 가이드를 고쳐서 닫았으면 그 자리에 "가이드가 바뀌었어요" 한 줄을 둬요
@@ -408,7 +408,7 @@ async function start() {
     return fail(`${why.message}`);
   }
   if (!got) return fail('예시 모드에서는 예시 가이드만 점검할 수 있어요. 아래 "예시로 해 보기"를 눌러 주세요.');
-  if (typeof Draft === 'object') Draft.forget();         // 다른 가이드의 뼈대·초안을 보여 주지 않아요
+  if (typeof Draft === 'object') Draft.forget();         // 다른 가이드의 초안을 보여 주지 않아요
   Object.assign(S, { doc: got.doc, original: clone(got.doc), dropped: got.dropped, form: shownForm(got.form), picking: false,
     scenario: got.scenario || S.scenario, removed: [], extra: { ...fresh(), title: S.extra.title, photo: WEBUI ? S.extra.photo : null }, last: null, changed: null, judged: null,
     request: base.request || base, readGuide: guide, sampleGuide: null, draftStale: false, aiState: 'reading', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false });

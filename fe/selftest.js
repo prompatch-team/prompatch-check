@@ -314,15 +314,15 @@
     q('[data-campaign="cselftest1"] .vault-name').click();
     await settle();
     $('pane-draft').click();
-    ok('보관함의 캠페인을 열고 초안 만들기 탭을 누르면 초안 칸이 펼쳐져 있고, 단추는 AI 말투 초안 하나 (뼈대는 AI 금지 캠페인에서만), 로그인·유료 안내는 없음',
+    ok('보관함의 캠페인을 열고 초안 만들기 탭을 누르면 초안 칸이 펼쳐져 있고, 단추는 AI 말투 초안 하나, 로그인·유료 안내는 없음',
       !!$('draft-box') && $('draft-box').open && !$('draft-make') && !!$('draft-ai') && $('draft-ai').disabled && !!$('draft-ban-ok') && !q('[id^="memo-"]') && !$('pass-notice') && !$('draft-login') && !$('pass-notify'));
-    // AI 금지 캠페인: 조건 목록의 ai_ban 칸이 금지면 뼈대 단추가 더 있고 (2026-12-02 카티 결정: 뼈대는 이때만), 금지로 본 가이드 문장을 까닭으로 보여 줌.
-    // AI 초안 단추도 있어요. 누르면 먼저 경고하고 "알겠습니다"를 눌러야 다음으로 가요 (2026-12-04 밤 카티 결정)
+    // AI 금지 캠페인: 조건 목록의 ai_ban 칸이 금지면 금지로 본 가이드 문장을 까닭으로 보여 줌. 단추는 AI 초안 하나예요 (뼈대 단추는 없앴어요).
+    // 누르면 먼저 경고하고 "알겠습니다"를 눌러야 다음으로 가요 (2026-12-04 밤 카티 결정)
     {
       const kept = S.doc.ai_ban;
       S.doc.ai_ban = { banned: true, quotes: [{ text: '- 생성형 AI 이용 불가', start: 0, end: 14 }] };
       render();
-      const banned = !!$('draft-ban') && !!$('draft-make') && !!$('draft-ai') && !$('draft-ai').disabled && !$('draft-ban-ok') && !$('ban-warn')
+      const banned = !!$('draft-ban') && !$('draft-make') && !!$('draft-ai') && !$('draft-ai').disabled && !$('draft-ban-ok') && !$('ban-warn')
         && !!$('draft-ban-why') && $('draft-ban-why').textContent === '금지로 본 까닭: "- 생성형 AI 이용 불가"';
       $('draft-ai').click();
       await settle();
@@ -336,11 +336,23 @@
       Draft.forget();
       render();
       ok('"알겠습니다"는 저장하지 않아서 다른 캠페인으로 갔다 오면 다시 물음', !Draft.banAck() && !$('ban-warn') && !$('ai-notice'));
-      $('draft-make').click();
-      await wait();
-      ok('AI 금지 캠페인의 뼈대는 AI 없이 바로 만들어지며 첫 줄은 분명한 협찬 문구 (경험 확인 목록과 초안 점검 칸은 없음)',
-        banned && !!$('draft-out') && $('draft-out').dataset.kind === 'skeleton' && !$('draft-ai-mark') && !!$('draft-shape') && !$('draft-check')
-        && $('draft-text').firstChild.textContent === '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.' && !q('#draft-out #experience'));
+      // 초안 탭의 한 번에 만드는 단추("AI 초안 만들기")도 같아요: 경고가 먼저 뜨고, 뼈대를 만들지 않고, AI를 부르지 않아요 (2026-12-04 밤)
+      {
+        const keep = { campaign: S.campaign, guide: S.guide }, realSave = VAULT.save, realDraft = Api.draft;
+        Object.assign(S, { campaign: null, guide: '아직 읽지 않은 지어낸 가이드' });
+        render();
+        const start = !!$('draft-start-go') && !$('draft-box');
+        let called = 0;
+        VAULT.save = async done => { S.campaign = keep.campaign; render(); done(); };      // 가이드 읽기·보관함 저장 대신 열어 둔 캠페인으로
+        Api.draft = async () => { called += 1; throw new Error('지어낸 실패'); };
+        $('draft-start-go').click();
+        await settle();
+        ok('초안 탭의 "AI 초안 만들기"도 AI 금지 캠페인에서는 경고가 먼저 뜨고, 뼈대를 만들거나 AI를 부르지 않음',
+          start && !!$('ban-warn') && !Draft.banAck() && !$('draft-out') && !$('draft-make') && !$('ai-notice') && called === 0);
+        Object.assign(S, keep);
+        VAULT.save = realSave;
+        Api.draft = realDraft;
+      }
       // 추천 제목도 같아요: 단추를 누르면 경고가 먼저 뜨고, "알겠습니다"를 눌러야 AI를 불러요 (2026-12-04 밤)
       {
         Draft.forget();
