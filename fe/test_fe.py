@@ -749,7 +749,7 @@ class PhotoCheck(unittest.TestCase):
 
     def test_privacy_page_says_what_the_photo_check_does(self):
         page = read("privacy.html")
-        for line in ("AI 확인을 끄면 개수와 글 안의 위치만 세요.", "켜지 않으면 찍지 않아요(처음에는 꺼져 있어요).",
+        for line in ("AI 확인을 끄면 개수와 글 안의 위치만 세요.", "처음에는 켜져 있고, 끄고 점검하면 찍지 않아요.", "원하지 않으면 점검하기를 누를 때 묻는 칸에서 끄면 돼요.",
                      "사진에 사람 얼굴이나 차 번호가 찍혀 있으면 그것도 함께 넘어가요.", "AI에는 사람이 누구인지 묻지 않고, 얼굴이 보이는지만 물어요.",
                      "사진 수, 오류의 종류, AI 사용량(토큰 수), 걸린 시간만 남아요.", "사진 확인 때만 화면을 위아래로 움직였다가 제자리로 되돌려요."):
             self.assertIn(line, page, line)
