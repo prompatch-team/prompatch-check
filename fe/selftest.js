@@ -505,10 +505,10 @@
     const mood = { id: 'm1', type: 'judgment', countable: false, params: { question: '사진이 밝은 분위기인가', about: 'photo' } };
     const words = { id: 'm2', type: 'judgment', countable: false, params: { question: '매장 분위기를 글로 소개했는가' } };
     const front = { id: 'm3', type: 'photo_count', countable: false, params: { min: 1, subject: '외관' } };
-    const banner = { id: 'm4', type: 'judgment', countable: false, params: { question: '본문 맨 위에 스폰서 배너를 넣었는가', banner: 'top' } };
+    const banner = { id: 'm4', type: 'judgment', countable: false, params: { question: '본문 맨 위에 체험단 배너를 넣었는가', banner: 'top' } };
     ok('사진을 봐야 아는 항목은 글 AI에 묻지 않고 사진 확인으로 감', qualitative({ conditions: [mood, words, front, banner] }).map(c => c.id).join() === 'm2'
       && [mood, words, front, banner].filter(isSubject).map(c => c.id).join() === 'm1,m3');
-    ok('스폰서 배너 항목은 글 AI에도 사진 내용 확인에도 묻지 않음 (서버의 코드가 맨 위 배너로 봐요)', isBannerItem(banner) && !isBannerItem(words));
+    ok('체험단 배너 항목은 글 AI에도 사진 내용 확인에도 묻지 않음 (서버의 코드가 맨 위 배너로 봐요)', isBannerItem(banner) && !isBannerItem(words));
     const seen = { note: 'AI 참고: 빠진 것 같아요. 글을 보고 직접 확인해 주세요', draft_spans: [{ start: 3, end: 9 }] };
     const card = noteCard('condition', { condition_id: 'm2', label: '분위기', status: 'hold', ...seen },
       { evidence: evidenceOf(seen, { draft_text: '가나다 라마바사아 자차' }) });
