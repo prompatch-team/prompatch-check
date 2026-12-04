@@ -352,7 +352,7 @@ class InBrowser(unittest.TestCase):
             from starlette.routing import Mount, Route
             from ai import extract as ai_extract, judge as ai_judge
             from be import server
-            from be.test_server import fake_judge, fake_llm, text
+            from be.test_server import fake_judge, fake_llm, keys_off, text
         except ImportError:
             self.skipTest("서버 패키지가 없어요 (pip install -r be/requirements.txt)")
         ext_id = "".join(chr(ord("a") + int(c, 16)) for c in hashlib.sha256(base64.b64decode(TEST_KEY)).hexdigest()[:32])
@@ -367,7 +367,7 @@ class InBrowser(unittest.TestCase):
         ai_calls = fake_llm.calls
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
                 mock.patch.object(ai_extract, "call_llm", fake_llm), mock.patch.object(ai_judge, "call_llm", fake_judge), \
-                mock.patch.object(server, "limiters", server.new_limiters()):
+                mock.patch.object(server, "limiters", server.new_limiters()), keys_off():
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
                 port = s.getsockname()[1]
@@ -699,7 +699,7 @@ class InBrowserPhotos(unittest.TestCase):
             from starlette.routing import Mount, Route
             from ai import extract as ai_extract, judge as ai_judge, photos as ai_photos
             from be import server
-            from be.test_server import fake_judge, fake_llm, text
+            from be.test_server import fake_judge, fake_llm, keys_off, text
         except ImportError:
             self.skipTest("서버 패키지가 없어요 (pip install -r be/requirements.txt)")
         ext_id = "".join(chr(ord("a") + int(c, 16)) for c in hashlib.sha256(base64.b64decode(TEST_KEY)).hexdigest()[:32])
@@ -724,7 +724,7 @@ class InBrowserPhotos(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
                 mock.patch.object(ai_extract, "call_llm", fake_llm), mock.patch.object(ai_judge, "call_llm", fake_judge), \
-                mock.patch.object(ai_photos, "call_llm", fake_photos), mock.patch.object(server, "limiters", server.new_limiters()), \
+                mock.patch.object(ai_photos, "call_llm", fake_photos), mock.patch.object(server, "limiters", server.new_limiters()), keys_off(), \
                 mock.patch.object(server, "EXTRACT_PER_IP", 1000):
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
