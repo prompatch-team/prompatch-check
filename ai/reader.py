@@ -49,16 +49,17 @@ AI_SCHEMA = {
 SYSTEM = """너는 체험단 블로거를 돕는 기획 도우미야. <guide>(체험단 가이드)를 읽고, 이 글을 읽을 사람, 이 가게·제품을 고를 이유, 눌리고 끝까지 읽히게 쓰는 방향을 JSON으로 내.
 
 [읽을 사람] readers에 셋까지, 가장 맞는 사람부터. 가이드가 대상 고객을 정해 줬으면 그 사람을 맨 앞에 두고, 그렇게 말한 가이드 문장을 quote에 글자 그대로 옮겨. 아니면 quote는 빈 문자열이야.
-- who는 나이·성별 대신 상황으로 말해 (예: "근처 직장인"). situation은 who 앞에 붙는 꾸밈말이야 (예: "점심시간이 짧은"). when은 찾아보는 때야 (예: "평일 점심 전에").
+- who는 상황으로 말해 (예: "근처 직장인"). 나이·성별·가족 역할(주부, 엄마 같은 말)은 가이드에 적혀 있을 때만 써. 짐작해서 넣지 마.
+- 병이나 치료를 떠올리게 하는 말(트러블, 여드름, 아토피, 살 빠짐, 통증 같은 것)로 사람을 가리키지 마. 건조함, 촉촉함처럼 제품 본래 쓰임 안의 말은 괜찮아. situation은 who 앞에 붙는 꾸밈말이야 (예: "점심시간이 짧은"). when은 찾아보는 때야 (예: "평일 점심 전에").
 - wants는 검색해서 확인하고 싶은 것, alternative는 대안의 꼴이야 (예: "근처 다른 국숫집"). 실제 가게·제품 이름은 쓰지 마.
 
-[고를 이유] reasons에 셋까지, 15자 안쪽 구절로. 어느 곳에나 맞는 말(맛있다, 친절하다, 깨끗하다, 분위기 좋다)은 버려. 가이드 문장에 근거가 있으면 그 문장을 quote에 글자 그대로 옮겨. 없으면 빈 문자열이야.
+[고를 이유] reasons에 셋까지, 15자 안쪽 명사구로 (예: "집으로 오는 준비물 꾸러미". "준비물이 집으로 옴"처럼 끝내지 마). 어느 곳에나 맞는 말(맛있다, 친절하다, 깨끗하다, 분위기 좋다)은 버려. 가이드 문장에 근거가 있으면 그 문장을 quote에 글자 그대로 옮겨. 없으면 빈 문자열이야.
 
-[사실] 가이드에 없는 사실을 지어내지 마. 가격, 위치, 지역 이름, 영업시간, 메뉴·제품 이름, 경력, 연혁, 혜택, 숫자를 가이드에서 못 찾으면 쓰지 말고 to_check에 "가서 확인할 것"으로 짧게 적어. 제품 이름은 <product>에 있는 것만 써. 할인·혜택은 가이드에 있을 때만 써.
+[사실] 가이드에 없는 사실을 지어내지 마. 가격, 위치, 지역 이름, 영업시간, 메뉴·제품 이름, 경력, 연혁, 혜택, 숫자를 가이드에서 못 찾으면 쓰지 말고 to_check에 "가서 확인할 것"으로 짧게 적어. 가이드에 이미 적힌 조건(사진 장수, 글자 수, 키워드, 마감)과 병이나 치료를 떠올리게 하는 말은 to_check에 넣지 마. 제품 이름은 <product>에 있는 것만 써. 할인·혜택은 가이드에 있을 때만 써.
 
 [쓰지 않는 말] 효능을 말하지 마 (진정, 미백, 주름, 치료, 다이어트 같은 말). "직접 구매", "내돈내산", "광고 아님"처럼 대가를 부정하는 말을 쓰지 마. "역대급", "무조건", "1위" 같은 낚시성 말을 쓰지 마. 검색어를 새로 만들지 마: 키워드는 <keywords>에 있는 것만 써.
 
-[클릭] title은 제목 하나야. <keywords>가 있으면 첫 키워드를 그대로 넣어. first_sentence는 협찬 문구 바로 다음에 올 첫 문장 하나야. 협찬 문구는 쓰지 마 (코드가 맨 위에 둬). 고를 이유가 보이게 써. cover_photo는 대표 사진으로 찍을 장면 한 줄이야. 얼굴, 피부 상태, 사용 전후 비교는 빼. <locked>에 적힌 자리는 빈 문자열로 둬.
+[클릭] title은 제목 하나야. <keywords>가 있으면 첫 키워드를 그대로 넣어. 같은 낱말을 세 번 넘게 쓰지 마 (제품 이름과 키워드 안에 든 것도 세). first_sentence는 협찬 문구 바로 다음에 올 첫 문장 하나야. 협찬 문구는 쓰지 마 (코드가 맨 위에 둬). 고를 이유가 보이게 써. cover_photo는 대표 사진으로 찍을 장면 한 줄이야. 얼굴, 피부 상태, 사용 전후 비교는 빼. <locked>에 적힌 자리는 빈 문자열로 둬.
 
 [끝까지 읽기] order는 글 차례 셋에서 여섯이야. part는 그 자리에 쓸 것, why는 그 자리인 까닭 한 줄이야. 협찬 문구는 코드가 맨 앞에 두니 넣지 마. <locked>에 "글 차례"가 있으면 빈 목록이야.
 
@@ -93,13 +94,34 @@ DISCLOSURE_PART = {"part": "협찬 표시", "why": "공정위는 첫 부분에 �
 
 # ── 코드 검사 (우리 기준. 초안 검사의 낱말 목록을 그대로 써요) ───────────────
 BENEFIT = re.compile(r"할인|이벤트|증정|쿠폰|사은품|적립|혜택|무료|서비스\s*(?:로|메뉴)|1\s*\+\s*1")
-WHO_WORDS = re.compile(r"\d0\s*대|[이삼사오]십\s*대|여성|남성|여자|남자")
+# 나이·성별을 짐작하게 하는 말 (우리 기준). 가이드에 적힌 말이면 써도 돼요 (가이드가 먼저, 2026-12-04 카티 결정)
+# ponytail: 낱말 무늬예요. 돌려 말한 것("아이 키우는 집의 안사람")은 놓쳐요. 놓치면 낱말을 늘려요
+WHO_WORDS = re.compile(r"\d0\s*대|[이삼사오육칠]십\s*대|10대|십대|청소년|중년|노년|노인|어르신|여성|남성|여자|남자|여대생|남학생|여학생"
+                       r"|주부|엄마|아빠|어머니|아버지|남편|아내|와이프|부인|여자\s*친구|남자\s*친구|여친|남친|언니|오빠|누나|형님|아줌마|아저씨"
+                       r"|할머니|할아버지|신부|신랑|[가-힣]{1,4}맘(?![가-힣])|대디|아가씨|숙녀|신사")
+# 병이나 치료를 떠올리게 하는 말 (2026-12-04 카티 결정). 독자와 "가서 확인할 것"을 포함해 추천 어디에도 쓰지 않아요.
+# 건조함·촉촉함처럼 제품 본래 쓰임 안의 말은 막지 않아요. 효능을 단정하는 말은 초안의 EFFICACY가 따로 봐요
+DISEASE = re.compile(r"트러블|여드름|뾰루지|아토피|습진|염증|피부염|두드러기|알레르기|탈모|비만|살\s*(?:이\s*)?빠|체중\s*감량|통증|결림"
+                     r"|변비|불면|질환|질병|치료|증상|흉터|홍조|가려움")
+# 평가 말: 초안의 CLAIMS에 없는 것만 더해요 ([예시]를 붙여요)
+EVAL = re.compile(r"딱이|딱\s*(?:좋|맞)|제격|안성맞춤|완벽|든든|알차|굿|솔직|[아어해]\s*본(?![가-힣])")
+# 가이드에 이미 있는 조건 (사진 장수, 글자 수, 키워드, 마감 같은 것)은 "가서 확인할 것"이 아니에요
+GUIDE_RULE = re.compile(r"(?:사진|이미지|동영상|움짤|글자)\s*\d|\d+\s*(?:장|자|개|회|번|초)(?![가-힣])|\d+\s*(?:장|자|개|회|번)\s*(?:이상|이하|넘게|내외)"
+                        r"|글자\s*수|분량|키워드|해시태그|태그|지도|링크|문구|협찬|배너|소제목|마감|기한|제출|업로드|발행|포스팅|원고"
+                        r"|동영상|움짤|캡처|촬영|제공\s*받|사진\s*(?:준비|찍|넣|첨부)|(?:준비|넣기|첨부)$")
+# 가설 문장의 "때" 칸에 붙은 "검색할 때"는 뒤의 "검색창에 … 쳐 볼 것이고"와 겹쳐서 떼요
+WHEN_SEARCH = re.compile(r"\s*(?:검색할|검색해\s*볼|찾아볼|찾을|알아볼)\s*때$")
+REPEAT_MAX = 2                           # 추천 제목에 같은 낱말은 두 번까지 (우리 기준)
+# 가설 문장의 고를 이유가 "~옴"처럼 끝나면 "~온다는 점"으로 받아요 ("~옴 때문에"는 어색해요)
+NOUN_END = {"있음": "있다는 점", "없음": "없다는 점", "옴": "온다는 점", "함": "한다는 점", "됨": "된다는 점", "짐": "진다는 점",
+            "줌": "준다는 점", "둠": "둔다는 점", "씀": "쓴다는 점", "봄": "본다는 점", "감": "간다는 점", "임": "이라는 점"}
 NUMBER = re.compile(r"\d[\d,.]*")
 CHECKS = (("denial", draft.DENIAL), ("efficacy", draft.EFFICACY), ("bait", draft.BAIT))
 # 다시 불러도 못 넘은 기준을 화면에 한 줄로 (AI에 준 까닭의 낱말 → 화면 말)
 SAY = (("(denial)", "대가를 부정하는 말이 있어서 뺐어요"), ("(efficacy)", "효능 말이 있어서 뺐어요"),
        ("(bait)", "낚시성 말이 있어서 뺐어요"), ("(benefit)", "가이드에 없는 혜택 말이 있어서 뺐어요"),
-       ("나이·성별", "독자를 나이·성별로 부른 말이 있어서 뺐어요"), ("cover_photo", "얼굴·피부·전후 장면이 있어서 뺐어요"),
+       ("나이·성별", "가이드에 없는 나이·성별 말이 있어서 뺐어요"), ("(disease)", "병이나 치료를 떠올리게 하는 말이 있어서 뺐어요"),
+       ("세 번", "제목에 같은 낱말이 너무 많아서 뺐어요"), ("cover_photo", "얼굴·피부·전후 장면이 있어서 뺐어요"),
        ("quote", "가이드에 없는 문장을 대서 추정으로 뒀어요"), ("readers", "읽을 사람을 세우지 못했어요"),
        ("reasons", "고를 이유를 찾지 못했어요"), ("키워드", "제목에 키워드가 빠졌어요"))
 
@@ -210,20 +232,47 @@ def texts(data: dict, ctx: Ctx) -> list[tuple[str, str]]:
     return [(k, v) for k, v in out if isinstance(v, str)]
 
 
-READER_SIDE = ("alternative", "wants")   # 읽을 사람 쪽 이야기 ("재료를 직접 사서 따로 찾는 방법")라 대가 부정 검사는 하지 않아요
+READER_SIDE = ("alternative", "wants")   # 읽을 사람 쪽 이야기 ("재료를 직접 사서 따로 찾는 방법", "무료 영상")라 대가 부정·혜택 검사는 하지 않아요
 
 
 def bad_words(text: str, ctx: Ctx, reader_side: bool = False) -> str | None:
-    """걸린 검사의 코드 (없으면 None). reader_side면 대가 부정 검사는 빼요: 블로거가 하는 말이 아니라 읽을 사람의 대안·궁금한 것이에요."""
+    """걸린 검사의 코드 (없으면 None). reader_side면 대가 부정·혜택 검사는 빼요: 블로거가 하는 말이 아니라 읽을 사람의 대안·궁금한 것이에요."""
     for code, rx in CHECKS:
         if code == "denial" and reader_side:
             continue
         if rx.search(ctx.without_names(text) if code == "efficacy" else text):
             return code
-    hit = BENEFIT.search(text)
+    if DISEASE.search(ctx.without_names(text)):
+        return "disease"
+    hit = None if reader_side else BENEFIT.search(text)
     if hit and hit.group() not in ctx.guide:
         return "benefit"
     return None
+
+
+def who_guess(text: str, ctx: Ctx) -> str | None:
+    """가이드에 없는 나이·성별 말 (가이드에 적혀 있으면 써도 돼요)."""
+    return next((m.group() for m in WHO_WORDS.finditer(text or "") if m.group() not in ctx.guide), None)
+
+
+def too_many(title: str) -> str | None:
+    """제목에 세 번 넘게 나오는 낱말 (제품 이름·키워드 안에 든 것도 세요)."""
+    flat = squeeze(draft.unmark(title))
+    return next((w for w in dict.fromkeys(draft.title_words(title)) if flat.count(w) > REPEAT_MAX), None)
+
+
+def tidy_title(text: str, ctx: Ctx) -> str:
+    """초안 제목처럼 뒤에 또 나온 낱말을 지워요. 첫 키워드와 제품 이름은 쪼개지 않아요."""
+    names = [n for n in ((ctx.words[0]["word"] if ctx.words else ""), ctx.product) if n]
+    return draft.dedupe_title(text, names)
+
+
+def as_reason(text: str) -> str:
+    """가설 문장에 넣을 고를 이유: "~옴"처럼 끝나면 "~온다는 점"으로."""
+    for end, say_ in NOUN_END.items():
+        if text.endswith(end) and len(text) > len(end):
+            return text[: -len(end)] + say_
+    return text
 
 
 FACT = "!"                               # 사실 고리(쓰면 안 되는 말, 가이드에 없는 인용)에 걸린 까닭의 표시. AI에 줄 때는 떼요
@@ -243,8 +292,16 @@ def problems(data: dict, ctx: Ctx) -> list[str]:
         if code:
             out.append(f"{FACT}{where}에 쓰면 안 되는 말이 있어요 ({code}): 빼고 다시 써 주세요")
     for where in ("title", "first_sentence"):
-        if not ctx.locked[SLOT_LOCK[where]] and WHO_WORDS.search(data.get(where) or ""):
-            out.append(f"{FACT}{where}에서 독자를 나이·성별로 부르지 말아 주세요")
+        if not ctx.locked[SLOT_LOCK[where]] and who_guess(data.get(where) or "", ctx):
+            out.append(f"{FACT}{where}에 가이드에 없는 나이·성별 말이 있어요: 빼 주세요")
+    for r in readers:
+        if any(who_guess(r.get(k) or "", ctx) for k in ("who", "situation", "when", "wants")):
+            out.append(f"{FACT}readers에 가이드에 없는 나이·성별 말이 있어요: 상황으로 다시 써 주세요")
+            break
+    title = data.get("title") or ""
+    word = None if ctx.locked["title"] else too_many(title)
+    if word:
+        out.append(f"title에 '{word}'{josa(word, '이가')} 세 번 넘게 나와요: 두 번까지만 써 주세요")
     scene = None if ctx.locked["cover"] else draft.PRIVATE_SCENE.search(data.get("cover_photo") or "")
     if scene:
         out.append(f"{FACT}cover_photo에 얼굴·피부·전후 장면이 있어요 ({scene.group()}): 다른 장면으로 써 주세요")
@@ -253,7 +310,6 @@ def problems(data: dict, ctx: Ctx) -> list[str]:
         if q and not in_guide(q, ctx.guide):
             out.append(f"{FACT}quote에 가이드에 없는 문장을 댔어요. 가이드 글자 그대로 옮기거나 빈 문자열로 두세요")
             break
-    title = data.get("title") or ""
     if not ctx.locked["title"] and ctx.words and title and not any(squeeze(w["word"]) in squeeze(title) for w in ctx.words):
         out.append(f"title에 키워드가 없어요. '{ctx.words[0]['word']}'를 그대로 넣어 주세요")
     return list(dict.fromkeys(out))
@@ -284,16 +340,19 @@ def add_usage(a: dict | None, b: dict | None) -> dict | None:
 
 def is_example(text: str) -> bool:
     """경험·느낌·평가 말이나 빈칸이 들면 [예시]예요 (초안 제목과 같은 생각)."""
-    return bool(draft.EXPERIENCE.search(text) or any(w in text for w in draft.CLAIMS) or BLANK in text)
+    return bool(draft.EXPERIENCE.search(text) or any(w in text for w in draft.CLAIMS) or EVAL.search(text) or BLANK in text)
 
 
-def slot(text: str, ctx: Ctx, lock: str | None, note: str | None = None, mark: bool = True) -> dict:
+def slot(text: str, ctx: Ctx, lock: str | None, note: str | None = None, mark: bool = True, title: bool = False) -> dict:
     if lock:
         return {"text": None, "locked": True, "source": "guide", "note": lock}
     text = ctx.blank(cut(text, 180))
-    if not text or bad_words(text, ctx) or WHO_WORDS.search(text):
+    if title:
+        text = tidy_title(text, ctx)
+    if not text or bad_words(text, ctx) or who_guess(text, ctx) or (title and too_many(text)):
         return {"text": None, "locked": False, "source": "guess", "note": "알맞은 추천을 만들지 못했어요. 직접 써 주세요"}
-    return {"text": (EXAMPLE if mark and is_example(text) else "") + text, "locked": False, "source": "guess", "note": note}
+    # 평가·경험 말은 제품 이름과 키워드 밖에서만 봐요 ("무선 청소기 추천" 키워드의 "추천"은 평가가 아니에요)
+    return {"text": (EXAMPLE if mark and is_example(ctx.without_names(text)) else "") + text, "locked": False, "source": "guess", "note": note}
 
 
 def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
@@ -303,7 +362,7 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
         if not isinstance(r, dict) or not (r.get("who") or "").strip():
             continue
         item = {k: ctx.blank(cut(r.get(k), 60 if k in ("who", "when", "alternative") else 80)) for k in ("who", "situation", "when", "wants", "alternative")}
-        if any(bad_words(v, ctx, k in READER_SIDE) for k, v in item.items()):
+        if any(bad_words(v, ctx, k in READER_SIDE) for k, v in item.items()) or any(who_guess(item[k], ctx) for k in ("who", "situation", "when", "wants")):
             continue
         q = (r.get("quote") or "").strip()
         good = bool(q) and in_guide(q, ctx.guide)
@@ -320,7 +379,7 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
     reasons = reasons[:3]
 
     first_note = SPONSOR_NOTE if ctx.sponsor_fixed else FIRST_NOTE
-    click = {"title": slot(data.get("title") or "", ctx, ctx.locked["title"]),
+    click = {"title": slot(data.get("title") or "", ctx, ctx.locked["title"], title=True),
              "first_sentence": slot(data.get("first_sentence") or "", ctx, ctx.locked["first"], first_note),
              "cover_photo": slot("" if draft.PRIVATE_SCENE.search(data.get("cover_photo") or "") else data.get("cover_photo") or "",
                                  ctx, ctx.locked["cover"], mark=False),
@@ -350,10 +409,14 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
         word = ctx.words[0]["word"] if ctx.words else None
         find = f"검색창에 '{word}'{josa(word, '을를')} 쳐 볼 것이고" if word else "검색해 볼 것이고"
         target = "여기를" if data.get("meet") == "visit" else "이 제품을"
-        sentence = cut(f"{r['situation']} {r['who']}{josa(r['who'], '은는')} {r['when']} {find}, "
-                       f"{r['alternative']} 대신 {u['text']} 때문에 {target} 고를 것이다.", 300)
+        # 꾸밈말이 독자와 같은 낱말을 되풀이하면 빼요 ("반려견을 데리고 다니는 반려견과 함께 나들이하는 사람")
+        lead = "" if set(draft.title_words(r["situation"])) & set(draft.title_words(r["who"])) else f"{r['situation']} "
+        when = WHEN_SEARCH.sub("", r["when"]) or r["when"]
+        sentence = cut(f"{lead}{r['who']}{josa(r['who'], '은는')} {when} {find}, "
+                       f"{r['alternative']} 대신 {as_reason(u['text'])} 때문에 {target} 고를 것이다.", 300)
 
-    to_check = [ctx.blank(cut(t, 80)) for t in data.get("to_check") or [] if isinstance(t, str) and t.strip() and not bad_words(t, ctx)]
+    to_check = [ctx.blank(cut(t, 80)) for t in data.get("to_check") or []
+                if isinstance(t, str) and t.strip() and not bad_words(t, ctx) and not GUIDE_RULE.search(t)]
     result_text = json.dumps([readers, reasons, click, order], ensure_ascii=False)
     if BLANK in result_text and BLANK_CHECK not in to_check:
         to_check.append(BLANK_CHECK)
