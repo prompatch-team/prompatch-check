@@ -1,7 +1,7 @@
 // 캠페인 보관함 (웹과 크롬 확장 같이 써요). 블로거가 넣은 가이드를 캠페인별로 이 기기 안(store.js: 확장 저장소, 웹은 이 브라우저)에 둬요.
 //
 // 지키는 선 (extension/README.md):
-// - 저장하는 것: 캠페인 이름, 가이드 글, 가이드에서 읽은 항목, 마감일, 지난 결과의 항목별 상태(잘 지킴·고칠 것·직접 볼 것).
+// - 저장하는 것: 캠페인 이름, 가이드 글, 가이드에서 읽은 항목, 마감일, 지난 결과의 항목별 상태(잘 지킴·고칠 것·직접 볼 것), 확인한 제품 이름(#142).
 // - 저장하지 않는 것: 내 글(제목·본문). 이 파일은 내 글을 받지도 않아요.
 // - 우리 서버에는 저장하지 않아요. 서버는 지금처럼 요청 때만 받아요.
 // - 마감일이 지나고 KEEP_AFTER_DEADLINE일 뒤에 스스로 지워요. 캠페인마다 지우기 버튼이 있어요.
@@ -94,7 +94,7 @@ const PromPatchVault = (() => {
     return { id: c.id, savedAt: c.savedAt, name: c.name.slice(0, 30), deadline: c.deadline || null, deadlineFrom: c.deadlineFrom === 'manual' ? 'manual' : 'guide',
       guide: c.guide, doc: c.doc, form: typeof c.form === 'string' ? c.form : null, full: !!c.full,
       edits: c.edits && typeof c.edits === 'object' ? c.edits : {}, gone: Array.isArray(c.gone) ? c.gone.filter(g => typeof g === 'string') : [],
-      last: c.last && typeof c.last === 'object' ? c.last : null };
+      last: c.last && typeof c.last === 'object' ? c.last : null, ...(typeof c.product === 'string' ? { product: c.product.slice(0, 60) } : {}) };
   }
   // 가져오기: 같은 캠페인은 파일의 것으로 바꾸고, 지울 날이 지난 것은 바로 지워요
   async function importFile(file) {

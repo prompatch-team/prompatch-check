@@ -239,7 +239,7 @@
   {
     const today = Calendar.today();
     const file = new File([JSON.stringify({ kind: 'prompatch-backup', version: 1, campaigns: {
-      cselftest1: { id: 'cselftest1', savedAt: today, name: '시험 캠페인', guide: '지어낸 가이드', doc: { conditions: [] }, deadline: null },
+      cselftest1: { id: 'cselftest1', savedAt: today, name: '시험 캠페인', guide: '지어낸 가이드', doc: { conditions: [] }, deadline: null, product: '시험 제품' },
       bad: { id: 'bad id', name: 1 } } })], 'prompatch.json', { type: 'application/json' });
     const dt = new DataTransfer();
     dt.items.add(file);
@@ -385,6 +385,24 @@
         waited && on && !$('draft-ai').disabled && $('draft-ban-ok').checked
         && q('label[for="draft-ban-ok"]').textContent === '가이드에 AI 사용 금지가 없는지 확인했어요');
     }
+    // 제품 이름 칸 (#142, 2026-12-04): 보관함의 이름을 채워 두고, 비우면 AI 초안 단추가 꺼지고, 적으면 켜지며 보관함 캠페인에 같이 저장해요
+    {
+      const filled = $('draft-product').value === '시험 제품' && $('draft-product-help').textContent.includes('이 이름만');
+      type($('draft-product'), '');
+      const off = $('draft-ai').disabled && $('draft-product-help').textContent.includes('못 찾았어요');
+      type($('draft-product'), '지어낸 빵집');
+      const on = !$('draft-ai').disabled;
+      $('draft-product').dispatchEvent(new Event('change'));
+      await settle();
+      const kept = VAULT.get('cselftest1').product === '지어낸 빵집';
+      type($('draft-product'), '시험 제품');
+      $('draft-product').dispatchEvent(new Event('change'));
+      await settle();
+      const guessed = Draft.guessProduct('지어낸 안내\n- 제품명 : 솔빛 크림\n', null) === '솔빛 크림' && Draft.guessProduct('업체명: ○○베이커리', null) === ''
+        && Draft.guessProduct('안내만 있어요', { conditions: [{ type: 'exact_phrase', params: { allowed: '이슬결' } }] }) === '이슬결';
+      ok('제품 이름 칸: 보관함의 이름을 채워 두고, 비우면 AI 초안 단추가 꺼지고, 적으면 켜지며 보관함 캠페인에 같이 저장함. 가이드의 "제품명:" 줄과 정한 표기에서 찾고 빈자리(○○)는 채우지 않음',
+        filled && off && on && kept && guessed && VAULT.get('cselftest1').product === '시험 제품');
+    }
     $('draft-ai').click();
     await settle();
     ok('AI 말투 초안을 처음 누르면 생성형 AI 안내부터 보여 주고, 아직 AI를 부르지 않음',
@@ -408,7 +426,7 @@
       Api.draft = realDraft;
       ok('경험 메모 칸은 접혀 있다가 누르면 펼쳐지고, 적으면 "적은 메모"도 간다고 알리고 요청에 실림 (다시 그려도 펼친 채)',
         closedFirst && opened && $('draft-memo').open && $('draft-ai-help').textContent.includes('적은 메모가 AI 서비스(Anthropic)로 전송돼요')
-        && !!sent && sent.memo === '라떼 고소했음, 직원 친절' && sent.version === '0.6'
+        && !!sent && sent.memo === '라떼 고소했음, 직원 친절' && sent.version === '0.6' && sent.product_name === '시험 제품'      // 확인한 제품 이름도 실려요 (#142)
         && sent.guide_text === '지어낸 가이드');                // 보관함에서 연 캠페인도 가이드 글이 같이 가요 (서버가 금지를 다시 판단해요)
       type($('draft-memo-text'), '');
     }
