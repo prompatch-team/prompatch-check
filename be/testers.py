@@ -4,7 +4,7 @@
 - 열쇠는 두 종류예요. 관리자 열쇠(팀원)는 요청 한도와 다시 만들기 5번 제한이 없고 시험 기록에 남지 않아요.
   참가 열쇠는 열쇠 하나가 참가 번호 하나예요. 단계별 좋아요·다시 만들기가 켜지고 한도는 그대로예요.
 - 서버에는 열쇠 자체를 두지 않아요. 열쇠 확인 파일(PROMPATCH_KEYS_FILE, 없으면 be/data/access-keys.json)에는
-  소금 값과 열쇠마다 scrypt 값·종류·번호·껐는지만 있어요. 열쇠 목록은 만든 사람이 저장소 밖 파일로 받아요.
+  소금 값과 열쇠마다 확인용 값(PBKDF2)·종류·번호·껐는지만 있어요. 열쇠 목록은 만든 사람이 저장소 밖 파일로 받아요.
 - 기록(be/data/reader-steps.jsonl)에는 시각, 참가 번호(숫자), 단계, 한 일(join·like·regen), 까닭 코드만 남겨요.
   열쇠, IP, 가이드, 글, AI가 쓴 글, "기타"의 글은 남기지 않아요. 6개월이 지나면 지워요.
 
@@ -51,7 +51,7 @@ def keys_path() -> Path:
 
 def digest(key: str, salt: str) -> str:
     # 확인 파일이 새도 8자 열쇠를 하나씩 대 보기 어렵게 느린 셈을 써요
-    return hashlib.scrypt(key.encode("ascii"), salt=bytes.fromhex(salt), n=2 ** 14, r=8, p=1, dklen=32).hex()
+    return hashlib.pbkdf2_hmac("sha256", key.encode("ascii"), bytes.fromhex(salt), 200_000).hex()      # 어느 서버의 파이썬에나 있어요
 
 
 def new_key() -> str:
