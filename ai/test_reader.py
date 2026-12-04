@@ -124,6 +124,10 @@ class Engine(unittest.TestCase):
         self.assertIn(reader.BLANK_CHECK, out["to_check"])
         self.assertIn("1,200", reader.Ctx(conds(), {"guide_text": GUIDE}).blank("1,200자"))   # 가이드에 있는 숫자는 그대로예요
 
+    def test_things_to_check_get_the_same_word_checks(self):
+        out = run(Fake(answer(to_check=["미백 효과가 있는지", "주차 자리"])))
+        self.assertEqual(out["to_check"], ["주차 자리"])                                 # 효능 말이 든 항목은 빼요
+
     def test_a_quote_that_is_not_in_the_guide_is_a_guess_and_is_sent_back(self):
         fake = Fake(answer(reasons=[{"text": "새로 무친 반찬", "quote": "반찬은 무한 리필이에요"}]), answer(reasons=[{"text": "새로 무친 반찬", "quote": ""}]))
         out = run(fake)

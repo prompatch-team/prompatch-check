@@ -353,7 +353,7 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
         sentence = cut(f"{r['situation']} {r['who']}{josa(r['who'], '은는')} {r['when']} {find}, "
                        f"{r['alternative']} 대신 {u['text']} 때문에 {target} 고를 것이다.", 300)
 
-    to_check = [ctx.blank(cut(t, 80)) for t in data.get("to_check") or [] if isinstance(t, str) and t.strip()]
+    to_check = [ctx.blank(cut(t, 80)) for t in data.get("to_check") or [] if isinstance(t, str) and t.strip() and not bad_words(t, ctx)]
     result_text = json.dumps([readers, reasons, click, order], ensure_ascii=False)
     if BLANK in result_text and BLANK_CHECK not in to_check:
         to_check.append(BLANK_CHECK)
