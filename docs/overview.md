@@ -62,7 +62,7 @@ flowchart LR
 
 **소통 방식.** 결정은 CLAUDE.md의 규칙과 형식 변경 기록에 날짜와 함께 적어 공유했어요. 영역 폴더와 연결 형식마다 owner가 있고, 일은 "다 된 기준"이 적힌 이슈 하나로 시작해요. PR 본문에는 `Closes #이슈번호`를 써요. 팀원이 올린 PR은 kartee-dev가 PR 댓글로 확인하고, 고칠 곳을 주고받은 뒤 합쳤어요 ([#14](https://github.com/prompatch-team/prompatch-check/pull/14), [#52](https://github.com/prompatch-team/prompatch-check/pull/52), [#53](https://github.com/prompatch-team/prompatch-check/pull/53), [#73](https://github.com/prompatch-team/prompatch-check/pull/73)). 이제부터 코드 PR은 영역 owner를 리뷰어로 넣고 승인을 받은 뒤 합쳐요.
 
-기획 문서와 결정 기록: [CLAUDE.md](../CLAUDE.md)(규칙과 결정 날짜), [contracts/CHANGELOG.md](../contracts/CHANGELOG.md)(형식을 바꾼 기록), [docs/metrics.md](metrics.md)의 "기준 변경 기록", 제품 이슈는 [prompatch-check의 Issues](https://github.com/prompatch-team/prompatch-check/issues)(prompatch-common에는 닫힌 이슈 기록만 남아 있어요).
+기획 문서와 결정 기록: [CLAUDE.md](../CLAUDE.md)(규칙과 결정 날짜), [contracts/CHANGELOG.md](../contracts/CHANGELOG.md)(형식을 바꾼 기록), [docs/metrics.md](metrics.md)의 "기준 변경 기록", 제품 이슈는 [prompatch-check의 Issues](https://github.com/prompatch-team/prompatch-check/issues).
 
 ## 지금 상태 (2026-12-03, main 기준)
 
