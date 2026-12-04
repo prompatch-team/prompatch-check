@@ -81,7 +81,7 @@ CLAUDE.md에 있는 규칙이에요.
 CLAUDE.md 밖에 있는 것은 그 자리에서 봐요.
 
 - 브랜치 이름과 처음 시작하는 명령, 누가 보고 합치는지: [README.md](../README.md)의 "처음 시작하기"
-- 이슈와 PR의 틀: 조직 저장소 [prompatch-team/.github](https://github.com/prompatch-team/.github)의 것을 써요 (이슈 틀은 기능·버그·공통)
+- 이슈와 PR의 틀: 조직 저장소 [prompatch-team/.github](https://github.com/prompatch-team/.github)의 것을 써요 (이슈 틀은 기능·작업·버그·공통)
 - 커밋 전에 실제 글이 섞였는지 대조하는 도구: [tools/README.md](../tools/README.md)
 
 ## 제품 규칙에서 자주 걸리는 것

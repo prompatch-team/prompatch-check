@@ -71,12 +71,15 @@ flowchart LR
 - 가이드에서 조건 뽑기, 조건 14가지와 원칙 점검을 코드로 판정하는 엔진, 붙여넣기 화면과 결과 화면
 - 셀 수 없는 조건의 AI 참고, 팁과 조언 카드
 - 크롬 확장(시험용)과 사진 확인
-- 캠페인 보관함·캘린더, 내 말투 카드, AI 말투 초안과 가이드 뼈대(없는 지역 이름은 빈칸으로), 추천 제목
+- 캠페인 보관함·캘린더, 내 말투 카드, AI 말투 초안(없는 지역 이름은 빈칸으로), 추천 제목
 - 정답지와 정확도 재기, 커밋 전 대조 도구
-- 테스트: `python -m unittest` 608개 통과, 1개 건너뜀 (2026-12-03에 직접 돌린 값)
+- 테스트: `python -m unittest` 670개 통과, 1개 건너뜀 (2026-12-04에 직접 돌린 값)
 
-만드는 중 (열린 이슈나 PR이 있어요):
+만드는 중 (열린 이슈나 PR이 있어요. 2026-12-04 기준):
 
+- 초안을 만들기 전에 제품 이름 확인받기: [#142](https://github.com/prompatch-team/prompatch-check/issues/142)
+- 동영상 또는 움짤 조건을 움짤 수로 판정하기: [#124](https://github.com/prompatch-team/prompatch-check/issues/124)
+- 12/10 실사용자 시험 준비: [#111](https://github.com/prompatch-team/prompatch-check/issues/111), [#112](https://github.com/prompatch-team/prompatch-check/issues/112)
 - 가이드 읽기의 알려진 빈틈: [#82](https://github.com/prompatch-team/prompatch-check/issues/82), [#83](https://github.com/prompatch-team/prompatch-check/issues/83), [#84](https://github.com/prompatch-team/prompatch-check/issues/84)
 - AI 참고의 이유 문장 말투: [#85](https://github.com/prompatch-team/prompatch-check/issues/85)
 - 배포 판 마지막 점검과 발표 전 점검: [#2](https://github.com/prompatch-team/prompatch-check/issues/2), [#55](https://github.com/prompatch-team/prompatch-check/issues/55)
@@ -88,10 +91,8 @@ flowchart LR
 
 ## 다음 단계
 
-정해진 일정이 아니라, 열린 이슈와 PR을 차례로 늘어놓은 것이에요.
-
-1. 가이드 읽기의 빈틈([#82](https://github.com/prompatch-team/prompatch-check/issues/82)~[#84](https://github.com/prompatch-team/prompatch-check/issues/84))을 형식 owner와 맞춰 고쳐요.
-2. 배포 판에서 처음부터 끝까지 점검하고([#2](https://github.com/prompatch-team/prompatch-check/issues/2), [#55](https://github.com/prompatch-team/prompatch-check/issues/55)), 결과 숫자를 [docs/metrics.md](metrics.md)에 적어요.
-3. 독자 엔진은 정해 둔 규칙([#103](https://github.com/prompatch-team/prompatch-check/issues/103))을 따라 형식 파일부터 만들어요.
+1. 12/9까지 가이드 읽기 고침을 합치고 배포 판을 마지막으로 점검해요 ([#2](https://github.com/prompatch-team/prompatch-check/issues/2)). 결과 숫자는 [docs/metrics.md](metrics.md)에 적어요.
+2. 12/10에 실사용자 시험을 해요 ([마일스톤](https://github.com/prompatch-team/prompatch-check/milestone/1)).
+3. 그 뒤 시험 결과를 정리하고 발표 전 점검을 해요 ([#55](https://github.com/prompatch-team/prompatch-check/issues/55)).
 
 정확도와 속도를 잰 기록은 [docs/metrics.md](metrics.md)에 있어요. 점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요.
