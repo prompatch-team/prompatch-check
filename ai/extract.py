@@ -440,6 +440,134 @@ def check_campaign_type(guide: str, claimed) -> str | None:
     return "체험" if claimed == "체험" else None
 
 
+# ── 생성형 AI 금지 (2026-12-03 카티 결정, 2026-12-04 고침): 판단은 여기 한 곳에서만 해요 ──────────────────
+# 둘 가운데 하나라도 금지면 금지예요. 애매하면 금지 쪽이에요 (놓치면 블로거가 불이익을 받아요):
+#   ① 가이드 원문의 문장이 아래 세 모양일 때
+#   ② AI가 뽑은 항목의 이름·물음이 AI 금지를 말할 때 (안전망. 코드가 만든 항목의 이름은 보지 않아요)
+# 엔진(be)과 화면(fe)은 조건 목록의 ai_ban 칸만 읽어요. 서버는 가이드 글을 같이 받으면 이 함수로 다시 판단해요 (be/server.py의 judged_ban).
+# AI 말: "생성형 AI", 또는 AI(인공지능·GPT) 바로 뒤에 쓰는 일을 가리키는 말(사용·작성·쓴 글 …)이 올 때.
+#   뒤: 같은 문장에서 AI 말 뒤 60자 안에 막는 말(금지·불가·쓰지·안 돼요·인정되지 않 …)이나 불이익을 주는 말(청구·반환·제한·적발 …)이 있을 때
+#   앞: 같은 문장에서 막는 말 바로 뒤(12자 안)에 AI 말이 올 때 ("금지: AI로 쓴 원고")
+#   목록: 막는 말이 든 짧은 제목 줄("금지 사항") 바로 밑의 항목에 AI 말이 있을 때
+# 금지가 아닌 것: 막는 말이 없는 줄("AI 검색에 실리게 써 달라"), AI로 만든 그림만 막는 줄, "AI 스피커" 같은 제품 이름, 막는 말이 다른 문장에 있을 때,
+#               AI 말 바로 뒤에 허락하는 말(가능·허용·써도 돼요)이 붙을 때. "가능 여부"는 허락하는 말이 아니에요.
+# ponytail: 낱말과 60자·12자는 우리 기준이에요. 같은 문장 60자 안에 AI와 상관없는 "금지"가 있어도 금지로 봐요. 12/10 뒤에 좁혀요
+# 2026-12-04: 지어낸 묶음(samples/unseen)에서 놓친 말을 더했어요 ("챗봇", "써 준", "대필", "자동 작성" / "반려", "재작성", "받지 않", "위반" 등).
+_AI = r"(?<![A-Za-z])(?:AI|(?:chat\s*)?GPT)(?![A-Za-z])|인공\s*지능|챗\s*GPT|지피티|챗봇"
+_AI_USE = (r"사용|이용|활용|작성|생성|제작|쓴|쓰|써|만든|만들|시킨|시켜|대필|대신|자동|툴|도구|프로그램|글|원고|포스팅|리뷰|후기|콘텐츠|컨텐츠"
+           r"|이미지|사진|그림")
+_BAN = (r"금지|불가|사용하지|쓰지|이용하지|말아|마세요|삼가|청구|반환|제한|페널티|패널티|불이익|안\s*(?:됩|돼|되)|인정(?:되|하|받)?지\s*않|적발"
+        r"|반려(?!동물|견|묘|식물)|재작성|다시\s*써|받지\s*않|안\s*받|접수(?:하지|되지)\s*않|걸러|위반|수정\s*요청|사양|(?<![A-Za-z])X(?![A-Za-z])")
+_IN_SENTENCE = r"(?:(?![.!?。]\s).)"
+AI_HEAD = re.compile(rf"생성형\s*(?:{_AI})|(?:{_AI})[가-힣]{{0,2}}[\s(]{{0,2}}(?={_AI_USE})", re.I)
+BAN_AFTER = re.compile(rf"(?P<between>{_IN_SENTENCE}{{0,60}}?)(?:{_BAN})")
+BAN_BEFORE = re.compile(rf"(?:{_BAN}){_IN_SENTENCE}{{0,12}}$")
+# 허락하는 말은 AI 말 바로 뒤에 붙을 때만 봐요. "수정 요청이 가능하며 불이익이…"처럼 뒤쪽에 나오는 "가능"은 금지 문장이에요
+AI_ALLOWED = re.compile(r"\s*(?:(?:글|원고|포스팅|리뷰|후기|툴|도구|프로그램)[을를의]?\s*)?(?:사용|이용|활용|작성)?[은는이가도을를]?\s*"
+                        r"(?:가능(?!\s*(?:여부|한지|유무))|허용|괜찮|[해써]도\s*(?:돼|되|좋))")
+AI_IMAGE = re.compile(r"이미지|사진|그림|일러스트")
+AI_TEXT = re.compile(r"글|원고|작성|텍스트|문장|포스팅")
+AI_WORD = re.compile(rf"생성형|{_AI}", re.I)
+BAN_WORD = re.compile(_BAN)
+SENTENCE_END = re.compile(r"[.!?。]\s+")
+# 막는 말이 든 제목 줄과 그 밑의 목록
+BAN_HEADING = re.compile(r"금지|불가|안\s*되는|하지\s*말|삼가")
+BAN_HEADING_PLAIN = re.compile(r"사항|항목|목록|다음|아래|[:：]\s*$")     # 글머리표 없는 목록의 제목 줄은 이런 말이 있을 때만
+LIST_MARK = re.compile(r"[-*•·▶►▷◼■□※★☆✔✅☑✓○●◦❌✗✘]|\d+[.)]|[①-⑳]")
+BAN_HEADING_MAX = 30             # 제목 줄로 보는 길이
+BAN_LIST_MAX = 10                # 제목 줄 밑에서 목록으로 보는 줄 수 (글머리표 없는 목록은 5줄, 한 줄 40자까지)
+MAX_BAN_QUOTES = 3
+
+
+def _mark(text: str) -> str:
+    m = LIST_MARK.match(text)
+    return "" if not m else "1" if m[0][0].isdigit() else m[0]
+
+
+def _listed_under_ban(lines: list) -> set[int]:
+    """막는 말이 든 제목 줄("금지 사항") 바로 밑의 목록 줄 번호들. 제목 줄과 글머리표가 같은 줄은 목록이 아니라 옆 항목이에요."""
+    listed = set()
+    for i, (_, _, text) in enumerate(lines[:-1]):
+        if len(text) > BAN_HEADING_MAX or not BAN_HEADING.search(text) or AI_HEAD.search(text):
+            continue
+        mark = _mark(lines[i + 1][2])
+        if mark == _mark(text) and (mark or not BAN_HEADING_PLAIN.search(text)):
+            continue
+        for j in range(i + 1, min(i + 1 + (BAN_LIST_MAX if mark else 5), len(lines))):
+            if _mark(lines[j][2]) != mark or (not mark and len(lines[j][2]) > 40):
+                break
+            listed.add(j)
+    return listed
+
+
+def _ban_span(text: str, listed: bool) -> tuple[int, int] | None:
+    """한 줄에서 금지로 걸린 곳 (시작, 끝). AI 말마다 따로 봐요: 앞의 AI 말이 허락이어도 뒤의 AI 말이 금지일 수 있어요."""
+    for head in AI_HEAD.finditer(text):
+        rest = text[head.end():]
+        after = BAN_AFTER.match(rest)
+        tail = after["between"] if after else rest[:25]
+        if AI_ALLOWED.match(tail) or (AI_IMAGE.search(tail) and not AI_TEXT.search(tail)):
+            continue
+        if after:
+            return head.start(), head.end() + after.end()
+        start = max((m.end() for m in SENTENCE_END.finditer(text, 0, head.start())), default=0)
+        before = BAN_BEFORE.search(text[start:head.start()])
+        if before:
+            return start + before.start(), head.end()
+        if listed:
+            return head.start(), head.end()
+    return None
+
+
+# AI가 뽑은 항목 이름의 부정 꼴 (2026-12-04 밤 카티 결정): "AI로 작성한 글이 아닐 것", "챗봇으로 쓰지 않음", "AI 생성 문장 없이 사람이 작성".
+# AI 말 바로 뒤에 글을 쓴다는 말이 붙고(도구·조사만 사이에), 이름 어딘가에 부정하는 말이 있을 때예요.
+# "AI 스피커 후기를 과장 없이 작성"처럼 AI가 상품 이름의 일부인 이름은 아니에요.
+NAMED_WRITE = re.compile(rf"(?:{_AI})\s*(?:도구|툴|서비스|프로그램)?\s*(?:으로|로|가|이|를|을|에게|한테)?\s*(?:자동\s*|대신\s*)?"
+                         r"(?:작성|생성|쓴|쓰|써|만든|만들|대필|문장|글|원고)", re.I)
+NAMED_NOT = re.compile(r"않|아닐|아닌|아님|아니|없이|없음|없을|말\s*것|말기")
+
+
+def named_ban(cond: dict) -> bool:
+    """AI가 뽑은 항목의 이름·물음이 AI 금지를 말하는지 (안전망). 코드가 만든 항목(source: rule)은 보지 않아요: 틀의 칸 이름일 뿐이에요.
+    막는 말("금지", "불가")이 있거나, AI로 쓰지 말라는 부정 꼴이면 금지예요. 그림만 막는 항목은 아니에요.
+    초안·추천 제목의 AI 요청에서 이런 항목을 빼는 데도 써요 (ai/draft.py의 brief)."""
+    if not isinstance(cond, dict) or cond.get("source") == "rule":
+        return False
+    params = cond.get("params") if isinstance(cond.get("params"), dict) else {}
+    return any(isinstance(t, str) and AI_WORD.search(t) and not (AI_IMAGE.search(t) and not AI_TEXT.search(t))
+               and (BAN_WORD.search(t) or (NAMED_WRITE.search(t) and NAMED_NOT.search(t)))
+               for t in (cond.get("label"), params.get("question"), params.get("what")))
+
+
+def ai_ban(guide: str, conds: list[dict] | tuple = ()) -> dict:
+    """가이드가 생성형 AI로 글 쓰는 것을 막는지와, 그렇게 본 가이드 문장들 (조건 목록의 ai_ban 칸).
+    가이드 문장과, (받았으면) AI가 뽑은 항목 가운데 하나라도 금지면 금지예요."""
+    quotes = []
+    lines = _guide_lines(guide if isinstance(guide, str) else "")
+    listed = _listed_under_ban(lines)
+    for i, (start, _, text) in enumerate(lines):
+        hit = _ban_span(text, i in listed)
+        if hit is None:
+            continue
+        # 문장 하나만 실어요: 걸린 곳 앞의 문장 끝부터 뒤의 문장 끝까지. 길면 걸린 곳부터 잘라요
+        s = max((m.end() for m in SENTENCE_END.finditer(text, 0, hit[0])), default=0)
+        nxt = SENTENCE_END.search(text, hit[1])
+        e = nxt.start() + 1 if nxt else len(text)
+        if e - s > MAX_QUOTE:
+            s, e = hit[0], min(e, hit[0] + MAX_QUOTE)
+        quotes.append({"text": text[s:e], "start": start + s, "end": start + e})
+        if len(quotes) >= MAX_BAN_QUOTES:
+            break
+    named = [c for c in conds if named_ban(c)]
+    for c in named:                  # 까닭으로 보여 줄 문장: 그 항목이 가리킨 가이드 문장 (이미 실은 문장과 겹치면 넘어가요)
+        q = c.get("guide_quote") if isinstance(c.get("guide_quote"), dict) else {}
+        s, e = q.get("start"), q.get("end")
+        if (len(quotes) < MAX_BAN_QUOTES and isinstance(q.get("text"), str) and isinstance(s, int) and isinstance(e, int) and 0 <= s < e
+                and not any(s < x["end"] and x["start"] < e for x in quotes)):
+            quotes.append({"text": q["text"], "start": s, "end": e})
+    return {"banned": bool(quotes or named), "quotes": quotes}
+
+
 # "쓴다면 이렇게"라는 뜻의 조건이 붙은 문장인지: "언급할 경우", "언급 시", "쓸 때", "작성하실 때" ...
 CONDITIONAL = re.compile(r"(할|하실|하는|쓸|쓰실|적을|넣을)\s*경우|(언급|표기|작성|사용|기재)\s*시(?=에|엔|는|,|\s|$)|(쓸|쓰실|적을|적으실|넣을|[가-힣]+할|[가-힣]+하실)\s*때")
 
@@ -843,7 +971,7 @@ def _revu(guide: str, lines: list) -> list:
             # 첫 안내가 칸 이름과 같은 줄에 붙어 오기도 해요 ("추가 안내사항<탭>- …")
             same_line = key != "추가 안내사항"
             last = lines[min(i + REVU_EXTRA_LINES - (1 if same_line else 0), len(lines) - 1)]
-            found.append(({"type": "outside_draft", "label": "추가 안내사항 (등록기간·양도 금지·유지기간·단독 촬영·생성형 AI 금지)",
+            found.append(({"type": "outside_draft", "label": "추가 안내사항 (등록기간·양도 금지·유지기간·단독 촬영 등)",      # 생성형 AI 금지는 이름에 넣지 않아요: 칸에 그 문장이 없는 가이드도 있어요 (ai_ban이 문장으로 판단)
                            "what": "추가 안내사항"}, lines[i], (start, last[1])))
     return found
 
@@ -1326,6 +1454,7 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
         doc["guide_id"] = guide_id
     doc["platform"] = "reviewplace" if shape == "reviewplace" else None
     doc["campaign_type"] = check_campaign_type(guide, raw.get("campaign_type") if isinstance(raw, dict) else None)
+    doc["ai_ban"] = ai_ban(guide, kept)    # 생성형 AI 금지: 가이드 문장과 AI가 뽑은 항목 가운데 하나라도 금지면 금지 (판단은 여기 한 곳)
     doc["conditions"] = kept
     return doc, dropped
 

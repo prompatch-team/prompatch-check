@@ -6,24 +6,26 @@
 체험단 블로거가 원고를 내기 전에, 광고주 가이드의 조건을 지켰는지 **조건별 숫자와 원문 위치**로 보여 주는 서비스예요.
 빠진 것을 정확히 보여 주고, 초안은 가이드에 맞춰 만들되 경험 부분은 [예시]로 채워 블로거가 자기 경험으로 바꿔 쓰게 해요.
 
-PRE-SOMA 부산 PromPatch 팀 저장소예요. 제품 이슈와 기획 문서는 [prompatch-common](https://github.com/prompatch-team/prompatch-common)에 있어요.
+PRE-SOMA 부산 PromPatch 팀 저장소예요. 제품 이슈는 이 저장소의 [Issues](https://github.com/prompatch-team/prompatch-check/issues)에 있어요.
 
 ## 구조
 
 | 폴더 | 영역 | 담당 | 하는 일 |
 | --- | --- | --- | --- |
-| `ai/` | AI | 훈 | 가이드 원문 → 조건 목록 |
-| `be/` | BE | 감자 | 조건 + 원고 → 점검 결과, 배포 |
-| `fe/` | FE | 리릭 | 붙여 넣기 화면, 결과 화면 |
-| `extension/` | 크롬 확장 | 카티 | 네이버 글쓰기 화면 옆에서 점검 (시험용). 화면은 `fe/`의 파일을 그대로 써요 |
-| `criteria/` | 기준 | 카티 | 정답지(손 누락표)와 비교 기록 |
+| `ai/` | AI | hoon5198 | 가이드 원문 → 조건 목록 |
+| `be/` | BE | donghwan2928-ops | 조건 + 원고 → 점검 결과, 배포 |
+| `fe/` | FE | gimg72407-alt | 붙여 넣기 화면, 결과 화면 |
+| `extension/` | 크롬 확장 | kartee-dev | 네이버 글쓰기 화면 옆에서 점검 (시험용). 화면은 `fe/`의 파일을 그대로 써요 |
+| `criteria/` | 기준 | kartee-dev | 정답지(손 누락표)와 비교 기록 |
 | `contracts/` | 연결 | owner | 영역 사이에 주고받는 JSON 형식과 예시 |
 | `samples/` | 공용 | 전원 | 지어낸 예시 가이드와 원고 |
 | `tools/` | 공용 | 전원 | 커밋 전 대조 (실제 글·주소·키가 섞여 들어가지 않게) |
 
+팀장은 kartee-dev예요(기획 전체와 핵심 흐름 구현, 결정과 리뷰). 누가 무엇을 했는지는 [docs/overview.md](docs/overview.md)의 "팀 역할"에 있어요.
+
 ```
 가이드 ──▶ [ai] ──연결 ① 조건 목록──▶ [be] ──연결 ② 점검 결과──▶ [fe]
-                  owner 훈                       owner 리릭
+                  owner hoon5198                 owner gimg72407-alt
 원고·사진 수 ──────────────────────────▶ [be] ◀──연결 ② 점검 요청── [fe]
                           [criteria] 정답지로 세 영역을 맞춰 봐요
 ```
@@ -37,9 +39,9 @@ PRE-SOMA 부산 PromPatch 팀 저장소예요. 제품 이슈와 기획 문서는
 
 ## 합치는 법
 
-- **연결 ①** 조건 목록: owner 훈이 감자와 맞춰 AI 결과를 서버에 이어요.
-- **연결 ②** 점검 요청과 결과: owner 리릭이 감자와 맞춰 화면을 실제 서버에 이어요.
-- **전체 흐름과 배포**: owner 감자가 처음부터 끝까지 이어요.
+- **연결 ①** 조건 목록: owner hoon5198이 donghwan2928-ops와 맞춰 AI 결과를 서버에 이어요.
+- **연결 ②** 점검 요청과 결과: owner gimg72407-alt가 donghwan2928-ops와 맞춰 화면을 실제 서버에 이어요.
+- **전체 흐름과 배포**: owner donghwan2928-ops가 처음부터 끝까지 이어요.
 - 형식을 바꾸려면 owner가 정하고, `contracts/`의 스키마·예시와 `version`을 함께 고쳐 PR로 올려요.
 
 ## 처음 시작하기

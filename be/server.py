@@ -133,7 +133,8 @@ DRAFT_PER_IP = env_number("PROMPATCH_DRAFT_PER_IP", 6)              # IP 하나�
 DRAFT_PER_DAY = env_number("PROMPATCH_DRAFT_PER_DAY", 200)          # 서버 전체가 하루에
 DRAFT_MAX_PREVIOUS = 12_000      # 고치기 요청에 실어 보내는 지난 초안과 고칠 것의 글자 수 (우리 기준. 초안 하나는 보통 1~3천 자예요)
 DRAFT_RETRY = "AI 초안은 잠시 뒤 다시 해 주세요"
-AI_BANNED = "이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요."      # fe/draft.js의 안내와 같은 문장
+AI_BANNED = "이 캠페인은 가이드가 AI 사용을 막고 있어요. 까닭을 보고 다시 눌러 주세요."      # 첫 문장은 fe/draft.js의 경고와 같아요. 경고를 확인하지 않은 요청에 돌려줘요
+AI_BAN_UNKNOWN = "AI 사용 금지 여부를 확인하지 못했어요. 가이드를 다시 읽어 주세요."      # ai_ban 칸도 가이드 글도 안 왔을 때 (통과시키지 않아요)
 # 개수만 세는 화면 일 (서버 기록의 ui). 여기 없는 이름은 받지 않아요
 UI_EVENTS = ("skeleton_make", "draft_make", "draft_copy")
 # 글 AI의 판단은 참고예요 (2026-12-01 카티 결정. 사진 확인과 같은 원칙): AI 답만으로 잘 지킨 것(kept)·고칠 것(missing)이 되지 않아요.
@@ -157,8 +158,8 @@ SCHEMAS = {name: _schema(name) for name in ("conditions", "check-request", "chec
 class Problem(Exception):
     """화면에 보여 줄 오류. 메시지에 받은 글을 넣지 않아요."""
 
-    def __init__(self, status: int, message: str):
-        self.status, self.message = status, message
+    def __init__(self, status: int, message: str, more: dict | None = None):
+        self.status, self.message, self.more = status, message, more or {}      # more: 오류와 같이 돌려줄 칸 (지금은 ai_ban뿐이에요)
 
 
 def shape_errors(kind: str, data) -> list[str]:
@@ -257,7 +258,7 @@ async def guard(request: Request, call_next):
 
 @app.exception_handler(Problem)
 async def on_problem(request: Request, why: Problem):
-    return JSONResponse({"error": why.message}, status_code=why.status)
+    return JSONResponse({"error": why.message, **why.more}, status_code=why.status)
 
 
 @app.exception_handler(RequestValidationError)
@@ -349,9 +350,37 @@ def require_one_post(req: dict) -> None:
         raise Problem(422, MANY_POSTS)
 
 
+def judged_ban(conditions: dict, guide_text) -> dict | None:
+    """가이드가 생성형 AI로 글 쓰는 것을 막는지 ({banned, quotes}). 알 수 없으면 None이에요 (2026-12-04 카티 결정).
+    조건 목록의 ai_ban 칸과, 가이드 글을 같이 받았으면 그 글로 다시 판단한 것(ai/extract.py의 ai_ban. AI가 뽑은 항목도 봐요) 가운데
+    하나라도 금지면 금지예요. 칸도 없고 가이드 글도 없으면 알 수 없어요: 옛 저장 캠페인도 가이드 글을 같이 보내야 같은 판단을 받아요.
+    받은 가이드 글은 이 판단에만 써요. AI로 보내지 않고, 저장하거나 기록하지 않아요."""
+    field = conditions.get("ai_ban") if isinstance(conditions.get("ai_ban"), dict) else None
+    again = (ai_extract.ai_ban(guide_text, conditions["conditions"])
+             if AI_READY and isinstance(guide_text, str) and guide_text.strip() else None)
+    return next((b for b in (field, again) if b and b.get("banned") is True), field or again)
+
+
+def require_ai_allowed(conditions: dict, req: dict, route: str) -> None:
+    """AI 초안·추천 제목을 만들기 전에: 금지인데 경고를 확인하지 않았으면 422(금지로 본 까닭 ai_ban도 같이), 알 수 없으면 422.
+    2026-12-04 밤 카티 결정: 금지여도 블로거가 화면의 경고를 보고 "알겠습니다"를 눌렀으면(ban_ack) 만들어요. 알 수 없을 때는 눌렀어도 만들지 않아요.
+    가이드 글과 확인 칸은 요청에서 빼요 (AI 쪽으로 넘기지 않고, 저장하거나 기록하지 않아요)."""
+    guide_text = req.pop("guide_text", None)
+    ack = req.pop("ban_ack", None) is True
+    if len(guide_text or "") > MAX_GUIDE:
+        raise Problem(413, f"가이드가 너무 길어요. {MAX_GUIDE:,}자까지 돼요.")
+    ban = judged_ban(conditions, guide_text)
+    if ban is None or (ban["banned"] and not ack):
+        log_event("refused", code="AI_BAN_UNKNOWN" if ban is None else "AI_BANNED", **({} if route == "draft" else {"route": route}))
+        raise Problem(422, AI_BAN_UNKNOWN) if ban is None else Problem(422, AI_BANNED, {"ai_ban": ban})
+
+
 def checked(route: str, conditions: dict, req: dict) -> dict:
     """정적 분석(엔진)을 돌리고 시간과 개수를 기록해요."""
     started = time.perf_counter()
+    ban = judged_ban(conditions, req.get("guide_text"))        # 원칙 점검 p7이 읽는 칸: 가이드 글을 같이 받았으면 다시 판단해요
+    if ban is not None:
+        conditions = {**conditions, "ai_ban": ban}
     result = engine.check(conditions, req)
     log_event("check", route=route, check_ms=ms(started), **condition_counts(conditions["conditions"]),
               **result["summary"], tips=len(result["tips"]))          # 팁은 개수만 남겨요
@@ -508,7 +537,7 @@ def as_reference(item: dict) -> dict:
 
 
 def require_lengths(req: dict) -> None:
-    """점검 요청의 글 길이: 내 글과, 같이 보낸 가이드 글(없어도 돼요. 가이드 문장을 그대로 옮긴 곳을 찾는 데만 써요)."""
+    """점검 요청의 글 길이: 내 글과, 같이 보낸 가이드 글(없어도 돼요. 가이드 문장을 그대로 옮긴 곳을 찾고 생성형 AI 금지를 다시 판단하는 데만 써요)."""
     if len(req["draft_text"]) > MAX_DRAFT:
         raise Problem(413, f"글이 너무 길어요. {MAX_DRAFT:,}자까지 돼요.")
     if len(req.get("guide_text") or "") > MAX_GUIDE:
@@ -542,7 +571,7 @@ async def api_draft(request: Request):
     """AI 말투 초안. 가이드 항목 + 초안 요청(draft-request 0.5) → 초안 결과(draft-result 0.5).
 
     - 만들기와 고치기는 따로 불러요 (요청에 fix와 previous가 있으면 고치기). 한 요청에 AI는 한 번이에요 (거절하면 작은 모델로 한 번 더).
-    - 가이드에 생성형 AI 금지 항목이 있으면 만들지 않아요. 화면도 버튼을 꺼 두지만 서버에서 한 번 더 막아요.
+    - 가이드가 생성형 AI를 막으면 만들지 않아요 (judged_ban). 화면도 버튼을 꺼 두지만 서버가 가이드 글로 다시 판단해서 막아요.
     - 받은 말투 카드·메모와 만든 초안은 저장하지 않아요. 메모는 없어도 돼요 (2026-12-02 저녁). 기록에는 메모 글자 수만 남겨요. 기록에는 숫자와 모델 이름만 남겨요.
     - 만든 초안은 코드로 점검해서(엔진) "가이드 항목 N개 중 M개 반영"에 쓸 숫자를 붙여요.
     - 로그인이 없어요. 사용량은 IP 한도(10분)와 서버 전체 한도(하루)로만 막아요.
@@ -557,9 +586,7 @@ async def api_draft(request: Request):
             + sum(len(f["label"]) + len(f["note"]) for f in req.get("fix") or []))
     if sent > DRAFT_MAX_PREVIOUS:                                    # 지난 초안도 AI로 가는 글이라 한도를 둬요
         raise Problem(413, "고칠 초안이 너무 길어요.")
-    if engine.ai_ban_condition(conditions["conditions"]):
-        log_event("refused", code="AI_BANNED")
-        raise Problem(422, AI_BANNED)
+    require_ai_allowed(conditions, req, "draft")
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 AI 초안을 만들 수 없어요.")       # 저장된 응답 모드에는 AI가 없어요
     fixing = bool(req.get("fix") and req.get("previous"))
@@ -594,7 +621,7 @@ async def api_title(request: Request):
     """점검 결과의 "추천 제목 받기" (2026-12-02 밤). 가이드 항목 + 제목 요청(title-request 0.1) → 제목 결과(title-result 0.1).
 
     - 블로거가 누를 때만 불러요. AI는 한 번이에요 (거절하면 작은 모델로 한 번 더). 초안과 같은 IP 한도·하루 한도를 같이 써요.
-    - 가이드에 생성형 AI 금지 항목이 있으면 만들지 않아요 (화면도 단추를 꺼요).
+    - 가이드가 생성형 AI를 막으면 만들지 않아요 (judged_ban. 화면도 단추를 꺼요).
     - 받은 글과 만든 제목은 저장하지 않아요. 기록에는 숫자와 모델 이름, 제목을 줬는지만 남겨요.
     """
     data = await body(request)
@@ -602,9 +629,7 @@ async def api_title(request: Request):
     require_shape("conditions", conditions, "조건 목록")
     require_shape("title-request", req, "제목 요청")
     require_small(conditions)
-    if engine.ai_ban_condition(conditions["conditions"]):
-        log_event("refused", code="AI_BANNED", route="title")
-        raise Problem(422, AI_BANNED)
+    require_ai_allowed(conditions, req, "title")
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 AI 제목을 만들 수 없어요.")
     if not limiters["draft"].allow(client_ip(request)):

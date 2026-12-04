@@ -3,6 +3,10 @@
   "guide_id": "sample-badasoop",
   "platform": "reviewplace",
   "campaign_type": null,
+  "ai_ban": {
+    "banned": false,
+    "quotes": []
+  },
   "conditions": [
     {
       "id": "c1",

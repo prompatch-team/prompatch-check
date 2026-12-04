@@ -13,6 +13,10 @@ const MOCK = {
     "guide_id": "sample-moraeal",
     "platform": null,
     "campaign_type": "체험",
+    "ai_ban": {
+     "banned": false,
+     "quotes": []
+    },
     "conditions": [
      {
       "id": "c1",
@@ -192,6 +196,10 @@ const MOCK = {
      "version": "0.4",
      "platform": null,
      "campaign_type": null,
+     "ai_ban": {
+      "banned": false,
+      "quotes": []
+     },
      "conditions": [
       {
        "id": "c1",
@@ -526,6 +534,10 @@ const MOCK = {
     "guide_id": "sample-badasoop",
     "platform": "reviewplace",
     "campaign_type": null,
+    "ai_ban": {
+     "banned": false,
+     "quotes": []
+    },
     "conditions": [
      {
       "id": "c1",
@@ -807,6 +819,10 @@ const MOCK = {
      "version": "0.4",
      "platform": "reviewplace",
      "campaign_type": null,
+     "ai_ban": {
+      "banned": false,
+      "quotes": []
+     },
      "conditions": [
       {
        "id": "c1",
@@ -1559,6 +1575,10 @@ const MOCK = {
     "guide_id": "sample-iseulgyeol",
     "platform": "reviewplace",
     "campaign_type": "체험",
+    "ai_ban": {
+     "banned": false,
+     "quotes": []
+    },
     "conditions": [
      {
       "id": "c1",
@@ -1849,6 +1869,10 @@ const MOCK = {
      "version": "0.4",
      "platform": "reviewplace",
      "campaign_type": null,
+     "ai_ban": {
+      "banned": false,
+      "quotes": []
+     },
      "conditions": [
       {
        "id": "c1",
@@ -2540,6 +2564,10 @@ const MOCK = {
     "guide_id": "guide-05",
     "platform": "reviewplace",
     "campaign_type": "체험",
+    "ai_ban": {
+     "banned": false,
+     "quotes": []
+    },
     "conditions": [
      {
       "id": "c1",
@@ -2877,6 +2905,10 @@ const MOCK = {
      "version": "0.4",
      "platform": "reviewplace",
      "campaign_type": null,
+     "ai_ban": {
+      "banned": false,
+      "quotes": []
+     },
      "conditions": [
       {
        "id": "c1",

@@ -3,6 +3,10 @@
   "guide_id": "guide-05",
   "platform": "reviewplace",
   "campaign_type": "체험",
+  "ai_ban": {
+    "banned": false,
+    "quotes": []
+  },
   "conditions": [
     {
       "id": "c1",

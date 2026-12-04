@@ -314,22 +314,77 @@
     q('[data-campaign="cselftest1"] .vault-name').click();
     await settle();
     $('pane-draft').click();
-    ok('보관함의 캠페인을 열고 초안 만들기 탭을 누르면 초안 칸이 펼쳐져 있고, 단추는 AI 말투 초안 하나 (뼈대는 AI 금지 캠페인에서만), 로그인·유료 안내는 없음',
-      !!$('draft-box') && $('draft-box').open && !$('draft-make') && !!$('draft-ai') && !q('[id^="memo-"]') && !$('pass-notice') && !$('draft-login') && !$('pass-notify'));
-    // AI 금지 캠페인: 가이드 글에 금지 문장이 있으면 AI 단추 대신 뼈대만 (2026-12-02 카티 결정: 뼈대는 이때만)
+    ok('보관함의 캠페인을 열고 초안 만들기 탭을 누르면 초안 칸이 펼쳐져 있고, 단추는 AI 말투 초안 하나, 로그인·유료 안내는 없음',
+      !!$('draft-box') && $('draft-box').open && !$('draft-make') && !!$('draft-ai') && $('draft-ai').disabled && !!$('draft-ban-ok') && !q('[id^="memo-"]') && !$('pass-notice') && !$('draft-login') && !$('pass-notify'));
+    // AI 금지 캠페인: 조건 목록의 ai_ban 칸이 금지면 금지로 본 가이드 문장을 까닭으로 보여 줌. 단추는 AI 초안 하나예요 (뼈대 단추는 없앴어요).
+    // 누르면 먼저 경고하고 "알겠습니다"를 눌러야 다음으로 가요 (2026-12-04 밤 카티 결정)
     {
-      const kept = S.guide;
-      S.guide = `${kept}\n- 생성형 AI 이용 불가`;
+      const kept = S.doc.ai_ban;
+      S.doc.ai_ban = { banned: true, quotes: [{ text: '- 생성형 AI 이용 불가', start: 0, end: 14 }] };
       render();
-      const banned = !!$('draft-ban') && !!$('draft-make') && !$('draft-ai');
-      $('draft-make').click();
-      await wait();
-      ok('AI 금지 캠페인은 뼈대 단추만 있고, 뼈대는 AI 없이 바로 만들어지며 첫 줄은 분명한 협찬 문구 (경험 확인 목록과 초안 점검 칸은 없음)',
-        banned && !!$('draft-out') && $('draft-out').dataset.kind === 'skeleton' && !$('draft-ai-mark') && !!$('draft-shape') && !$('draft-check')
-        && $('draft-text').firstChild.textContent === '본 포스팅은 업체로부터 제품 또는 서비스를 제공받아 작성했습니다.' && !q('#draft-out #experience'));
-      S.guide = kept;
+      const banned = !!$('draft-ban') && !$('draft-make') && !!$('draft-ai') && !$('draft-ai').disabled && !$('draft-ban-ok') && !$('ban-warn')
+        && !!$('draft-ban-why') && $('draft-ban-why').textContent === '금지로 본 까닭: "- 생성형 AI 이용 불가"';
+      $('draft-ai').click();
+      await settle();
+      const warned = !!$('ban-warn') && !Draft.banAck() && !$('ai-notice') && !$('draft-busy') && !$('draft-out')
+        && $('ban-warn').textContent.includes('이 캠페인은 가이드가 AI 사용을 막고 있어요.')
+        && $('ban-warn').textContent.includes('금지로 본 까닭: "- 생성형 AI 이용 불가"') && $('ban-warn-ok').textContent === '알겠습니다';
+      $('ban-warn-ok').click();
+      await settle();
+      ok('AI 금지 캠페인에서 AI 초안 단추를 누르면 금지로 본 가이드 문장과 함께 경고가 먼저 뜨고, "알겠습니다"를 눌러야 다음(생성형 AI 안내)으로 감',
+        banned && warned && Draft.banAck() && !$('ban-warn') && !!$('ai-notice') && !$('draft-out'));
       Draft.forget();
       render();
+      ok('"알겠습니다"는 저장하지 않아서 다른 캠페인으로 갔다 오면 다시 물음', !Draft.banAck() && !$('ban-warn') && !$('ai-notice'));
+      // 초안 탭의 한 번에 만드는 단추("AI 초안 만들기")도 같아요: 경고가 먼저 뜨고, 뼈대를 만들지 않고, AI를 부르지 않아요 (2026-12-04 밤)
+      {
+        const keep = { campaign: S.campaign, guide: S.guide }, realSave = VAULT.save, realDraft = Api.draft;
+        Object.assign(S, { campaign: null, guide: '아직 읽지 않은 지어낸 가이드' });
+        render();
+        const start = !!$('draft-start-go') && !$('draft-box');
+        let called = 0;
+        VAULT.save = async done => { S.campaign = keep.campaign; render(); done(); };      // 가이드 읽기·보관함 저장 대신 열어 둔 캠페인으로
+        Api.draft = async () => { called += 1; throw new Error('지어낸 실패'); };
+        $('draft-start-go').click();
+        await settle();
+        ok('초안 탭의 "AI 초안 만들기"도 AI 금지 캠페인에서는 경고가 먼저 뜨고, 뼈대를 만들거나 AI를 부르지 않음',
+          start && !!$('ban-warn') && !Draft.banAck() && !$('draft-out') && !$('draft-make') && !$('ai-notice') && called === 0);
+        Object.assign(S, keep);
+        VAULT.save = realSave;
+        Api.draft = realDraft;
+      }
+      // 추천 제목도 같아요: 단추를 누르면 경고가 먼저 뜨고, "알겠습니다"를 눌러야 AI를 불러요 (2026-12-04 밤)
+      {
+        Draft.forget();
+        let asked = 0;
+        const onTitle = Object.assign(async () => { asked += 1; return { title: '지어낸 추천 제목' }; },
+          { ok: () => true, okBox: () => null, warn: onOk => (!Draft.banAck() ? Draft.banWarn(S.doc, 'title-ban-warn', onOk) : null) });
+        const box = suggestBox({ kind: 'title_pick', suggest: { field: 'title', text: '○○ 후기' } }, null, onTitle);
+        document.body.append(box);
+        box.querySelector('#title-pick-ask').click();
+        await settle();
+        const warned = asked === 0 && !!$('title-ban-warn') && $('title-ban-warn').textContent.includes('금지로 본 까닭: "- 생성형 AI 이용 불가"');
+        $('title-ban-warn-ok').click();
+        await settle();
+        ok('AI 금지 캠페인에서 추천 제목 받기를 누르면 경고가 먼저 뜨고, "알겠습니다"를 누른 뒤에만 제목을 받음',
+          warned && asked === 1 && Draft.banAck() && !$('title-ban-warn') && box.querySelector('#title-pick-text').textContent === '지어낸 추천 제목');
+        box.remove();
+      }
+      if (kept) S.doc.ai_ban = kept; else delete S.doc.ai_ban;
+      Draft.forget();
+      render();
+    }
+    // 가이드 확인 칸 (2026-12-04): 금지로 잡히지 않은 캠페인에서도 눌러야 AI 초안 단추가 켜져요
+    {
+      $('draft-ai').click();
+      await settle();
+      const waited = $('draft-ai').disabled && !Draft.banOk() && !$('ai-notice') && !$('draft-busy') && !$('draft-fail');
+      $('draft-ban-ok').click();
+      const on = !$('draft-ai').disabled && Draft.banOk();
+      render();
+      ok('AI 초안 단추는 "가이드에 AI 사용 금지가 없는지 확인했어요"를 누르기 전에는 꺼져 있고, 누르면 켜지며 다시 그려도 그대로',
+        waited && on && !$('draft-ai').disabled && $('draft-ban-ok').checked
+        && q('label[for="draft-ban-ok"]').textContent === '가이드에 AI 사용 금지가 없는지 확인했어요');
     }
     $('draft-ai').click();
     await settle();
@@ -354,7 +409,8 @@
       Api.draft = realDraft;
       ok('경험 메모 칸은 접혀 있다가 누르면 펼쳐지고, 적으면 "적은 메모"도 간다고 알리고 요청에 실림 (다시 그려도 펼친 채)',
         closedFirst && opened && $('draft-memo').open && $('draft-ai-help').textContent.includes('적은 메모가 AI 서비스(Anthropic)로 전송돼요')
-        && !!sent && sent.memo === '라떼 고소했음, 직원 친절' && sent.version === '0.6');
+        && !!sent && sent.memo === '라떼 고소했음, 직원 친절' && sent.version === '0.6'
+        && sent.guide_text === '지어낸 가이드');                // 보관함에서 연 캠페인도 가이드 글이 같이 가요 (서버가 금지를 다시 판단해요)
       type($('draft-memo-text'), '');
     }
     // AI 초안 화면: 서버 대신 지어낸 초안 결과(0.6)를 돌려주게 하고 그려 봐요 (안내는 위에서 이미 봤어요)
