@@ -1173,19 +1173,27 @@ class ViewerPaste(unittest.TestCase):
         self.assertEqual([cut(text, s) for s in p["draft_spans"]], ["AI 활용"])
         self.assertNotIn("p7", [x["rule_id"] for x in run([], req("녹차를 마셨어요."))["principles"]])
         self.assertEqual(engine.Draft(req(text)).chars, len("녹차를마셨어요."))      # 표시 줄은 글자 수에서 빼요
+        self.assertNotIn("금지 문장이 없어요", p["note"])       # 금지 칸(ai_ban)이 없는 조건 목록에서는 없다고 말하지 않아요
+        self.assertIn("가이드를 확인해 주세요", p["note"])
 
-    def test_ai_mark_goes_under_the_guide_ai_ban_condition(self):
+    def test_ai_mark_follows_the_ai_ban_field_only(self):
+        """가이드가 생성형 AI를 막는지는 조건 목록의 ai_ban 칸으로만 알아요. 엔진은 항목 이름이나 인용을 훑지 않아요 (2026-12-03)."""
         text = "AI 활용\n녹차를 마셨어요."
-        for kind, params in (("judgment", {"question": "생성형 AI를 쓰지 않았는가"}),
-                             ("outside_draft", {"what": "추가 안내사항 (생성형 AI 금지)"})):
-            ban = cond(kind, params, countable=False, cid="c2")
-            out = run([cond("keyword_count", {"keywords": ["녹차"], "min": 1}), ban], req(text))
-            self.assertNotIn("p7", [x["rule_id"] for x in out["principles"]])
-            r = out["results"][1]
-            self.assertIn('"AI 활용" 표시 줄이 있어요', r["note"])
-            self.assertIn("생성형 AI 사용을 금지해서 문제가 될 수 있어요", r["note"])
-            self.assertEqual([cut(text, s) for s in r["draft_spans"]], ["AI 활용"])
-            self.assertEqual(r["status"], "hold")
+        named = cond("outside_draft", {"what": "추가 안내사항 (생성형 AI 금지)"}, countable=False, cid="c2")       # 이름만 금지인 항목
+        doc = {"version": "0.4", "conditions": [cond("keyword_count", {"keywords": ["녹차"], "min": 1}), named]}
+        ban = {"banned": True, "quotes": [{"text": "생성형 AI 이용 불가", "start": 0, "end": 11}]}
+        p = rule(engine.check({**doc, "ai_ban": ban}, req(text)), "p7")
+        self.assertEqual((p["status"], p["label"]), ("hold", '"AI 활용" 표시'))
+        self.assertIn("생성형 AI 사용을 금지해서 문제가 될 수 있어요", p["note"])
+        self.assertEqual([cut(text, s) for s in p["draft_spans"]], ["AI 활용"])
+        out = engine.check({**doc, "ai_ban": {"banned": False, "quotes": []}}, req(text))
+        self.assertIn("가이드에는 생성형 AI 금지 문장이 없어요", rule(out, "p7")["note"])
+        self.assertNotIn("AI 활용", out["results"][1]["note"])                       # 항목 결과에 붙이지 않아요
+        self.assertEqual(engine.ai_ban({**doc, "ai_ban": ban}), ban)
+        for not_banned in (doc, {**doc, "ai_ban": {"banned": False, "quotes": []}}, {**doc, "ai_ban": "금지"}, None):
+            self.assertIsNone(engine.ai_ban(not_banned))
+        source = (ROOT / "be" / "engine.py").read_text(encoding="utf-8")
+        self.assertNotIn("AI_BAN = re.compile", source)                               # 판단하는 무늬는 ai/extract.py 한 곳에만 있어요
 
     def test_partners_disclosure_only_at_the_end_is_not_top(self):
         text = "첫 문단이에요.\n\n둘째 문단이에요.\n\n이 글은 쿠팡 파트너스 활동의 하나로 수수료를 제공받아요."

@@ -159,9 +159,11 @@ function campHead() {
 function openSaved(c) {
   Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), gone: new Set(c.gone || []), formPick: null, error: null,
     sampleGuide: null, draftStale: false });
-  if (typeof Draft === 'object') Draft.forget();         // 다른 캠페인의 뼈대를 보여 주지 않아요
-  Object.assign(S, { original: clone(c.doc), doc: withEdits(c.doc), dropped: [], form: shownForm(c.form), readGuide: c.guide,
-    aiState: c.full ? 'done' : 'failed', aiMsg: '', removed: c.doc.conditions.filter(x => S.gone.has(sig(x))).map(clone),
+  if (typeof Draft === 'object') Draft.forget();         // 다른 캠페인의 초안을 보여 주지 않아요
+  // 생성형 AI 금지 칸(ai_ban)이 없는 옛 저장 캠페인은 화면이 채우지 않아요 (2026-12-04). AI 초안·제목을 청할 때 서버가 가이드 글로 판단해요 (askAi)
+  const doc = c.doc;
+  Object.assign(S, { original: clone(doc), doc: withEdits(doc), dropped: [], form: shownForm(c.form), readGuide: c.guide,
+    aiState: c.full ? 'done' : 'failed', aiMsg: '', removed: doc.conditions.filter(x => S.gone.has(sig(x))).map(clone),
     last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false, picking: false });
   show('input', 'check');
 }
@@ -291,12 +293,12 @@ function viewInput() {
   const options = [
     h('label', { class: 'opt', for: 'opt-captions' }, captions, h('span', { text: '사진 설명(캡션)도 글자 수에 넣기' })),
     h('label', { class: 'opt', for: 'opt-tips' }, tips, h('span', { text: '도움이 될 팁 보기 (키워드를 넣을 자리, 띄어쓰기 안내). 결과와 고칠 것 개수에는 넣지 않아요.' }))];
-  // 초안 틀 잡기: 보관함에서 고른 캠페인의 가이드 항목으로 뼈대를 만들어요 (뼈대는 코드로만 만들고 AI를 부르지 않아요).
+  // 초안 틀 잡기: 보관함에서 고른 캠페인의 가이드 항목으로 AI 말투 초안을 만들어요.
   // 로그인·유료 틀은 없어요. 생성형 AI 안내를 봤는지만 이 기기에 기억해요
   // 초안 칸: 보관함의 캠페인을 열었거나, 지금 가이드 칸의 가이드를 이미 읽었으면(점검했거나 예시로 해 보기) 보여 줘요 (2026-12-02).
   // 가이드를 고쳐서 닫았으면 그 자리에 "가이드가 바뀌었어요" 한 줄을 둬요
   const draftBox = typeof Draft === 'object' && VAULT && draftReady() ? Draft.view(S.doc, VOICE && VOICE.get(), {
-    copy: copyText, draft: request => Api.draft(S.doc, request), event: name => Api.event(name), guide: S.guide,
+    copy: copyText, draft: request => askAi(Api.draft, request), event: name => Api.event(name), guide: S.guide,
     notice: { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } },
   }) : (S.draftStale && S.guide.trim() ? staleLine() : null);
   const samples = Api.mock && h('details', { class: 'samples', id: 'samples' },
@@ -406,7 +408,7 @@ async function start() {
     return fail(`${why.message}`);
   }
   if (!got) return fail('예시 모드에서는 예시 가이드만 점검할 수 있어요. 아래 "예시로 해 보기"를 눌러 주세요.');
-  if (typeof Draft === 'object') Draft.forget();         // 다른 가이드의 뼈대·초안을 보여 주지 않아요
+  if (typeof Draft === 'object') Draft.forget();         // 다른 가이드의 초안을 보여 주지 않아요
   Object.assign(S, { doc: got.doc, original: clone(got.doc), dropped: got.dropped, form: shownForm(got.form), picking: false,
     scenario: got.scenario || S.scenario, removed: [], extra: { ...fresh(), title: S.extra.title, photo: WEBUI ? S.extra.photo : null }, last: null, changed: null, judged: null,
     request: base.request || base, readGuide: guide, sampleGuide: null, draftStale: false, aiState: 'reading', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false });
@@ -746,14 +748,33 @@ function applySuggest(t, btn) {
   else S.draft = S.draft.slice(0, s.at) + '\n' + s.text + S.draft.slice(s.at);
   start();
 }
-// "추천 제목 받기" (2026-12-02 밤): 예시 모드와 AI 금지 캠페인에서는 단추가 없어요. 누를 때만 AI를 한 번 불러요
+// AI 초안·추천 제목을 청할 때 가이드 글도 같이 보내요 (2026-12-04): 서버가 생성형 AI 금지를 가이드로 다시 판단하는 데만 써요.
+// AI로 가지 않고 서버에 남지 않아요. 서버가 금지로 보면 그 까닭(ai_ban)을 조건 목록에 받아 적어서, 화면이 금지 안내로 바뀌어요.
+// 금지 캠페인에서 블로거가 경고를 보고 "알겠습니다"를 눌렀으면 그것도 같이 보내요 (ban_ack. 2026-12-04 밤). 저장하지 않아요
+async function askAi(send, request) {
+  const guide = S.readGuide || currentGuide();
+  const asked = typeof Draft === 'object' && Draft.banned(S.doc) && Draft.banAck() ? { ...request, ban_ack: true } : request;
+  try {
+    return await send(S.doc, guide.trim() && guide.length <= GUIDE_MAX ? { ...asked, guide_text: guide } : asked);
+  } catch (why) {
+    if (why.ai_ban) for (const doc of [S.doc, S.original]) if (doc) doc.ai_ban = why.ai_ban;
+    throw why;
+  }
+}
+// "추천 제목 받기" (2026-12-02 밤): 예시 모드에서는 단추가 없어요. 누를 때만 AI를 한 번 불러요.
+// AI 금지 캠페인에도 단추가 있고, 누르면 먼저 경고해요 (2026-12-04 밤 카티 결정. 전에는 단추가 없었어요)
 function aiTitle() {
-  if (Api.mock || !S.doc || (typeof Draft === 'object' && Draft.banned(S.doc, S.guide)) || !S.res) return null;
-  return () => {
+  if (Api.mock || !S.doc || !S.res) return null;
+  const ask = () => {
     const req = finalRequest();
-    return Api.title(S.doc, { version: '0.1', title: req.title || null, text: String(S.res.request.draft_text || '').slice(0, 20000),
+    return askAi(Api.title, { version: '0.1', title: req.title || null, text: String(S.res.request.draft_text || '').slice(0, 20000),
       ...(req.title_habit ? { title_habit: req.title_habit } : {}) });
   };
+  // 가이드 확인 칸 (2026-12-04): 금지로 잡히지 않은 캠페인에서는 눌러야 단추가 켜져요. 초안 칸과 같은 확인이에요.
+  // 금지 캠페인에는 확인 칸이 없고, 단추를 누르면 경고(warn)를 먼저 보여 줘요. "알겠습니다"는 초안 칸과 같이 기억해요
+  const ban = () => Draft.banned(S.doc);
+  return typeof Draft === 'object' ? Object.assign(ask, { ok: () => ban() || Draft.banOk(), okBox: (id, on) => (ban() ? null : Draft.banOkBox(id, on)),
+    warn: onOk => (ban() && !Draft.banAck() ? Draft.banWarn(S.doc, 'title-ban-warn', onOk) : null) }) : ask;
 }
 // "자리 보기": 팁 자리를 내 글에 연한 색으로 켜고 그 자리로 가요
 function openTip(i) {

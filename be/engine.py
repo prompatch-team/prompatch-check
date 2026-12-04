@@ -1518,28 +1518,29 @@ def p6():
                      f"기자단 가이드예요. 직접 체험한 것처럼 읽히는 표현이 있는지 글을 보고 {CHECK_YOURSELF}")
 
 
-# "AI 활용" 표시 줄 (p7). 가이드에 생성형 AI 금지 조건이 있으면 그 조건 결과에 붙이고, 없으면 "참고"로만 보여요.
-AI_BAN = re.compile(r"(생성형\s*)?AI.{0,25}(금지|불가|사용하지|쓰지|이용하지)", re.I)
+# "AI 활용" 표시 줄 (p7). 가이드가 생성형 AI를 막으면 문제가 될 수 있다고 알리고, 아니면 "참고"로만 보여요.
 AI_MARK_NOTE = "본문에 \"AI 활용\" 표시 줄이 있어요. 이 표시가 네이버가 붙이는 것인지는 확인이 필요해요"
+AI_OFTEN = "체험단 가이드는 생성형 AI 사용을 막는 경우가 많아요"
 
 
-def ai_ban_condition(conds: list[dict]) -> dict | None:
-    """가이드의 생성형 AI 금지 조건 (라벨, 물음, 원고 밖 내용, 가이드 원문 중 하나에 금지 문장이 있으면)."""
-    for c in conds:
-        p = c.get("params") if isinstance(c.get("params"), dict) else {}
-        quotes = [c.get("guide_quote") or {}, *(c.get("extra_quotes") or [])]
-        texts = [c.get("label"), p.get("question"), p.get("what"), *(q.get("text") for q in quotes if isinstance(q, dict))]
-        if any(isinstance(t, str) and AI_BAN.search(t) for t in texts):
-            return c
-    return None
+def ai_ban(conditions: dict) -> dict | None:
+    """가이드가 생성형 AI로 글 쓰는 것을 막으면 조건 목록의 ai_ban 칸({banned, quotes}), 아니면 None.
+    엔진은 판단하지 않아요 (2026-12-03). 판단은 가이드를 읽는 코드(ai/extract.py의 ai_ban) 한 곳에서 하고, 여기는 그 칸만 읽어요.
+    칸이 없는 조건 목록(옛 저장 캠페인)은 서버가 같이 받은 가이드 글로 다시 판단해서 채워요 (be/server.py의 judged_ban)."""
+    ban = conditions.get("ai_ban") if isinstance(conditions, dict) else None
+    return ban if isinstance(ban, dict) and ban.get("banned") is True else None
 
 
-def p7(d):
-    """가이드에 생성형 AI 금지 조건이 없을 때의 "참고" 항목. 상태는 판단 보류예요."""
+def p7(d, conditions: dict):
+    """본문에 "AI 활용" 표시 줄이 있을 때의 항목. 상태는 늘 판단 보류예요."""
     spans = [body_span(s, e) for s, e in d.ai_marks]
+    if ai_ban(conditions):
+        return principle("p7", "\"AI 활용\" 표시", "hold",
+                         f"{AI_MARK_NOTE}. 가이드가 생성형 AI 사용을 금지해서 문제가 될 수 있어요", spans)
+    if not isinstance(conditions.get("ai_ban"), dict):      # 금지인지 판단하기 전의 조건 목록: 없다고 말하지 않아요
+        return principle("p7", "참고: \"AI 활용\" 표시", "hold", f"참고: {AI_MARK_NOTE}. {AI_OFTEN}. 가이드를 확인해 주세요", spans)
     return principle("p7", "참고: \"AI 활용\" 표시", "hold",
-                     f"참고: {AI_MARK_NOTE}. 가이드에는 생성형 AI 금지 항목이 없어요. 체험단 가이드는 생성형 AI 사용을 막는 경우가 많아요",
-                     spans)
+                     f"참고: {AI_MARK_NOTE}. 가이드에는 생성형 AI 금지 문장이 없어요. {AI_OFTEN}", spans)
 
 
 # ── p8: 가이드 문장을 그대로 옮긴 곳 (2026-12-01. 점검 요청에 가이드 글이 있을 때만) ──────────────────
@@ -2121,13 +2122,7 @@ def check(conditions: dict, request: dict) -> dict:
     if conditions.get("campaign_type") == "기자단":
         principles.append(p6())
     if d.ai_marks:
-        ban = ai_ban_condition(conds)
-        if ban is None:
-            principles.append(p7(d))
-        else:                       # 금지 조건의 결과 아래에 붙여요
-            r = next(r for r in results if r["condition_id"] == ban["id"])
-            r["note"] += f". {AI_MARK_NOTE}. 가이드가 생성형 AI 사용을 금지해서 문제가 될 수 있어요"
-            r["draft_spans"] = ordered(r["draft_spans"] + [body_span(s, e) for s, e in d.ai_marks])
+        principles.append(p7(d, conditions))
     guide = request.get("guide_text")
     if isinstance(guide, str) and guide.strip():      # 가이드 글을 같이 보냈을 때만 (없으면 결과가 지금과 같아요)
         principles.append(p8(conds, d, guide))

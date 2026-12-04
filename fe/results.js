@@ -249,13 +249,20 @@ const adviceRank = t => { const r = ADVICE_FIRST.indexOf(t.kind); return r < 0 ?
 function suggestBox(t, onApply, onTitle = null) {
   const s = t.suggest;
   if (!s || !s.text) return null;
-  // 제목 추천 (2026-12-02 밤): 틀은 복사만 해요. "추천 제목 받기"를 누를 때만 AI가 내 글에 맞는 제목 하나를 줘요 (AI 금지 캠페인에서는 단추가 없어요)
+  // 제목 추천 (2026-12-02 밤): 틀은 복사만 해요. "추천 제목 받기"를 누를 때만 AI가 내 글에 맞는 제목 하나를 줘요 (AI 금지 캠페인에서는 먼저 경고해요)
   if (t.kind === 'title_pick') {
     const text = h('p', { class: 'suggest-text', id: 'title-pick-text', text: s.text });
     const hint = h('p', { class: 'hint', id: 'title-pick-hint', text: '제목 틀 (○○는 내 글에 맞게 채워요)' });
     const copy = onApply ? button('복사하기', 'quiet', e => onApply({ ...t, suggest: { ...s, text: text.textContent } }, e.currentTarget), { id: 'title-pick-copy' }) : null;
+    // 가이드 확인 칸: "가이드에 AI 사용 금지가 없는지 확인했어요"를 눌러야 단추가 켜져요 (2026-12-04)
+    const ok = () => !(onTitle && onTitle.ok) || onTitle.ok();
     const ask = onTitle ? button('추천 제목 받기', 'quiet', async e => {
       const btn = e.currentTarget;
+      if (!ok()) return;
+      // AI 금지 캠페인: 금지로 본 가이드 문장과 함께 먼저 경고하고, "알겠습니다"를 누르면 이어서 받아요 (2026-12-04 밤)
+      const old = document.getElementById('title-ban-warn'), warn = onTitle.warn ? onTitle.warn(() => btn.click()) : null;
+      if (old) old.remove();
+      if (warn) return btn.before(warn);
       btn.disabled = true;
       hint.textContent = '내 글에 맞는 제목을 받고 있어요';
       try {
@@ -263,8 +270,9 @@ function suggestBox(t, onApply, onTitle = null) {
         if (got && got.title) { text.textContent = got.title; hint.textContent = '추천 제목 (복사해서 쓰세요)'; btn.remove(); }
         else { hint.textContent = (got && got.note) || '제목을 받지 못했어요'; btn.disabled = false; }
       } catch (err) { hint.textContent = err.message || '제목을 받지 못했어요'; btn.disabled = false; }
-    }, { id: 'title-pick-ask' }) : null;
-    return h('div', { class: 'suggest', 'data-suggest': 'title_pick' }, hint, text, copy, ask,
+    }, { id: 'title-pick-ask', disabled: !ok() }) : null;
+    const okBox = onTitle && onTitle.okBox ? onTitle.okBox('title-ban-ok', () => { ask.disabled = !ok(); }) : null;
+    return h('div', { class: 'suggest', 'data-suggest': 'title_pick' }, hint, text, copy, okBox, ask,
       onTitle ? h('p', { class: 'hint', text: '누르면 내 글과 가이드를 AI로 보내 제목 하나를 받아요. 저장하지 않아요.' }) : null);
   }
   return h('div', { class: 'suggest', 'data-suggest': s.field },

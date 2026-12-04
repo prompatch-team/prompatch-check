@@ -14,7 +14,7 @@
 - 제목 (2026-12-02 저녁): 말투 카드의 제목 습관을 따르되, 가이드 키워드와 제품·가게 이름은 한 번만, 같은 낱말은 두 번 쓰지 않고, 읽히는 한 문장으로.
   제목 속 같은 낱말 반복은 코드가 찾아 "더 다듬기" 목록에 넣어요(title_repeats).
 - 대가를 받지 않았다는 말(내돈내산, 광고 아님, 협찬 아님 등)은 협찬 글이라 제목·본문 어디에도 쓰지 않아요. 지시문으로 막고 코드가 빼요(DENIAL).
-- 가이드에 생성형 AI 금지 항목이 있으면 이 파일을 부르지 않아요 (부르는 쪽이 be/engine.py의 ai_ban_condition으로 확인해요).
+- 가이드에 생성형 AI 금지 항목이 있으면 블로거가 경고를 보고 "알겠습니다"를 누른 뒤에만 이 파일을 불러요 (2026-12-04 밤. 부르는 쪽이 조건 목록의 ai_ban 칸과 가이드 글, 요청의 ban_ack로 확인해요: be/server.py의 require_ai_allowed).
 - 보내는 것: 가이드 항목 목록(가이드 전체가 아니에요), 말투 카드, (적었으면) 경험 메모. 본인 글 원문은 받지도 보내지도 않아요.
 - 이 파일은 받은 글을 화면, 로그, 파일에 남기지 않아요.
 - 협찬 문구는 AI가 쓰지 않아요. 코드가 가이드 문구로 채워요.
@@ -32,7 +32,7 @@ import re
 from be import engine as rules
 from be import phrases
 
-from . import client
+from . import client, extract
 
 DEFAULT_MODEL = "claude-sonnet-5-5"     # .env의 PROMPATCH_DRAFT_MODEL로 바꿔요
 FALLBACK_MODEL = "claude-haiku-5-5"     # 초안 요청을 거절하면 이 모델로 한 번 더 불러요
@@ -299,10 +299,12 @@ def how(c: dict) -> str | None:
 
 
 def brief(conditions: dict) -> list[dict]:
-    """AI에 보내는 가이드 항목: 이름과 값, 지키는 법. 가이드 문장과 위치는 보내지 않아요. 협찬 문구는 코드가 넣어서 보내지 않아요."""
+    """AI에 보내는 가이드 항목: 이름과 값, 지키는 법. 가이드 문장과 위치는 보내지 않아요. 협찬 문구는 코드가 넣어서 보내지 않아요.
+    AI 금지 항목("AI로 쓴 글이 아닐 것" 등)도 보내지 않아요 (2026-12-04 밤 카티 결정: 경고를 본 뒤 만드는 초안·추천 제목이라 AI가 지킬 항목이 아니에요.
+    점검은 그대로 이 항목을 봐요). 알아보는 규칙은 ai/extract.py의 named_ban 한 곳이에요."""
     out = []
     for c in conditions.get("conditions") or []:
-        if c.get("type") in ("outside_draft", "disclosure"):
+        if c.get("type") in ("outside_draft", "disclosure") or extract.named_ban(c):
             continue
         item = {"id": c.get("id"), "type": c.get("type"), "label": c.get("label"), "params": c.get("params") or {}}
         if how(c):
