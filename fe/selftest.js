@@ -689,7 +689,9 @@
     const folded = !!$('reader-more') && !$('reader-more').open && $('reader-more').contains($('reader-who'))      // 처음에는 한 줄만 (#162)
       && !/가설|성립|임시|못 세움|추정/.test($('reader-card').textContent);                                           // 안에서 쓰는 이름은 화면에 없어요
     $('reader-more').open = true;
-    const shown = folded && $('reader-hypo').textContent.includes('글 방향 · 키워드를 더 적으면 좋아요') && $('reader-who').textContent.includes('근처 직장인 · 점심시간이 짧은')
+    const shown = folded && $('reader-hypo').textContent.includes('키워드를 더 적으면 좋아요') && $('reader-hypo').textContent.includes('읽을 사람: 근처 직장인 (점심시간이 짧은)')
+      && $('reader-lead').textContent === '고를 이유: 매일 새로 무친 반찬' && $('reader-more').contains($('reader-sentence'))
+      && $('reader-who').textContent.includes('근처 직장인 · 점심시간이 짧은')
       && q('#reader-click [data-slot="title"]').textContent.includes('가이드대로 써요') && !q('#reader-click [data-slot="title"] [data-copy]')
       && q('#reader-click mark.example').textContent === '[예시] 점심이 짧은 날 찾았어요.' && $('reader-words').textContent.includes('넣고 싶은 키워드')
       && all('#reader-order li').length === 2 && all('#reader-check li').length === 2 && !q('#notes #reader-card');

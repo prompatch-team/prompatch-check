@@ -302,11 +302,14 @@ function readerResult(r, copy) {
       s.note ? h('p', { class: 'hint', text: s.note }) : null);
   };
   const end = r.read_to_end;
-  // 처음에는 글 방향 한 줄과 맞는 정도만 보여 주고, 나머지는 펼쳐서 봐요 (#162)
+  const who = r.readers[0], why = r.reasons[0];
+  // 처음에는 두 줄만 보여요: 맞는 정도와 읽을 사람, 고를 이유 하나. AI가 쓴 긴 문장과 나머지는 펼쳐서 봐요 (#162)
   return [
-    h('p', { class: 'reader-hypo', id: 'reader-hypo' }, h('small', { class: 'from', text: `글 방향 · ${readerFit(r.hypothesis)}` }), ' ',
-      r.hypothesis.sentence || '글 방향을 잡지 못했어요.'),
+    h('p', { class: 'reader-hypo', id: 'reader-hypo' }, h('small', { class: 'from', text: readerFit(r.hypothesis) }), ' ',
+      who && who.who ? `읽을 사람: ${who.who}${who.situation ? ` (${who.situation})` : ''}` : '글 방향을 아직 못 잡았어요.'),
+    why && why.text ? h('p', { class: 'reader-lead', id: 'reader-lead' }, `고를 이유: ${why.text}`) : null,
     h('details', { class: 'more reader-more', id: 'reader-more' }, h('summary', { text: '자세히' }), ...tidy(
+      r.hypothesis.sentence ? h('p', { class: 'hint', id: 'reader-sentence', text: r.hypothesis.sentence }) : null,
       r.failed ? h('p', { class: 'hint', id: 'reader-failed', text: `한 번 더 받아도 남은 것: ${r.failed}` }) : null,
       h('h3', { text: '읽을 사람' }), h('ul', { class: 'reader-list', id: 'reader-who' }, r.readers.map(x => line(`${x.who} · ${x.situation}`, x.source))),
       h('h3', { text: '고를 이유' }), h('ul', { class: 'reader-list', id: 'reader-why' }, r.reasons.map(x => line(x.text, x.source))),
