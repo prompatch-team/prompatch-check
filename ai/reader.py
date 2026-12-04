@@ -61,6 +61,8 @@ SYSTEM = """너는 체험단 블로거를 돕는 기획 도우미야. <guide>(�
 
 [클릭] title은 제목 하나야. <keywords>가 있으면 첫 키워드를 그대로 넣어. 같은 낱말을 세 번 넘게 쓰지 마 (제품 이름과 키워드 안에 든 것도 세). first_sentence는 협찬 문구 바로 다음에 올 첫 문장 하나야. 협찬 문구는 쓰지 마 (코드가 맨 위에 둬). 고를 이유가 보이게 써. cover_photo는 대표 사진으로 찍을 장면 한 줄이야. 얼굴, 피부 상태, 사용 전후 비교는 빼. <locked>에 적힌 자리는 빈 문자열로 둬.
 
+[말투] 화면에 문장으로 보이는 why, problem_why, versus_why는 해요체로 끝내 (예: "~예요", "~해요", "~돼요"). "~다", "~한다", "~줌"으로 끝내지 마.
+
 [끝까지 읽기] order는 글 차례 셋에서 여섯이야. part는 그 자리에 쓸 것, why는 그 자리인 까닭 한 줄이야. 협찬 문구는 코드가 맨 앞에 두니 넣지 마. <locked>에 "글 차례"가 있으면 빈 목록이야.
 
 [고리] problem_ok는 읽을 사람의 상황이 이 업종에서 흔히 겪는 문제와 이어지는지, problem_why에 까닭 한 줄. versus_ok는 고를 이유가 대안과 견줘 말이 되는지, versus_why에 까닭 한 줄.
@@ -109,7 +111,7 @@ EVAL = re.compile(r"딱이|딱\s*(?:좋|맞)|제격|안성맞춤|완벽|든든|�
 GUIDE_RULE = re.compile(r"(?:사진|이미지|동영상|움짤|글자)\s*\d|\d+\s*(?:장|자|개|회|번|초)(?![가-힣])|\d+\s*(?:장|자|개|회|번)\s*(?:이상|이하|넘게|내외)"
                         r"|글자\s*수|분량|키워드|해시태그|태그|지도|링크|문구|협찬|배너|소제목|마감|기한|제출|업로드|발행|포스팅|원고"
                         r"|동영상|움짤|캡처|촬영|제공\s*받|사진\s*(?:준비|찍|넣|첨부)|(?:준비|넣기|첨부)$")
-# 가설 문장의 "때" 칸에 붙은 "검색할 때"는 뒤의 "검색창에 … 쳐 볼 것이고"와 겹쳐서 떼요
+# 가설 문장의 "때" 칸에 붙은 "검색할 때"는 뒤의 "검색창에 … 쳐 볼 거예요"와 겹쳐서 떼요
 WHEN_SEARCH = re.compile(r"\s*(?:검색할|검색해\s*볼|찾아볼|찾을|알아볼)\s*때$")
 REPEAT_MAX = 2                           # 추천 제목에 같은 낱말은 두 번까지 (우리 기준)
 # 가설 문장의 고를 이유가 "~옴"처럼 끝나면 "~온다는 점"으로 받아요 ("~옴 때문에"는 어색해요)
@@ -146,6 +148,16 @@ def as_data(text: str) -> str:
 
 def squeeze(text: str) -> str:
     return re.sub(r"\s+", "", text or "")
+
+
+# 화면에 보이는 문장은 해요체예요 (2026-12-04 카티 결정). 가설 문장은 코드가 해요체 틀로 만들고, AI가 쓴 까닭(why)은 해요체가 아니면 비워요
+HAEYO_END = re.compile(r"요[.!]?$")
+
+
+def haeyo(text: str) -> bool:
+    """문장마다 "~요"로 끝나는지 ("~예요. ~거예요." 둘 다)."""
+    parts = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s.strip()]
+    return bool(parts) and all(HAEYO_END.search(s) for s in parts)
 
 
 def cut(text, n: int) -> str:
@@ -388,6 +400,7 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
     if not ctx.locked["order"]:
         for o in data.get("order") or []:
             part, why = ctx.blank(cut((o or {}).get("part"), 60)), ctx.blank(cut((o or {}).get("why"), 80))
+            why = why if haeyo(why) else ""                 # 해요체가 아닌 까닭은 보이지 않아요 (차례는 그대로 써요)
             if part and not bad_words(f"{part} {why}", ctx) and not draft.SPONSOR_WORDS.search(part):
                 order.append({"part": part, "why": why})
         order = [DISCLOSURE_PART, *order[:7]] if order else []
@@ -407,13 +420,15 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
     if grade != "none":
         r, u = readers[0], reasons[0]
         word = ctx.words[0]["word"] if ctx.words else None
-        find = f"검색창에 '{word}'{josa(word, '을를')} 쳐 볼 것이고" if word else "검색해 볼 것이고"
+        find = f"검색창에 '{word}'{josa(word, '을를')} 쳐 볼 거예요" if word else "검색해 볼 거예요"
         target = "여기를" if data.get("meet") == "visit" else "이 제품을"
         # 꾸밈말이 독자와 같은 낱말을 되풀이하면 빼요 ("반려견을 데리고 다니는 반려견과 함께 나들이하는 사람")
         lead = "" if set(draft.title_words(r["situation"])) & set(draft.title_words(r["who"])) else f"{r['situation']} "
         when = WHEN_SEARCH.sub("", r["when"]) or r["when"]
-        sentence = cut(f"{lead}{r['who']}{josa(r['who'], '은는')} {when} {find}, "
-                       f"{r['alternative']} 대신 {as_reason(u['text'])} 때문에 {target} 고를 것이다.", 300)
+        sentence = (f"{lead}{r['who']}{josa(r['who'], '은는')} {when} {find}. "
+                    f"{r['alternative']} 대신 {as_reason(u['text'])} 때문에 {target} 고를 거예요.")
+        if len(sentence) > 300 or not haeyo(sentence):      # 자르면 끝말이 깨져요. 너무 길면 문장 없이 줘요
+            sentence = None
 
     to_check = [ctx.blank(cut(t, 80)) for t in data.get("to_check") or []
                 if isinstance(t, str) and t.strip() and not bad_words(t, ctx) and not GUIDE_RULE.search(t)]
