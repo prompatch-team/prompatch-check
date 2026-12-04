@@ -254,6 +254,8 @@ class Engine(unittest.TestCase):
         self.assertIn("네가 쓸 줄 수: 0", fake.calls[0]["messages"][0]["content"])
         copied = run(Fake(answer(first_lines=["업체로부터 식사를 제공받아 작성했어요.", "반찬 여섯 가지가 매일 새로 나와요."])))["click"]["first_lines"]
         self.assertEqual([x["text"] for x in copied["lines"]][1:], ["반찬 여섯 가지가 매일 새로 나와요."])   # AI가 따라 쓴 협찬 줄은 버리고 다음 줄을 써요
+        easy = run(Fake(answer(first_lines=["무게가 가벼워 들고 다니기 편해요."])))["click"]["first_lines"]["lines"][-1]["text"]
+        self.assertTrue(easy.startswith("[예시]"), easy)   # 평가 말은 [예시]
         for bad in (["바르면 진정돼요."], ["역대급 반찬이에요."], ["반찬이 맛있다."], ["내돈내산 점심이에요."]):
             out = run(Fake(answer(first_lines=bad), answer(first_lines=bad)))["click"]["first_lines"]
             self.assertEqual([x["from"] for x in out["lines"]], ["fixed"], bad)       # 효능·낚시·해요체 아님·대가 부정 줄은 빼요
