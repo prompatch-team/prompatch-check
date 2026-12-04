@@ -155,6 +155,72 @@ class Engine(unittest.TestCase):
         self.assertIn("나이·성별", fake.calls[1]["messages"][0]["content"])
         self.assertIsNone(out["click"]["title"]["text"])
 
+    def test_readers_by_age_or_gender_only_when_the_guide_says_so(self):
+        """가이드에 없는 나이·성별 말은 막고, 가이드에 적힌 말은 써요 (2026-12-04 카티 결정)."""
+        mom = {**answer()["readers"][1], "who": "아이가 있는 집의 주부", "quote": ""}
+        fake = Fake(answer(readers=[answer()["readers"][0], mom]), answer(readers=[answer()["readers"][0], mom]))
+        out = run(fake)
+        self.assertIn("가이드에 없는 나이·성별 말", fake.calls[1]["messages"][0]["content"])
+        self.assertEqual([r["who"] for r in out["readers"]], ["근처 직장인"])          # 짐작한 독자는 빼요
+        said = GUIDE + "\n- 육아 중인 주부 손님이 많아요.\n"
+        out = run(Fake(answer(readers=[answer()["readers"][0], mom])), guide=said)
+        self.assertIn("아이가 있는 집의 주부", [r["who"] for r in out["readers"]])     # 가이드에 있으면 써요
+        ctx = reader.Ctx(conds(), {"guide_text": "지어낸 가이드"})
+        self.assertEqual([reader.who_guess(w, ctx) for w in ("워킹맘", "40대 직장인", "맘에 드는 반찬")], ["워킹맘", "40대", None])
+
+    def test_disease_words_are_out_but_the_products_own_job_is_fine(self):
+        """병이나 치료를 떠올리게 하는 말은 막고, 건조함·촉촉함처럼 제품 본래 쓰임은 써요 (2026-12-04 카티 결정)."""
+        ctx = reader.Ctx(conds(), {"guide_text": "지어낸 수분크림 가이드", "product_name": "이슬결 수분크림"})
+        self.assertIsNone(reader.bad_words("건조한 피부로 고민하는 사람", ctx))
+        self.assertIsNone(reader.bad_words("바르고 나서 촉촉한지 확인하고 싶음", ctx))
+        for text in ("여드름 고민이 있는 사람", "자극이나 트러블 체감 여부", "살 빠짐을 기대하는 사람"):
+            with self.subTest(text=text):
+                self.assertIn(reader.bad_words(text, ctx), ("disease", "efficacy"))
+        acne = {**answer()["readers"][1], "who": "여드름 고민이 있는 사람", "quote": ""}
+        out = run(Fake(answer(readers=[answer()["readers"][0], acne], to_check=["트러블 체감 여부", "주차 자리"]), answer()))
+        self.assertNotIn("여드름", json.dumps(out["readers"], ensure_ascii=False))
+        self.assertEqual(out["to_check"], ["백반 가격"])                                # 다시 부른 답을 써요
+
+    def test_guide_rules_are_not_things_to_check(self):
+        out = run(Fake(answer(to_check=["사진 15장 이상 준비", "본문 1,200자 맞추기", "키워드 넣기", "1인 자리 수", "주차 자리"])))
+        self.assertEqual(out["to_check"], ["1인 자리 수", "주차 자리"])
+
+    def test_a_word_three_times_in_the_title_is_sent_back_and_cleaned(self):
+        title = "시장 백반 맛집 노을빛백반, 혼밥 백반으로 딱이에요"
+        fake = Fake(answer(title=title), answer(title=title))
+        out = run(fake, product_name="노을빛백반")
+        self.assertIn("'백반'이 세 번 넘게 나와요", fake.calls[1]["messages"][0]["content"])
+        text = out["click"]["title"]["text"]
+        self.assertEqual(text, reader.EXAMPLE + "시장 백반 맛집 노을빛백반, 혼밥 딱이에요")    # 뒤에 또 나온 낱말을 지우고, 평가 말이라 [예시]
+        self.assertIsNone(reader.too_many(text))
+        self.assertEqual(reader.too_many("백반 백반 백반집"), "백반")
+
+    def test_evaluation_words_get_the_example_mark_but_keyword_words_do_not(self):
+        cleaner = conds("무선 청소기 추천")
+        out = run(Fake(answer(title="무선 청소기 추천 바람결 B2 써 본 이야기")), conditions=cleaner, product_name="바람결 B2")
+        self.assertFalse(out["click"]["title"]["text"].startswith(reader.EXAMPLE))      # 키워드 속 "추천"은 평가가 아니에요
+        out = run(Fake(answer(title="무선 청소기 추천 바람결 B2, 원룸에 제격")), conditions=cleaner, product_name="바람결 B2")
+        self.assertTrue(out["click"]["title"]["text"].startswith(reader.EXAMPLE))
+
+    def test_hypothesis_reads_naturally_when_the_reason_ends_like_a_note(self):
+        out = run(Fake(answer(reasons=[{"text": "준비물 꾸러미가 집으로 옴", "quote": SIDE_LINE}])))
+        self.assertIn("준비물 꾸러미가 집으로 온다는 점 때문에", out["hypothesis"]["sentence"])
+        self.assertEqual(reader.as_reason("가벼운 젤 크림"), "가벼운 젤 크림")          # 이름처럼 끝나면 그대로예요
+
+    def test_hypothesis_does_not_repeat_itself(self):
+        r = {**answer()["readers"][0], "situation": "반려견을 데리고 다니는", "who": "반려견과 나들이하는 사람", "when": "주말 오전에 찾아볼 때"}
+        out = run(Fake(answer(readers=[r])))
+        self.assertTrue(out["hypothesis"]["sentence"].startswith("반려견과 나들이하는 사람은 주말 오전에 검색창에"))
+
+    def test_a_free_alternative_is_the_readers_story_not_a_benefit(self):
+        r = {**answer()["readers"][0], "alternative": "무료 영상 강좌"}
+        fake = Fake(answer(readers=[r]))
+        out = run(fake)
+        self.assertEqual((len(fake.calls), out["readers"][0]["alternative"]), (1, "무료 영상 강좌"))
+        self.assertTrue(run(Fake(answer(first_sentence="집에서 따라 해 본 솔직한 기록이에요.")))["click"]["first_sentence"]["text"].startswith(reader.EXAMPLE))
+        out = run(Fake(answer(to_check=["수강 화면 캡처 사진 준비", "동영상 촬영 가능 여부", "제공받아 작성한 글이라는 문장 넣기", "수강료"])))
+        self.assertEqual(out["to_check"], ["수강료"])
+
     def test_spots_the_guide_fixed_are_locked_and_ai_text_there_is_dropped(self):
         fake = Fake(answer(readers=[{**answer()["readers"][1]}], reasons=[{"text": "무화과 깜빠뉴", "quote": "매일 오전에 구운 무화과 깜빠뉴가 대표 메뉴예요."}],
                            title="내돈내산 카페"))      # 잠긴 자리의 글은 보지 않고 버려요 (다시 부르지 않아요)
