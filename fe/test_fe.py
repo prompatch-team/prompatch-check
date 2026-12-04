@@ -1096,7 +1096,8 @@ class DraftBox(unittest.TestCase):
         초안 탭의 한 번에 만드는 단추("AI 초안 만들기")도 같은 AI 단추를 눌러요 (WebShell 시험과 화면 자체 시험)."""
         code, web = read("draft.js"), read("web.js")
         self.assertIn("ban ? '초안 틀 잡기 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안 틀 잡기'", code)      # 펼치기 전에 미리 알려요
-        self.assertIn("button('AI 말투 초안 만들기', 'primary', makeAi, { id: 'draft-ai', disabled: !!busy || (!ban && !banOk) })", code)
+        self.assertIn("button('AI 말투 초안 만들기', 'primary', makeAi, { id: 'draft-ai', disabled: aiOff() })", code)
+        self.assertIn("const aiOff = () => !!busy || (!ban && !banOk) || !named();", code)       # 제품 이름을 적어야 켜져요 (#142)
         for gone in ("skeleton", "뼈대 만들기", "draft-make", "소제목 자리"):
             self.assertNotIn(gone, code + web, gone)
         self.confirm_step(code)
@@ -1116,7 +1117,8 @@ class DraftBox(unittest.TestCase):
         self.assertNotIn("뼈대와 점검만 드려요", code)                                    # 이제 막지 않아요
         app, results = read("app.js"), read("results.js")
         self.assertIn("warn: onOk => (ban() && !Draft.banAck() ? Draft.banWarn(S.doc, 'title-ban-warn', onOk) : null)", app)
-        self.assertIn("ok: () => ban() || Draft.banOk(), okBox: (id, on) => (ban() ? null : Draft.banOkBox(id, on)),", app)
+        self.assertIn("ok: () => named() && (ban() || Draft.banOk()),", app)          # 제품 이름을 적어야 켜져요 (#142)
+        self.assertIn("okBox: (id, on) => [Draft.productBox('title-product', { product: productNow, setProduct }, on), ban() ? null : Draft.banOkBox(id, on)],", app)
         self.assertIn("warn = onTitle.warn ? onTitle.warn(() => btn.click()) : null;", results)
         self.assertIn("if (warn) return btn.before(warn);", results)
         self.assertLess(results.index("if (warn) return btn.before(warn);"), results.index("const got = await onTitle();"))      # 경고가 AI 부르기보다 먼저예요
@@ -1213,7 +1215,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("let memo = '', memoOpen = false;", code)
         self.assertIn("'AI 말투 초안을 만들면 가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 전송돼요. 내 글은 보내지 않아요.'", code)
         self.assertIn("hasMemo() ? '가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 가요.'", code)
-        self.assertIn("requestOf(card, memoPart())", code)
+        self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()) })", code)      # 확인한 제품 이름도 실어요 (#142)
         self.assertIn("forget(all = false) { made = null; error = ''; busy = ''; aiAsk = false; banOk = false; banAck = false; banAsk = false; if (all) { memo = ''; memoOpen = false; } }", code)      # 가이드를 읽어 보관함에 넣어도 메모는 남아요
         self.assertIn("if (typeof Draft === 'object') Draft.forget(true);", read("web.js"))      # 칸 비우기는 메모도 비워요
         self.assertIn("경험 메모를 적었으면 그 메모도", read("privacy.html"))

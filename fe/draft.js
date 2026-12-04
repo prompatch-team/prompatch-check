@@ -50,6 +50,32 @@ const Draft = (() => {
   const params = c => c.params || {};
   const of = (doc, type) => doc.conditions.filter(c => c.type === type && c.countable !== false);
 
+  // 제품 이름 칸 (#142, 2026-12-04): 초안과 추천 제목을 만들기 전에 제품·가게 이름을 확인받아요. 가이드에서 이름을 못 뽑으면 AI가 엉뚱한 이름을 지어낼 수 있어서예요.
+  // 가이드의 "제품명:", "상품명:", "업체명:" 같은 줄 → 정한 이름 표기(이름 표기 항목) 차례로 찾아 채워 두고(AI는 부르지 않아요), 못 찾으면 적어야 만들어요.
+  // 빈자리(○○)가 든 이름은 채우지 않아요. 적은 이름은 보관함 캠페인에 같이 두고(app.js), 초안·제목 요청에 실어요
+  const PRODUCT_MAX = 60;              // contracts/draft-request의 product_name 한도
+  const NAME_LINE = /^[\s\-*•·▶■□◆◇>#]*(?:[[(【]\s*(?:제품|상품|업체|매장|가게|브랜드|캠페인)\s*(?:명|이름)\s*[\])】]\s*[:：\-]?|(?:제품|상품|업체|매장|가게|브랜드|캠페인)\s*(?:명|이름)\s*[:：\-])[ \t]*(.+)$/m;
+  const GUIDE_BLANK = /[○◯△□]{2,}|ㅇㅇ|(?<![A-Za-z])(?:OO|XX)(?![A-Za-z])/;     // ai/draft.py의 GUIDE_BLANK와 같아요
+  const PRODUCT_HELP = '초안과 제목에는 이 이름만 써요. 가이드와 다르면 고쳐 주세요.';
+  const PRODUCT_NEED = '가이드에서 이름을 못 찾았어요. 적어야 초안을 만들 수 있어요.';
+  function guessProduct(guide, doc) {
+    const line = String(guide || '').match(NAME_LINE);
+    const named = ((doc && doc.conditions) || []).filter(c => c.type === 'exact_phrase').map(c => params(c).allowed);
+    const pick = [line && line[1], ...named].map(s => (typeof s === 'string' ? s.trim().replace(/[\s.,·]+$/, '') : '')).find(s => s && !GUIDE_BLANK.test(s));
+    return pick ? Array.from(pick).slice(0, PRODUCT_MAX).join('') : '';
+  }
+  const productPart = name => { const s = String(name || '').trim(); return s ? { product_name: Array.from(s).slice(0, PRODUCT_MAX).join('') } : {}; };
+  // 이름 칸 하나 (초안 칸과 추천 제목 칸이 같이 써요). at: { product() 지금 이름, setProduct(이름, 저장할지) }. 적을 때마다 onChange로 알려서 옆의 AI 단추를 켜고 꺼요
+  function productBox(id, at, onChange) {
+    const help = h('p', { class: 'hint', id: `${id}-help`, text: at.product().trim() ? PRODUCT_HELP : PRODUCT_NEED });
+    const input = h('input', { type: 'text', id, class: 'title-input', autocomplete: 'off', maxlength: String(PRODUCT_MAX),
+      placeholder: '가게 이름이나 제품 이름', 'aria-describedby': `${id}-help` });
+    input.value = at.product();
+    input.addEventListener('input', () => { at.setProduct(input.value, false); help.textContent = input.value.trim() ? PRODUCT_HELP : PRODUCT_NEED; onChange(); });
+    input.addEventListener('change', () => at.setProduct(input.value, true));
+    return h('div', { class: 'need product-name' }, h('label', { for: id, text: '제품·가게 이름' }), input, help);
+  }
+
   // 가이드가 생성형 AI를 막는지: 조건 목록의 ai_ban 칸만 읽어요. 여기서 판단하지 않아요
   const banned = doc => !!(doc && doc.ai_ban && doc.ai_ban.banned === true);
   // 금지로 본 까닭 (결정 21): 걸린 가이드 문장
@@ -102,15 +128,20 @@ const Draft = (() => {
   }
 
   // 화면 (웹의 "초안 만들기" 탭, 크롬 확장의 처음 화면)
-  // tools: { copy(text, button, done), draft(request) → 초안 결과, event(name), notice({ seen(), see() } 생성형 AI 안내를 봤는지. 없으면 null), guide(가이드 글) }
+  // tools: { copy(text, button, done), draft(request) → 초안 결과, event(name), notice({ seen(), see() } 생성형 AI 안내를 봤는지. 없으면 null), guide(가이드 글),
+  //          product() 제품 이름, setProduct(이름, 저장할지) }
   function view(doc, card, tools) {
     const ban = banned(doc), notice = tools.notice;
+    const named = () => !!tools.product().trim();
+    const aiOff = () => !!busy || (!ban && !banOk) || !named();
+    const sync = () => { const b = document.getElementById('draft-ai'); if (b) b.disabled = aiOff(); };
     const redraw = () => { const old = document.getElementById('draft-box'); if (old) { const fresh = view(doc, card, tools); fresh.open = true; old.replaceWith(fresh); } };
     // AI 말투 초안: AI를 한 번 불러요. 가이드 항목 가운데 셀 수 있는 것은 서버의 코드가 채워요
     // 생성형 AI 사전 안내(AI 기본법): 처음 누를 때 한 번 보여 주고, 봤다는 것만 이 기기에 기억해요 (기억하는 곳은 받은 도구)
     const remembers = !!notice;
     const makeAi = async () => {
       if (!ban && !banOk) return;                         // 가이드 확인 칸을 누르기 전에는 AI를 부르지 않아요
+      if (!named()) return;                               // 제품 이름을 적기 전에도 부르지 않아요 (#142)
       if (ban && !banAck) { banAsk = true; error = ''; return redraw(); }      // 금지 캠페인: 경고를 보고 "알겠습니다"를 눌러야 불러요
       banAsk = false;
       if (remembers && !notice.seen()) { aiAsk = true; error = ''; return redraw(); }
@@ -119,7 +150,7 @@ const Draft = (() => {
       busy = '가이드에 맞춰 초안을 쓰고 있어요. 조금 걸려요.';
       redraw();
       try {
-        made = { kind: 'ai', draft: await tools.draft(requestOf(card, memoPart())), polished: false };
+        made = { kind: 'ai', draft: await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()) })), polished: false };
         tools.event('draft_make');
       } catch (why) {
         error = why.message;
@@ -134,7 +165,7 @@ const Draft = (() => {
       busy = '가이드에 맞게 한 번 더 다듬고 있어요.';
       redraw();
       try {
-        made = { ...made, draft: await tools.draft(requestOf(card, { ...memoPart(), fix: d0.fix, previous: { title: d0.title, blocks: d0.blocks } })), polished: true };
+        made = { ...made, draft: await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), fix: d0.fix, previous: { title: d0.title, blocks: d0.blocks } })), polished: true };
       } catch (why) {
         error = why.message;                               // 처음 초안은 그대로 보여 줘요
       }
@@ -200,10 +231,11 @@ const Draft = (() => {
         : h('p', { class: 'hint', text: '가이드에 맞춘 초안을 만들어요. 경험 부분은 [예시]로 채워 둬요. 내 경험으로 바꿔 써 주세요.' }),
       ban ? h('p', { class: 'hint', id: 'draft-ban-why', text: banReason(doc) }) : null,
       memoBox(),
-      ban ? null : banOkBox('draft-ban-ok', () => { const b = document.getElementById('draft-ai'); if (b) b.disabled = !!busy || !banOk; }),
+      productBox('draft-product', tools, sync),
+      ban ? null : banOkBox('draft-ban-ok', sync),
       h('div', { class: 'draft-actions' },
         // 금지 캠페인에도 같은 단추 하나예요. 누르면 먼저 경고해요 (2026-12-04 밤. 뼈대 단추는 없앴어요)
-        button('AI 말투 초안 만들기', 'primary', makeAi, { id: 'draft-ai', disabled: !!busy || (!ban && !banOk) })),
+        button('AI 말투 초안 만들기', 'primary', makeAi, { id: 'draft-ai', disabled: aiOff() })),
       h('p', { class: 'hint', id: 'draft-ai-help', text: sentLine() }),
       warn,
       ask,
@@ -226,7 +258,7 @@ const Draft = (() => {
     return box;
   }
 
-  return { EXAMPLE_MARK, AI_MARK, AI_COPIED, MEMO_MAX, banned, banReason, BAN_OK, banOkBox, banOk: () => banOk, BAN_WARN, banWarn, banAck: () => banAck, textOf, progressLine, requestOf, view, memoBox, sentLine,
+  return { EXAMPLE_MARK, AI_MARK, AI_COPIED, MEMO_MAX, PRODUCT_MAX, guessProduct, productBox, productPart, banned, banReason, BAN_OK, banOkBox, banOk: () => banOk, BAN_WARN, banWarn, banAck: () => banAck, textOf, progressLine, requestOf, view, memoBox, sentLine,
     // forget(): 다른 가이드·캠페인으로 가면 초안을 잊어요. 적던 메모는 남겨요 (가이드를 읽어 보관함에 넣을 때도 불려서요). all이면 메모도 비워요 ("칸 비우기")
     examplesLeft, forget(all = false) { made = null; error = ''; busy = ''; aiAsk = false; banOk = false; banAck = false; banAsk = false; if (all) { memo = ''; memoOpen = false; } } };
 })();

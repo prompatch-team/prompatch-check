@@ -89,13 +89,25 @@ const currentGuide = () => S.guide.replace(/\r\n?/g, '\n');
 const GUIDE_MAX = 20000;                             // 점검 요청에 같이 보내는 가이드 글의 한도 (be/server.py의 MAX_GUIDE와 같아요)
 // 보관함에 둘 것: 가이드, 읽은 항목, 고친 숫자, 뺀 항목, 지난 결과의 항목별 상태. 내 글은 넣지 않아요
 const savedNow = () => ({ guide: S.readGuide, doc: clone(S.original), form: S.form, full: S.aiState === 'done',
-  edits: clone(S.edits), gone: [...S.gone], last: S.last });
+  edits: clone(S.edits), gone: [...S.gone], last: S.last, product: productNow() });
 // 결과가 나올 때마다 "지난 결과"로 기억해요. 보관함에도 적어서, 화면을 닫았다 열어도 "지난번과 달라졌어요"가 나와요
 function keepLast(result) {
   S.last = statuses(result);
   const guide = S.readGuide;
   if (!VAULT) return;
   VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
+}
+// 제품 이름 (#142, 2026-12-04): 블로거가 적은 것 → 보관함 캠페인에 둔 것 → 가이드에서 코드가 찾은 것 (fe/draft.js의 guessProduct) 차례예요.
+// 적은 것은 이 가이드를 보는 동안 기억하고, 보관함 캠페인이면 칸을 떠날 때 그 캠페인에 같이 저장해요 (우리 서버에는 저장하지 않아요)
+function productNow() {
+  if (S.product && S.product.guide === S.readGuide) return S.product.name;
+  const saved = VAULT && S.campaign && VAULT.get(S.campaign);
+  if (saved && typeof saved.product === 'string') return saved.product;
+  return typeof Draft === 'object' ? Draft.guessProduct(S.readGuide, S.doc) : '';
+}
+function setProduct(name, keep) {
+  S.product = { guide: S.readGuide, name: String(name) };
+  if (keep && VAULT && S.campaign) VAULT.keep(S.campaign, savedNow());
 }
 // 리뷰 마감일과 캘린더에 적을 이름. 보관함에 있으면 그 것(블로거가 고친 날짜·이름), 없으면 가이드의 등록기간 줄과 첫 줄
 function dueNow() {
@@ -291,7 +303,7 @@ function viewInput() {
   // 초안 칸: 보관함의 캠페인을 열었거나, 지금 가이드 칸의 가이드를 이미 읽었으면(점검했으면) 보여 줘요 (2026-12-02).
   // 가이드를 고쳐서 닫았으면 그 자리에 "가이드가 바뀌었어요" 한 줄을 둬요
   const draftBox = typeof Draft === 'object' && VAULT && draftReady() ? Draft.view(S.doc, VOICE && VOICE.get(), {
-    copy: copyText, draft: request => askAi(Api.draft, request), event: name => Api.event(name), guide: S.guide,
+    copy: copyText, draft: request => askAi(Api.draft, request), event: name => Api.event(name), guide: S.guide, product: productNow, setProduct,
     notice: { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } },
   }) : (S.draftStale && S.guide.trim() ? staleLine() : null);
   // 웹: 새 틀이 자리를 잡아요 (같은 칸과 조각을 넘겨요). 아래는 확장 패널의 화면이에요
@@ -757,12 +769,14 @@ function aiTitle() {
   const ask = () => {
     const req = finalRequest();
     return askAi(Api.title, { version: '0.1', title: req.title || null, text: String(S.res.request.draft_text || '').slice(0, 20000),
-      ...(req.title_habit ? { title_habit: req.title_habit } : {}) });
+      ...(typeof Draft === 'object' ? Draft.productPart(productNow()) : {}), ...(req.title_habit ? { title_habit: req.title_habit } : {}) });
   };
   // 가이드 확인 칸 (2026-12-04): 금지로 잡히지 않은 캠페인에서는 눌러야 단추가 켜져요. 초안 칸과 같은 확인이에요.
   // 금지 캠페인에는 확인 칸이 없고, 단추를 누르면 경고(warn)를 먼저 보여 줘요. "알겠습니다"는 초안 칸과 같이 기억해요
-  const ban = () => Draft.banned(S.doc);
-  return typeof Draft === 'object' ? Object.assign(ask, { ok: () => ban() || Draft.banOk(), okBox: (id, on) => (ban() ? null : Draft.banOkBox(id, on)),
+  // 제품 이름 칸 (#142): 초안 칸과 같은 이름을 써요. 적어야 단추가 켜져요
+  const ban = () => Draft.banned(S.doc), named = () => !!productNow().trim();
+  return typeof Draft === 'object' ? Object.assign(ask, { ok: () => named() && (ban() || Draft.banOk()),
+    okBox: (id, on) => [Draft.productBox('title-product', { product: productNow, setProduct }, on), ban() ? null : Draft.banOkBox(id, on)],
     warn: onOk => (ban() && !Draft.banAck() ? Draft.banWarn(S.doc, 'title-ban-warn', onOk) : null) }) : ask;
 }
 // "자리 보기": 팁 자리를 내 글에 연한 색으로 켜고 그 자리로 가요
