@@ -242,6 +242,32 @@ class Fill(unittest.TestCase):
         self.assertEqual(kinds(doc), [("disclosure", "협찬 표시")])
         self.assertEqual(status(doc, {**request, "banner_top": True}), {"협찬 표시": "kept"})
 
+    def test_a_banner_item_even_when_the_disclosure_came_from_another_line(self):
+        """2026-12-04 밤 카티 결정: 협찬 표시 항목이 다른 줄에서 이미 나왔어도, 배너를 넣으라는 줄이 있으면 배너 항목을 만들어요.
+        배너 줄에서 AI가 "꼭 넣을 문구"로 낸 것("체험단 배너 이미지")은 그림이라 배너 항목으로 바꿔요. 어느 쪽도 "고칠 것"으로 나오지 않아요."""
+        from be import engine
+        phrase_line, banner_line = '글 맨 위에 "식사를 제공받아 쓴 글입니다" 문장을 넣어 주세요', "그 아래에 체험단 배너 이미지를 삽입해 주세요"
+        guide = f"안내\n- {phrase_line}\n- {banner_line}\n"
+        told = said("disclosure", phrase_line, "협찬 표시", phrase="식사를 제공받아 쓴 글입니다", position="top")
+        request = {"version": "0.4", "input_mode": "html", "counts_source": "parsed", "title": "달빛국수 다녀온 후기",
+                   "draft_text": "식사를 제공받아 쓴 글입니다\n국물이 진했어요.", "photo_count": 3, "video_count": 0, "has_map": None,
+                   "links": [], "hashtags": [], "media": []}
+        for given in ((told,), (told, said("required_phrase", banner_line, "체험단 배너 이미지 삽입", phrase="체험단 배너 이미지"))):
+            with self.subTest(given=len(given)):
+                doc, _ = build(guide, *given)
+                self.assertEqual(sorted(kinds(doc)), [("disclosure", "협찬 표시"), ("judgment", "협찬 배너 넣기")])
+                banner = next(c for c in doc["conditions"] if c["type"] == "judgment")
+                self.assertEqual((banner["params"], banner["source"]), ({"question": "글 맨 위에 협찬 배너를 넣었는가", "banner": "top"}, "rule"))
+                self.assertEqual(banner["guide_quote"]["text"].lstrip("- "), banner_line)
+                status = {r["label"]: r["status"] for r in engine.check(doc, request)["results"]}
+                self.assertEqual(status, {"협찬 표시": "kept", "협찬 배너 넣기": "hold"})          # 배너 글자가 없다고 고칠 것이 되지 않아요
+        # 배너를 넣으라는 줄이 아닌 줄의 "꼭 넣을 문구"는 그대로예요. 배너를 말하는 안내 문장을 넣으라는 문구도요
+        doc, _ = build("안내\n- 본문에 '달빛국수 본점'을 꼭 적어 주세요\n", said("required_phrase", "본문에 '달빛국수 본점'을 꼭 적어 주세요", "가게 이름", phrase="달빛국수 본점"))
+        self.assertEqual(kinds(doc), [("required_phrase", "가게 이름")])
+        told = "사진 아래 문장: 배너에 적힌 차례로 신청하시면 돼요"
+        doc, _ = build(f"안내\n- {told}\n", said("required_phrase", told, "사진 아래 안내 문장", phrase="배너에 적힌 차례로 신청하시면 돼요"))
+        self.assertEqual(kinds(doc), [("required_phrase", "사진 아래 안내 문장")])
+
     def test_banners_we_do_not_tell_apart_yet(self):
         """12/10 뒤 할 일 (지금 동작을 적어 둬요): 협찬과 상관없는 배너 줄과 "맨 아래" 배너 줄도 맨 위 협찬 배너 항목으로 만들어요.
         배너 항목은 늘 지킴 아니면 직접 볼 것이라 "고칠 것"으로 나오지는 않아요."""
@@ -279,6 +305,15 @@ class Fill(unittest.TestCase):
         self.assertEqual([(c["type"], c["params"].get("min")) for c in doc["conditions"]], [("length", 800)])
         doc, _ = build("안내\n- 사장님 추천 메뉴를 꼭 드셔 보시고 느낀 점을 본문에 1,000자 이상 써 주세요\n")
         self.assertEqual([(c["type"], c["params"].get("min")) for c in doc["conditions"]], [("length", 1000)])
+        # 2026-12-04 밤: AI가 권장 줄을 글자 수 항목으로 냈어도 같아요 ("이상"이 없는 꼴도). 권장 말이 없는 줄의 AI 항목은 그대로예요
+        for line, n in (("본문은 1,500자 이상 권장해요", 1500), ("권장 분량은 1,200자예요", 1200)):
+            with self.subTest(ai_line=line):
+                doc, _ = build(f"안내\n- {line}\n", said("length", line, f"{n:,}자 이상", min=n))
+                (c,) = doc["conditions"]
+                self.assertEqual((c["type"], c["label"], c["countable"], c["source"]), ("judgment", f"글자 수 {n:,}자 이상 (권장)", False, "rule"))
+                self.assertEqual(c["params"], {"question": f"권장 글자 수({n:,}자 이상)를 채웠는가", "unverified": True})
+        doc, _ = build("안내\n- 본문은 1,500자 이상 써 주세요\n", said("length", "본문은 1,500자 이상 써 주세요", "1,500자 이상", min=1500))
+        self.assertEqual([(c["type"], c["params"].get("min")) for c in doc["conditions"]], [("length", 1500)])
 
     def test_photo_keyword_and_link_the_ai_left_out(self):
         """2026-12-04 카티 결정: 한 줄에 조건이 여럿 든 가이드에서 AI가 사진 수·키워드 횟수·링크를 빠뜨리면 코드가 원문에서 메워요."""

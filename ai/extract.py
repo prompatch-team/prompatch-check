@@ -1162,6 +1162,7 @@ EXAMPLE_BEFORE = re.compile(r"(?:ex|e\.g|예시|예)\s*[.:)]?\s*[\"“”'‘’
 EXAMPLE_AFTER = re.compile(r"[\"“”'‘’)\]]*\s*(?:등|[과와]\s*같|같은|처럼)")
 BANNER_ASK_LABEL = "협찬 배너 넣기"
 LENGTH_LINE = re.compile(r"(?P<n>\d[\d,]*)\s*자\s*이상")
+LENGTH_NUMBER = re.compile(r"(?P<n>\d[\d,]*)\s*자")       # AI가 낸 글자 수 항목의 숫자를 그 줄에서 찾을 때 ("1,500자 권장"처럼 "이상"이 없어도 돼요)
 SPACES = ((re.compile(r"(?:공백|띄어쓰기)\s*[을를은는]?\s*(?:제외|빼고|미포함)"), "no"), (re.compile(r"(?:공백|띄어쓰기)\s*[을를은는]?\s*포함"), "yes"))
 LENGTH_FILL_MIN = 300            # 이보다 작은 "N자 이상"은 한 줄 평 같은 다른 글의 숫자일 수 있어서 만들지 않아요 (우리 기준)
 SOFT = re.compile(r"권장|권고|추천|권해|가급적|되도록|가능하면|좋겠|강제[는가]?\s*아니|강제[는가]?\s*아닙|필수[는가]?\s*아니|필수[는가]?\s*아닙")      # 꼭 지킬 숫자가 아니라는 말 (숫자 앞뒤 SOFT_NEAR자 안에서만 봐요)
@@ -1259,9 +1260,33 @@ def _soft(text: str, m: re.Match) -> bool:
     return bool(SOFT.search(text[max(0, m.start() - SOFT_NEAR):m.end() + SOFT_NEAR]))
 
 
+def _soft_length(guide: str, line: tuple, n: int) -> dict:
+    """"권장" 글자 수 항목: 꼭 지킬 숫자로 넣지 않고 판단 보류("직접 볼 것")로만 보여 줘요. AI에도 묻지 않아요 (2026-12-04 카티 결정)."""
+    soft = _rule(guide, line, {"type": "judgment", "label": f"글자 수 {n:,}자 이상 (권장)", "question": f"권장 글자 수({n:,}자 이상)를 채웠는가"})
+    soft["params"]["unverified"] = True
+    return soft
+
+
 def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
     lines = _guide_lines(guide)
     spans = other_review_spans(lines)
+    line_at = lambda pos: next((ln for ln in lines if ln[0] <= pos < ln[1]), None)
+    # ① 배너 줄에서 AI가 낸 "꼭 넣을 문구"("체험단 배너 이미지")는 글자가 아니라 그림이에요. 글자로 찾으면 늘 "고칠 것"이 떠서,
+    #   배너 항목(점검에서 지킴 아니면 직접 볼 것)으로 바꿔요 (2026-12-04 카티 결정). 배너를 넣으라는 줄일 때만이에요:
+    #   "위 배너에 적힌 차례로 …" 같은 안내 문장을 넣으라는 문구는 글자로 찾는 게 맞아요
+    for i, c in enumerate(kept):
+        ln = line_at(c["guide_quote"]["start"])
+        if (c["type"] == "required_phrase" and c["params"].get("scope") != "title" and "배너" in (c["params"].get("phrase") or "")
+                and ln and _disclosure_ask(ln[2])):
+            kept[i] = _rule(guide, ln, {"type": "judgment", "label": BANNER_ASK_LABEL, "question": "글 맨 위에 협찬 배너를 넣었는가", "banner": "top"})
+    # AI가 낸 글자 수 항목도 그 줄에서 숫자 옆에 권장 말이 있으면 꼭 지킬 숫자가 아니에요. 직접 볼 것으로 바꿔요 (2026-12-04 카티 결정)
+    for i, c in enumerate(kept):
+        ln = line_at(c["guide_quote"]["start"])
+        if c["type"] != "length" or not c["countable"] or c.get("source") == "rule" or not ln:
+            continue
+        m = next((m for m in LENGTH_NUMBER.finditer(ln[2]) if _number(m) == c["params"].get("min")), None)
+        if m and _soft(ln[2], m):
+            kept[i] = _soft_length(guide, ln, _number(m))
     # ② 협찬 표현이 든 "꼭 넣을 문구"는 협찬 표시예요. 가이드가 예로 든 문구면 문구를 비우고, 자리 말(맨 위 등)이 있으면 담아요
     for c in [c for c in kept if c["type"] == "required_phrase" and c["params"].get("scope") != "title"]:
         phrase, q = c["params"]["phrase"], c["guide_quote"]
@@ -1282,10 +1307,10 @@ def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
     asks = [ln for ln in blog if _disclosure_ask(ln[2])]
     banners = [ln for ln in asks if "배너" in ln[2]]
     worded = [ln for ln in asks if PHRASE_ASK.search(EXAGGERATED.sub("", ln[2]))]
-    made_any = has("disclosure") or any(c["params"].get("banner") for c in kept)
     # 배너 줄과 문구 줄이 따로 있으면 둘 다 만들어요 (2026-12-04 카티 결정): 배너는 직접 볼 것까지, 문구는 글에 없으면 고칠 것이에요.
+    # 협찬 표시 항목이 다른 줄에서 이미 나왔어도 배너 항목을 만들어요 (2026-12-04 밤). 배너가 문구를 대신하는지는 엔진이 가이드 문장으로 정해요.
     # AI가 배너 줄을 협찬 표시로 읽었으면 그 줄에서 배너 항목을 또 만들지 않아요
-    if banners and not any(c["params"].get("banner") for c in kept) and not any(on(ln, "disclosure") for ln in banners) and (worded or not made_any):
+    if banners and not any(c["params"].get("banner") for c in kept) and not any(on(ln, "disclosure") for ln in banners):
         # 배너는 그림이라 글자로 셀 수 없어요. 코드가 읽는 배너 문장(fixed_sentences)과 같은 모양으로 만들어요: 점검에서 늘 지킴 아니면
         # 판단 보류예요 ("고칠 것"으로 나오지 않아요). 가이드가 자리를 안 적었어도 맨 위 배너로 봐요 (공정위 기준이 글 맨 앞이라서요)
         kept.append(_rule(guide, first(banners), {"type": "judgment", "label": BANNER_ASK_LABEL, "question": "글 맨 위에 협찬 배너를 넣었는가", "banner": "top"}))
@@ -1301,11 +1326,8 @@ def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
             spaces = next((value for pattern, value in SPACES if pattern.search(ln[2])), None)      # 가이드가 정했을 때만 담아요
             kept.append(_rule(guide, ln, {"type": "length", "label": f"{_number(m):,}자 이상", "min": _number(m), "count_spaces": spaces}))
         elif found and not any(c["guide_quote"]["start"] < found[0][0][1] and found[0][0][0] < c["guide_quote"]["end"] for c in kept):
-            # "권장" 글자 수는 꼭 지킬 숫자로 넣지 않아요 (2026-12-04 카티 결정). 판단 보류("직접 볼 것")로만 보여 줘요. AI에도 묻지 않아요
             ln, m = found[0]
-            soft = _rule(guide, ln, {"type": "judgment", "label": f"글자 수 {_number(m):,}자 이상 (권장)", "question": f"권장 글자 수({_number(m):,}자 이상)를 채웠는가"})
-            soft["params"]["unverified"] = True
-            kept.append(soft)
+            kept.append(_soft_length(guide, ln, _number(m)))
     crowded = [ln for ln in blog if sum(bool(p.search(ln[2])) for p in (LENGTH_LINE, PHOTO_FILL, KEYWORD_FILL, LINK_FILL)) >= 2]
     if not has("photo_count"):
         for ln in crowded:
