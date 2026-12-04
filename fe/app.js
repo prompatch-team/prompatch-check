@@ -762,11 +762,13 @@ async function askAi(send, request) {
 // "추천 제목 받기" (2026-12-02 밤): 예시 모드와 AI 금지 캠페인에서는 단추가 없어요. 누를 때만 AI를 한 번 불러요
 function aiTitle() {
   if (Api.mock || !S.doc || (typeof Draft === 'object' && Draft.banned(S.doc)) || !S.res) return null;
-  return () => {
+  const ask = () => {
     const req = finalRequest();
     return askAi(Api.title, { version: '0.1', title: req.title || null, text: String(S.res.request.draft_text || '').slice(0, 20000),
       ...(req.title_habit ? { title_habit: req.title_habit } : {}) });
   };
+  // 가이드 확인 칸 (2026-12-04): 금지로 잡히지 않은 캠페인에서도 눌러야 단추가 켜져요. 초안 칸과 같은 확인이에요
+  return typeof Draft === 'object' ? Object.assign(ask, { ok: Draft.banOk, okBox: Draft.banOkBox }) : ask;
 }
 // "자리 보기": 팁 자리를 내 글에 연한 색으로 켜고 그 자리로 가요
 function openTip(i) {

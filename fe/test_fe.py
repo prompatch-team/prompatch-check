@@ -1139,7 +1139,22 @@ class Skeleton(unittest.TestCase):
         self.assertIn("ban ? '초안 틀 잡기 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안 틀 잡기'", code)      # 펼치기 전에 미리 알려요
         # 뼈대 단추는 AI 사용 금지 캠페인에서만, 보통 캠페인은 AI 초안 단추 하나 (2026-12-02 카티 결정)
         self.assertIn("ban ? button('가이드 뼈대 만들기', 'quiet', makeSkeleton, { id: 'draft-make', disabled: !!busy })", code)
-        self.assertIn(": button('AI 말투 초안 만들기', 'primary', makeAi, { id: 'draft-ai', disabled: !!busy })", code)
+        self.assertIn(": button('AI 말투 초안 만들기', 'primary', makeAi, { id: 'draft-ai', disabled: !!busy || !banOk })", code)
+        self.confirm_step(code)
+
+    def confirm_step(self, code):
+        """2026-12-04 카티 결정: AI 금지로 잡히지 않은 캠페인에서도, 초안·추천 제목을 만들기 전에 블로거가 가이드를 확인했다고 눌러요.
+        금지로 잡힌 캠페인은 전처럼 AI 단추가 없어요. 눌렀다는 것은 저장하지 않고, 다른 가이드·캠페인으로 가면 잊어요."""
+        self.assertIn("const BAN_OK = '가이드에 AI 사용 금지가 없는지 확인했어요';", code)
+        self.assertIn("if (!banOk) return;", code)                                        # 단추가 꺼져 있어도 한 번 더 막아요
+        self.assertIn("ban ? null : banOkBox('draft-ban-ok',", code)                      # 금지 캠페인에는 확인 칸도 없어요 (뼈대뿐이에요)
+        self.assertIn("aiAsk = false; banOk = false; if (all)", code)                     # forget(): 다른 가이드·캠페인이면 다시 눌러요
+        self.assertNotIn("banOk", read("store.js"))                                       # 저장하지 않아요
+        app, results = read("app.js"), read("results.js")
+        self.assertIn("Object.assign(ask, { ok: Draft.banOk, okBox: Draft.banOkBox })", app)
+        self.assertIn("{ id: 'title-pick-ask', disabled: !ok() }", results)
+        self.assertIn("onTitle.okBox('title-ban-ok', () => { ask.disabled = !ok(); })", results)
+        self.assertIn("if (!ok()) return;", results)
 
     def test_skeleton_never_puts_a_keyword_place_next_to_itself(self):
         """메모와 사진이 없어도, 뼈대의 키워드 자리끼리 이어지지 않아요 (점검의 \"같은 키워드 반복\"에 걸리지 않게 빈칸 문단을 사이에 둬요)."""
@@ -1276,7 +1291,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("'AI 말투 초안을 만들면 가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 전송돼요. 내 글은 보내지 않아요.'", code)
         self.assertIn("hasMemo() ? '가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 가요.'", code)
         self.assertIn("requestOf(card, memoPart())", code)
-        self.assertIn("forget(all = false) { made = null; error = ''; busy = ''; aiAsk = false; if (all) { memo = ''; memoOpen = false; } }", code)      # 가이드를 읽어 보관함에 넣어도 메모는 남아요
+        self.assertIn("forget(all = false) { made = null; error = ''; busy = ''; aiAsk = false; banOk = false; if (all) { memo = ''; memoOpen = false; } }", code)      # 가이드를 읽어 보관함에 넣어도 메모는 남아요
         self.assertIn("if (typeof Draft === 'object') Draft.forget(true);", read("web.js"))      # 칸 비우기는 메모도 비워요
         self.assertIn("경험 메모를 적었으면 그 메모도", read("privacy.html"))
         voice = read("voice.js")

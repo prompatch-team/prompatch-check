@@ -35,6 +35,10 @@ const Draft = (() => {
   // 화면이 열려 있는 동안만 기억해요: 만든 초안(뼈대 또는 AI), 진행 글자, 생성형 AI 안내를 보여 줬는지
   let made = null, busy = '', error = '', aiAsk = false;
   let memo = '', memoOpen = false;     // 적은 경험 메모와 메모 칸을 펼쳤는지 (저장하지 않아요)
+  // 가이드 확인 칸 (2026-12-04 카티 결정): AI 금지로 잡히지 않은 캠페인에서도, AI 초안·추천 제목을 만들기 전에 블로거가 가이드를 봤다고 눌러요.
+  // 우리 판단이 금지를 놓칠 수 있어서예요. 이 캠페인을 보는 동안만 기억하고 저장하지 않아요 (다른 가이드·캠페인으로 가면 다시 눌러요)
+  let banOk = false;
+  const BAN_OK = '가이드에 AI 사용 금지가 없는지 확인했어요';
   const MEMO_MAX = 1000;               // contracts/draft-request의 memo 한도
   const hasMemo = () => !!memo.trim();
   const memoPart = () => (hasMemo() ? { memo: Array.from(memo.trim()).slice(0, MEMO_MAX).join('') } : {});
@@ -147,6 +151,14 @@ const Draft = (() => {
         : b.text)));
   }
 
+  // 확인 칸 하나를 만들어요. 누르면 onChange로 알려서 옆의 AI 단추를 켜고 꺼요 (초안 칸과 추천 제목 칸이 같이 써요)
+  function banOkBox(id, onChange) {
+    const box = h('input', { type: 'checkbox', id });
+    box.checked = banOk;
+    box.addEventListener('change', () => { banOk = box.checked; onChange(); });
+    return h('label', { class: 'opt', for: id }, box, h('span', { text: BAN_OK }));
+  }
+
   // 화면 (웹의 "초안 만들기" 탭, 크롬 확장의 처음 화면)
   // tools: { copy(text, button, done), draft(request) → 초안 결과, event(name), notice({ seen(), see() } 생성형 AI 안내를 봤는지. 없으면 null), guide(가이드 글) }
   function view(doc, card, tools) {
@@ -157,6 +169,7 @@ const Draft = (() => {
     // 생성형 AI 사전 안내(AI 기본법): 처음 누를 때 한 번 보여 주고, 봤다는 것만 이 기기에 기억해요 (기억하는 곳은 받은 도구)
     const remembers = !!notice;
     const makeAi = async () => {
+      if (!banOk) return;                                 // 가이드 확인 칸을 누르기 전에는 AI를 부르지 않아요
       if (remembers && !notice.seen()) { aiAsk = true; error = ''; return redraw(); }
       aiAsk = false;
       error = '';
@@ -245,10 +258,11 @@ const Draft = (() => {
         : h('p', { class: 'hint', text: '가이드에 맞춘 초안을 만들어요. 경험 부분은 [예시]로 채워 둬요. 내 경험으로 바꿔 써 주세요.' }),
       ban ? h('p', { class: 'hint', id: 'draft-ban-why', text: banReason(doc) }) : null,
       ban ? null : memoBox(),
+      ban ? null : banOkBox('draft-ban-ok', () => { const b = document.getElementById('draft-ai'); if (b) b.disabled = !!busy || !banOk; }),
       h('div', { class: 'draft-actions' },
         // 뼈대는 AI 사용 금지 캠페인에서만 (2026-12-02 카티 결정). 보통 캠페인은 "AI 말투 초안 만들기" 단추 하나예요
         ban ? button('가이드 뼈대 만들기', 'quiet', makeSkeleton, { id: 'draft-make', disabled: !!busy })
-          : button('AI 말투 초안 만들기', 'primary', makeAi, { id: 'draft-ai', disabled: !!busy })),
+          : button('AI 말투 초안 만들기', 'primary', makeAi, { id: 'draft-ai', disabled: !!busy || !banOk })),
       ban ? null : h('p', { class: 'hint', id: 'draft-ai-help', text: sentLine() }),
       ask,
       busy && h('p', { class: 'banner reading', id: 'draft-busy', role: 'status', text: busy }),
@@ -270,7 +284,7 @@ const Draft = (() => {
     return box;
   }
 
-  return { BLANK, EXAMPLE_MARK, AI_MARK, AI_COPIED, SUBHEAD, MEMO_MAX, banned, banReason, skeleton, disclosureLines, textOf, progressLine, requestOf, view, memoBox, sentLine,
+  return { BLANK, EXAMPLE_MARK, AI_MARK, AI_COPIED, SUBHEAD, MEMO_MAX, banned, banReason, BAN_OK, banOkBox, banOk: () => banOk, skeleton, disclosureLines, textOf, progressLine, requestOf, view, memoBox, sentLine,
     // forget(): 다른 가이드·캠페인으로 가면 초안을 잊어요. 적던 메모는 남겨요 (가이드를 읽어 보관함에 넣을 때도 불려서요). all이면 메모도 비워요 ("칸 비우기")
-    examplesLeft, forget(all = false) { made = null; error = ''; busy = ''; aiAsk = false; if (all) { memo = ''; memoOpen = false; } } };
+    examplesLeft, forget(all = false) { made = null; error = ''; busy = ''; aiAsk = false; banOk = false; if (all) { memo = ''; memoOpen = false; } } };
 })();

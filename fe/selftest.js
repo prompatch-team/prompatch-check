@@ -315,7 +315,7 @@
     await settle();
     $('pane-draft').click();
     ok('보관함의 캠페인을 열고 초안 만들기 탭을 누르면 초안 칸이 펼쳐져 있고, 단추는 AI 말투 초안 하나 (뼈대는 AI 금지 캠페인에서만), 로그인·유료 안내는 없음',
-      !!$('draft-box') && $('draft-box').open && !$('draft-make') && !!$('draft-ai') && !q('[id^="memo-"]') && !$('pass-notice') && !$('draft-login') && !$('pass-notify'));
+      !!$('draft-box') && $('draft-box').open && !$('draft-make') && !!$('draft-ai') && $('draft-ai').disabled && !!$('draft-ban-ok') && !q('[id^="memo-"]') && !$('pass-notice') && !$('draft-login') && !$('pass-notify'));
     // AI 금지 캠페인: 조건 목록의 ai_ban 칸이 금지면 AI 단추 대신 뼈대만 (2026-12-02 카티 결정: 뼈대는 이때만), 금지로 본 가이드 문장을 까닭으로 보여 줌
     {
       const kept = S.doc.ai_ban;
@@ -331,6 +331,18 @@
       if (kept) S.doc.ai_ban = kept; else delete S.doc.ai_ban;
       Draft.forget();
       render();
+    }
+    // 가이드 확인 칸 (2026-12-04): 금지로 잡히지 않은 캠페인에서도 눌러야 AI 초안 단추가 켜져요
+    {
+      $('draft-ai').click();
+      await settle();
+      const waited = $('draft-ai').disabled && !Draft.banOk() && !$('ai-notice') && !$('draft-busy') && !$('draft-fail');
+      $('draft-ban-ok').click();
+      const on = !$('draft-ai').disabled && Draft.banOk();
+      render();
+      ok('AI 초안 단추는 "가이드에 AI 사용 금지가 없는지 확인했어요"를 누르기 전에는 꺼져 있고, 누르면 켜지며 다시 그려도 그대로',
+        waited && on && !$('draft-ai').disabled && $('draft-ban-ok').checked
+        && q('label[for="draft-ban-ok"]').textContent === '가이드에 AI 사용 금지가 없는지 확인했어요');
     }
     $('draft-ai').click();
     await settle();
@@ -355,7 +367,8 @@
       Api.draft = realDraft;
       ok('경험 메모 칸은 접혀 있다가 누르면 펼쳐지고, 적으면 "적은 메모"도 간다고 알리고 요청에 실림 (다시 그려도 펼친 채)',
         closedFirst && opened && $('draft-memo').open && $('draft-ai-help').textContent.includes('적은 메모가 AI 서비스(Anthropic)로 전송돼요')
-        && !!sent && sent.memo === '라떼 고소했음, 직원 친절' && sent.version === '0.6');
+        && !!sent && sent.memo === '라떼 고소했음, 직원 친절' && sent.version === '0.6'
+        && sent.guide_text === '지어낸 가이드');                // 보관함에서 연 캠페인도 가이드 글이 같이 가요 (서버가 금지를 다시 판단해요)
       type($('draft-memo-text'), '');
     }
     // AI 초안 화면: 서버 대신 지어낸 초안 결과(0.6)를 돌려주게 하고 그려 봐요 (안내는 위에서 이미 봤어요)
