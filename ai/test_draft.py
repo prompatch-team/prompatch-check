@@ -1076,3 +1076,52 @@ class MadeUpRegions(unittest.TestCase):
             self.assertEqual(draft.suggest_title(self.DOC, {"text": post})["title"], "[전포동 카페] 하늘계단 라떼 후기")       # 가이드 키워드의 지역
         with mock.patch.object(draft, "call_llm", lambda request: ({"title": "[성수동 카페] 하늘계단 내돈내산 후기"}, None)):
             self.assertIsNone(draft.suggest_title({"conditions": []}, {"text": post})["title"])                              # 다른 검사는 그대로: 걸리면 주지 않아요
+
+
+class ProductName(unittest.TestCase):
+    """제품 이름 칸 (#142, 2026-12-04). 가이드에서 제품 이름을 못 뽑아도 블로거가 확인한 이름만 쓰고, 가이드의 빈자리(○○)는
+    태그 줄과 제목에 그대로 넣지 않고 "더 다듬기"로 알려요. 모두 지어낸 가이드예요 (제품 이름 줄이 없는 가이드)."""
+    DOC = {"version": "0.4", "platform": None, "campaign_type": "체험", "conditions": [
+        cond("t1", "hashtag", tags=["#○○맛집", "#솔빛체험단"], pick="each"),
+        cond("k1", "title_keyword", keywords=["○○ 맛집 후기"], pick="any"),
+        cond("k2", "keyword_count", keywords=["동네 빵집"], min=1, pick="any", scope="body")]}
+    BODY = [block("text", part("동네 빵집에 다녀왔어요.", "example")), block("photo")]
+
+    def test_the_name_goes_to_the_ai_only_when_given(self):
+        sent = draft.build_request(self.DOC, None, product="솔빛 베이커리")["messages"][0]["content"]
+        self.assertIn("<product>\n솔빛 베이커리\n</product>", sent)
+        self.assertNotIn("<product>", draft.build_request(self.DOC, None)["messages"][0]["content"])
+        self.assertIn("<product>에 적힌 것을 글자 그대로 써", draft.SYSTEM_PROMPT)
+        self.assertIn("< product>", draft.build_request(self.DOC, None, product="<product>")["messages"][0]["content"])      # 자료 속 태그는 닫히지 않아요
+
+    def test_guide_blanks_never_reach_the_ai_tags_or_title(self):
+        brief = json.dumps(draft.brief(self.DOC), ensure_ascii=False)
+        self.assertNotIn("○○", brief)
+        self.assertIn("#솔빛체험단", brief)
+        made = draft.fill_fixed(draft.tidy({"title": "솔빛 베이커리 다녀온 날", "blocks": self.BODY}, self.DOC, None, None, "솔빛 베이커리"),
+                                self.DOC, None, None, "솔빛 베이커리")
+        tags = draft.TAG.findall(draft.text_of(made))
+        self.assertIn("#솔빛체험단", tags)
+        self.assertFalse([t for t in tags if "○○" in t])
+        self.assertNotIn("○○", made["title"])
+        notes = [n["note"] for n in draft.extra_notes(made, self.DOC, None, None)]
+        self.assertIn('가이드의 "#○○맛집"에 빈자리가 있어요. 채울 말을 정해 직접 넣어 주세요', notes)
+        self.assertIn('가이드의 "○○ 맛집 후기"에 빈자리가 있어요. 채울 말을 정해 직접 넣어 주세요', notes)
+        self.assertEqual(draft.blank_notes({"conditions": [cond("x", "hashtag", tags=["#솔빛체험단"])]}), [])
+
+    def test_the_name_is_kept_whole_and_not_blanked(self):
+        made = draft.fill_fixed(draft.tidy({"title": "성수동 베이커리 다녀온 날", "blocks": self.BODY}, self.DOC, None, None, "성수동 베이커리"),
+                                self.DOC, None, None, "성수동 베이커리")
+        self.assertIn("성수동 베이커리", made["title"])                # 확인한 이름 속 지역은 지어낸 지역이 아니에요
+
+    def test_suggested_title_uses_the_name_even_if_the_post_does_not(self):
+        calls = []
+
+        def fake(request):
+            calls.append(request)
+            return {"title": "솔빛 베이커리 소금빵 후기"}, None
+
+        with mock.patch.object(draft, "call_llm", fake):
+            got = draft.suggest_title({"conditions": []}, {"text": "소금빵을 먹었어요. 바삭했어요.", "product_name": "솔빛 베이커리"})
+        self.assertEqual(got["title"], "솔빛 베이커리 소금빵 후기")
+        self.assertIn("<product>\n솔빛 베이커리\n</product>", calls[0]["messages"][0]["content"])
