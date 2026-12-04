@@ -35,7 +35,13 @@ def cut(text: str, s: dict) -> str:
 
 class Words(unittest.TestCase):
     def test_lines_that_say_the_money_comes_back(self):
-        for line in ("결제 금액을 포인트로 페이백해 드려요", "쓴 돈의 절반을 돌려받는 체험단이에요", "페이백 5,000P"):
+        for line in ("결제 금액을 포인트로 페이백해 드려요", "쓴 돈의 절반을 돌려받는 체험단이에요", "페이백 5,000P",
+                     # 2026-12-04: 낱말 둘을 더했어요
+                     "후기를 올리면 구매 금액을 환급해 드려요", "결제 금액 100% 캐시백", "환급 금액: 12,000원",
+                     # 앞에 조건이 붙은 줄은 돌려받는 방식의 불이익 안내예요. 빼지 않아요
+                     "기한 안에 후기를 올리지 않으면 환급되지 않아요", "미작성 시 페이백 불가", "후기를 지울 경우 캐시백은 지급되지 않습니다",
+                     # 제품을 사고 그 값을 돌려받는 줄은 그대로예요
+                     "제품을 직접 구매한 뒤 구매 금액을 돌려받는 방식이에요", "보증금은 없고 결제 금액은 전액 페이백"):
             self.assertTrue(phrases.payback(line), line)
 
     def test_a_field_whose_value_is_none_is_not_a_payback(self):
@@ -45,11 +51,25 @@ class Words(unittest.TestCase):
         for line in ("제품을 제공해 드려요", "", None, 3):
             self.assertFalse(phrases.payback(line), line)
 
+    def test_lines_that_say_there_is_no_payback(self):
+        """2026-12-04: "없음" 말고도 돌려받는 방식이 아니라고 하는 꼴 (지어낸 줄)."""
+        for line in ("페이백은 제공되지 않습니다", "포인트 페이백 해당 없음", "페이백: X", "캐시백 X", "환급 여부: 없음", "환급 해당 사항 없음",
+                     "페이백 미제공", "이 캠페인은 페이백이 없어요", "구매 금액은 돌려받지 않아요", "캐시백은 따로 지급하지 않습니다", "페이백 : 불가",
+                     "따로 결제하실 것은 없어요. 그래서 환급 절차도 없습니다."):
+            self.assertFalse(phrases.payback(line), line)
+
+    def test_a_borrowed_product_or_a_deposit_coming_back_is_not_a_payback(self):
+        """2026-12-04: 빌린 제품을 업체가 돌려받는 줄, 보증금·예약금을 돌려받는 줄은 사고 나서 돌려받는 방식이 아니에요."""
+        for line in ("체험이 끝나면 제품은 업체가 다시 돌려받아요", "대여 기간 뒤 기기를 돌려받습니다", "샘플은 촬영 후 돌려받을 예정이에요",
+                     "노쇼가 없으면 보증금은 전액 환급돼요", "예약금 10,000원은 방문 뒤 돌려받아요", "예치금 환급은 7일 안에 돼요"):
+            self.assertFalse(phrases.payback(line), line)
+
     def test_words_that_say_i_bought_it_myself(self):
         for text in ("직접 구매했어요", "직접 샀어요", "직접 사서 써 봤어요", "제 돈으로 샀어요", "내 돈으로 산", "제 돈 주고 먹었어요",
-                     "돈 주고 산 보람", "사비로 다녀왔어요", "자비로 결제", "솔직한 구매 후기", "구매 리뷰"):
+                     "돈 주고 산 보람", "사비로 다녀왔어요", "자비로 결제"):
             self.assertTrue(phrases.BOUGHT.search(text), text)
-        for text in ("직접 가 봤어요", "제공받아 썼어요", "내돈내산"):          # 내돈내산은 대가 부정 말이에요 (여기 규칙이 아니에요)
+        # "구매 후기"·"구매 리뷰"는 직접 샀다는 말이 아니에요 (2026-12-04 카티 결정). 내돈내산은 대가 부정 말이에요 (여기 규칙이 아니에요)
+        for text in ("직접 가 봤어요", "제공받아 썼어요", "내돈내산", "솔직한 구매 후기", "구매 리뷰", "달빛국수 구매후기"):
             self.assertFalse(phrases.BOUGHT.search(text), text)
 
 
@@ -70,7 +90,8 @@ class GuideItem(unittest.TestCase):
         self.assertEqual([c["guide_quote"]["text"] for c in doc["conditions"]], ["쓴 돈의 일부를 포인트로 돌려받는 체험단이에요."])
 
     def test_no_item_without_the_words_or_when_the_value_is_none(self):
-        for guide in ("달빛국수 체험단 안내\n- 본문 1,000자 이상\n", "제공 내역\n포인트 페이백: 없음\n- 사진 10장 이상\n"):
+        for guide in ("달빛국수 체험단 안내\n- 본문 1,000자 이상\n", "제공 내역\n포인트 페이백: 없음\n- 사진 10장 이상\n",
+                      "제공 내역\n페이백은 제공되지 않습니다\n- 사진 10장 이상\n", "대여 안내\n체험이 끝나면 제품은 업체가 다시 돌려받아요\n- 사진 10장 이상\n"):
             doc, _ = ex.build(guide, {"conditions": []})
             self.assertEqual(engine.payback_quotes(doc["conditions"]), [])
             self.assertFalse(any(c["label"] == ex.PAYBACK_LABEL for c in doc["conditions"]))
@@ -94,7 +115,7 @@ class BoughtMyself(unittest.TestCase):
 
     def test_hold_with_the_places_when_the_campaign_pays_back(self):
         text = "달빛국수에서 직접 구매했어요.\n국물이 진했어요.\n제 돈으로 먹은 만큼 솔직하게 써요."
-        out = self.check(GUIDE, text, title="달빛국수 구매 후기")
+        out = self.check(GUIDE, text, title="달빛국수 직접 구매 후기")
         (p,) = [p for p in out["principles"] if p["rule_id"] == "p11"]
         self.assertEqual((p["status"], p["label"]), ("hold", "직접 샀다는 말"))
         self.assertIn("가이드에 사고 나서 돌려받는다는 안내가 있어요", p["note"])

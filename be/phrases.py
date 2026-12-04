@@ -77,18 +77,32 @@ PARTICLES = (
 # ── 사고 나서 돌려받는 캠페인 (2026-12-03 카티 결정 22) ──────────────────────────
 # 가이드의 줄(또는 조건의 인용)에 이 낱말이 있으면 "사고 나서 돌려받는" 캠페인으로 봐요. AI에 묻지 않아요.
 # 가이드를 읽는 코드(ai/extract.py)와 점검(be/engine.py)이 같이 써요. 판단하는 낱말은 여기 한 곳에만 둬요.
-# ponytail: 낱말은 실제 가이드에서 그 방식에 쓰인 표현 둘뿐이에요 (우리 기준). 이 낱말 없이 풀어 쓴 가이드는 놓쳐요.
+# ponytail: 낱말 넷이에요 (우리 기준. "환급"·"캐시백"은 2026-12-04에 더했어요). 이 낱말 없이 풀어 쓴 가이드는 놓쳐요.
 #           놓치는 가이드가 보이면 낱말을 더해요.
-PAYBACK_TERMS = ["페이백", "돌려받"]
-# 칸의 값이 "없음"인 줄("포인트 페이백: 없음")은 빼요.
-# 주의 (검증 전): 이 "없음" 규칙은 잘못 잡은 가이드 하나를 본 뒤에 만들었어요. 따로 검증한 숫자가 없어요.
-PAYBACK_NONE = re.compile(r"(?:페이백|돌려받)[가-힣]*\s*[:：\-]?\s*없음")
+PAYBACK_TERMS = ["페이백", "돌려받", "환급", "캐시백"]
+PAYBACK_TERM = re.compile("|".join(PAYBACK_TERMS))
+# 돌려받는 방식이 아니라고 하는 말 (낱말 바로 뒤): "페이백: 없음", "환급 해당 없음", "캐시백 X", "페이백은 제공되지 않습니다", "돌려받지 않아요".
+# "후기를 안 올리면 환급되지 않아요"처럼 앞에 조건이 붙은 줄은 돌려받는 방식의 불이익 안내라서 빼지 않아요 (PAYBACK_IF).
+# 주의 (검증 전): 실제 가이드에서 잰 숫자가 적어요. 지어낸 줄로만 시험했어요.
+PAYBACK_NONE = re.compile(r"[가-힣]*(?:\s+[가-힣]{1,4}){0,2}?\s*[:：\-=]?\s*(?:없[음이어습는]|해당\s*(?:사항\s*)?없|미제공|미지급|불가|[xX✕✗×❌](?![A-Za-z가-힣])"
+                          r"|(?:따로\s*|별도로\s*)?(?:제공|지급|진행|해당)(?:되지|하지|드리지)\s*않|않)")
+PAYBACK_IF = re.compile(r"(?:\s시|경우|[가-힣]면|때)(?:에는|에도|엔|에|는|도)?[\s,]")
+# 돈이 아니라 빌린 제품을 돌려받거나(업체가 회수), 보증금·예약금을 돌려받는 줄은 사고 나서 돌려받는 방식이 아니에요
+THING_BACK = re.compile(r"(?:제품|상품|물품|기기|샘플|대여품)(?:(?!금액|비용|대금|가격|값|돈|결제|구매|구입|포인트)[^.\n]){0,15}?돌려받")
+DEPOSIT = re.compile(r"(?:보증금|예약금|예치금)(?!.*(?:구매|결제|구입))", re.S)      # 낱말 앞 DEPOSIT_NEAR자 안에서, 그 사이에 산다는 말이 없을 때
+DEPOSIT_NEAR = 25
 # 직접 샀다는 말 (결정 20·21). 돌려받는 캠페인에서는 사실일 수 있어서 막지 않고 "직접 볼 것"으로 알려요 (원칙 점검 p11).
+# "구매 후기"·"구매 리뷰"는 뺐어요 (2026-12-04): 직접 샀다는 말이 아니라 글의 종류를 가리킬 때가 많아요.
 # TODO(카티): 돌려받는 캠페인이 아닐 때 이 말과 대가 부정 말("내돈내산" 등)을 점검에서 "고칠 것"으로 삼는 규칙은 아직 없어요.
 #             docs/evidence.md에 짚을 원문을 확인한 뒤에 만들어요.
-BOUGHT = re.compile(r"직접\s*(?:구매|샀|사서)|제\s*돈으로|내\s*돈으로|제\s*돈\s*주고|돈\s*주고\s*산|사비로|자비로|구매\s*(?:후기|리뷰)")
-
+BOUGHT = re.compile(r"직접\s*(?:구매|샀|사서)|제\s*돈으로|내\s*돈으로|제\s*돈\s*주고|돈\s*주고\s*산|사비로|자비로")
 
 def payback(text) -> bool:
     """가이드의 한 줄이나 조건의 인용이 사고 나서 돌려받는 방식을 말하는지."""
-    return isinstance(text, str) and any(term in text for term in PAYBACK_TERMS) and not PAYBACK_NONE.search(text)
+    if not isinstance(text, str) or THING_BACK.search(text):
+        return False
+    for m in PAYBACK_TERM.finditer(text):         # 낱말마다 따로 봐요: 한 낱말이라도 돌려받는 방식을 말하면 그래요
+        none = PAYBACK_NONE.match(text, m.end()) and not PAYBACK_IF.search(text[:m.start()])
+        if not none and not DEPOSIT.search(text[max(0, m.start() - DEPOSIT_NEAR):m.start()]):
+            return True
+    return False
