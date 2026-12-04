@@ -35,7 +35,7 @@ def answer(**more) -> dict:
                      "alternative": "시장 분식집", "quote": ""}],
         "reasons": [{"text": "매일 새로 무친 반찬", "quote": SIDE_LINE}],
         "title": "시장 백반 맛집에서 반찬 여섯 가지 점심",
-        "first_sentence": "점심시간이 짧아도 집밥처럼 먹을 수 있는 곳이에요.",
+        "first_lines": ["점심시간이 짧아도 집밥처럼 먹을 수 있는 곳이에요.", "둘째 줄은 협찬 줄 때문에 버려요."],
         "cover_photo": "반찬 여섯 가지가 한 상에 놓인 장면",
         "order": [{"part": "가게 찾아가는 길", "why": "처음 가는 사람이 먼저 궁금해해요"}, {"part": "반찬과 백반", "why": "고를 이유를 보여 줘요"}],
         "problem_ok": True, "problem_why": "짧은 점심시간은 직장인의 흔한 문제예요",
@@ -78,9 +78,12 @@ class Engine(unittest.TestCase):
                                                          "근처 다른 백반집 대신 매일 새로 무친 반찬 때문에 여기를 고를 거예요.")
         self.assertEqual(out["read_to_end"]["order"][0], reader.DISCLOSURE_PART)       # 협찬 표시는 늘 맨 앞
         self.assertIsNone(out["failed"])
-        # 가이드가 협찬 자리(맨 위)를 정했어요: 첫 문장은 주지만 미리보기 추천은 아니에요
-        self.assertEqual((out["click"]["preview"], out["click"]["first_sentence"]["note"]), (False, reader.SPONSOR_NOTE))
+        # 미리보기 첫 두 줄 (2026-12-05): 협찬 줄은 코드가 맨 위에 넣고, AI 줄은 남은 한 줄만 써요
+        lines = out["click"]["first_lines"]
+        self.assertEqual(lines, {"lines": [{"text": reader.draft.DISCLOSURE_EXAMPLE, "from": "fixed"},
+                                           {"text": "점심시간이 짧아도 집밥처럼 먹을 수 있는 곳이에요.", "from": "guess"}], "locked": False, "note": None})
         sent = fake.calls[0]["messages"][0]["content"]
+        self.assertIn(f"<preview>\n맨 위 협찬 줄(코드가 넣음):\n{reader.draft.DISCLOSURE_EXAMPLE}\n네가 쓸 줄 수: 1\n</preview>", sent)
         self.assertIn("<keywords>\n시장 백반 맛집, 혼밥 점심\n</keywords>", sent)        # 검색어는 코드가 준 것뿐이에요
         self.assertIn("<product>\n노을빛백반\n</product>", sent)
 
@@ -95,7 +98,7 @@ class Engine(unittest.TestCase):
         self.assertEqual((out["reasons"][0]["source"], out["hypothesis"]["grade"]), ("guess", "tentative"))
 
     def test_bad_words_are_sent_back_once_with_the_reason(self):
-        fake = Fake(answer(title="시장 백반 맛집 내돈내산 후기", first_sentence="역대급 반찬이에요."), answer())
+        fake = Fake(answer(title="시장 백반 맛집 내돈내산 후기", first_lines=["역대급 반찬이에요."]), answer())
         out = run(fake)
         self.assertEqual((len(fake.calls), reader.last_tries), (2, 2))
         fix = fake.calls[1]["messages"][0]["content"]
@@ -116,8 +119,8 @@ class Engine(unittest.TestCase):
         self.assertEqual((out["hypothesis"]["links"]["facts"], out["hypothesis"]["grade"], out["hypothesis"]["sentence"]), ("broken", "none", None))
 
     def test_guessed_numbers_and_places_become_blanks_and_a_thing_to_check(self):
-        out = run(Fake(answer(first_sentence="성수동 맛집 골목에서 8,000원에 먹는 백반이에요.")))
-        text = out["click"]["first_sentence"]["text"]
+        out = run(Fake(answer(first_lines=["성수동 맛집 골목에서 8,000원에 먹는 백반이에요."])))
+        text = out["click"]["first_lines"]["lines"][1]["text"]
         self.assertNotIn("8,000", text)
         self.assertNotIn("성수동", text)
         self.assertTrue(text.startswith(reader.EXAMPLE))                             # 빈칸이 든 문장은 [예시]예요
@@ -135,7 +138,7 @@ class Engine(unittest.TestCase):
         self.assertEqual((out["reasons"][0]["source"], out["reasons"][0]["quote"]), ("guess", None))
 
     def test_discounts_only_when_the_guide_has_them(self):
-        fake = Fake(answer(first_sentence="지금 가면 음료 증정 이벤트가 있어요."), answer())
+        fake = Fake(answer(first_lines=["지금 가면 음료 증정 이벤트가 있어요."]), answer())
         run(fake)
         self.assertIn("(benefit)", fake.calls[1]["messages"][0]["content"])
         cleaner = (ROOT / "samples" / "reader" / "05-payback-cleaner.md").read_text(encoding="utf-8")
@@ -217,7 +220,7 @@ class Engine(unittest.TestCase):
         fake = Fake(answer(readers=[r]))
         out = run(fake)
         self.assertEqual((len(fake.calls), out["readers"][0]["alternative"]), (1, "무료 영상 강좌"))
-        self.assertTrue(run(Fake(answer(first_sentence="집에서 따라 해 본 솔직한 기록이에요.")))["click"]["first_sentence"]["text"].startswith(reader.EXAMPLE))
+        self.assertTrue(run(Fake(answer(first_lines=["집에서 따라 해 본 솔직한 기록이에요."])))["click"]["first_lines"]["lines"][1]["text"].startswith(reader.EXAMPLE))
         out = run(Fake(answer(to_check=["수강 화면 캡처 사진 준비", "동영상 촬영 가능 여부", "제공받아 작성한 글이라는 문장 넣기", "수강료"])))
         self.assertEqual(out["to_check"], ["수강료"])
 
@@ -229,10 +232,31 @@ class Engine(unittest.TestCase):
         click = out["click"]
         self.assertEqual((click["title"]["locked"], click["title"]["text"], click["cover_photo"]["locked"]), (True, None, True))
         self.assertEqual(out["read_to_end"], {"order": [], "locked": True, "note": reader.LOCK_NOTES["order"]})
-        self.assertFalse(click["preview"])                                           # 배너를 최상단에 두라고 정했어요
+        self.assertEqual(click["first_lines"]["lines"][0]["from"], "fixed")          # 배너를 최상단에 두라고 정해도 협찬 줄을 넣고 두 줄을 짜요
         self.assertIn("<locked>\n제목, 대표 사진, 글 차례\n</locked>", fake.calls[0]["messages"][0]["content"])
-        self.assertEqual(reader.locks(conds(), "글 첫 문단에는 가게 이름을 넣어 주세요")[0]["first"], reader.LOCK_NOTES["first"])
-        self.assertEqual(reader.locks(conds(), "제목 키워드: 시장 백반")[0]["title"], None)   # 제목 키워드만으로는 잠그지 않아요
+        self.assertEqual(reader.locks(conds(), "글 첫 문단에는 가게 이름을 넣어 주세요")["first"], reader.LOCK_NOTES["first"])
+        self.assertEqual(reader.locks(conds(), "제목 키워드: 시장 백반")["title"], None)   # 제목 키워드만으로는 잠그지 않아요
+        first = run(Fake(answer()), guide=GUIDE + "\n글 첫 문단에는 가게 이름을 넣어 주세요")["click"]["first_lines"]
+        self.assertEqual(first, {"lines": [], "locked": True, "note": reader.LOCK_NOTES["first"]})
+
+    def test_preview_uses_the_guide_sponsor_words_as_they_are(self):
+        """가이드 협찬 문구가 분명하면 그 글자 그대로 한 줄, '체험단'만이면 고정 문구 + 가이드 문구로 두 줄을 다 써요 (초안과 같아요)."""
+        def with_phrase(phrase):
+            c = conds("시장 백반 맛집")
+            c["conditions"].append({"id": "c9", "type": "disclosure", "label": "협찬 문구", "countable": True, "params": {"phrase": phrase}})
+            return c
+        clear = run(Fake(answer()), conditions=with_phrase("노을빛백반에서 식사를 제공받아 썼어요."))["click"]["first_lines"]
+        self.assertEqual([(x["text"], x["from"]) for x in clear["lines"]][0], ("노을빛백반에서 식사를 제공받아 썼어요.", "guide"))
+        self.assertEqual(len(clear["lines"]), 2)
+        fake = Fake(answer())
+        vague = run(fake, conditions=with_phrase("체험단 후기"))["click"]["first_lines"]
+        self.assertEqual(([x["from"] for x in vague["lines"]], vague["note"]), (["fixed", "guide"], reader.SPONSOR_FULL))
+        self.assertIn("네가 쓸 줄 수: 0", fake.calls[0]["messages"][0]["content"])
+        copied = run(Fake(answer(first_lines=["업체로부터 식사를 제공받아 작성했어요.", "반찬 여섯 가지가 매일 새로 나와요."])))["click"]["first_lines"]
+        self.assertEqual([x["text"] for x in copied["lines"]][1:], ["반찬 여섯 가지가 매일 새로 나와요."])   # AI가 따라 쓴 협찬 줄은 버리고 다음 줄을 써요
+        for bad in (["바르면 진정돼요."], ["역대급 반찬이에요."], ["반찬이 맛있다."], ["내돈내산 점심이에요."]):
+            out = run(Fake(answer(first_lines=bad), answer(first_lines=bad)))["click"]["first_lines"]
+            self.assertEqual([x["from"] for x in out["lines"]], ["fixed"], bad)       # 효능·낚시·해요체 아님·대가 부정 줄은 빼요
 
     def test_guide_text_cannot_close_our_tags(self):
         fake = Fake(answer())
