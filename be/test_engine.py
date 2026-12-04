@@ -304,6 +304,23 @@ class Rules(unittest.TestCase):
         self.assertEqual(one("disclosure", top, req("본문이에요.", title="녹차 후기"))["status"], "missing")
         self.assertEqual(one("disclosure", top, req("본문이에요."))["status"], "hold")   # 제목을 모름
 
+    def test_disclosure_in_the_bloggers_own_words(self):
+        """가이드가 문구를 정하지 않고 "협찬받은 글이라는 걸 밝혀 주세요"라고만 했을 때 (2026-12-04 밤 카티 결정).
+        흔한 협찬 표현이면 지킴, 목록에 없는 말로 밝혔으면 빠짐이 아니라 직접 볼 것이에요. 문구를 넣으라는 항목은 그대로 빠짐이에요."""
+        said = cond("disclosure", {"phrase": None, "position": None})
+        said["guide_quote"]["text"] = "협찬받은 글이라는 걸 밝히는 문장은 꼭 넣어 주세요, 위치는 아무 데나 괜찮아요."
+        for text in ("업체에서 이용권을 제공받아 작성했어요.\n\n본문이에요.", "본문이에요.\n이 글은 원고료를 받았어요."):
+            with self.subTest(text=text):
+                self.assertEqual(run(said, req(text, title="후기"))["results"][0]["status"], "kept")
+        r = run(said, req("이 글은 광고를 포함하고 있어요.\n\n본문이에요.", title="후기"))["results"][0]
+        self.assertEqual(r["status"], "hold")
+        self.assertIn("직접 확인해 주세요", r["note"])
+        self.assertEqual(run(said, req("본문이에요."))["results"][0]["status"], "hold")             # 제목을 몰라요
+        self.assertEqual(run(said, req("본문이에요.", title="후기"))["results"][0]["status"], "missing")    # 밝힌 듯한 말이 아예 없으면 빠짐이에요
+        phrase_line = cond("disclosure", {"phrase": None, "position": None})
+        phrase_line["guide_quote"]["text"] = "공정위 문구를 넣어 주세요"
+        self.assertEqual(run(phrase_line, req("이 글은 광고를 포함하고 있어요.", title="후기"))["results"][0]["status"], "missing")
+
     def test_disclosure_with_guide_phrase(self):
         p = {"phrase": "업체로부터 음료를 제공받아 작성한 글입니다", "position": "top"}
         other = one("disclosure", p, req("음료를 제공받아 썼어요.\n\n본문.", title="후기"))
