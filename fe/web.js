@@ -1,13 +1,13 @@
 // 웹 화면의 틀 (2026-12-01 새 시안). 웹(index.html)만 이 파일을 불러와요. 크롬 확장 패널은 불러오지 않아서 예전 모양 그대로예요.
 //
-// - 위쪽 탭(캠페인 관리 · 데이터 · 설정), 왼쪽 메뉴, 가운데 캠페인 보관함 목록, 오른쪽 점검 카드를 그려요.
+// - 위쪽 탭(캠페인 관리), 왼쪽 메뉴, 가운데 캠페인 보관함 목록, 오른쪽 점검 카드를 그려요.
 // - 새 기능은 없어요. 칸과 단추는 app.js가 만든 것을 받아서 자리만 잡고, 보관함 일은 vault.js에 맡겨요.
 // - 그림 파일을 쓰지 않아요. 아이콘은 화면 안에 선으로 그려요 (바깥 주소를 불러오지 않아요).
 // - 알림·프로필·로그인은 없어요. 서버로 보내는 코드와 저장소를 만지는 코드도 여기에 없어요.
 'use strict';
 
 const PromPatchWeb = (() => {
-  let tab = 'campaign';        // campaign(캠페인 관리) | data(데이터) | settings(설정)
+  let tab = 'campaign';        // campaign(캠페인 관리) | data(데이터, 지금은 가려요)
   let find = '', sort = 'new'; // 보관함 목록의 찾는 말과 차례 (이 화면이 열려 있는 동안만)
   let fold = null;             // 휴대폰에서 펼쳐 둔 칸: null(둘 다 접음) | side(메뉴) | shelf(보관함). PC에서는 늘 둘 다 보여요
   let shelfOpen = true;        // PC에서 가운데 보관함 목록 칸을 열어 뒀는지 (2026-12-02 카티 결정). 이 브라우저에 기억하는 일은 app.js가 store.js로 해요
@@ -54,11 +54,13 @@ const PromPatchWeb = (() => {
     tab = id;
     show('input', 'page-title');
   }
-  // 위쪽 탭. index.html의 <nav id="tabs">에 그려요. 탭 셋은 지금 있는 기능으로만 이어져요
+  // 위쪽 탭. index.html의 <nav id="tabs">에 그려요. 탭은 지금 있는 기능으로만 이어져요.
+  // 2026-12-04 카티 결정: "데이터" 탭(파일로 내보내기·가져오기·모두 지우기)은 사이트에서 가려요. dataPage는 그대로 둬요.
+  // "설정" 탭은 점검 설정 두 가지를 없애서 비어 없앴어요
   function tabs() {
     const nav = $('tabs');
     if (!nav) return;
-    nav.replaceChildren(...[['campaign', '캠페인 관리', 'layers'], ['data', '데이터', 'database'], ['settings', '설정', 'sliders']].map(([id, label, name]) =>
+    nav.replaceChildren(...[['campaign', '캠페인 관리', 'layers']].map(([id, label, name]) =>
       h('button', { type: 'button', class: `tab${tab === id ? ' on' : ''}`, 'aria-current': tab === id ? 'page' : null, 'data-tab': id, onclick: () => go(id) },
         icon(name), h('span', { text: label }))));
   }
@@ -85,12 +87,6 @@ const PromPatchWeb = (() => {
     go('campaign');
     $('onboard').scrollIntoView({ block: 'center' });
   }
-  // "예시로 해 보기": 미리 만들어 둔 예시 가이드 항목과 지어낸 글로 바로 결과를 보여 줘요. AI를 부르지 않아요 (app.js의 runSample)
-  function trySample() {
-    const s = (typeof MOCK === 'object' && MOCK.scenarios || [])[0];
-    if (s) runSample(s);
-  }
-
   // "캠페인 보관함": PC에서는 가운데 보관함 목록 칸을 열고 닫아요. 닫으면 점검 카드가 그만큼 넓어져요. 휴대폰에서는 위쪽 "보관함 N개" 단추와 같아요
   function toggleShelf(keep) {
     if (matchMedia('(max-width: 860px)').matches) return $('fold-shelf') && $('fold-shelf').click();
@@ -101,17 +97,14 @@ const PromPatchWeb = (() => {
     if (b) b.focus({ preventScroll: true });
   }
 
+  // 왼쪽 메뉴. 2026-12-04 카티 결정: 모두 지우기(vault.js의 files)는 사이트에서 가려요. vault.js와 menuOf는 그대로 둬요
   function side(p) {
-    const files = VAULT.files();
-    for (const id of ['vault-export', 'vault-import', 'vault-file']) { const x = files.querySelector(`#${id}`); if (x) x.remove(); }
     return h('aside', { class: 'web-side', id: 'side', 'aria-label': '캠페인 메뉴' },      // 결과 화면의 결과 칸(app.js의 .side)과 다른 이름이에요
       h('div', { class: 'side-menu' },
         item('folder', '캠페인 보관함', () => toggleShelf(p.keepShelf), { class: `side-item${shelfOpen ? ' on' : ''}`, id: 'side-vault',
           'aria-expanded': String(shelfOpen), 'aria-controls': 'vault' }),
-        menuOf(files),
         h('hr'),
-        item('help', '사용 가이드', openGuide, { id: 'onboard-open' }),
-        item('play', '예시로 해 보기', trySample, { id: 'try-sample' })),
+        item('help', '사용 가이드', openGuide, { id: 'onboard-open' })),
       // 예시 모드(파일로 연 화면)에는 받을 확장이 없어요
       Api.mock ? null : h('button', { type: 'button', class: 'side-ext', id: 'side-ext', 'aria-haspopup': 'dialog', 'aria-controls': 'get-ext',
         onclick: () => { const box = $('get-ext'); if (box) box.showModal(); } }, icon('puzzle'),
@@ -267,17 +260,10 @@ const PromPatchWeb = (() => {
           p.read, p.draftErr,
           photoField(p.draft))),
       h('div', { class: 'go web-go' },
-        h('button', { type: 'button', class: 'primary', id: 'check', onclick: () => start() }, icon('check'), h('span', { text: '점검하기' })),
-        // 이 스위치는 내 글을 AI 서비스로 보내는 스위치예요. 무엇이 가는지를 스위치 옆에 꼭 적어요 (웹에서는 글만 가요. 사진은 확장에서만 가요)
-        h('label', { class: 'opt use-ai', for: 'use-ai' }, p.useAi, h('span', {},
-          h('strong', { text: '세부 항목까지 함께 점검하기' }), h('br'),
-          '세기 어려운 항목을 AI로 확인해요. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.',
-          Api.mock ? h('em', { text: ' 예시 모드에서는 쓸 수 없어요.' }) : null)),
-        // 점검 설정: 이 줄에서 바로 펼쳐요 (위쪽 "설정" 탭에도 같은 두 가지가 있어요)
-        h('details', { class: 'settings web-settings', id: 'settings' },
-          h('summary', {}, icon('sliders'), h('span', { text: '점검 설정' }), icon('chevron')), p.options),
-        button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' })),
-      p.samples];
+        // 누르면 세부 항목 점검을 먼저 묻는 칸이 떠요 (app.js의 askFirst, askBox)
+        h('button', { type: 'button', class: 'primary', id: 'check', onclick: askFirst }, icon('check'), h('span', { text: '점검하기' })),
+        button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' }),
+        p.ask)];
   }
 
   // 오른쪽: 점검 카드. p: app.js가 만든 칸과 조각들. 위쪽 탭으로 점검하기 | 초안 만들기 | 내 말투를 나눠요
@@ -306,14 +292,6 @@ const PromPatchWeb = (() => {
         h('p', { class: 'hint', text: VAULT.keepNote() }),
         h('p', { class: 'hint', text: '내보낸 파일에는 가이드 글이 들어 있어요. 다른 사람에게 보내지 마세요. 파일은 우리 서버로 가지 않아요.' })));
   }
-  // "설정" 탭: 점검 설정 (지금 있는 두 가지)
-  function settingsPage(p) {
-    return h('div', { class: 'web-page', id: 'web-settings' },
-      h('h1', { id: 'page-title', tabindex: '-1', text: '설정' }),
-      h('p', { class: 'lead', text: '점검할 때 쓰는 설정이에요. 기본값 그대로 써도 돼요.' }),
-      h('section', { class: 'w-card settings', id: 'settings' }, h('h2', { text: '점검 설정' }), p.options,
-        button('캠페인 관리로 돌아가기', 'quiet', () => go('campaign'), { id: 'settings-back' })));
-  }
 
   return {
     tabs, shelf, icon,
@@ -323,7 +301,6 @@ const PromPatchWeb = (() => {
     // 처음 화면 (app.js의 viewInput이 불러요)
     input(p) {
       if (tab === 'data') return dataPage();
-      if (tab === 'settings') return settingsPage(p);
       return h('div', { class: 'web', id: 'web', 'data-open': fold, 'data-shelf': shelfOpen ? null : 'closed' }, toggles(), side(p), shelf(), work(p));
     },
   };

@@ -734,8 +734,8 @@ class PhotoCheck(unittest.TestCase):
                      "\'\"AI로 확인하기\"를 켜면 글 속 사진도 찍어 AI 서비스(Anthropic)로 보내 확인해요. 저장하지 않아요.\'"):
             self.assertEqual(app.count(line), 1, line)
         self.assertIn("text: `앞의 사진 ${S.photo.cut}장만 확인했어요.` })", app)       # 사진이 40장을 넘으면 한 줄 (수는 확장의 한도에서 와요)
-        # 웹의 스위치 문구는 그대로예요 (사진을 보내지 않아요)
-        self.assertIn(": '세기 어려운 항목도 AI로 확인하기. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.',", app)
+        # 웹의 체크 문구는 사진을 말하지 않아요 (사진을 보내지 않아요)
+        self.assertIn(": '세기 어려운 항목을 AI로 확인해요. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.';", app)
         # 권한이 없어 건너뛴 탭에서 아이콘을 누르면 사진 확인만 이어서 돌아요 (코드 결과와 글의 AI 확인은 다시 돌리지 않아요)
         icon = app[app.index("if (PHOTOS) PHOTOS.onIcon"):app.index("// ── 결과: 교정지")]
         self.assertIn("S.photo.state === 'need-icon' && S.photo.tabId === tabId) runPhotos();", icon)
@@ -1241,7 +1241,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("STYLE_KEY = 'pp.style'", code)
         page = read("privacy.html")
         for line in ("읽은 글과 붙여 넣은 글은 이 기기 밖으로 나가지 않아요.", "만든 초안은 저장하지 않아요.",
-                     "그 브라우저에 둔 보관함과 말투 카드를 모두 지워요."):
+                     "다 쓴 뒤 보관함의 캠페인과 말투 카드를 하나씩 지울 수 있어요.", '크롬 확장에서 "파일로 내보내기"를 누르면'):
             self.assertIn(line, page, line)
 
 
@@ -1269,11 +1269,12 @@ class WebShell(unittest.TestCase):
         for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "Api.check", "Api.extract", "Api.draft", "Store.", "localStorage", "chrome.",
                      "innerHTML", "<img", "http://", "https://", "로그인", "알림", "프로필"):
             self.assertNotIn(word, code, word)
+        # 2026-12-04 카티 결정: 위쪽 탭은 캠페인 관리 하나예요. 데이터 탭은 가리고(코드는 둬요), 설정 탭은 비어서 없앴어요
         self.assertEqual(re.findall(r"\['(\w+)', '([^']+)', '\w+'\]", code[code.index("function tabs()"):code.index("function menuOf")]),
-                         [("campaign", "캠페인 관리"), ("data", "데이터"), ("settings", "설정")])
-        # 데이터 탭과 설정 탭은 지금 있는 기능으로만 이어져요: 보관함 파일 단추 셋, 점검 설정 두 가지
-        self.assertIn("menuOf(VAULT.files())", code[code.index("function dataPage()"):code.index("function settingsPage")])
-        self.assertIn("p.options", code[code.index("function settingsPage"):])
+                         [("campaign", "캠페인 관리")])
+        self.assertIn("menuOf(VAULT.files())", code[code.index("function dataPage()"):])
+        self.assertNotIn("settingsPage", code)
+        self.assertNotIn("p.options", code)
         css = read("web.css")
         self.assertNotIn("url(", css)                                             # 그림을 불러오지 않아요
         self.assertNotIn("@import", css)
@@ -1299,24 +1300,28 @@ class WebShell(unittest.TestCase):
         self.assertNotIn("sticky", narrow)
         self.assertIn("h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },", read("app.js"))
 
-    def test_try_a_sample_never_calls_the_ai(self):
-        """2026-12-02 카티 결정: "예시로 해 보기"는 미리 만들어 둔 예시 가이드 항목으로 바로 결과를 보여 줘요. 진짜 서버에서도 AI를 부르지 않아요.
-        (진짜 서버에서 요청을 세는 시험은 be/test_server.py의 화면 시험에 있어요.)"""
+    def test_no_try_a_sample_and_no_data_menu_on_the_site(self):
+        """2026-12-04 카티 결정: "예시로 해 보기"는 단추, 안내 글, 예시 실행을 모두 뺐어요. 예시 데이터(mock-data.js)는 시험이 쓰니 남겨요.
+        사이트의 파일로 내보내기·가져오기·모두 지우기는 가려요. 코드(vault.js, menuOf, dataPage)는 그대로 두고 가린 자리에 짧게 적어요."""
         app, web = read("app.js"), read("web.js")
-        run = app[app.index("async function runSample(s)"):app.index("// 가이드의 나머지 조건(AI가 읽는 것)을 받아")]
-        for word in ("Api.extract", "readRest(", "Api.judge", "Api.draft", "start("):
-            self.assertNotIn(word, run, word)
-        self.assertIn("doc: clone(s.doc), original: clone(s.doc)", run)                  # 미리 만들어 둔 항목을 그대로 써요
-        self.assertIn("sampleGuide: guide, draftStale: false, aiState: 'done'", run)        # 나머지를 AI로 읽으러 가지 않아요
-        # 2026-12-02 카티 결정: 예시 결과는 보관함에 넣지 않아요. keepLast를 부르는 모든 곳이 이 줄을 지나요
-        self.assertIn("if (!VAULT || (S.sampleGuide && S.sampleGuide === guide)) return;", app)
-        self.assertIn("readGuide: guide, sampleGuide: null,", app)                          # 진짜 점검을 시작하면 예시 표시를 지워요
-        self.assertIn("await check();", run)
-        self.assertIn("|| S.sampleGuide === S.readGuide) { markChanged(); keepLast(mine.result); render(); return; }", app)      # AI를 켜 두었어도 이 예시는 AI로 확인하지 않아요
-        sample = web[web.index("function trySample()"):web.index("function side(p)")]
-        self.assertIn("if (s) runSample(s);", sample)
-        self.assertNotIn("start(", sample)
-        self.assertTrue(all("doc" in s and s["doc"]["conditions"] for s in make_mock.scenarios()[:1]))      # 첫 예시에 항목이 들어 있어요
+        for word in ("runSample", "trySample", "sampleGuide", "예시로 해 보기", "try-sample", "data-sample"):
+            self.assertNotIn(word, app + web, word)
+        self.assertIn("if (!VAULT) return;", app)
+        self.assertTrue(all("doc" in s and s["doc"]["conditions"] for s in make_mock.scenarios()[:1]))      # 예시 데이터는 그대로예요
+        menu = web[web.index("function side(p)"):web.index("// 가운데: 캠페인 보관함 목록")]
+        self.assertNotIn("menuOf(", menu)
+        self.assertNotIn("VAULT.files()", menu)
+        self.assertIn("모두 지우기(vault.js의 files)는 사이트에서 가려요", web)
+        self.assertIn("\"데이터\" 탭(파일로 내보내기·가져오기·모두 지우기)은 사이트에서 가려요", web)
+        self.assertIn("function fileTools()", read("vault.js"))                        # 지우지 않았어요 (크롬 확장은 내보내기·가져오기를 그대로 써요)
+
+    def test_captions_always_count_and_tips_always_show(self):
+        """2026-12-04 카티 결정: 사진 설명은 늘 글자 수에 넣고 팁은 늘 보여 줘요. 웹과 크롬 확장 모두 두 설정 칸을 없앴어요 (확장 패널도 app.js를 써요)."""
+        app = read("app.js")
+        for word in ("opt-captions", "opt-tips", "S.captions", "count_captions", "'점검 설정'"):
+            self.assertNotIn(word, app + read("web.js"), word)
+        self.assertIsNone(re.search(r"S\.tips\b", app))
+        self.assertIn("function shownTips() {\n  const now = new Set(", app.replace("\r\n", "\n"))
 
     def test_draft_area_is_easy_to_find(self):
         """2026-12-02 카티 결정: 가이드 칸 아래와 결과 화면에 "이 가이드로 초안 틀 잡기". 가이드를 고치면 초안 칸이 말없이 사라지지 않고 한 줄을 남겨요.
@@ -1325,14 +1330,14 @@ class WebShell(unittest.TestCase):
         self.assertIn("const draftReady = () => !!S.doc && (!!S.campaign || (!!S.readGuide && S.readGuide === currentGuide()));", app)
         self.assertIn("'가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.'", app)
         self.assertIn("WEBUI ? button('이 가이드로 초안 틀 잡기', 'quiet', () => openDraftArea(), { id: 'draft-go-result' }) : null,", app)
-        opener = app[app.index("async function openDraftArea("):app.index("// \"예시로 해 보기\"(웹의 새 화면)")]
+        opener = app[app.index("async function openDraftArea("):app.index("function askFirst()")]
         self.assertLess(opener.index("if (draftReady()) return unfold();"), opener.index("await VAULT.save(unfold);"))     # 이미 읽은 가이드면 다시 읽지 않아요
         for word in ("Api.draft", "Api.extract", "Api.judge"):                       # 가이드 읽기는 보관함 저장과 같은 길로만
             self.assertNotIn(word, opener, word)
         self.assertIn("h('span', { text: '이 가이드로 초안 틀 잡기' })", web)
         self.assertIn("guide.addEventListener('input', () => { go.hidden = !guide.value.trim(); });", web)     # 가이드 칸에 글이 있을 때만
         menu = web[web.index("function side(p)"):web.index("// 가운데: 캠페인 보관함 목록")]
-        self.assertEqual(len(re.findall(r"item\('", menu)), 3)                      # 캠페인 보관함, 사용 가이드, 예시로 해 보기 (늘리지 않아요)
+        self.assertEqual(len(re.findall(r"item\('", menu)), 2)                      # 캠페인 보관함, 사용 가이드 (늘리지 않아요. 예시로 해 보기는 뺐어요)
         self.assertNotIn("draft-go", menu)
 
     def test_shelf_opens_and_closes_and_is_remembered(self):
@@ -1360,22 +1365,30 @@ class WebShell(unittest.TestCase):
         self.assertIn(": pane === 'voice' ? h('div', { class: 'voice-pane', id: 'voice-area' }, opened(p.voice))", web)
         self.assertEqual(web.count("guideCard(p, "), 2)                           # 두 탭이 같은 가이드 칸을 써요 (한 번에 한 탭만 그려요)
         self.assertIn("const go = () => openDraftArea(() => { const b = $('draft-ai'); if (b) b.click(); });", web)      # 금지 캠페인도 AI 단추라서 경고가 먼저예요 (2026-12-04 밤)
-        opener = app[app.index("async function openDraftArea("):app.index("// \"예시로 해 보기\"(웹의 새 화면)")]
+        opener = app[app.index("async function openDraftArea("):app.index("function askFirst()")]
         self.assertIn("if (WEBUI) WEBUI.pane('draft');", opener)
         self.assertIn("if (then) then();", opener)
-        # 왼쪽 메뉴: 파일로 내보내기·가져오기는 위쪽 "데이터" 탭에만 (모두 지우기는 남겨요)
-        menu = web[web.index("function side(p)"):web.index("// 가운데: 캠페인 보관함 목록")]
-        self.assertIn("for (const id of ['vault-export', 'vault-import', 'vault-file']) { const x = files.querySelector(`#${id}`); if (x) x.remove(); }", menu)
-        self.assertIn("menuOf(VAULT.files())", web[web.index("function dataPage()"):])      # 데이터 탭에는 셋 다 있어요
+        self.assertIn("menuOf(VAULT.files())", web[web.index("function dataPage()"):])      # 가린 데이터 탭의 코드는 그대로예요
 
     def test_ai_switch_keeps_saying_what_is_sent(self):
-        """"세부 항목까지 함께 점검하기"는 내 글을 AI 서비스로 보내는 스위치예요. 무엇이 가는지 스위치 옆에 꼭 적어요. 웹에서는 글만 가요 (사진은 확장에서만)."""
-        code = read("web.js")
-        label = code[code.index("h('label', { class: 'opt use-ai'"):code.index("// 점검 설정: 이 줄에서 바로 펼쳐요")]
-        self.assertIn("h('strong', { text: '세부 항목까지 함께 점검하기' })", label)
-        self.assertIn("켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.", label)
-        self.assertIn("p.useAi", label)
-        self.assertNotIn("사진", label)                                           # 웹은 사진을 보내지 않아요
+        """"세부 항목까지 함께 점검하기"는 내 글을 AI 서비스로 보내는 체크예요. 무엇이 가는지 체크 옆에 꼭 적어요. 웹에서는 글만 가요 (사진은 확장에서만).
+        2026-12-04 카티 결정: 점검하기를 누르면 먼저 묻는 칸으로 옮겼어요. 기본은 켬이고, 금지 경고와는 상관없어요. 예시 모드는 묻지 않아요."""
+        app, web = read("app.js"), read("web.js")
+        box = app[app.index("function askFirst()"):app.index("// 가이드의 나머지 조건(AI가 읽는 것)을 받아")]
+        self.assertIn("h('strong', { text: WEBUI ? '세부 항목까지 함께 점검하기' : '세기 어려운 항목도 AI로 확인하기' })", box)
+        self.assertIn(": '세기 어려운 항목을 AI로 확인해요. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.';", box)     # 웹: 사진을 말하지 않아요
+        self.assertIn("const help = PHOTOS ? '켜면 내 글과 글 속 사진이", box)                                                  # 확장: 사진도 간다고 적어요
+        self.assertIn("if (Api.mock) return start();", box)
+        self.assertIn("button('점검 시작', 'primary', () => { S.asking = false; start(); }, { id: 'check-go' })", box)
+        self.assertNotIn("ban", box.lower())                                                 # 금지 경고와는 상관없어요
+        self.assertIn("ai: true, asking: false, aiOff: '',", app)                             # 기본은 켬
+        self.assertIn("onclick: askFirst }, icon('check')", web)
+        self.assertIn("button('점검하기', 'primary', askFirst, { id: 'check' }),", app)       # 확장 패널도 같아요
+        self.assertNotIn("p.useAi", web)
+        # 서버가 "너무 자주"(429)라고 답하면 체크를 끄고 까닭을 한 줄 (화면만 고쳐요)
+        self.assertIn("const tooOften = why => !!why && why.status === 429;", app)
+        self.assertIn("if (tooOften(why)) { S.ai = false; S.aiOff = `세부 항목 점검을 껐어요. ${why.message}`; }", app)
+        self.assertIn("{ status: res.status }", read("api.js"))
         self.assertIn('"세부 항목까지 함께 점검하기"(크롬 확장에서는 "세기 어려운 항목도 AI로 확인하기")', read("privacy.html"))
 
     def test_photo_count_is_typed_by_the_blogger_and_empty_means_unknown(self):

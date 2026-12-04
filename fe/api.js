@@ -29,7 +29,8 @@ const Api = (() => {
     }
     const data = await res.json().catch(() => ({}));
     // 서버가 생성형 AI 금지로 봤으면 그 까닭(ai_ban)도 같이 와요. 화면이 조건 목록에 받아 적어요
-    if (!res.ok) throw Object.assign(new Error(data.error || '서버에서 문제가 생겼어요. 잠시 뒤에 다시 해 주세요.'), data.ai_ban ? { ai_ban: data.ai_ban } : {});
+    // status: 화면이 "너무 자주"(429)를 알아보려고 실어요 (세부 항목 점검을 끌 때. 2026-12-04)
+    if (!res.ok) throw Object.assign(new Error(data.error || '서버에서 문제가 생겼어요. 잠시 뒤에 다시 해 주세요.'), { status: res.status }, data.ai_ban ? { ai_ban: data.ai_ban } : {});
     return data;
   }
 

@@ -17,7 +17,17 @@
     if (plain) dt.setData('text/plain', plain);
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   };
-  const sample = async id => { q(`[data-sample="${id}"]`).click(); await wait(); };
+  // 예시 가이드와 원고를 칸에 넣어요 (2026-12-04: 화면의 "예시로 해 보기"는 뺐고, 시험은 예시 데이터(mock-data.js)를 그대로 써요)
+  const sample = async id => {
+    const s = MOCK.scenarios.find(x => x.id === id);
+    Object.assign(S, { guide: s.guide, base: JSON.parse(JSON.stringify(s.request)), pasteInfo: null, draft: s.request.draft_text, pasted: s.request.draft_text,
+      scenario: s.id, error: null, formPick: null });
+    S.extra.title = s.request.title || '';
+    render();
+    await wait();
+  };
+  // 서버 모드: 점검하기를 누르면 먼저 묻는 칸이 뜨고, "점검 시작"으로 점검해요 (예시 모드는 묻지 않고 바로 점검해요)
+  const go = () => { $('check').click(); if ($('check-go')) $('check-go').click(); };
   // 가이드의 나머지(AI 몫)까지 다 읽을 때까지 기다려요 (예시 모드는 60ms쯤 걸리는 것처럼 흉내 내요)
   const ready = async () => { for (let i = 0; i < 300 && (S.view !== 'result' || S.aiState === 'reading' || S.checking); i++) await new Promise(r => setTimeout(r, 10)); };
   const run = async id => {
@@ -73,7 +83,7 @@
   // ── 서버에서 열었을 때: 진짜 서버를 불러 끝까지 가요 (be/test_server.py가 가짜 AI로 서버를 띄워서 돌려요) ──
   if (location.hash === '#selftest-server') {
     const two = MOCK.scenarios.find(s => s.id === 'sample-2');
-    ok('서버 모드에서는 예시 모드 안내와 예시 버튼이 없고, AI 설정을 켤 수 있음', !Api.mock && $('mode').hidden && !q('[data-sample]') && !$('use-ai').disabled);
+    ok('서버 모드에서는 예시 모드 안내가 없고, 처음 화면에는 AI 체크가 없음 (점검하기를 누를 때 물어요)', !Api.mock && $('mode').hidden && !$('use-ai') && !$('ask-ai'));
     // 2026-12-02 카티 결정: 점검하기 아래 칸 대신, 왼쪽 메뉴의 크롬 확장 카드를 누르면 설치 창이 떠요
     const closedFirst = !!$('get-ext') && $('get-ext').tagName === 'DIALOG' && !$('get-ext').open;
     $('side-ext').click();
@@ -86,9 +96,15 @@
     noTitle.title = null;
     Object.assign(S, { base: noTitle, draft: noTitle.draft_text, pasted: noTitle.draft_text });
     type($('post-title'), two.request.title);
-    $('settings').open = true;
-    $('opt-captions').click();
     $('check').click();
+    ok('점검하기를 누르면 먼저 묻는 칸이 뜨고, "세부 항목까지 함께 점검하기"가 기본으로 켜져 있음', !!$('ask-ai') && $('use-ai').checked && !$('use-ai').disabled
+      && $('ask-ai').textContent.includes('세부 항목까지 함께 점검하기') && $('ask-ai').textContent.includes('켜면 내 글이 AI 서비스(Anthropic)로 전송돼요.')
+      && !$('ask-ai').textContent.includes('사진') && S.view === 'input' && document.activeElement === $('check-go'));
+    $('check-cancel').click();
+    ok('"닫기"를 누르면 묻는 칸이 닫히고 점검하지 않음', !$('ask-ai') && S.view === 'input' && document.activeElement === $('check'));
+    $('check').click();
+    $('use-ai').click();                                  // 이번에는 끄고 점검해요 (AI를 끈 결과를 먼저 봐요)
+    $('check-go').click();
     ok('누르면 점검 중 화면이 먼저 나옴', S.view === 'busy' && !!$('busy'));
     ok('코드 결과를 먼저 보이고, 가이드의 나머지까지 읽으면 교정지가 채워짐 (조건 14개)',
       await until(() => S.view === 'result' && S.aiState === 'done' && !S.checking) && !$('mock-banner')
@@ -98,7 +114,7 @@
     ok('서버가 알아본 가이드 형식을 작게 보여 줌', $('form-line').textContent.startsWith('리뷰플레이스 가이드로 읽었어요'));
     ok('첫 결과·전체 결과까지 걸린 시간을 숫자로 서버에 남김', await until(() =>
       performance.getEntriesByType('resource').some(e => e.name.endsWith('/api/timing'))));
-    ok('설정에서 사진 설명을 끄면 점검 요청에 그대로 실림', S.res.request.count_captions === false);
+    ok('사진 설명은 늘 글자 수에 넣어서 점검 요청에 끄는 값이 없음', !('count_captions' in S.res.request) && !S.ai);
     ok('점검 요청에 가이드 글을 같이 보내고, 가이드 문장을 그대로 옮긴 곳 항목이 결과에 보임',
       S.res.request.guide_text === currentGuide() && S.res.result.principles.some(p => p.rule_id === 'p8') && !!key('principle:p8'));
     // 기준 숫자를 확인하지 못한 조건이 있다고 치고 (가짜 AI 결과에는 없어요) "점검에 필요한 것"에서 고쳐 봐요
@@ -132,8 +148,9 @@
     ok('AI를 끈 채로는 판단 보류 메모에 "켜면 같이 볼게요"가 보이고 판단 요청이 가지 않음', await until(() => S.view === 'result' && !S.checking && row('c99'))
       && row('c99').classList.contains('hold') && row('c99').textContent.includes('AI로 확인하기를 켜면 같이 볼게요') && judgeCalls() === noJudge);
     $('edit').click();
-    $('use-ai').click();                                  // 처음 화면의 체크로 켜요
     $('check').click();
+    $('use-ai').click();                                  // 묻는 칸의 체크로 다시 켜요
+    $('check-go').click();
     ok('처음 화면에서 AI로 살펴보기를 켜고 점검하면 판단 요청이 가고 AI 결과를 이어 붙임', await until(() => S.view === 'result' && !S.checking
       && !S.judging && judgeCalls() > noJudge && row('c99') && row('c99').querySelector('.say').textContent.startsWith('AI 참고'))
       && !!row('c99').querySelector('.tag') && !row('c99').textContent.includes('켜면 같이 볼게요'));
@@ -146,10 +163,10 @@
     ok('다시 점검하면 달라진 결과 없음 표시가 없음', !q('.tag.changed'));
     $('edit').click();
     type($('guide'), '가'.repeat(20001));
-    $('check').click();
+    go();
     ok('너무 긴 가이드는 보내기 전에 이유를 알려 줌', S.view === 'input' && $('guide-err').textContent.includes('너무 길어요'));
     type($('guide'), '오늘 점심은 국수를 먹었어요.');
-    $('check').click();
+    go();
     // 서버가 AI를 부르기 전에 거절하거나(위쪽 안내), 조건이 하나도 없으면(가이드 칸 옆 안내) 이유를 말해 줘요
     const why = () => ($('guide-err') && $('guide-err').textContent) || ($('form-error') && $('form-error').textContent) || '';
     ok('가이드가 아닌 글이면 사람이 알아들을 말로 알려 줌', await until(() => S.view === 'input' && why())
@@ -162,7 +179,7 @@
     Object.assign(S, { base: untitled, draft: untitled.draft_text, pasted: untitled.draft_text, ai: false });
     render();
     type($('post-title'), '');
-    $('check').click();
+    go();
     await until(() => S.view === 'result' && !S.checking);
     ok('제목 칸을 비우면 "제목을 몰라요"가 뜨고 제목 키워드는 판단 보류', $('ms-title').textContent === '제목을 몰라요'
       && !!row('c1') && row('c1').classList.contains('hold') && !!$('need-title'));
@@ -172,7 +189,7 @@
     const calls = extracts();
     $('edit').click();
     type($('draft'), $('draft').value + '\n덧붙인 문장이에요.');
-    $('check').click();
+    go();
     ok('원고만 고쳐 다시 점검하면 조건을 다시 뽑지 않고 적은 제목도 남음', await until(() => S.view === 'result' && S.res.request.draft_text.includes('덧붙인'))
       && extracts() === calls && S.res.request.title === '바다숲녹차 후기');
     // 강남맛집 키워드(제목 + 본문 + 태그 칸): 붙여 넣은 글에 태그 칸이 없으면 판단 보류 + 태그 입력칸. 적은 태그는 tag_area로 (지어낸 키워드)
@@ -186,20 +203,6 @@
     $('recheck').click();
     ok('강남맛집: 적은 태그는 tag_area로 가고 지킴', await until(() => S.view === 'result' && !S.checking
       && (S.res.request.tag_area || []).includes('#지어낸태그말')) && row('c98').classList.contains('kept'));
-    // "예시로 해 보기": 진짜 서버에서도 AI를 부르지 않아요. AI 확인을 켜 두고 눌러도, 서버로 가는 요청은 점검 한 번뿐이에요
-    {
-      const sent = name => performance.getEntriesByType('resource').filter(e => e.name.endsWith('/api/' + name)).length;
-      const before = { extract: sent('extract'), judge: sent('judge'), check: sent('check'), draft: sent('draft') }, kept = PromPatchVault.all().length;
-      S.ai = true;
-      show('input', 'page-title');
-      $('try-sample').click();
-      const shown = await until(() => S.view === 'result' && !S.checking && S.sampleGuide === S.readGuide && all('#conds-list .cond').length > 0);
-      await settle();
-      ok('예시로 해 보기는 미리 만들어 둔 항목으로 바로 결과를 보여 주고, 가이드 읽기·AI 확인을 한 번도 부르지 않음 (점검 한 번뿐)', shown && S.aiState === 'done'
-        && sent('extract') === before.extract && sent('judge') === before.judge && sent('draft') === before.draft && sent('check') === before.check + 1
-        && PromPatchVault.all().length === kept && !S.campaign);
-      S.ai = false;
-    }
     const local = location.origin;
     ok('우리 서버 말고는 요청이 없음', performance.getEntriesByType('resource').every(e => e.name.startsWith(local)));
     const pass = checks.filter(c => c[1]).length;
@@ -229,9 +232,9 @@
   ok('처음 온 사람에게 첫 사용 안내 세 단계가 보임', !!$('onboard') && all('#onboard .onboard-steps li').length === 3);
   $('onboard-close').click();
   ok('"알겠어요"를 누르면 안내를 닫고 이 기기에 기억함', await until(() => !$('onboard') && localStorage.getItem('pp.onboarded') === 'true') && !!$('onboard-open'));
-  // 2026-12-02 카티 결정: 왼쪽 메뉴에는 모두 지우기만 두고, 파일로 내보내기·가져오기는 위쪽 "데이터" 탭에만
-  ok('웹에도 캠페인 보관함이 있고, 왼쪽 메뉴에는 모두 지우기만 (내보내기·가져오기는 데이터 탭에)',
-    !!$('vault') && !$('vault-export') && !$('vault-import') && !$('vault-file') && !!$('vault-clear') && Store.web);
+  // 2026-12-04 카티 결정: 사이트에서는 파일로 내보내기·가져오기·모두 지우기를 가려요 (코드는 그대로예요. 크롬 확장은 내보내기·가져오기를 써요)
+  ok('웹에도 캠페인 보관함이 있고, 사이트에는 파일로 내보내기·가져오기·모두 지우기가 없음',
+    !!$('vault') && !$('vault-export') && !$('vault-import') && !$('vault-file') && !$('vault-clear') && Store.web && !q('[data-tab="data"]'));
   // 가져오기: 내보내기 모양의 파일에서 맞는 캠페인만 넣고(모양이 다른 것은 버려요), 모두 지우기로 다시 비워요
   {
     const today = Calendar.today();
@@ -240,17 +243,16 @@
       bad: { id: 'bad id', name: 1 } } })], 'prompatch.json', { type: 'application/json' });
     const dt = new DataTransfer();
     dt.items.add(file);
-    q('[data-tab="data"]').click();
-    const inData = !!$('vault-export') && !!$('vault-import') && !!$('vault-file');
-    $('vault-file').files = dt.files;
-    $('vault-file').dispatchEvent(new Event('change'));
-    const noted = await until(() => ($('vault-file-note') || {}).textContent.includes('캠페인 1개'));
-    q('[data-tab="campaign"]').click();
-    ok('데이터 탭에서 보관함 파일을 가져오면 맞는 캠페인 하나만 들어감', inData && noted && await until(() => all('#vault-list [data-campaign]').length === 1
+    const tools = PromPatchVault.files();          // 화면에서는 가렸지만 가져오기 코드는 그대로예요 (화면 밖에서 불러요)
+    const inCode = !!tools.querySelector('#vault-export') && !!tools.querySelector('#vault-import') && !tools.querySelector('#vault-clear') === !Store.web;
+    const pick = tools.querySelector('#vault-file');
+    pick.files = dt.files;
+    pick.dispatchEvent(new Event('change'));
+    ok('가린 가져오기 코드로 보관함 파일을 넣으면 맞는 캠페인 하나만 들어감', inCode && await until(() => all('#vault-list [data-campaign]').length === 1
       && !!q('[data-campaign="cselftest1"]')));
     // 새 틀 (2026-12-01 시안): 위쪽 탭, 왼쪽 메뉴, 보관함 목록, 사진 수 칸
-    ok('위쪽 탭 셋과 왼쪽 메뉴가 있고, 로그인·알림·프로필은 없음', all('#tabs .tab').map(b => b.textContent).join() === '캠페인 관리,데이터,설정'
-      && q('#tabs .tab.on').dataset.tab === 'campaign' && !$('new-campaign') && !!$('clear-fields') && !!$('side-vault') && !!$('try-sample') && !!$('onboard-open')
+    ok('위쪽 탭은 캠페인 관리 하나이고 왼쪽 메뉴가 있으며, 예시로 해 보기·로그인·알림·프로필은 없음', all('#tabs .tab').map(b => b.textContent).join() === '캠페인 관리'
+      && q('#tabs .tab.on').dataset.tab === 'campaign' && !$('new-campaign') && !!$('clear-fields') && !!$('side-vault') && !$('try-sample') && !!$('onboard-open')
       && !q('[id*="login"], [id*="profile"], [id*="bell"], [id*="account"]'));
     // 좁은 창(휴대폰 너비)에서는 메뉴와 보관함이 접혀 있고 단추로 펼쳐요. 넓은 창(PC)에서는 단추가 안 보이고 둘 다 늘 보여요
     const narrow = matchMedia('(max-width: 860px)').matches, seen = id => getComputedStyle($(id)).display !== 'none';
@@ -287,12 +289,9 @@
     type($('post-photos'), '');
     ok('사진 수는 직접 적는 칸이고, 비우면 모르는 것으로 둠 (0으로 보내지 않음)', three && S.extra.photo === null && !$('post-photos').disabled
       && $('guide-count').textContent === '0 / 20,000' && $('draft-count').textContent === '0 / 60,000');
-    q('[data-tab="data"]').click();
-    const data = !!$('web-data') && !$('web') && !!$('vault-export') && !!$('vault-import') && !!$('vault-clear') && q('#tabs .tab.on').dataset.tab === 'data';
-    q('[data-tab="settings"]').click();
-    const settings = !!$('web-settings') && !!$('opt-captions') && !!$('opt-tips') && all('#web-settings input').length === 2;
-    q('[data-tab="campaign"]').click();
-    ok('데이터 탭은 내보내기·가져오기·지우기, 설정 탭은 점검 설정 두 가지로만 이어짐', data && settings && !!$('web') && !$('vault-export'));
+    // 2026-12-04 카티 결정: 데이터 탭은 가리고, 사진 설명·팁 설정을 없애서 설정 탭과 점검 설정 단추도 없어요
+    ok('데이터 탭·설정 탭·점검 설정 단추가 없음 (사진 설명은 늘 세고 팁은 늘 보여요)', !q('[data-tab="data"]') && !q('[data-tab="settings"]')
+      && !$('settings') && !$('opt-captions') && !$('opt-tips') && !$('samples'));
     type($('guide'), '지어낸 가이드 한 줄');
     $('clear-fields').click();
     ok('점검 카드의 "칸 비우기"를 누르면 가이드 칸이 비고 그 칸으로 감', $('guide').value === '' && S.guide === '' && document.activeElement === $('guide'));
@@ -491,17 +490,16 @@
     }
     const realConfirm = window.confirm;
     window.confirm = () => true;
-    $('vault-clear').click();
-    ok('이 브라우저에서 모두 지우기를 누르면 보관함이 비고 저장소에도 남지 않음',
+    PromPatchVault.files().querySelector('#vault-clear').click();      // 사이트에서는 가렸지만 코드는 그대로예요
+    ok('가린 "이 브라우저에서 모두 지우기" 코드를 부르면 보관함이 비고 저장소에도 남지 않음',
       await until(() => !!$('vault-empty')) && !localStorage.getItem('pp.campaigns'));
     ok('모두 지우기는 말투 카드도 지우고, 열어 둔 캠페인의 초안 틀도 닫음',
       await until(() => !$('voice-summary')) && !localStorage.getItem('pp.style') && !$('draft-box'));
     window.confirm = realConfirm;
     $('pane-check').click();
   }
-  ok('설정은 접혀 있고 기본값으로 바로 쓸 수 있음 (사진 설명 넣기 켬, AI 끔)',
-    !$('settings').open && $('opt-captions').checked && !$('use-ai').checked);
-  ok('예시 모드에서는 AI 설정을 켤 수 없음', $('use-ai').disabled);
+  ok('점검 설정 칸이 없고, AI 확인은 기본으로 켜져 있음 (예시 모드에서는 묻는 칸도 AI 체크도 없음)',
+    !$('settings') && !$('opt-captions') && !$('opt-tips') && S.ai === true && !$('ask-ai') && !$('use-ai'));
   {
     // 사진을 봐야 아는 항목(about: photo)은 글 AI에 묻지 않고 사진 확인이 봐요. 글로 보는 항목은 그 반대예요
     const mood = { id: 'm1', type: 'judgment', countable: false, params: { question: '사진이 밝은 분위기인가', about: 'photo' } };
@@ -519,12 +517,10 @@
       && evidenceOf({ ...seen, draft_spans: [] }, { draft_text: '가나다' }) === '');
   }
   ok('예시 모드에서는 "크롬 확장 프로그램 설치"가 보이지 않음 (받을 서버가 없어요)', !$('get-ext') && !$('side-ext'));
-  ok('AI로 살펴보기 체크와 안내는 설정 밖, 점검하기 옆에 보임', !$('use-ai').closest('details') && !!$('use-ai').closest('.go')
-    && $('use-ai').closest('label').textContent.includes('켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.'));
   ok('주소(URL) 입력칸이 없음', !q('input[type="url"]'));
   $('check').click();
   await settle();
-  ok('빈 칸으로 누르면 무엇이 빠졌는지 칸 옆에 알려 줌', S.view === 'input' && $('guide-err').textContent === '가이드를 붙여 넣어 주세요.'
+  ok('빈 칸으로 누르면 무엇이 빠졌는지 칸 옆에 알려 줌 (예시 모드는 묻는 칸 없이 바로)', !$('ask-ai') && S.view === 'input' && $('guide-err').textContent === '가이드를 붙여 넣어 주세요.'
     && $('guide').getAttribute('aria-invalid') === 'true');
   type($('guide'), '가'.repeat(20001));
   $('check').click();
@@ -763,16 +759,7 @@
     ok('화면을 다시 그려도 팁 자리 표시가 남음', all('#manuscript mark.m-tip').length > 0 && verdict() === before);
     q('#notes .pick').click();
     ok('팁 자리를 켠 채 고칠 것을 골라도 팁 표시가 남음', all('#manuscript mark.m-tip').length > 0 && !!q('#notes .on'));
-    $('edit').click();
-    await settle();
-    $('settings').open = true;
-    ok('설정에 "도움이 될 팁 보기"가 있고 기본은 켬', $('opt-tips').checked && S.tips);
-    $('opt-tips').click();
-    await run();
-    ok('설정에서 팁을 끄면 팁이 없고 결과는 그대로', !S.tips && !q('.card-tips') && !$('tips') && !q('#manuscript mark.m-tip') && verdict() === before);
-    S.tips = true;
-    render();
-    ok('다시 켜면 팁이 돌아옴', !!q('.card-tips') && verdict() === before);
+    ok('팁은 끄는 설정 없이 늘 보임 (2026-12-04)', !$('opt-tips') && !!q('.card-tips') && verdict() === before);
   }
   $('change-form').click();
   ok('"바꾸기"를 누르면 형식을 고를 수 있음', !!$('form-pick') && $('form-pick').value === 'general');
@@ -916,21 +903,17 @@
     S.view === 'result' && $('paste-line').textContent === 'GIF 1개 (사진 수에 포함) · 링크 카드 1개 (example.invalid)' && !!$('need-tags')
     && $('needs').textContent.includes('하단 태그는 직접 붙여 넣어 주세요'));
 
-  // ── 2026-12-02: 예시는 보관함에 남지 않고, "이 가이드로 초안 틀 잡기"로 초안 칸을 찾아요. 가이드를 고치면 한 줄을 남겨요 ──
+  // ── "이 가이드로 초안 틀 잡기"로 초안 칸을 찾아요. 가이드를 고치면 한 줄을 남겨요 ──
   {
     $('reset').click();
     await settle();
-    const kept = PromPatchVault.all().length;
-    $('try-sample').click();
-    await until(() => S.view === 'result' && !S.checking && S.sampleGuide === S.readGuide);
+    await run('sample-2');
     await settle();
-    ok('예시로 해 보기의 결과는 보관함에 남지 않음', PromPatchVault.all().length === kept && !S.campaign
-      && !Object.values(JSON.parse(localStorage.getItem('pp.campaigns') || '{}')).some(c => c.guide === S.readGuide));
     $('draft-go-result').click();
     await settle();
-    ok('결과 화면의 "이 가이드로 초안 틀 잡기"는 처음 화면의 초안 만들기 탭으로 가서 초안 칸을 펼침 (예시는 저장하지 않고)', S.view === 'input'
+    ok('결과 화면의 "이 가이드로 초안 틀 잡기"는 처음 화면의 초안 만들기 탭으로 가서 초안 칸을 펼침', S.view === 'input'
       && WEBUI.pane() === 'draft' && $('pane-draft').getAttribute('aria-selected') === 'true'
-      && !!$('draft-box') && $('draft-box').open && PromPatchVault.all().length === kept);
+      && !!$('draft-box') && $('draft-box').open);
     type($('guide'), S.guide + '\n지어낸 한 줄');
     ok('가이드를 고치면 초안 칸 대신 "가이드가 바뀌었어요" 한 줄이 보임', !$('draft-box') && $('draft-stale').textContent === '가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.');
     render();

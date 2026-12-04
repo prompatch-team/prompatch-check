@@ -46,9 +46,11 @@ const S = {
   aiState: 'idle', aiMsg: '',                      // idle → reading → done | failed
   edits: {}, gone: new Set(), formPick: null,       // 고친 조건 값, 뺀 조건(조건 표시로 기억), "바꾸기"로 고른 형식
   res: null, error: null, busy: '',
-  // 설정: 기본값으로 바로 써요. AI로 살펴보기는 켰을 때만 원고 글이 AI 서비스로 가요.
-  ai: false, captions: true,
-  tips: true, tipsOpen: false,      // 도움이 될 팁: 보기(설정에서 끌 수 있어요), 펼쳐 둠(펼쳤을 때만 원고에 표시)
+  // 세부 항목 점검(AI 확인): 점검하기를 누르면 먼저 묻는 칸(asking)에서 골라요. 기본은 켬 (2026-12-04 카티 결정).
+  // 켰을 때만 원고 글이 AI 서비스로 가요. 서버가 "너무 자주"라고 답하면 끄고 까닭(aiOff)을 한 줄 보여 줘요.
+  // 사진 설명은 늘 글자 수에 넣고, 도움이 될 팁은 늘 보여 줘요 (2026-12-04 카티 결정. 전에는 설정에서 끌 수 있었어요)
+  ai: true, asking: false, aiOff: '',
+  tipsOpen: false,                  // 도움이 될 팁을 펼쳐 뒀는지 (펼쳤을 때만 원고에 표시)
   extra: fresh(),                   // 결과 화면의 "점검에 필요한 것"에서 받은 값
   judging: false, judgeMsg: '', judged: null, last: null, changed: null,
   aiNotice: false,                                    // 생성형 AI로 초안을 만든다는 안내를 본 적이 있는지 (저장소에서 읽어요)
@@ -58,7 +60,6 @@ const S = {
   selected: null,
   campaign: null,                   // 보관함에서 고른(또는 방금 넣은) 캠페인
   draftStale: false,                // 가이드를 고쳐서 초안 칸을 닫았는지 ("가이드가 바뀌었어요" 한 줄을 보여 줘요)
-  sampleGuide: null,                // "예시로 해 보기"로 연 예시 가이드 (이 가이드는 AI로 확인하지 않아요)
   onboarded: true,                  // 첫 사용 안내를 닫았는지. 저장소에서 읽기 전에는 보이지 않게 true로 시작해요
 };
 
@@ -93,7 +94,7 @@ const savedNow = () => ({ guide: S.readGuide, doc: clone(S.original), form: S.fo
 function keepLast(result) {
   S.last = statuses(result);
   const guide = S.readGuide;
-  if (!VAULT || (S.sampleGuide && S.sampleGuide === guide)) return;      // "예시로 해 보기"의 결과는 보관함에 넣지 않아요 (2026-12-02 카티 결정)
+  if (!VAULT) return;
   VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
 }
 // 리뷰 마감일과 캘린더에 적을 이름. 보관함에 있으면 그 것(블로거가 고친 날짜·이름), 없으면 가이드의 등록기간 줄과 첫 줄
@@ -158,7 +159,7 @@ function campHead() {
 // 보관함의 캠페인을 지금 가이드로 올려요. 가이드를 다시 읽지 않아요 (AI를 다시 부르지 않아요)
 function openSaved(c) {
   Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), gone: new Set(c.gone || []), formPick: null, error: null,
-    sampleGuide: null, draftStale: false });
+    draftStale: false });
   if (typeof Draft === 'object') Draft.forget();         // 다른 캠페인의 초안을 보여 주지 않아요
   // 생성형 AI 금지 칸(ai_ban)이 없는 옛 저장 캠페인은 화면이 채우지 않아요 (2026-12-04). AI 초안·제목을 청할 때 서버가 가이드 글로 판단해요 (askAi)
   const doc = c.doc;
@@ -274,47 +275,30 @@ function viewInput() {
     h('label', { class: 'title-label', for: 'post-title', text: '제목' }), title,
     h('p', { class: 'hint', id: 'post-title-help', text: '글쓰기 화면에서 복사하면 제목이 따라오지 않아요. 적어 주시면 제목도 함께 볼게요.' }));
 
-  const captions = h('input', { type: 'checkbox', id: 'opt-captions' });
-  captions.checked = S.captions;
-  captions.addEventListener('change', () => { S.captions = captions.checked; });
-  const tips = h('input', { type: 'checkbox', id: 'opt-tips' });
-  tips.checked = S.tips;
-  tips.addEventListener('change', () => { S.tips = tips.checked; });
   const useAi = h('input', { type: 'checkbox', id: 'use-ai', disabled: Api.mock });
   useAi.checked = S.ai;
-  useAi.addEventListener('change', () => { S.ai = useAi.checked; });
+  useAi.addEventListener('change', () => { S.ai = useAi.checked; if (S.ai) S.aiOff = ''; });
 
   const sheet = (id, title, help, input, ...after) => h('section', { class: 'sheet input-sheet', 'aria-labelledby': `${id}-label` },
     h('label', { class: 'sheet-label', id: `${id}-label`, for: id, text: title }),
     h('p', { class: 'sheet-help', id: `${id}-help`, text: help }),
     input, after);
 
-  // 점검 설정 두 가지, 말투 카드, 초안 틀. 웹의 새 틀과 아래의 다이어리 화면이 같은 것을 써요
-  const options = [
-    h('label', { class: 'opt', for: 'opt-captions' }, captions, h('span', { text: '사진 설명(캡션)도 글자 수에 넣기' })),
-    h('label', { class: 'opt', for: 'opt-tips' }, tips, h('span', { text: '도움이 될 팁 보기 (키워드를 넣을 자리, 띄어쓰기 안내). 결과와 고칠 것 개수에는 넣지 않아요.' }))];
+  // 점검하기를 누르면 먼저 묻는 칸, 말투 카드, 초안 틀. 웹의 새 틀과 아래의 다이어리 화면이 같은 것을 써요
+  const ask = askBox(useAi);
   // 초안 틀 잡기: 보관함에서 고른 캠페인의 가이드 항목으로 AI 말투 초안을 만들어요.
   // 로그인·유료 틀은 없어요. 생성형 AI 안내를 봤는지만 이 기기에 기억해요
-  // 초안 칸: 보관함의 캠페인을 열었거나, 지금 가이드 칸의 가이드를 이미 읽었으면(점검했거나 예시로 해 보기) 보여 줘요 (2026-12-02).
+  // 초안 칸: 보관함의 캠페인을 열었거나, 지금 가이드 칸의 가이드를 이미 읽었으면(점검했으면) 보여 줘요 (2026-12-02).
   // 가이드를 고쳐서 닫았으면 그 자리에 "가이드가 바뀌었어요" 한 줄을 둬요
   const draftBox = typeof Draft === 'object' && VAULT && draftReady() ? Draft.view(S.doc, VOICE && VOICE.get(), {
     copy: copyText, draft: request => askAi(Api.draft, request), event: name => Api.event(name), guide: S.guide,
     notice: { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } },
   }) : (S.draftStale && S.guide.trim() ? staleLine() : null);
-  const samples = Api.mock && h('details', { class: 'samples', id: 'samples' },
-    h('summary', { text: '예시로 해 보기' }),
-    h('div', { class: 'sample-list' }, Api.scenarios.map(s => button(s.name, 'quiet', () => {
-      Object.assign(S, { guide: s.guide, base: clone(s.request), pasteInfo: null, draft: s.request.draft_text, pasted: s.request.draft_text,
-        scenario: s.id, error: null, formPick: null });
-      S.extra.title = s.request.title || '';           // 예시의 제목을 제목 칸에 보여 줘요
-      render();
-      $('check').focus();
-    }, { 'data-sample': s.id }))));
   // 웹: 새 틀이 자리를 잡아요 (같은 칸과 조각을 넘겨요). 아래는 확장 패널의 화면이에요
   // 보관함 칸을 열고 닫으면 이 브라우저에 기억해요 (저장이 안 되면 기억하지 않고, 다음에는 열린 채로 시작해요)
   const keepShelf = open => { if (typeof Store === 'object') Store.set({ [SHELF_KEY]: open }).catch(() => {}); };
-  if (WEBUI) return WEBUI.input({ guide, draft, read, draftErr, title, useAi, options, onboard: onboard(), voice: VOICE && VOICE.view(), draftBox,
-    ext: getExtension(), samples, keepShelf });
+  if (WEBUI) return WEBUI.input({ guide, draft, read, draftErr, title, ask, onboard: onboard(), voice: VOICE && VOICE.view(), draftBox,
+    ext: getExtension(), keepShelf });
 
   // 다이어리 화면: 왼쪽은 캠페인 인덱스 탭(보관함), 오른쪽은 종이 한 장 (2026-11-29 시안 나)
   const page = [
@@ -334,21 +318,13 @@ function viewInput() {
         h('p', { class: 'sheet-help', id: 'draft-help', text: '"점검하기"를 누르면 지금 쓰는 글을 읽어요. 누를 때만 읽고, 저장하지 않아요.' }), draftErr)
         : sheet('draft', '내 글', '블로그 에디터에서 쓴 글이에요. 서식째 붙여 넣으면 사진 수도 세어 드려요', [titleField, draft], read, draftErr)),
     h('div', { class: 'go' },
-      button('점검하기', 'primary', () => start(), { id: 'check' }),
-      // 원고가 AI 서비스로 가는지는 블로거가 보고 골라야 해서 설정에 접지 않고 버튼 옆에 둬요
-      h('label', { class: 'opt use-ai', for: 'use-ai' }, useAi, h('span', {},
-        // 확장에서는 사진 확인도 이 스위치를 따라가요 (새 스위치·새 동의 없이). 그래서 사진도 간다고 여기에 적어요
-        PHOTOS ? '세기 어려운 항목도 AI로 확인하기. 켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요. 사진 속 협찬 표시도 함께 확인해요. 결과는 참고용이에요.'
-          : '세기 어려운 항목도 AI로 확인하기. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.',
-        Api.mock ? h('em', { text: ' 예시 모드에서는 쓸 수 없어요.' }) : null)),
-      h('details', { class: 'settings', id: 'settings' },
-        h('summary', { text: '점검 설정' }), options)),
+      button('점검하기', 'primary', askFirst, { id: 'check' }),
+      ask),
     // 말투 카드와 초안 틀은 점검하기 아래에 접어 둬요
     VOICE && VOICE.view(),
     draftBox,
     S.onboarded && button('사용 안내 다시 보기', 'link', () => { S.onboarded = false; render(); $('onboard').scrollIntoView(); }, { id: 'onboard-open' }),
     getExtension(),
-    samples,
   ];
   return VAULT ? [VAULT.view(S.campaign), h('div', { class: 'page', id: 'page' }, page)] : page;
 }
@@ -407,11 +383,11 @@ async function start() {
   } catch (why) {
     return fail(`${why.message}`);
   }
-  if (!got) return fail('예시 모드에서는 예시 가이드만 점검할 수 있어요. 아래 "예시로 해 보기"를 눌러 주세요.');
+  if (!got) return fail('예시 모드에서는 예시 가이드만 점검할 수 있어요.');
   if (typeof Draft === 'object') Draft.forget();         // 다른 가이드의 초안을 보여 주지 않아요
   Object.assign(S, { doc: got.doc, original: clone(got.doc), dropped: got.dropped, form: shownForm(got.form), picking: false,
     scenario: got.scenario || S.scenario, removed: [], extra: { ...fresh(), title: S.extra.title, photo: WEBUI ? S.extra.photo : null }, last: null, changed: null, judged: null,
-    request: base.request || base, readGuide: guide, sampleGuide: null, draftStale: false, aiState: 'reading', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false });
+    request: base.request || base, readGuide: guide, draftStale: false, aiState: 'reading', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false });
   await check();
   readRest({ t0, first: Math.round(performance.now() - t0) });   // 2단계: 가이드의 나머지는 AI가 읽고, 오면 이어 붙여요
 }
@@ -440,19 +416,29 @@ async function openDraftArea(then = null) {
   await VAULT.save(unfold);
 }
 
-// "예시로 해 보기"(웹의 새 화면): 미리 만들어 둔 예시 가이드 항목(mock-data.js)으로 바로 점검해요 (2026-12-02 카티 결정).
-// AI를 한 번도 부르지 않아요: 가이드를 다시 읽지 않고(Api.extract를 부르지 않아요), 세기 어려운 항목의 AI 확인도 이 예시에서는 하지 않아요.
-// 진짜 서버에서는 서버의 코드가 점검만 한 번 해요. 예시 모드에서는 저장해 둔 결과를 보여 줘요
-async function runSample(s) {
-  const guide = s.guide.replace(/\r\n?/g, '\n');
-  Object.assign(S, { guide: s.guide, base: clone(s.request), pasteInfo: null, info: null, draft: s.request.draft_text, pasted: s.request.draft_text,
-    campaign: null, error: null, formPick: null, doc: clone(s.doc), original: clone(s.doc), dropped: [], form: shownForm(s.form), picking: false,
-    scenario: s.id, removed: [], extra: { ...fresh(), title: s.request.title || '' }, last: null, changed: null, judged: null,
-    request: clone(s.request), readGuide: guide, sampleGuide: guide, draftStale: false, aiState: 'done', aiMsg: '', edits: {}, gone: new Set(), tipsOpen: false });
-  if (typeof Draft === 'object') Draft.forget();
-  S.busy = 'check';
-  show('busy', 'busy-title');
-  await check();
+// 점검하기를 누르면 먼저 묻는 칸 (2026-12-04 카티 결정): 세부 항목까지 함께 점검할지 골라요. 기본은 켬이고 점검할 때마다 물어요.
+// 이 체크는 내 글을 AI 서비스로 보내는 스위치라, 무엇이 가는지를 체크 옆에 꼭 적어요. 금지 경고와는 상관없어요.
+// 예시 모드는 AI를 쓸 수 없어서 묻지 않고 바로 점검해요
+function askFirst() {
+  if (Api.mock) return start();
+  S.asking = true;
+  render();
+  const b = $('check-go');
+  if (b) b.focus();
+}
+function askBox(useAi) {
+  if (!S.asking) return null;
+  // 확장에서는 사진 확인도 이 체크를 따라가요 (새 스위치·새 동의 없이). 그래서 사진도 간다고 여기에 적어요
+  const help = PHOTOS ? '켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요. 사진 속 협찬 표시도 함께 확인해요. 결과는 참고용이에요.'
+    : '세기 어려운 항목을 AI로 확인해요. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.';
+  return h('div', { class: 'ask-ai', id: 'ask-ai', role: 'group', 'aria-labelledby': 'ask-ai-title' },
+    h('p', { class: 'ask-title', id: 'ask-ai-title', text: '점검하기 전에 골라 주세요' }),
+    h('label', { class: 'opt use-ai', for: 'use-ai' }, useAi, h('span', {},
+      h('strong', { text: WEBUI ? '세부 항목까지 함께 점검하기' : '세기 어려운 항목도 AI로 확인하기' }), h('br'), help)),
+    S.aiOff ? h('p', { class: 'hint ai-off', id: 'ai-off', role: 'status', text: S.aiOff }) : null,
+    h('div', { class: 'ask-row' },
+      button('점검 시작', 'primary', () => { S.asking = false; start(); }, { id: 'check-go' }),
+      button('닫기', 'link', () => { S.asking = false; render(); $('check').focus(); }, { id: 'check-cancel' })));
 }
 
 // 가이드의 나머지 조건(AI가 읽는 것)을 받아 조건 목록을 바꾸고 다시 점검해요. 코드 결과는 그동안 그대로 보여요.
@@ -516,7 +502,6 @@ function finalRequest() {
   const tags = e.tags.split(/[,\s]+/).filter(Boolean).map(t => t.startsWith('#') ? t : '#' + t);
   req.hashtags = [...new Set([...req.hashtags, ...tags])];
   if (tags.length) req.tag_area = [...new Set([...(req.tag_area || []), ...tags])];    // 적은 태그는 태그 칸 태그예요 (강남맛집 키워드 횟수)
-  if (!S.captions) req.count_captions = false;
   // 내가 더 넣고 싶은 키워드: 키워드 보기에서 세기만 해요. 저장하지 않아요 (2026-12-02 밤)
   const mine = [...new Set(e.mine.split(',').map(k => k.trim().slice(0, 40)).filter(Boolean))].slice(0, MY_KEYWORDS_MAX);
   if (mine.length) req.my_keywords = mine;
@@ -552,14 +537,16 @@ async function check({ quiet = false } = {}) {
   if (S.aiState !== 'reading') runPhotos();             // 사진 확인도 조건을 다 읽은 뒤에 한 번 (확장에서 AI 확인을 켰을 때만)
 }
 
+// 서버가 "너무 자주"라고 답했는지 (429). 세부 항목 점검을 끌 때 봐요 (2026-12-04)
+const tooOften = why => !!why && why.status === 429;
+
 // 정적 결과를 보여 준 뒤에 불러요. 셀 수 없는 조건만 AI로 판단해 결과를 이어 붙여요.
 // 다시 점검할 때 조건과 원고가 그대로면 AI를 다시 부르지 않고 지난 판단을 써요.
 async function runJudge() {
   const mine = S.res;
   const asked = qualitative(mine.doc);
   S.judgeMsg = '';
-  // "예시로 해 보기"로 연 예시 가이드는 AI로 확인하지 않아요 (AI를 켜 두었어도요)
-  if (!S.ai || Api.mock || !asked.length || S.sampleGuide === S.readGuide) { markChanged(); keepLast(mine.result); render(); return; }
+  if (!S.ai || Api.mock || !asked.length) { markChanged(); keepLast(mine.result); render(); return; }
   const key = JSON.stringify([mine.doc, mine.request]);
   if (S.judged && S.judged.key === key) {
     mine.result = clone(S.judged.result);
@@ -580,7 +567,9 @@ async function runJudge() {
     keepLast(result);
   } catch (why) {
     if (S.res !== mine) return;
-    S.judgeMsg = why.message;                           // 코드로 센 결과는 그대로 둬요
+    // 서버가 "너무 자주"라고 답하면 세부 항목 점검을 끄고 까닭을 한 줄 보여 줘요 (2026-12-04 카티 결정). 다시 켜는 것은 블로거가 해요
+    if (tooOften(why)) { S.ai = false; S.aiOff = `세부 항목 점검을 껐어요. ${why.message}`; }
+    S.judgeMsg = tooOften(why) ? S.aiOff : why.message;      // 코드로 센 결과는 그대로 둬요
     keepLast(mine.result);
   } finally {
     if (S.res === mine) { S.judging = false; render(); }
@@ -854,9 +843,8 @@ function allItems() {
   };
 }
 
-// 도움이 될 팁: 설정에서 껐으면 없고, 지금 조건에서 나온 것만 보여 줘요. 판정(allItems, fixNotes)에는 넣지 않아요
+// 도움이 될 팁: 늘 보여 줘요. 지금 조건에서 나온 것만 보여 주고, 판정(allItems, fixNotes)에는 넣지 않아요
 function shownTips() {
-  if (!S.tips) return [];
   const now = new Set(S.doc.conditions.map(c => c.id));
   return (shownResult().tips || []).filter(t => !t.condition_id || now.has(t.condition_id));
 }
@@ -1138,7 +1126,7 @@ function viewResult() {
       WEBUI ? button('이 가이드로 초안 틀 잡기', 'quiet', () => openDraftArea(), { id: 'draft-go-result' }) : null,
       button('새로 확인하기', 'quiet', () => {
         Object.assign(S, { guide: '', draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, doc: null, res: null,
-          error: null, readGuide: null, campaign: null, sampleGuide: null, draftStale: false,
+          error: null, readGuide: null, campaign: null, draftStale: false,
           aiState: 'idle', aiMsg: '', edits: {}, gone: new Set(), formPick: null,
           extra: fresh(), last: null, changed: null, judged: null, selected: null, tipsOpen: false,
           photo: { state: 'idle' }, photoDone: null });
