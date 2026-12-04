@@ -23,6 +23,7 @@
         "properties": {"label": {"type": "string", "maxLength": 200}, "note": {"type": "string", "maxLength": 600}}
       }
     },
+    "guide_text": {"type": "string", "description": "없어도 돼요 (2026-12-04). 가이드 글 그대로. 서버가 생성형 AI 금지를 가이드로 다시 판단하는 데만 써요 (조건 목록의 ai_ban 칸과 이 판단 가운데 하나라도 금지면 422). AI로 보내지 않고 저장·기록하지 않아요. 20,000자까지"},
     "previous": {
       "type": "object",
       "description": "고치기 요청일 때만: 지난 초안 결과의 title과 blocks",
