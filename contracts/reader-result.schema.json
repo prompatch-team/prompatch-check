@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "독자 엔진 결과 (연결 ⑥, 0.1)",
+  "description": "서버 → 화면. 추천 카드에만 보여 줘요. 점검 결과(고칠 것)에 섞지 않아요. 클릭 수·방문 수를 약속하지 않아요 (2026-12-04, 첫 판)",
+  "type": "object",
+  "required": ["version", "readers", "reasons", "search", "click", "read_to_end", "hypothesis", "to_check", "failed", "model"],
+  "additionalProperties": false,
+  "$defs": {
+    "source": {"enum": ["guide", "memo", "blogger", "guess"], "description": "guide: 가이드 문장을 댔고 코드가 확인함, memo: 메모와 대조함, blogger: 블로거가 적음, guess: AI 추정"},
+    "quote": {"type": ["string", "null"], "maxLength": 300, "description": "source가 guide일 때 그 가이드 문장 (코드가 가이드에 있는지 확인했어요). 아니면 null"},
+    "slot": {
+      "type": "object", "required": ["text", "locked", "source", "note"], "additionalProperties": false,
+      "properties": {
+        "text": {"type": ["string", "null"], "maxLength": 200, "description": "추천. 잠긴 자리이거나 코드 검사에 걸리면 null. 경험·느낌이 들면 \"[예시] \"로 시작해요. 추정한 숫자·지역은 ○○예요"},
+        "locked": {"type": "boolean", "description": "가이드가 정한 자리라서 추천하지 않음"},
+        "source": {"$ref": "#/$defs/source"},
+        "note": {"type": ["string", "null"], "maxLength": 120, "description": "잠긴 까닭이나 짧은 안내 한 줄"}
+      }
+    },
+    "link": {"enum": ["ok", "broken", "unknown"]}
+  },
+  "properties": {
+    "version": {"const": "0.1"},
+    "readers": {
+      "type": "array", "maxItems": 3, "description": "읽을 사람 후보. 앞이 고른 것이에요. 가이드가 정해 준 사람이 있으면 맨 앞",
+      "items": {"type": "object", "required": ["who", "situation", "when", "wants", "alternative", "source", "quote"], "additionalProperties": false,
+                "properties": {"who": {"type": "string", "maxLength": 60}, "situation": {"type": "string", "maxLength": 80}, "when": {"type": "string", "maxLength": 60},
+                               "wants": {"type": "string", "maxLength": 80, "description": "검색해서 확인하고 싶은 것"},
+                               "alternative": {"type": "string", "maxLength": 60, "description": "대안의 꼴 (실제 가게·제품 이름은 쓰지 않아요)"},
+                               "source": {"$ref": "#/$defs/source"}, "quote": {"$ref": "#/$defs/quote"}}}
+    },
+    "reasons": {
+      "type": "array", "maxItems": 3, "description": "고를 이유 후보. 앞이 고른 것이에요",
+      "items": {"type": "object", "required": ["text", "source", "quote"], "additionalProperties": false,
+                "properties": {"text": {"type": "string", "maxLength": 60}, "source": {"$ref": "#/$defs/source"}, "quote": {"$ref": "#/$defs/quote"}}}
+    },
+    "search": {
+      "type": "object", "required": ["words", "note"], "additionalProperties": false, "description": "검색 고리. 코드가 채워요 (AI는 검색어를 만들지 않아요)",
+      "properties": {
+        "words": {"type": "array", "maxItems": 20, "items": {"type": "object", "required": ["word", "source"], "additionalProperties": false,
+                                                             "properties": {"word": {"type": "string", "maxLength": 40}, "source": {"enum": ["guide", "blogger"]}}}},
+        "note": {"type": ["string", "null"], "maxLength": 120, "description": "키워드가 없을 때 안내 한 줄"}
+      }
+    },
+    "click": {
+      "type": "object", "required": ["title", "first_sentence", "cover_photo", "preview"], "additionalProperties": false,
+      "properties": {
+        "title": {"$ref": "#/$defs/slot"}, "first_sentence": {"$ref": "#/$defs/slot"}, "cover_photo": {"$ref": "#/$defs/slot"},
+        "preview": {"type": "boolean", "description": "첫 문장을 미리보기용으로 추천했는지. 가이드가 협찬 자리를 정했으면 false (협찬 문구가 미리보기를 차지할 수 있어요)"}
+      }
+    },
+    "read_to_end": {
+      "type": "object", "required": ["order", "locked", "note"], "additionalProperties": false,
+      "properties": {
+        "order": {"type": "array", "maxItems": 8, "items": {"type": "object", "required": ["part", "why"], "additionalProperties": false,
+                                                          "properties": {"part": {"type": "string", "maxLength": 60}, "why": {"type": "string", "maxLength": 80}}},
+                  "description": "글 차례 추천. 맨 앞은 늘 협찬 표시예요. 잠겼으면 빈 목록"},
+        "locked": {"type": "boolean"},
+        "note": {"type": ["string", "null"], "maxLength": 120}
+      }
+    },
+    "hypothesis": {
+      "type": "object", "required": ["sentence", "links", "grade"], "additionalProperties": false, "description": "겉 엔진: 다섯 결과를 묶은 가설 한 문장",
+      "properties": {
+        "sentence": {"type": ["string", "null"], "maxLength": 300, "description": "가설 문장. 못 세우면 null"},
+        "links": {"type": "object", "required": ["problem", "versus", "search", "facts"], "additionalProperties": false,
+                  "properties": {"problem": {"$ref": "#/$defs/link"}, "versus": {"$ref": "#/$defs/link"}, "search": {"$ref": "#/$defs/link"}, "facts": {"$ref": "#/$defs/link"}}},
+        "grade": {"enum": ["holds", "tentative", "none"], "description": "성립, 임시, 못 세움"}
+      }
+    },
+    "to_check": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 80}, "description": "가서 확인할 것 (가이드에 없어서 빈칸으로 둔 사실)"},
+    "failed": {"type": ["string", "null"], "maxLength": 120, "description": "다시 불러도 못 넘은 기준 한 줄. 넘었으면 null"},
+    "model": {"type": "string"}
+  }
+}
