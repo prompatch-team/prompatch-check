@@ -123,16 +123,55 @@ class DraftApi(ServerCase):
         banned["ai_ban"] = {"banned": True, "quotes": [{"text": "생성형 AI 이용 불가", "start": 0, "end": 11}]}
         with captured() as logs:
             r = self.post("/api/draft", {"conditions": banned, "request": REQUEST})
-        self.assertEqual((r.status_code, r.json()), (422, {"error": "이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요."}))
+        self.assertEqual((r.status_code, r.json()), (422, {"error": "이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요.", "ai_ban": banned["ai_ban"]}))
         self.assertEqual(self.calls, [])
         self.assertIn({"code": "AI_BANNED", "event": "refused"}, [{k: e[k] for k in ("code", "event") if k in e} for e in logs.events])
         self.assertIn("이 캠페인은 AI 사용이 금지돼 있어요. 뼈대와 점검만 드려요.", (ROOT / "fe" / "draft.js").read_text(encoding="utf-8"))
-        # 서버는 판단하지 않아요 (2026-12-03): 항목 이름에 금지라는 말이 있어도 ai_ban 칸이 금지가 아니면 막지 않아요
+        # 코드가 만든 항목의 이름(틀의 칸 이름)은 금지로 보지 않아요: ai_ban 칸이 금지가 아니고 가이드 글도 금지가 아니면 막지 않아요
         named = json.loads(json.dumps(DOC))
         named["ai_ban"] = {"banned": False, "quotes": []}
-        named["conditions"].append({"id": "x1", "type": "outside_draft", "label": "추가 안내사항 (생성형 AI 금지)", "countable": False,
+        named["conditions"].append({"id": "x1", "type": "outside_draft", "label": "추가 안내사항 (생성형 AI 금지)", "countable": False, "source": "rule",
                                     "params": {"what": "추가 안내사항"}, "guide_quote": {"text": "추가 안내사항", "start": 0, "end": 7}})
-        self.assertNotEqual(self.post("/api/draft", {"conditions": named, "request": REQUEST}).status_code, 422)
+        for request in (REQUEST, {**REQUEST, "guide_text": "추가 안내사항\n- 사진 10장 이상"}):
+            self.assertNotEqual(self.post("/api/draft", {"conditions": named, "request": request}).status_code, 422)
+
+    def test_the_server_judges_the_ban_again_from_the_guide(self):
+        """2026-12-04 카티 결정: ai_ban 칸이 없으면 통과시키지 않고 같이 받은 가이드 글로 다시 판단해요. 칸과 다시 판단한 것 가운데 하나라도 금지면 금지예요.
+        옛 저장 캠페인(칸이 없어요)도 가이드 글을 같이 보내면 같은 판단을 받아요. 가이드 글은 AI로 보내지 않고 기록하지 않아요."""
+        old = {k: v for k, v in json.loads(json.dumps(DOC)).items() if k != "ai_ban"}
+        line = "- 생성형 AI를 써서 만든 원고는 인정되지 않습니다"
+        guide = f"리뷰 안내 하늘계단표식\n{line}\n- 사진 10장 이상"
+        want = {"banned": True, "quotes": [{"text": line, "start": guide.index(line), "end": guide.index(line) + len(line)}]}
+        for doc in (old, {**old, "ai_ban": {"banned": False, "quotes": []}}):          # 칸이 없어도, 칸이 금지가 아니라고 해도
+            with captured() as logs:
+                r = self.post("/api/draft", {"conditions": doc, "request": {**REQUEST, "guide_text": guide}})
+            self.assertEqual((r.status_code, r.json()), (422, {"error": server.AI_BANNED, "ai_ban": want}))      # 금지로 본 까닭을 같이 돌려줘요
+            self.assertNotIn("하늘계단표식", json.dumps(logs.events, ensure_ascii=False))
+        self.assertEqual(self.calls, [])
+        # 칸도 가이드 글도 없으면 금지인지 알 수 없어요: 통과시키지 않아요
+        with captured() as logs:
+            r = self.post("/api/draft", {"conditions": old, "request": REQUEST})
+        self.assertEqual((r.status_code, r.json(), self.calls), (422, {"error": server.AI_BAN_UNKNOWN}, []))
+        self.assertIn({"code": "AI_BAN_UNKNOWN", "event": "refused"}, [{k: e[k] for k in ("code", "event") if k in e} for e in logs.events])
+        title = {"version": "0.1", "title": None, "text": "전포동 카페 하늘계단에 다녀왔어요. 창가 자리가 넓었어요."}
+        self.assertEqual(self.post("/api/title", {"conditions": old, "request": title}).json(), {"error": server.AI_BAN_UNKNOWN})
+        self.assertEqual(self.post("/api/title", {"conditions": old, "request": {**title, "guide_text": guide}}).json()["ai_ban"], want)
+        # AI가 뽑은 항목의 이름이 금지를 말하면, 가이드 문장 규칙이 놓쳐도 금지예요 (안전망)
+        named = json.loads(json.dumps(old))
+        named["conditions"].append({"id": "x1", "type": "judgment", "label": "생성형 AI 사용 금지", "countable": False,
+                                    "params": {"question": "직접 썼는가"}, "guide_quote": {"text": "리뷰 안내", "start": 0, "end": 5}})
+        r = self.post("/api/draft", {"conditions": named, "request": {**REQUEST, "guide_text": "리뷰 안내\n- 사진 10장 이상"}})
+        self.assertEqual((r.status_code, r.json()["ai_ban"]["banned"]), (422, True))
+        # 금지가 아닌 가이드면 칸이 없어도 만들어요. 가이드 글은 AI로 가지 않아요
+        r = self.post("/api/draft", {"conditions": old, "request": {**REQUEST, "guide_text": "리뷰 안내 하늘계단표식\n- 사진 10장 이상"}})
+        self.assertEqual((r.status_code, len(self.calls)), (200, 1))
+        self.assertNotIn("하늘계단표식", json.dumps(self.calls, ensure_ascii=False))
+        r = self.post("/api/draft", {"conditions": old, "request": {**REQUEST, "guide_text": "가" * (server.MAX_GUIDE + 1)}})
+        self.assertEqual(r.status_code, 413)
+        # 판단만 따로: 칸이 금지면 가이드 글이 뭐라든 금지, 둘 다 없으면 알 수 없음
+        self.assertEqual(server.judged_ban({**old, "ai_ban": want}, "리뷰 안내"), want)
+        self.assertEqual(server.judged_ban(old, "리뷰 안내"), {"banned": False, "quotes": []})
+        self.assertIsNone(server.judged_ban(old, None))
 
     def test_limits_are_settings_and_checked_before_the_ai(self):
         # 고치기 요청에 실어 보내는 지난 초안은 AI로 가는 글이라 한도가 있어요

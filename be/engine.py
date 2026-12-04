@@ -1526,7 +1526,7 @@ AI_OFTEN = "체험단 가이드는 생성형 AI 사용을 막는 경우가 많�
 def ai_ban(conditions: dict) -> dict | None:
     """가이드가 생성형 AI로 글 쓰는 것을 막으면 조건 목록의 ai_ban 칸({banned, quotes}), 아니면 None.
     엔진은 판단하지 않아요 (2026-12-03). 판단은 가이드를 읽는 코드(ai/extract.py의 ai_ban) 한 곳에서 하고, 여기는 그 칸만 읽어요.
-    칸이 없는 조건 목록(옛 저장 캠페인)은 화면이 옛 규칙으로 칸을 채워서 보내요 (fe/draft.js의 withBan)."""
+    칸이 없는 조건 목록(옛 저장 캠페인)은 서버가 같이 받은 가이드 글로 다시 판단해서 채워요 (be/server.py의 judged_ban)."""
     ban = conditions.get("ai_ban") if isinstance(conditions, dict) else None
     return ban if isinstance(ban, dict) and ban.get("banned") is True else None
 
