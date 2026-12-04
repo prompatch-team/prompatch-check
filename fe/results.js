@@ -288,12 +288,34 @@ function suggestBox(t, onApply, onTitle = null) {
 const readerFit = x => x.grade === 'holds' ? '잘 맞아요' : x.grade === 'none' ? '방향을 아직 못 잡았어요'
   : x.links && x.links.search === 'unknown' ? '키워드를 더 적으면 좋아요' : '고를 이유를 가이드에서 더 찾아보면 좋아요';
 const READER_FROM = { guide: '가이드', memo: '내 메모', blogger: '내가 적음', guess: '짐작' };
-const READER_SLOTS = [['title', '제목'], ['first_sentence', '첫 문장'], ['cover_photo', '대표 사진']];
+const READER_SLOTS = [['title', '제목'], ['first_lines', '미리보기 첫 두 줄'], ['cover_photo', '대표 사진']];
+// PromReader(독자 유형, 2026-12-05): 유형 이름과 축 이름은 서버가 보내요 (이름표는 서버 한 곳). 옛 추천(0.1)에는 없어서 그 줄 없이 그려요
+const PROMREADER = 'PromReader(독자 유형)';
+const readerType = t => h('p', { class: 'reader-type', id: 'reader-type' }, h('strong', { text: `${PROMREADER}: ` }), `${t.code} ${t.name}`);
+function readerShape(t) {
+  const size = t.size;
+  const sizeLine = `전체 ${size.chars.toLocaleString()}자쯤${size.chars_from === 'guide' ? ' (가이드보다 조금 넘게)' : ' (우리 기준)'}`
+    + ` · 사진 ${size.photos}장${size.photos_from === 'guide' ? '' : ' (우리 기준)'}`;
+  return [
+    h('h3', { text: PROMREADER }),
+    h('ul', { class: 'reader-list', id: 'reader-axes' }, t.axes.map(a => h('li', { 'data-axis': a.axis }, h('strong', { text: `${a.title}: ` }), a.label,
+      h('small', { class: 'why', text: ` ${a.say}` }), a.quote ? h('p', { class: 'hint', text: `가이드 문장: ${a.quote}` }) : null))),
+    h('h3', { text: '글 꼴' }), h('p', { class: 'hint', id: 'reader-size', text: sizeLine }),
+    t.order_locked ? h('p', { class: 'hint', id: 'reader-layout', text: '가이드가 글 차례를 정했어요. 가이드대로 써요.' })
+      : h('ol', { class: 'reader-list', id: 'reader-layout' }, t.layout.map(b => h('li', {}, b.part,
+        h('small', { class: 'why', text: [b.chars ? ` ${b.chars}자쯤` : '', b.photos ? ` 사진 ${b.photos}장` : '', b.locked ? ' 가이드대로' : ''].join('') })))),
+    t.order_locked ? null : h('p', { class: 'hint', text: '블록마다 글자 수는 우리 기준이에요.' }),
+    h('h3', { text: '찍을 사진' }), h('ul', { class: 'reader-list', id: 'reader-shots' }, t.shots.map(s => h('li', {}, `${s.scene} (${s.count}장)`))),
+    t.notes.length ? h('ul', { class: 'reader-list hint', id: 'reader-shot-notes' }, t.notes.map(n => h('li', { text: n }))) : null,
+  ];
+}
 const readerFrom = s => h('small', { class: 'from', text: READER_FROM[s] || '' });
 function readerResult(r, copy) {
   const line = (text, src) => h('li', {}, text, ' ', readerFrom(src));
   const slot = ([key, name]) => {
     const s = r.click[key];
+    if (!s) return null;                                     // 옛 추천(0.1)에는 미리보기 첫 두 줄이 없어요
+    if (key === 'first_lines') return previewRow(s, name);
     if (s.locked) return h('li', { 'data-slot': key }, h('strong', { text: `${name}: ` }), s.note || '가이드대로 써요.');
     if (!s.text) return null;
     const text = s.text.startsWith('[예시]') ? h('mark', { class: 'example', text: s.text }) : s.text;
@@ -301,14 +323,27 @@ function readerResult(r, copy) {
       key === 'cover_photo' ? null : button('복사하기', 'quiet', e => copy(s.text, e.currentTarget, '복사했어요'), { 'data-copy': key }),
       s.note ? h('p', { class: 'hint', text: s.note }) : null);
   };
+  // 미리보기 첫 두 줄 (2026-12-05): 협찬 줄은 코드가 넣은 그대로, AI 줄은 [예시]면 노란색이에요. 복사는 두 줄 모두
+  const previewRow = (s, name) => {
+    if (s.locked) return h('li', { 'data-slot': 'first_lines' }, h('strong', { text: `${name}: ` }), s.note || '가이드대로 써요.');
+    if (!s.lines.length) return null;
+    return h('li', { 'data-slot': 'first_lines' }, h('strong', { text: `${name}:` }),
+      s.lines.map(x => h('p', { class: 'reader-line', 'data-from': x.from }, x.text.startsWith('[예시]') ? h('mark', { class: 'example', text: x.text }) : x.text,
+        ' ', h('small', { class: 'from', text: x.from === 'guess' ? READER_FROM.guess : '협찬 문구' }))),
+      button('복사하기', 'quiet', e => copy(s.lines.map(x => x.text).join('\n'), e.currentTarget, '복사했어요'), { 'data-copy': 'first_lines' }),
+      s.note ? h('p', { class: 'hint', text: s.note }) : null);
+  };
   const end = r.read_to_end;
   const who = r.readers[0], why = r.reasons[0];
+  const t = r.promreader || null;
   // 처음에는 두 줄만 보여요: 맞는 정도와 읽을 사람, 고를 이유 하나. AI가 쓴 긴 문장과 나머지는 펼쳐서 봐요 (#162)
   return [
+    t ? readerType(t) : null,
     h('p', { class: 'reader-hypo', id: 'reader-hypo' }, h('small', { class: 'from', text: readerFit(r.hypothesis) }), ' ',
       who && who.who ? `읽을 사람: ${who.who}${who.situation ? ` (${who.situation})` : ''}` : '글 방향을 아직 못 잡았어요.'),
     why && why.text ? h('p', { class: 'reader-lead', id: 'reader-lead' }, `고를 이유: ${why.text}`) : null,
     h('details', { class: 'more reader-more', id: 'reader-more' }, h('summary', { text: '자세히' }), ...tidy(
+      t ? readerShape(t) : null,
       r.hypothesis.sentence ? h('p', { class: 'hint', id: 'reader-sentence', text: r.hypothesis.sentence }) : null,
       r.failed ? h('p', { class: 'hint', id: 'reader-failed', text: `한 번 더 받아도 남은 것: ${r.failed}` }) : null,
       h('h3', { text: '읽을 사람' }), h('ul', { class: 'reader-list', id: 'reader-who' }, r.readers.map(x => line(`${x.who} · ${x.situation}`, x.source))),

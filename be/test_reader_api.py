@@ -37,10 +37,16 @@ class ReaderApi(ServerCase):
     def ask(self, conditions=None, **more):
         return self.post("/api/reader", {"conditions": conditions or DOC, "request": {**REQUEST, **more}})
 
-    def test_off_by_default_and_then_no_ai_call(self):
-        with mock.patch.dict("os.environ", {server.READER_ENV: ""}), mock.patch.object(server, "reader_on", REAL_SWITCH):
+    def test_on_by_default_and_off_with_zero(self):
+        with mock.patch.dict("os.environ", {server.READER_ENV: "0"}), mock.patch.object(server, "reader_on", REAL_SWITCH):
             self.assertEqual(self.ask().status_code, 404)
         self.assertEqual(self.calls, [])
+        with mock.patch.dict("os.environ", {}, clear=False), mock.patch.object(server, "reader_on", REAL_SWITCH):
+            import os
+            os.environ.pop(server.READER_ENV, None)
+            r = self.ask()
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn("promreader", r.json())
         env = (ROOT / ".env.example").read_text(encoding="utf-8")
         for name in ("PROMPATCH_READER", "PROMPATCH_READER_MODEL"):
             self.assertIn(name + "=\n", env + "\n")
@@ -70,8 +76,8 @@ class ReaderApi(ServerCase):
         for bad in ({"guide_text": ""}, {"keywords": ["가"] * 11}, {"extra": 1}):
             self.assertEqual(self.ask(**bad).status_code, 422, bad)                   # 모양이 다르면 AI를 부르기 전에 거절
         self.assertEqual(self.calls, [])
-        with mock.patch.object(server, "EXTRACT_PER_IP", 1), mock.patch.object(server, "limiters", server.new_limiters()):
-            self.assertEqual([self.ask().status_code for _ in range(2)], [200, 429])
+        with mock.patch.object(server, "DRAFT_PER_IP", 1), mock.patch.object(server, "limiters", server.new_limiters()):
+            self.assertEqual([self.ask().status_code for _ in range(2)], [200, 429])     # 초안·추천 제목과 같은 한도예요
 
         def broken(request):
             raise ai_client.AIError(ai_client.AI_TIMEOUT, "시간 초과") from ValueError(SECRET)
@@ -84,8 +90,8 @@ class ReaderApi(ServerCase):
 
 
 class Switch(unittest.TestCase):
-    def test_the_switch_is_on_only_for_one(self):
-        for value, on in (("", False), ("0", False), ("true", False), ("1", True)):
+    def test_the_switch_is_off_only_for_zero(self):
+        for value, on in (("", True), ("0", False), (" 0 ", False), ("1", True)):
             with mock.patch.dict("os.environ", {server.READER_ENV: value}):
                 self.assertEqual(server.reader_on(), on, value)
 

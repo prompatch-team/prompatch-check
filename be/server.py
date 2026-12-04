@@ -134,14 +134,14 @@ DRAFT_PER_IP = env_number("PROMPATCH_DRAFT_PER_IP", 6)              # IP 하나�
 DRAFT_PER_DAY = env_number("PROMPATCH_DRAFT_PER_DAY", 200)          # 서버 전체가 하루에
 DRAFT_MAX_PREVIOUS = 12_000      # 고치기 요청에 실어 보내는 지난 초안과 고칠 것의 글자 수 (우리 기준. 초안 하나는 보통 1~3천 자예요)
 DRAFT_RETRY = "AI 초안은 잠시 뒤 다시 해 주세요"
-# 독자 엔진 첫 판 (2026-12-04): 스위치가 "1"일 때만 주소가 열려요. 기본은 꺼짐이에요 (docs/plan/2026-12-04-reader-engine-v0.md).
-# LLM을 쓰는 새 자리라서 CLAUDE.md의 "LLM은 다섯 곳" 줄을 고친 뒤에 켜요. 한도는 가이드 읽기와 같은 값을 따로 세요
+# 독자 엔진과 PromReader (2026-12-05 카티 결정): 기본은 켜짐이에요. 배포 사이트에서 써 볼 수 있게요 (docs/plan/2026-12-04-reader-engine-v0.md).
+# 끄려면 PROMPATCH_READER=0이에요. 로컬과 배포가 같은 기본값이에요. 한도는 초안·추천 제목과 같은 값을 따로 세요
 READER_ENV = "PROMPATCH_READER"
 READER_RETRY = "독자 추천은 잠시 뒤 다시 받아 주세요"
 
 
 def reader_on() -> bool:
-    return os.environ.get(READER_ENV, "").strip() == "1"
+    return os.environ.get(READER_ENV, "").strip() != "0"
 
 
 def with_reader(got: dict) -> dict:
@@ -248,7 +248,7 @@ def new_limiters() -> dict[str, Limiter]:
         "download": Limiter(20, 5_000),                                        # 확장 zip 받기 (파일이 커서 횟수를 막아요)
         "draft": Limiter(lambda: DRAFT_PER_IP, lambda: DRAFT_PER_DAY),         # AI 말투 초안 (가장 비싸요)
         "event": Limiter(120, 50_000),                                         # 화면 일의 개수만 기록해요
-        "reader": Limiter(lambda: EXTRACT_PER_IP, lambda: EXTRACT_PER_DAY),    # 독자 엔진 (AI를 한 번, 검사에 걸리면 한 번 더)
+        "reader": Limiter(lambda: DRAFT_PER_IP, lambda: DRAFT_PER_DAY),        # 독자 엔진 (AI를 한 번, 검사에 걸리면 한 번 더). 초안·추천 제목과 같은 한도
     }
 
 
@@ -672,9 +672,9 @@ async def api_title(request: Request):
 @app.post("/api/reader")
 @quiet
 async def api_reader(request: Request):
-    """독자 엔진 첫 판 (2026-12-04). 가이드 항목 + 독자 엔진 요청(reader-request 0.1) → 독자 엔진 결과(reader-result 0.1).
+    """독자 엔진 (2026-12-04, PromReader 2026-12-05). 가이드 항목 + 독자 엔진 요청(reader-request 0.1) → 독자 엔진 결과(reader-result 0.2).
 
-    - 스위치(PROMPATCH_READER)가 꺼져 있으면 없는 주소처럼 404예요. 기본은 꺼짐이에요.
+    - 스위치(PROMPATCH_READER)를 0으로 끄면 없는 주소처럼 404예요. 기본은 켜짐이에요.
     - AI는 한 번이에요. 코드 검사에 걸리면 까닭을 붙여 한 번만 더 불러요. 생성형 AI 금지 캠페인은 추천 제목과 같은 규칙이에요(경고 확인).
     - 받은 가이드와 결과는 저장하지 않아요. 기록에는 숫자와 모델 이름, 등급, 다시 불렀는지만 남겨요.
     """

@@ -136,8 +136,12 @@ class Api(ServerCase):
     def test_check_returns_what_the_engine_returns(self):
         conditions, request = load("contracts", "conditions.example.json"), load("contracts", "check-request.example.json")
         r = self.post("/api/check", {"conditions": conditions, "request": request})
-        self.assertEqual((r.status_code, r.json()), (200, engine.check(conditions, request)))
+        # 독자 엔진은 기본으로 켜져 있어서 켜졌다는 표시만 더해요 (2026-12-05). 끄면(PROMPATCH_READER=0) 엔진 결과와 바이트까지 같아요
+        self.assertEqual((r.status_code, r.json()), (200, {**engine.check(conditions, request), "reader": True}))
         self.assertEqual(r.json()["summary"], {"kept": 1, "missing": 4, "hold": 3})        # 정답지 1의 요약
+        with mock.patch.dict("os.environ", {server.READER_ENV: "0"}):
+            off = self.post("/api/check", {"conditions": conditions, "request": request})
+        self.assertEqual(off.json(), engine.check(conditions, request))
         # 도움이 될 팁은 따로 오고(판정 없음), 있어도 요약 개수는 위와 같아요
         self.assertEqual([(t["kind"], "status" in t) for t in r.json()["tips"]], [("keyword_place", False), ("title_pick", False)])      # 제목 추천 틀 (2026-12-02 밤)
         again = [self.post("/api/check", {"conditions": conditions, "request": request}).json() for _ in range(3)]

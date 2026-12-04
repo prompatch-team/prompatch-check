@@ -239,7 +239,7 @@ const Draft = (() => {
         // 금지 캠페인에도 같은 단추 하나예요. 누르면 먼저 경고해요 (2026-12-04 밤. 뼈대 단추는 없앴어요)
         button('AI 말투 초안 만들기', 'primary', makeAi, { id: 'draft-ai', disabled: aiOff() })),
       h('p', { class: 'hint', id: 'draft-ai-help', text: sentLine() }),
-      readerPart().reader ? h('p', { class: 'hint', id: 'draft-reader', text: '받은 글 방향 추천의 읽을 사람·고를 이유·글 차례도 같이 보내요.' }) : null,
+      readerPart().reader ? h('p', { class: 'hint', id: 'draft-reader', text: '받은 글 방향 추천(읽을 사람·고를 이유·글 꼴)도 같이 보내요.' }) : null,
       warn,
       ask,
       busy && h('p', { class: 'banner reading', id: 'draft-busy', role: 'status', text: busy }),

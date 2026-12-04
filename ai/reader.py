@@ -1,6 +1,7 @@
 """독자 엔진 첫 판 (2026-12-04): 가이드에서 읽을 사람·고를 이유·클릭과 끝까지 읽기 추천을 받아 가설 한 문장으로 묶어요.
 
-reader-request 0.1 + 조건 목록 → reader-result 0.1. 기획은 docs/plan/2026-12-04-reader-engine-v0.md예요.
+reader-request 0.1 + 조건 목록 → reader-result 0.2. 기획은 docs/plan/2026-12-04-reader-engine-v0.md예요.
+PromReader(독자 유형)와 글 꼴 조립은 ai/promreader.py예요 (2026-12-05). 같은 AI 답에서 글 꼴과 찾는 때의 근거만 더 받아요.
 
 - AI는 한 번 불러요 (Haiku 5.5). 코드가 검사하고 못 넘으면 까닭을 붙여 한 번만 다시 불러요. 그래도 안 되면 나은 쪽을 쓰고 걸린 값은 빼요.
 - 검색어는 AI가 만들지 않아요. 가이드의 키워드 항목과 블로거가 준 키워드만 코드가 넣어요.
@@ -17,19 +18,19 @@ import re
 
 from be import engine as rules
 
-from . import client, draft
+from . import client, draft, promreader
 
 DEFAULT_MODEL = "claude-haiku-5-5"      # 셀 수 없는 판단은 작은 모델부터 (CLAUDE.md). .env의 PROMPATCH_READER_MODEL로 바꿔요
 MODEL_ENV = "PROMPATCH_READER_MODEL"
-VERSION = "0.1"
+VERSION = "0.2"
 BLANK = draft.BLANK_MARK
 EXAMPLE = draft.EXAMPLE_MARK
 QUOTE_MIN = 6                           # 이보다 짧은 인용은 가이드 문장으로 보지 않아요 (우리 기준)
 
 AI_SCHEMA = {
     "type": "object", "additionalProperties": False,
-    "required": ["meet", "readers", "reasons", "title", "first_sentence", "cover_photo", "order",
-                 "problem_ok", "problem_why", "versus_ok", "versus_why", "to_check"],
+    "required": ["meet", "readers", "reasons", "title", "first_lines", "cover_photo", "order",
+                 "problem_ok", "problem_why", "versus_ok", "versus_why", "to_check", "shape", "shape_quote", "time", "time_quote"],
     "properties": {
         "meet": {"type": "string", "enum": ["visit", "ship", "online"]},
         "readers": {"type": "array", "items": {"type": "object", "additionalProperties": False,
@@ -37,12 +38,14 @@ AI_SCHEMA = {
                                                "properties": {k: {"type": "string"} for k in ("who", "situation", "when", "wants", "alternative", "quote")}}},
         "reasons": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["text", "quote"],
                                                "properties": {"text": {"type": "string"}, "quote": {"type": "string"}}}},
-        "title": {"type": "string"}, "first_sentence": {"type": "string"}, "cover_photo": {"type": "string"},
+        "title": {"type": "string"}, "first_lines": {"type": "array", "items": {"type": "string"}}, "cover_photo": {"type": "string"},
         "order": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["part", "why"],
                                              "properties": {"part": {"type": "string"}, "why": {"type": "string"}}}},
         "problem_ok": {"type": "boolean"}, "problem_why": {"type": "string"},
         "versus_ok": {"type": "boolean"}, "versus_why": {"type": "string"},
         "to_check": {"type": "array", "items": {"type": "string"}},
+        "shape": {"type": "string", "enum": ["story", "criteria"]}, "shape_quote": {"type": "string"},
+        "time": {"type": "string", "enum": ["now", "save"]}, "time_quote": {"type": "string"},
     },
 }
 
@@ -50,7 +53,7 @@ SYSTEM = """너는 체험단 블로거를 돕는 기획 도우미야. <guide>(�
 
 [읽을 사람] readers에 셋까지, 가장 맞는 사람부터. 가이드가 대상 고객을 정해 줬으면 그 사람을 맨 앞에 두고, 그렇게 말한 가이드 문장을 quote에 글자 그대로 옮겨. 아니면 quote는 빈 문자열이야.
 - who는 상황으로 말해 (예: "근처 직장인"). 나이·성별·가족 역할(주부, 엄마 같은 말)은 가이드에 적혀 있을 때만 써. 짐작해서 넣지 마.
-- 병이나 치료를 떠올리게 하는 말(트러블, 여드름, 아토피, 살 빠짐, 통증 같은 것)로 사람을 가리키지 마. 건조함, 촉촉함처럼 제품 본래 쓰임 안의 말은 괜찮아. situation은 who 앞에 붙는 꾸밈말이야 (예: "점심시간이 짧은"). when은 찾아보는 때야 (예: "평일 점심 전에").
+- 병이나 치료를 떠올리게 하는 말(트러블, 여드름, 아토피, 살 빠짐, 통증 같은 것)로 사람을 가리키지 마. 건조함, 촉촉함처럼 제품 본래 쓰임 안의 말은 괜찮아. situation은 who 앞에 붙는 꾸밈말이야 (예: "점심시간이 짧은"). situation에 who와 같은 낱말을 되풀이하지 마 (who가 "반려견과 나들이하는 사람"이면 situation에 "반려견"을 또 쓰지 마). when은 찾아보는 때야 (예: "평일 점심 전에"). when 끝에 "검색할 때", "찾아볼 때"를 붙이지 마.
 - wants는 검색해서 확인하고 싶은 것, alternative는 대안의 꼴이야 (예: "근처 다른 국숫집"). 실제 가게·제품 이름은 쓰지 마.
 
 [고를 이유] reasons에 셋까지, 15자 안쪽 명사구로 (예: "집으로 오는 준비물 꾸러미". "준비물이 집으로 옴"처럼 끝내지 마). 어느 곳에나 맞는 말(맛있다, 친절하다, 깨끗하다, 분위기 좋다)은 버려. 가이드 문장에 근거가 있으면 그 문장을 quote에 글자 그대로 옮겨. 없으면 빈 문자열이야.
@@ -59,7 +62,7 @@ SYSTEM = """너는 체험단 블로거를 돕는 기획 도우미야. <guide>(�
 
 [쓰지 않는 말] 효능을 말하지 마 (진정, 미백, 주름, 치료, 다이어트 같은 말). "직접 구매", "내돈내산", "광고 아님"처럼 대가를 부정하는 말을 쓰지 마. "역대급", "무조건", "1위" 같은 낚시성 말을 쓰지 마. 검색어를 새로 만들지 마: 키워드는 <keywords>에 있는 것만 써.
 
-[클릭] title은 제목 하나야. <keywords>가 있으면 첫 키워드를 그대로 넣어. 같은 낱말을 세 번 넘게 쓰지 마 (제품 이름과 키워드 안에 든 것도 세). first_sentence는 협찬 문구 바로 다음에 올 첫 문장 하나야. 협찬 문구는 쓰지 마 (코드가 맨 위에 둬). 고를 이유가 보이게 써. cover_photo는 대표 사진으로 찍을 장면 한 줄이야. 얼굴, 피부 상태, 사용 전후 비교는 빼. <locked>에 적힌 자리는 빈 문자열로 둬.
+[클릭] title은 제목 하나야. <keywords>가 있으면 첫 키워드를 그대로 넣어. 같은 낱말을 세 번 넘게 쓰지 마 (제품 이름과 키워드 안에 든 것도 세). first_lines는 검색 결과 미리보기에 보이는 첫 두 줄 가운데 네가 쓸 줄이야. <preview>의 "네가 쓸 줄 수"만큼만 써. 협찬 줄은 코드가 맨 위에 그대로 넣으니 쓰지도 바꾸지도 마. 협찬 줄 다음에 바로 읽히게, 고를 이유가 보이게, 한 줄은 40자 안쪽 해요체로 써. cover_photo는 대표 사진으로 찍을 장면 한 줄이야. 얼굴, 피부 상태, 사용 전후 비교는 빼. <locked>에 적힌 자리는 빈 문자열로 둬.
 
 [말투] 화면에 문장으로 보이는 why, problem_why, versus_why는 해요체로 끝내 (예: "~예요", "~해요", "~돼요"). "~다", "~한다", "~줌"으로 끝내지 마.
 
@@ -68,6 +71,10 @@ SYSTEM = """너는 체험단 블로거를 돕는 기획 도우미야. <guide>(�
 [고리] problem_ok는 읽을 사람의 상황이 이 업종에서 흔히 겪는 문제와 이어지는지, problem_why에 까닭 한 줄. versus_ok는 고를 이유가 대안과 견줘 말이 되는지, versus_why에 까닭 한 줄.
 
 [만나는 방식] meet은 visit(가서 씀), ship(받아서 씀), online(화면으로 씀) 가운데 하나야.
+
+[글 꼴] shape는 이 독자에게 맞는 글 꼴이야: story(가본 듯이, 겪은 차례대로) 또는 criteria(기준별로, 기준마다 한 줄 평). 가이드가 장단점 정리, 비교, 상세 정보를 말하면 criteria, 방문 후기, 분위기, 감성을 말하면 story야. 그렇게 고르게 한 가이드 문장이 있으면 shape_quote에 글자 그대로 옮겨. 없으면 빈 문자열이야.
+
+[찾는 때] time은 읽을 사람이 지금 갈 곳·지금 살 것을 찾는지(now), 저장해 두고 나중에 쓸지(save)야. 그렇게 본 가이드 문장(예: 예약제 코스, 기념일 상차림)을 time_quote에 글자 그대로 옮겨. 그런 문장이 없으면 빈 문자열이야.
 
 [다시 쓸 때] <fix>가 있으면 앞 답이 코드 검사에 걸린 까닭이야. 그 까닭을 고쳐서 처음부터 다시 내.
 
@@ -80,7 +87,6 @@ FIRST_LOCK = re.compile(r"(?:첫|도입)\s*(?:문단|부분|줄|문장|머리)|�
 COVER_LOCK = re.compile(r"대표\s*(?:사진|이미지)|썸네일|첫\s*(?:번째\s*)?(?:사진|이미지)|메인\s*(?:사진|이미지)")
 ORDER_LOCK = re.compile(r"(?:글|포스팅|본문|원고|리뷰)\s*(?:순서|구성|흐름|차례)|소제목|목차|순서\s*(?:대로|로|는|:)")
 SPONSOR = re.compile(r"협찬|공정위|대가|광고|제공\s*받|지원\s*받|배너")
-SPONSOR_PLACE = re.compile(rules.TOP_WORDS.pattern + "|" + rules.BOTTOM_WORDS.pattern + r"|하단|상단|위치")
 
 LOCK_NOTES = {
     "title": "가이드가 제목을 정했어요. 가이드대로 써요",
@@ -88,8 +94,8 @@ LOCK_NOTES = {
     "cover": "가이드가 대표 사진을 정했어요. 가이드대로 써요",
     "order": "가이드가 글 차례를 정했어요. 가이드대로 써요",
 }
-SPONSOR_NOTE = "가이드가 협찬 자리를 정했어요. 미리보기는 협찬 문구가 차지할 수 있어요"
-FIRST_NOTE = "협찬 문구 바로 다음에 둬요"
+PREVIEW_LINES = 2                         # 검색 결과 미리보기에 보이는 줄 수 (우리 기준)
+SPONSOR_FULL = "협찬 문구가 미리보기 두 줄을 다 차지해요"
 NO_WORDS = "가이드에 키워드가 없어요. 넣고 싶은 키워드를 적어 주세요"
 BLANK_CHECK = "빈칸(○○)은 가서 확인하고 채워 주세요"
 DISCLOSURE_PART = {"part": "협찬 표시", "why": "공정위는 첫 부분에 두라고 안내해요"}
@@ -106,7 +112,8 @@ WHO_WORDS = re.compile(r"\d0\s*대|[이삼사오육칠]십\s*대|10대|십대|�
 DISEASE = re.compile(r"트러블|여드름|뾰루지|아토피|습진|염증|피부염|두드러기|알레르기|탈모|비만|살\s*(?:이\s*)?빠|체중\s*감량|통증|결림"
                      r"|변비|불면|질환|질병|치료|증상|흉터|홍조|가려움")
 # 평가 말: 초안의 CLAIMS에 없는 것만 더해요 ([예시]를 붙여요)
-EVAL = re.compile(r"딱이|딱\s*(?:좋|맞)|제격|안성맞춤|완벽|든든|알차|굿|솔직|[아어해]\s*본(?![가-힣])")
+# "편해요"·"편리해요"도 평가 말이에요 (12/5 실제 AI 미리보기에서 [예시] 없이 나왔어요)
+EVAL = re.compile(r"딱이|딱\s*(?:좋|맞)|제격|안성맞춤|완벽|든든|알차|굿|솔직|[아어해]\s*본(?![가-힣])|편[해하했]|편리")
 # 가이드에 이미 있는 조건 (사진 장수, 글자 수, 키워드, 마감 같은 것)은 "가서 확인할 것"이 아니에요
 GUIDE_RULE = re.compile(r"(?:사진|이미지|동영상|움짤|글자)\s*\d|\d+\s*(?:장|자|개|회|번|초)(?![가-힣])|\d+\s*(?:장|자|개|회|번)\s*(?:이상|이하|넘게|내외)"
                         r"|글자\s*수|분량|키워드|해시태그|태그|지도|링크|문구|협찬|배너|소제목|마감|기한|제출|업로드|발행|포스팅|원고"
@@ -143,7 +150,7 @@ def call_llm(request: dict) -> tuple[dict, dict | None]:
 
 def as_data(text: str) -> str:
     """자료 속의 태그가 우리 태그를 닫고 나오지 못하게 한 칸 띄워요 (프롬프트 주입 막기)."""
-    return re.sub(r"<(/?)\s*(guide|product|keywords|locked|fix)", r"<\1 \2", text, flags=re.IGNORECASE)
+    return re.sub(r"<(/?)\s*(guide|product|keywords|locked|preview|fix)", r"<\1 \2", text, flags=re.IGNORECASE)
 
 
 def squeeze(text: str) -> str:
@@ -181,17 +188,16 @@ def search_words(conditions: dict, keywords: list[str] | None) -> list[dict]:
     return words[:20]
 
 
-def locks(conditions: dict, guide_text: str) -> tuple[dict, bool]:
-    """가이드가 정한 자리 {자리: 까닭 또는 None}와, 가이드가 협찬 자리를 정했는지."""
+def locks(conditions: dict, guide_text: str) -> dict:
+    """가이드가 정한 자리 {자리: 까닭 또는 None}."""
     lines = [ln for ln in guide_text.splitlines() if ln.strip()]
-    sponsor_fixed = any(SPONSOR.search(ln) and SPONSOR_PLACE.search(ln) for ln in lines)
     found = {
         "title": draft.title_fixed_by_guide(conditions) or any(TITLE_LOCK.search(ln) for ln in lines),
         "first": any(FIRST_LOCK.search(ln) and not SPONSOR.search(ln) for ln in lines),
         "cover": any(COVER_LOCK.search(ln) for ln in lines),
         "order": any(ORDER_LOCK.search(ln) for ln in lines),
     }
-    return {k: (LOCK_NOTES[k] if v else None) for k, v in found.items()}, sponsor_fixed
+    return {k: (LOCK_NOTES[k] if v else None) for k, v in found.items()}
 
 
 def in_guide(quote: str, guide_text: str) -> bool:
@@ -214,7 +220,10 @@ class Ctx:
         self.guide = req.get("guide_text") or ""
         self.product = cut(req.get("product_name"), 60)
         self.words = search_words(conditions, req.get("keywords"))
-        self.locked, self.sponsor_fixed = locks(conditions, self.guide)
+        self.locked = locks(conditions, self.guide)
+        # 미리보기 첫 두 줄 (2026-12-05 카티 결정): 협찬 줄은 늘 맨 위예요. 초안과 같은 줄을 코드가 넣고 AI는 나머지 줄만 써요
+        self.sponsor = draft.disclosure_lead(conditions)[0]
+        self.free_lines = max(0, PREVIEW_LINES - len(self.sponsor))
         self.known = "\n".join([self.guide, self.product, *(w["word"] for w in self.words)])
 
     def without_names(self, text: str) -> str:
@@ -230,7 +239,16 @@ class Ctx:
         return draft.blank_regions(text, self.known)
 
 
-SLOT_LOCK = {"title": "title", "first_sentence": "first", "cover_photo": "cover"}
+SLOT_LOCK = {"title": "title", "cover_photo": "cover"}
+
+
+def ai_lines(data: dict, ctx: "Ctx") -> list[str]:
+    """AI가 쓴 미리보기 줄 가운데 쓸 것 (협찬 줄 다음 남은 줄 수만큼). 첫 문단이 잠겼으면 없어요."""
+    if ctx.locked["first"]:
+        return []
+    # AI가 협찬 줄을 따라 쓰거나 바꿔 써도 버려요: 협찬 줄은 코드가 넣은 것 하나뿐이에요 (실제 AI가 자주 그대로 옮겼어요, 2026-12-05)
+    lines = [x for x in data.get("first_lines") or [] if isinstance(x, str) and x.strip() and not draft.SPONSOR_WORDS.search(x)]
+    return lines[: ctx.free_lines]
 
 
 def texts(data: dict, ctx: Ctx) -> list[tuple[str, str]]:
@@ -239,6 +257,7 @@ def texts(data: dict, ctx: Ctx) -> list[tuple[str, str]]:
            for k in ("who", "situation", "when", "wants", "alternative")]
     out += [("reasons", r.get("text") or "") for r in data.get("reasons") or [] if isinstance(r, dict)]
     out += [(k, data.get(k) or "") for k, lock in SLOT_LOCK.items() if not ctx.locked[lock]]
+    out += [("first_lines", x) for x in ai_lines(data, ctx)]
     if not ctx.locked["order"]:
         out += [("order", f"{o.get('part') or ''} {o.get('why') or ''}") for o in data.get("order") or [] if isinstance(o, dict)]
     return [(k, v) for k, v in out if isinstance(v, str)]
@@ -303,8 +322,8 @@ def problems(data: dict, ctx: Ctx) -> list[str]:
         code = bad_words(text, ctx, where.split(".")[-1] in READER_SIDE)
         if code:
             out.append(f"{FACT}{where}에 쓰면 안 되는 말이 있어요 ({code}): 빼고 다시 써 주세요")
-    for where in ("title", "first_sentence"):
-        if not ctx.locked[SLOT_LOCK[where]] and who_guess(data.get(where) or "", ctx):
+    for where, text in [("title", "" if ctx.locked["title"] else data.get("title") or ""), *(("first_lines", x) for x in ai_lines(data, ctx))]:
+        if who_guess(text, ctx):
             out.append(f"{FACT}{where}에 가이드에 없는 나이·성별 말이 있어요: 빼 주세요")
     for r in readers:
         if any(who_guess(r.get(k) or "", ctx) for k in ("who", "situation", "when", "wants")):
@@ -332,7 +351,8 @@ def user_message(ctx: Ctx, fix: list[str] | None = None) -> str:
     parts = [f"<guide>\n{as_data(ctx.guide)}\n</guide>",
              f"<product>\n{as_data(ctx.product) or '(없음)'}\n</product>",
              f"<keywords>\n{as_data(', '.join(w['word'] for w in ctx.words)) or '(없음)'}\n</keywords>",
-             f"<locked>\n{', '.join(locked) or '(없음)'}\n</locked>"]
+             f"<locked>\n{', '.join(locked) or '(없음)'}\n</locked>",
+             "<preview>\n맨 위 협찬 줄(코드가 넣음):\n" + as_data("\n".join(ctx.sponsor)) + f"\n네가 쓸 줄 수: {0 if ctx.locked['first'] else ctx.free_lines}\n</preview>"]
     if fix:
         parts.append("<fix>\n" + as_data("\n".join(f"- {p.lstrip(FACT)}" for p in fix)) + "\n</fix>")
     return "\n\n".join(parts)
@@ -367,6 +387,19 @@ def slot(text: str, ctx: Ctx, lock: str | None, note: str | None = None, mark: b
     return {"text": (EXAMPLE if mark and is_example(ctx.without_names(text)) else "") + text, "locked": False, "source": "guess", "note": note}
 
 
+def preview(data: dict, ctx: Ctx) -> dict:
+    """미리보기 첫 두 줄: 협찬 줄(코드, 가이드 문구 그대로 또는 고정 문구) + AI가 쓴 나머지 줄. 검사에 걸리거나 해요체가 아닌 줄은 빼요."""
+    if ctx.locked["first"]:
+        return {"lines": [], "locked": True, "note": ctx.locked["first"]}
+    lines = [{"text": s[:300], "from": "guide" if s != draft.DISCLOSURE_EXAMPLE else "fixed"} for s in ctx.sponsor]
+    for raw in ai_lines(data, ctx):
+        text = ctx.blank(cut(raw, 80))
+        if text and haeyo(text) and not bad_words(text, ctx) and not who_guess(text, ctx):
+            lines.append({"text": (EXAMPLE if is_example(ctx.without_names(text)) else "") + text, "from": "guess"})
+    note = SPONSOR_FULL if not ctx.free_lines else None if len(lines) == PREVIEW_LINES else "알맞은 둘째 줄을 만들지 못했어요. 직접 써 주세요"
+    return {"lines": lines, "locked": False, "note": note}
+
+
 def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
     """AI 답 → reader-result. 걸린 값은 빼고, 숫자·지역은 비우고, 출처를 달아요."""
     readers = []
@@ -390,12 +423,10 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
         reasons.append({"text": text, "source": "guide" if good else "guess", "quote": cut(q, 300) if good else None})
     reasons = reasons[:3]
 
-    first_note = SPONSOR_NOTE if ctx.sponsor_fixed else FIRST_NOTE
     click = {"title": slot(data.get("title") or "", ctx, ctx.locked["title"], title=True),
-             "first_sentence": slot(data.get("first_sentence") or "", ctx, ctx.locked["first"], first_note),
+             "first_lines": preview(data, ctx),
              "cover_photo": slot("" if draft.PRIVATE_SCENE.search(data.get("cover_photo") or "") else data.get("cover_photo") or "",
-                                 ctx, ctx.locked["cover"], mark=False),
-             "preview": not ctx.sponsor_fixed and not ctx.locked["first"]}
+                                 ctx, ctx.locked["cover"], mark=False)}
     order = []
     if not ctx.locked["order"]:
         for o in data.get("order") or []:
@@ -432,10 +463,17 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
 
     to_check = [ctx.blank(cut(t, 80)) for t in data.get("to_check") or []
                 if isinstance(t, str) and t.strip() and not bad_words(t, ctx) and not GUIDE_RULE.search(t)]
-    result_text = json.dumps([readers, reasons, click, order], ensure_ascii=False)
+    result_text = json.dumps([readers, reasons, click["title"], click["cover_photo"], [x for x in click["first_lines"]["lines"] if x["from"] == "guess"], order],
+                             ensure_ascii=False)
     if BLANK in result_text and BLANK_CHECK not in to_check:
         to_check.append(BLANK_CHECK)
-    return {"version": VERSION, "readers": readers, "reasons": reasons,
+    # PromReader (2026-12-05): 인용은 가이드에 있는 것만 넘겨요. 없으면 글 꼴은 업종 참고값, 찾는 때는 기본값이에요
+    quote = lambda k: cut(data.get(k), 300) if isinstance(data.get(k), str) and in_guide(data[k], ctx.guide) else None
+    cover = click["cover_photo"]["text"] if not click["cover_photo"]["locked"] else None
+    typed = promreader.decide(ctx.conditions, ctx.guide, ctx.product, [w["word"] for w in ctx.words], ctx.locked, data.get("meet"),
+                              reasons[0]["text"] if reasons else "", cover or "",
+                              {"shape": data.get("shape"), "shape_quote": quote("shape_quote"), "time": data.get("time"), "time_quote": quote("time_quote")})
+    return {"version": VERSION, "readers": readers, "reasons": reasons, "promreader": typed,
             "search": {"words": ctx.words, "note": None if ctx.words else NO_WORDS},
             "click": click, "read_to_end": read_to_end,
             "hypothesis": {"sentence": sentence, "links": links, "grade": grade},
