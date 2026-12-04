@@ -596,7 +596,8 @@ async def api_draft(request: Request):
     started = time.perf_counter()
     try:
         made = await _in_thread(ai_draft.make, conditions, req.get("style_card"),
-                                req.get("fix") if fixing else None, req.get("previous") if fixing else None, None, req.get("memo"))
+                                req.get("fix") if fixing else None, req.get("previous") if fixing else None, None, req.get("memo"),
+                                req.get("product_name"))         # 블로거가 확인한 제품 이름 (#142). 기록에 남기지 않아요
     except ai_client.AIError as why:
         log_event("ai_error", route="draft", code=why.code, ai_ms=ms(started))
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None

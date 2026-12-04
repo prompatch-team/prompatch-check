@@ -81,8 +81,9 @@ class DraftApi(ServerCase):
         self.assertEqual(event["memo_chars"], len(REQUEST["memo"]))                              # 메모는 글자 수만 남겨요
         self.assertGreater(event["cost_krw"], 0)
         everything = "\n".join(logs.output)
-        for text in ("라떼", "친절", "모카", "당근케이크", "고소했음", "주차는 불편"):
+        for text in ("라떼", "친절", "모카", "당근케이크", "고소했음", "주차는 불편", REQUEST["product_name"]):      # 제품 이름도 남기지 않아요 (#142)
             self.assertNotIn(text, everything)
+        self.assertIn(f"<product>\n{REQUEST['product_name']}\n</product>", self.calls[0]["messages"][0]["content"])      # 확인한 이름은 AI로 가요
 
     def test_without_a_memo_every_experience_sentence_is_an_example(self):
         """메모를 안 적으면 지금과 같아요: 경험 문장은 모두 [예시]이고, AI에게 <memo>를 보내지 않아요."""
@@ -289,6 +290,23 @@ class TitleApi(ServerCase):
             self.assertIsNone(r.json()["title"], bad)
             self.assertIn("직접 써 주세요", r.json()["note"])
             self.assertNotIn("why", r.json())
+
+    def test_product_name_goes_to_the_ai_but_not_the_logs(self):
+        """제품 이름 칸 (#142): 확인한 이름은 내 글에 없어도 제목에 써도 돼요. 기록에는 남기지 않아요."""
+        sent = []
+
+        def fake(request):
+            sent.append(request)
+            return {"title": "솔빛 베이커리 창가 자리 넓어서 좋았던 후기"}, {"input_tokens": 100, "output_tokens": 20}
+
+        doc = json.loads((ROOT / "contracts" / "conditions.example.json").read_text(encoding="utf-8"))
+        with captured() as logs, mock.patch.object(ai_draft, "call_llm", fake):
+            r = self.post("/api/title", {"conditions": doc, "request": {"version": "0.1", "title": None, "text": self.TEXT, "product_name": "솔빛 베이커리"}})
+        self.assertEqual((r.status_code, r.json()["title"]), (200, "솔빛 베이커리 창가 자리 넓어서 좋았던 후기"), r.text)
+        self.assertIn("<product>\n솔빛 베이커리\n</product>", sent[0]["messages"][0]["content"])
+        self.assertNotIn("솔빛", "\n".join(logs.output))
+        r = self.post("/api/title", {"conditions": doc, "request": {"version": "0.1", "title": None, "text": self.TEXT, "product_name": ""}})
+        self.assertEqual(r.status_code, 422)                                 # 빈 이름은 보내지 않아요 (화면이 칸을 빼요)
 
     def test_ai_ban_and_limit(self):
         doc = json.loads((ROOT / "contracts" / "conditions.example.json").read_text(encoding="utf-8"))
