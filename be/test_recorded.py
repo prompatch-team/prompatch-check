@@ -59,7 +59,7 @@ class Examples(unittest.TestCase):
 class RecordedServer(unittest.TestCase):
     def setUp(self):
         server.limiters = server.new_limiters()
-        self.env = mock.patch.dict(os.environ, {recorded.ENV: "recorded"})
+        self.env = mock.patch.dict(os.environ, {recorded.ENV: "recorded", "PROMPATCH_TEST_KEYS": "0"})       # 열쇠는 be/test_reader_steps.py가 봐요
         self.env.start()
         self.client = TestClient(server.app)
 

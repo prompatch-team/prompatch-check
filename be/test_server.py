@@ -42,6 +42,12 @@ ROOT = Path(__file__).resolve().parent.parent
 needs_screen = unittest.skipUnless((ROOT / "fe" / "index.html").exists(), "화면 파일(fe/)이 아직 없어요")
 needs_server = unittest.skipIf(server is None, "서버 패키지가 없어요 (pip install -r be/requirements.txt)")
 
+
+def keys_off():
+    """시험 기간 열쇠 스위치를 끈 채로 (기본은 켬). 서버를 띄우는 시험이 이것을 써요. 열쇠는 be/test_reader_steps.py가 따로 봐요."""
+    return mock.patch.dict(os.environ, {"PROMPATCH_TEST_KEYS": "0"})
+
+
 @contextlib.contextmanager
 def captured():
     """서버 기록(be/events.py, 표준 출력 JSON 한 줄씩)을 모아요. output은 줄 목록이에요."""
@@ -103,6 +109,9 @@ class ServerCase(unittest.TestCase):
             patcher = mock.patch.object(target, *value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        keys = keys_off()
+        keys.start()
+        self.addCleanup(keys.stop)
         self.addCleanup(self.tmp.cleanup)
         self.client = TestClient(server.app, raise_server_exceptions=False)
 
@@ -497,7 +506,7 @@ class Browser(unittest.TestCase):
                 mock.patch.object(ai_judge, "call_llm", fake_judge), \
                 mock.patch.object(server, "FEEDBACK_FILE", Path(tmp) / "feedback.jsonl"), \
                 mock.patch.object(server, "limiters", server.new_limiters()), \
-                mock.patch.dict(server.STATIC, {"selftest.js": ("selftest.js", "text/javascript; charset=utf-8")}):
+                keys_off(), mock.patch.dict(server.STATIC, {"selftest.js": ("selftest.js", "text/javascript; charset=utf-8")}):
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
                 port = s.getsockname()[1]
