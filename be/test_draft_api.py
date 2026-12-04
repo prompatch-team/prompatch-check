@@ -46,6 +46,25 @@ class DraftApi(ServerCase):
     def draft(self, **more):
         return self.post("/api/draft", {"conditions": DOC, "request": {**REQUEST, **more}})
 
+    def test_reader_goes_to_the_ai_but_not_the_logs(self):
+        """글 방향 추천 (#155): 초안 요청에 실린 reader는 AI로만 가고 기록에 남지 않아요. 모양이 틀리면 422예요."""
+        reader = {"who": "아무도몰라야하는독자", "situation": "점심시간이 짧은", "reasons": ["매일 새로 무친 반찬"], "order": ["반찬 소개"]}
+        self.assertEqual(self.draft(reader=reader).status_code, 200)
+        self.assertNotIn("<reader>", self.calls[-1]["messages"][0]["content"])      # 스위치가 꺼져 있으면 AI로 보내지 않아요
+        self.calls.clear()
+        switch = mock.patch.object(server, "reader_on", lambda: True)
+        switch.start()
+        self.addCleanup(switch.stop)
+        with captured() as logs:
+            r = self.draft(reader=reader)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn("<reader>", self.calls[0]["messages"][0]["content"])
+        self.assertIn("아무도몰라야하는독자", self.calls[0]["messages"][0]["content"])
+        self.assertNotIn("아무도몰라야하는독자", "\n".join(logs.output))
+        self.assertEqual(self.draft(reader={"who": ""}).status_code, 422)
+        self.draft()
+        self.assertNotIn("<reader>", self.calls[-1]["messages"][0]["content"])
+
     def test_returns_the_draft_contract_with_marks_and_a_progress_line(self):
         with captured() as logs:
             r = self.draft()
@@ -290,6 +309,18 @@ class TitleApi(ServerCase):
             self.assertIsNone(r.json()["title"], bad)
             self.assertIn("직접 써 주세요", r.json()["note"])
             self.assertNotIn("why", r.json())
+
+    def test_extract_says_reader_only_when_the_switch_is_on(self):
+        """독자 엔진 스위치 (#155): 꺼져 있으면 가이드 읽기 답이 지금과 같고(reader 칸 없음), 켜면 reader: true가 붙어요."""
+        guide = "지어낸 백반집 체험단 안내\n사진은 10장 이상 올려 주세요.\n"
+        off = self.post("/api/extract", {"guide": guide, "ai": False})
+        with mock.patch.object(server, "reader_on", lambda: True):
+            on = self.post("/api/extract", {"guide": guide, "ai": False})
+        self.assertEqual((off.status_code, on.status_code), (200, 200))
+        self.assertNotIn("reader", off.json())
+        got = on.json()
+        self.assertIs(got.pop("reader"), True)
+        self.assertEqual(got, off.json())
 
     def test_product_name_goes_to_the_ai_but_not_the_logs(self):
         """제품 이름 칸 (#142): 확인한 이름은 내 글에 없어도 제목에 써도 돼요. 기록에는 남기지 않아요."""

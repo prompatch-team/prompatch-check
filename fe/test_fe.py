@@ -1215,7 +1215,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("let memo = '', memoOpen = false;", code)
         self.assertIn("'AI 말투 초안을 만들면 가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 전송돼요. 내 글은 보내지 않아요.'", code)
         self.assertIn("hasMemo() ? '가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 가요.'", code)
-        self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()) })", code)      # 확인한 제품 이름도 실어요 (#142)
+        self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...readerPart() })", code)      # 확인한 제품 이름도 실어요 (#142)
         self.assertIn("forget(all = false) { made = null; error = ''; busy = ''; aiAsk = false; banOk = false; banAck = false; banAsk = false; if (all) { memo = ''; memoOpen = false; } }", code)      # 가이드를 읽어 보관함에 넣어도 메모는 남아요
         self.assertIn("if (typeof Draft === 'object') Draft.forget(true);", read("web.js"))      # 칸 비우기는 메모도 비워요
         self.assertIn("경험 메모를 적었으면 그 메모도", read("privacy.html"))
@@ -1491,7 +1491,7 @@ class AdviceScreen(unittest.TestCase):
         fn = app[app.index("function applySuggest(t, btn) {"):app.index("// \"자리 보기\"")]
         self.assertIn("if (SOURCE || (s.field === 'body' && !plain)) return copyText(s.text, btn, '복사했어요');", fn)    # 확장은 복사만
         self.assertNotIn("chrome.", fn)
-        self.assertIn("adviceGroups(advice, openTip, applySuggest, aiTitle())", app)
+        self.assertIn("adviceGroups(advice, openTip, applySuggest, aiTitle(), aiReader())", app)
         self.assertIn("if (t.kind === 'title_pick') return copyText(s.text, btn, '복사했어요');", fn)    # 제목 추천은 어디서나 복사만 (2026-12-02 밤)
         ai = app[app.index("function aiTitle() {"):app.index("// \"자리 보기\"")]
         self.assertIn("Api.mock", ai)

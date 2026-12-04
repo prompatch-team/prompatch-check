@@ -132,6 +132,8 @@ const Draft = (() => {
   //          product() 제품 이름, setProduct(이름, 저장할지) }
   function view(doc, card, tools) {
     const ban = banned(doc), notice = tools.notice;
+    // 받은 글 방향 추천 (#155): 독자 엔진을 켜고 추천을 받았을 때만 초안 요청에 실어요. 없으면 요청이 지금과 같아요
+    const readerPart = () => { const r = tools.reader && tools.reader(); return r ? { reader: r } : {}; };
     const named = () => !!tools.product().trim();
     const aiOff = () => !!busy || (!ban && !banOk) || !named();
     const sync = () => { const b = document.getElementById('draft-ai'); if (b) b.disabled = aiOff(); };
@@ -150,7 +152,7 @@ const Draft = (() => {
       busy = '가이드에 맞춰 초안을 쓰고 있어요. 조금 걸려요.';
       redraw();
       try {
-        made = { kind: 'ai', draft: await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()) })), polished: false };
+        made = { kind: 'ai', draft: await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...readerPart() })), polished: false };
         tools.event('draft_make');
       } catch (why) {
         error = why.message;
@@ -165,7 +167,7 @@ const Draft = (() => {
       busy = '가이드에 맞게 한 번 더 다듬고 있어요.';
       redraw();
       try {
-        made = { ...made, draft: await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), fix: d0.fix, previous: { title: d0.title, blocks: d0.blocks } })), polished: true };
+        made = { ...made, draft: await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...readerPart(), fix: d0.fix, previous: { title: d0.title, blocks: d0.blocks } })), polished: true };
       } catch (why) {
         error = why.message;                               // 처음 초안은 그대로 보여 줘요
       }
@@ -237,6 +239,7 @@ const Draft = (() => {
         // 금지 캠페인에도 같은 단추 하나예요. 누르면 먼저 경고해요 (2026-12-04 밤. 뼈대 단추는 없앴어요)
         button('AI 말투 초안 만들기', 'primary', makeAi, { id: 'draft-ai', disabled: aiOff() })),
       h('p', { class: 'hint', id: 'draft-ai-help', text: sentLine() }),
+      readerPart().reader ? h('p', { class: 'hint', id: 'draft-reader', text: '받은 글 방향 추천의 읽을 사람·고를 이유·글 차례도 같이 보내요.' }) : null,
       warn,
       ask,
       busy && h('p', { class: 'banner reading', id: 'draft-busy', role: 'status', text: busy }),
