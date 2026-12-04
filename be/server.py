@@ -142,6 +142,12 @@ READER_RETRY = "독자 추천은 잠시 뒤 다시 받아 주세요"
 
 def reader_on() -> bool:
     return os.environ.get(READER_ENV, "").strip() == "1"
+
+
+def with_reader(got: dict) -> dict:
+    """가이드를 읽은 답에 독자 엔진 스위치가 켜졌다는 표시를 붙여요 (#155). 화면은 이 표시가 있을 때만 추천 카드를 보여 줘요.
+    꺼져 있으면 답이 지금과 바이트까지 같아요. 따로 묻는 요청을 두지 않으려고 가이드 읽기 답에 실어요 (웹과 확장 모두 처음에 부르는 길이에요)."""
+    return {**got, "reader": True} if reader_on() else got
 AI_BANNED = "이 캠페인은 가이드가 AI 사용을 막고 있어요. 까닭을 보고 다시 눌러 주세요."      # 첫 문장은 fe/draft.js의 경고와 같아요. 경고를 확인하지 않은 요청에 돌려줘요
 AI_BAN_UNKNOWN = "AI 사용 금지 여부를 확인하지 못했어요. 가이드를 다시 읽어 주세요."      # ai_ban 칸도 가이드 글도 안 왔을 때 (통과시키지 않아요)
 # 개수만 세는 화면 일 (서버 기록의 ui). 여기 없는 이름은 받지 않아요
@@ -429,7 +435,7 @@ async def api_extract(request: Request):
         doc, dropped = ai_extract.build(guide, {"campaign_type": None, "conditions": []}, form=form)
         log_event("rules", rules_ms=ms(started), **condition_counts(doc["conditions"]))
         require_shape("conditions", doc, "조건 목록")
-        return {"conditions": doc, "dropped": dropped, "form": shown_form(form, guide)}
+        return with_reader({"conditions": doc, "dropped": dropped, "form": shown_form(form, guide)})
     if not limiters["extract"].allow(client_ip(request)):
         log_event("limited", route="extract")
         raise Problem(429, "가이드를 너무 자주 읽었어요. 10분쯤 뒤에 다시 해 주세요.")
@@ -447,7 +453,7 @@ async def api_extract(request: Request):
               dropped=ai_extract.drop_counts(dropped))
     require_shape("conditions", doc, "조건 목록")
     # form: 가이드 형식(reviewplace, revu, gangnam, reviewnote, 모르면 null). 화면이 "레뷰 가이드로 읽었어요"처럼 보여 줘요
-    return {"conditions": doc, "dropped": dropped, "form": shown_form(form, guide)}
+    return with_reader({"conditions": doc, "dropped": dropped, "form": shown_form(form, guide)})
 
 
 def recorded_extract(request: Request, guide: str) -> dict:
@@ -608,7 +614,8 @@ async def api_draft(request: Request):
     try:
         made = await _in_thread(ai_draft.make, conditions, req.get("style_card"),
                                 req.get("fix") if fixing else None, req.get("previous") if fixing else None, None, req.get("memo"),
-                                req.get("product_name"))         # 블로거가 확인한 제품 이름 (#142). 기록에 남기지 않아요
+                                req.get("product_name"),         # 블로거가 확인한 제품 이름 (#142). 기록에 남기지 않아요
+                                req.get("reader"))               # 받은 글 방향 추천 (#155). 기록에 남기지 않아요
     except ai_client.AIError as why:
         log_event("ai_error", route="draft", code=why.code, ai_ms=ms(started))
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
