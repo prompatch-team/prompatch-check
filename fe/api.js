@@ -15,6 +15,8 @@ const Api = (() => {
   const SERVER = typeof PROMPATCH_SERVER === 'string' ? PROMPATCH_SERVER : '';
   // 독자 엔진 스위치 (#155): 서버가 켜 두었으면 가이드 읽기 답에 표시가 와요. 따로 묻는 요청은 없어요. 예시 모드에서는 늘 꺼져 있어요
   let readerOn = false;
+  // 시험 기간 이용 열쇠 (2026-12-05): 머리글로만 보내요 (주소에는 넣지 않아요). 서버가 열쇠를 거절하면 locked를 불러요
+  let key = '', locked = null;
 
   // 우리 서버의 /api/ 아래로만 보내요. 주소는 여기 한 곳에서만 만들어요.
   // wait: 기다리는 시간(밀리초). 넘으면 멈추고 사람이 알아들을 말로 알려요
@@ -22,7 +24,7 @@ const Api = (() => {
     let res;
     try {
       res = await fetch(SERVER + '/api/' + path, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { 'X-PromPatch-Key': key } : {}) }, body: JSON.stringify(payload),
         credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.timeout(wait),
       });
     } catch (why) {
@@ -32,7 +34,8 @@ const Api = (() => {
     const data = await res.json().catch(() => ({}));
     // 서버가 생성형 AI 금지로 봤으면 그 까닭(ai_ban)도 같이 와요. 화면이 조건 목록에 받아 적어요
     // status: 화면이 "너무 자주"(429)를 알아보려고 실어요 (세부 항목 점검을 끌 때. 2026-12-04)
-    if (!res.ok) throw Object.assign(new Error(data.error || '서버에서 문제가 생겼어요. 잠시 뒤에 다시 해 주세요.'), { status: res.status }, data.ai_ban ? { ai_ban: data.ai_ban } : {});
+    if (res.status === 403 && data.key === true && path !== 'key' && locked) locked();
+    if (!res.ok) throw Object.assign(new Error(data.error || '서버에서 문제가 생겼어요. 잠시 뒤에 다시 해 주세요.'), { status: res.status, key: data.key === true }, data.ai_ban ? { ai_ban: data.ai_ban } : {});
     return data;
   }
 
@@ -106,7 +109,17 @@ const Api = (() => {
       return post('reader', { conditions: doc, request }, 60000);
     },
 
-    // 단계별 확인 시험 (2026-12-05): 참가 번호가 있고 동의한 블로거만. 참가 번호·단계·한 일만 보내요 (글은 보내지 않아요)
+    // 시험 기간 이용 열쇠: 이 열쇠로 서버에 물어요. 시험 기간이 아니면 { need: false }, 맞으면 { need: true, role }.
+    // 틀리면 Error(key: true)이고 앞의 열쇠로 돌아가요. 서버에 닿지 못한 것 같은 다른 실패에는 넣은 열쇠를 그대로 둬요 (둔 열쇠를 잃지 않게). 예시 모드에는 열쇠가 없어요
+    async useKey(k) {
+      if (!live) return { need: false };
+      const old = key;
+      key = k || '';
+      try { return await post('key', {}, 15000); } catch (why) { if (why.key) key = old; throw why; }
+    },
+    onLocked(fn) { locked = fn; },
+
+    // 단계별 확인 시험 (2026-12-05): 참가 열쇠로 동의한 블로거와 관리자 열쇠만. 단계·한 일만 보내요 (글은 보내지 않아요. 참가 번호는 서버가 열쇠로 알아요)
     async step(payload) {
       if (!live) throw new Error('예시 모드에서는 보낼 수 없어요.');
       return post('reader-step', payload, 15000);

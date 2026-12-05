@@ -310,8 +310,8 @@ function readerShape(t) {
   ];
 }
 const readerFrom = s => h('small', { class: 'from', text: READER_FROM[s] || '' });
-// 단계별 확인 시험 (2026-12-05): 참가 번호가 있는 블로거에게만 카드 묶음마다 "좋아요"와 "다시 만들기"가 생겨요.
-// 번호가 없거나 참여하지 않기로 했으면 steps가 null이라 카드가 전과 같아요. "기타"에는 글칸이 없어요 (글은 받지 않아요)
+// 단계별 확인 시험 (2026-12-05): 시험 기간 이용 열쇠가 있는 블로거에게만 카드 묶음마다 "좋아요"와 "다시 만들기"가 생겨요.
+// 열쇠가 없거나 참여하지 않기로 했으면 steps가 null이라 카드가 전과 같아요. "기타"에는 글칸이 없어요 (글은 받지 않아요)
 const STEP_REASONS = [['fit', '나와 안 맞아요'], ['guide', '가이드와 달라요'], ['plain', '너무 뻔해요'], ['awkward', '말이 어색해요'], ['other', '기타']];
 function stepBar(steps, stage, r, redraw) {
   if (!steps || !steps.on() || r.version !== '0.2') return null;
@@ -319,7 +319,10 @@ function stepBar(steps, stage, r, redraw) {
   const like = button('좋아요', 'quiet', async e => {
     const b = e.currentTarget;
     b.disabled = true;
-    try { await steps.like(stage); msg.textContent = '좋아요를 남겼어요'; } catch (err) { msg.textContent = err.message; b.disabled = false; }
+    try {
+      const got = await steps.like(stage);
+      msg.textContent = got && got.saved === false ? '관리자 열쇠라 남기지 않았어요' : '좋아요를 남겼어요';
+    } catch (err) { msg.textContent = err.message; b.disabled = false; }
   }, { 'data-like': stage });
   if (stage === 'path') return h('div', { class: 'step-bar', 'data-step': stage }, like, msg);        // 검색어는 코드가 정해서 다시 만들 것이 없어요
   const left = steps.left(stage);
@@ -330,7 +333,8 @@ function stepBar(steps, stage, r, redraw) {
       msg.textContent = '다시 만들고 있어요';
       try { redraw(await steps.redo(stage, key), el); } catch (err) { msg.textContent = err.message; }
     }, { 'data-reason': key })));
-  const again = button(`다시 만들기 (남은 ${left}번)`, 'quiet', () => { reasons.hidden = !reasons.hidden; }, { 'data-redo': stage, disabled: left <= 0 });
+  const again = button(left === null ? '다시 만들기' : `다시 만들기 (남은 ${left}번)`, 'quiet', () => { reasons.hidden = !reasons.hidden; },
+    { 'data-redo': stage, disabled: left !== null && left <= 0 });
   return h('div', { class: 'step-bar', 'data-step': stage }, like, again, reasons, msg);
 }
 function stepConsent(steps, redraw, r) {
@@ -340,7 +344,7 @@ function stepConsent(steps, redraw, r) {
     h('p', { text: '단계별 확인 시험에 참여할까요?' }),
     h('p', { class: 'hint', text: '카드마다 좋아요와 다시 만들기를 누를 수 있어요.' }),
     h('p', { class: 'hint', text: '참가 번호, 단계, 누른 일, 고른 까닭, 시각만 남겨요.' }),
-    h('p', { class: 'hint', text: '가이드, 글, AI가 쓴 글은 남기지 않아요.' }),
+    h('p', { class: 'hint', text: '이용 열쇠, 가이드, 글, AI가 쓴 글은 남기지 않아요.' }),
     h('p', { class: 'hint', text: '다시 만들기를 누르면 가이드와 지금 추천이 AI로 가요.' }),
     button('동의하고 참여해요', 'quiet', async e => {
       const el = e.currentTarget;

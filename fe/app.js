@@ -59,7 +59,9 @@ const S = {
   photo: { state: 'idle' }, photoDone: null,
   selected: null,
   campaign: null,                   // 보관함에서 고른(또는 방금 넣은) 캠페인
-  tester: null, testerOk: null,     // 단계별 확인 시험 (2026-12-05): 링크로 받은 참가 번호와 동의(참·거짓, 아직이면 null). 이 기기 안에만 둬요
+  // 시험 기간 이용 열쇠 (2026-12-05): role은 서버가 알려 준 열쇠 종류(admin·tester, 시험 기간이 아니면 null), locked면 열쇠 칸만 보여요.
+  // testerOk는 참가 열쇠의 단계별 확인 시험 동의(참·거짓, 아직이면 null). 열쇠와 동의는 이 기기 안에만 둬요
+  role: null, locked: false, keyMsg: '', testerOk: null,
   reader: null,                     // 글 방향 추천 (독자 엔진, #155): { guide, result }. 보관함 캠페인과 같이 이 기기 안에 둬요 (#162). 서버에는 두지 않아요
   draftStale: false,                // 가이드를 고쳐서 초안 칸을 닫았는지 ("가이드가 바뀌었어요" 한 줄을 보여 줘요)
   onboarded: true,                  // 첫 사용 안내를 닫았는지. 저장소에서 읽기 전에는 보이지 않게 true로 시작해요
@@ -123,7 +125,7 @@ function dueNow() {
 // 첫 사용 안내 (처음 온 사람에게 한 번). "알겠어요"를 누르면 이 기기 안(store.js)에 기억해요. 차례가 있는 일이라 번호를 붙여요
 const ONBOARD_KEY = 'pp.onboarded';
 const SHELF_KEY = 'pp.shelfOpen';                 // 웹: 가운데 보관함 목록 칸을 열어 뒀는지 (화면 설정 하나. 2026-12-02)
-const TESTER_KEY = 'pp.tester', TESTER_OK_KEY = 'pp.testerOk';      // 단계별 확인 시험의 참가 번호와 동의 (2026-12-05)
+const ACCESS_KEY = 'pp.accessKey', TESTER_OK_KEY = 'pp.testerOk';    // 시험 기간 이용 열쇠와 단계별 확인 시험 동의 (2026-12-05)
 const AI_NOTICE_KEY = 'pp.aiNotice';            // 생성형 AI로 초안을 만든다는 안내를 본 적이 있는지 (AI 기본법 사전 안내. 참·거짓 하나만)
 const PHOTO_NOTICE_KEY = 'pp.photoNotice';      // 사진 확인 안내를 본 적이 있는지 (확장에서만. 이미 안내를 닫은 사람에게도 한 번 다시 보여 줘요)
 const PHOTO_NOTICE = '"AI로 확인하기"를 켜면 글 속 사진도 찍어 AI 서비스(Anthropic)로 보내 확인해요. 저장하지 않아요.';
@@ -198,10 +200,54 @@ function render() {
   mode.hidden = !Api.mock;
   mode.textContent = '예시 모드: 지어낸 예시로만 해 볼 수 있어요';
   if (WEBUI) WEBUI.tabs();
-  const view = { input: viewInput, busy: viewBusy, result: viewResult }[S.view];
+  const view = S.locked ? viewKey : { input: viewInput, busy: viewBusy, result: viewResult }[S.view];
   $('main').replaceChildren(...tidy(view()));
   document.body.dataset.view = S.view;
 }
+
+// 시험 기간 이용 열쇠 (2026-12-05): 서버가 시험 기간이라고 하면 처음에 열쇠를 물어요. 맞으면 이 기기(store.js)에 두고 다시 묻지 않아요.
+// 서버가 점검·AI 요청마다 다시 봐요. 화면에서만 막지 않아요. 열쇠가 꺼지면 어느 요청에서든 이 칸으로 돌아와요. 예시 모드에는 없어요
+const KEY_LOCKED = '지금은 시험 기간이라 초대받은 분만 쓸 수 있어요.';
+function viewKey() {
+  const input = h('input', { type: 'text', id: 'access-key', class: 'title-input', autocomplete: 'off', spellcheck: 'false', maxlength: '20',
+    'aria-describedby': 'access-key-help access-key-err' });
+  const err = h('p', { class: 'field-err', id: 'access-key-err', role: 'alert', text: S.keyMsg });
+  const go = async () => {
+    const key = input.value.trim();
+    if (!key) { err.textContent = '받은 이용 열쇠를 적어 주세요.'; input.focus(); return; }
+    try {
+      const got = await Api.useKey(key);
+      await unlock(key, got);
+    } catch (why) {
+      err.textContent = why.key ? '열쇠가 맞지 않아요. 받은 열쇠를 다시 확인해 주세요.' : why.message;
+    }
+  };
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  return [h('section', { class: 'ask-ai key-gate', id: 'key-gate', 'aria-labelledby': 'key-title' },
+    h('p', { class: 'ask-title', id: 'key-title', text: KEY_LOCKED }),
+    h('label', { for: 'access-key', text: '이용 열쇠' }), input,
+    h('p', { class: 'hint', id: 'access-key-help', text: '받은 열쇠를 넣어 주세요. 맞으면 이 기기에 두고 다시 묻지 않아요.' }),
+    err,
+    h('div', { class: 'ask-row' }, button('열쇠 넣기', 'primary', go, { id: 'key-go' })))];
+}
+async function unlock(key, got) {
+  const stored = await Store.get([ACCESS_KEY]);
+  const fresh = stored[ACCESS_KEY] !== key;                       // 새 열쇠면 단계별 확인 시험 동의를 다시 물어요
+  S.role = got.need ? got.role : null;
+  S.locked = false;
+  S.keyMsg = '';
+  if (fresh) S.testerOk = null;
+  await Store.set({ [ACCESS_KEY]: got.need ? key : null, ...(fresh ? { [TESTER_OK_KEY]: null } : {}) });
+  if (S.view === 'busy') S.view = 'input';
+  render();
+}
+Api.onLocked(() => {
+  S.locked = true;
+  S.role = null;
+  S.keyMsg = '이용 열쇠가 더는 맞지 않아요. 받은 열쇠를 다시 넣어 주세요.';
+  if (typeof Store === 'object') Store.set({ [ACCESS_KEY]: null });
+  render();
+});
 
 function show(view, focusId) {
   S.view = view;
@@ -808,23 +854,22 @@ function aiReader() {
     okBox: (id, on) => [Draft.productBox('reader-product', { product: productNow, setProduct }, on), ban() ? null : Draft.banOkBox(id, on)],
     warn: onOk => (ban() && !Draft.banAck() ? Draft.banWarn(S.doc, 'reader-ban-warn', onOk) : null) });
 }
-// 단계별 확인 시험 (2026-12-05): 링크(#tester=번호)로 참가 번호를 받은 블로거만. 처음 한 번 동의를 묻고, 동의해야 단추가 생겨요.
-// 번호가 없거나 참여하지 않기로 했으면 null이라 카드와 요청이 전과 같아요. 다시 만들기는 카드 하나의 단계마다 다섯 번까지예요 (서버도 세요)
+// 단계별 확인 시험 (2026-12-05): 시험 기간 이용 열쇠가 있을 때만. 참가 열쇠는 처음 한 번 동의를 묻고, 동의해야 단추가 생겨요.
+// 관리자 열쇠(팀원)는 묻지 않고 단추가 생기고, 다시 만들기 횟수 제한이 없고 기록도 남지 않아요 (서버가 정해요).
+// 열쇠가 없거나 참여하지 않기로 했으면 null이라 카드와 요청이 전과 같아요. 참가 열쇠의 다시 만들기는 카드 하나의 단계마다 다섯 번까지예요 (서버도 세요)
 // ponytail: 남은 횟수와 카드 값은 화면 메모리에만 둬요. 보관함에서 다시 열면 새 카드로 세요
 const REDO_MAX = 5;
 function readerSteps(guide, base) {
-  if (!S.tester || S.testerOk === false) return null;
+  const admin = S.role === 'admin';
+  if (!S.role || (!admin && S.testerOk === false)) return null;
   const cur = () => (S.reader && S.reader.guide === guide ? S.reader : null);
   return {
-    on: () => S.testerOk === true,
-    asking: () => S.testerOk !== true,
-    left: stage => REDO_MAX - (((cur() || {}).redos || {})[stage] || 0),
-    like: stage => Api.step({ participant: S.tester, action: 'like', stage }),
+    on: () => admin || S.testerOk === true,
+    asking: () => !admin && S.testerOk !== true,
+    left: stage => (admin ? null : REDO_MAX - (((cur() || {}).redos || {})[stage] || 0)),      // 관리자는 null (횟수 없음)
+    like: stage => Api.step({ action: 'like', stage }),
     join: async () => {
-      try { await Api.step({ participant: S.tester, action: 'join' }); } catch (why) {
-        if (why.status === 403) { S.tester = null; await Store.set({ [TESTER_KEY]: null, [TESTER_OK_KEY]: null }); }
-        throw why;
-      }
+      await Api.step({ action: 'join' });
       S.testerOk = true;
       await Store.set({ [TESTER_OK_KEY]: true });
     },
@@ -832,7 +877,7 @@ function readerSteps(guide, base) {
     redo: async (stage, reason) => {
       const c = cur();
       const card = c.card || [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
-      const got = await askAi(Api.reader, { ...base(), version: '0.2', redo: { participant: S.tester, stage, reason, card, keep: c.result } });
+      const got = await askAi(Api.reader, { ...base(), version: '0.3', redo: { stage, reason, card, keep: c.result } });
       S.reader = { ...c, result: got, card, redos: { ...c.redos, [stage]: ((c.redos || {})[stage] || 0) + 1 } };
       if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
       return got;
@@ -1223,16 +1268,16 @@ render();
 if (VAULT) VAULT.load().then(render);                  // 보관함은 저장소에서 읽어 온 뒤에 한 번 더 그려요
 // 첫 사용 안내를 닫은 적이 있는지. 확장에서는 사진 확인 안내를 본 적이 없으면 한 번 다시 보여 줘요
 if (VOICE) VOICE.load();                               // 말투 카드도 저장소에서 읽어요 (그 칸이 스스로 다시 그려요)
-// 단계별 확인 시험의 참가 링크: 번호를 이 기기에 두고 주소에서는 지워요 (새 번호면 동의를 다시 물어요)
-const testerLink = /^#tester=(\d{1,4}-[0-9a-f]{6})$/.exec(location.hash);
-if (testerLink && typeof Store === 'object') {
-  Store.set({ [TESTER_KEY]: testerLink[1], [TESTER_OK_KEY]: null });
-  history.replaceState(null, '', location.pathname + location.search);
-}
-if (typeof Store === 'object') Store.get([ONBOARD_KEY, PHOTO_NOTICE_KEY, AI_NOTICE_KEY, SHELF_KEY, TESTER_KEY, TESTER_OK_KEY]).then(got => {
+if (typeof Store === 'object') Store.get([ONBOARD_KEY, PHOTO_NOTICE_KEY, AI_NOTICE_KEY, SHELF_KEY, ACCESS_KEY, TESTER_OK_KEY]).then(got => {
   S.aiNotice = !!got[AI_NOTICE_KEY];
-  S.tester = testerLink ? testerLink[1] : got[TESTER_KEY] || null;
-  S.testerOk = testerLink ? null : (typeof got[TESTER_OK_KEY] === 'boolean' ? got[TESTER_OK_KEY] : null);
+  S.testerOk = typeof got[TESTER_OK_KEY] === 'boolean' ? got[TESTER_OK_KEY] : null;
+  // 시험 기간인지, 둔 열쇠가 아직 맞는지 서버에 물어요. 열쇠가 필요한데 없거나 틀리면 열쇠 칸만 보여요. 서버에 닿지 못하면 그대로 두고 요청 때 알려요
+  Api.useKey(got[ACCESS_KEY] || '').then(r => { S.role = r.need ? r.role : null; render(); }).catch(why => {
+    if (!why.key) return;
+    S.locked = true;
+    if (got[ACCESS_KEY]) { S.keyMsg = '이용 열쇠가 더는 맞지 않아요. 받은 열쇠를 다시 넣어 주세요.'; Store.set({ [ACCESS_KEY]: null }); }
+    render();
+  });
   if (WEBUI && got[SHELF_KEY] === false) WEBUI.shelf(false);
   S.onboarded = !!got[ONBOARD_KEY] && (!PHOTOS || !!got[PHOTO_NOTICE_KEY]);
   render();

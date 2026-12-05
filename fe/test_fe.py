@@ -1395,7 +1395,7 @@ class WebShell(unittest.TestCase):
         # 서버가 "너무 자주"(429)라고 답하면 체크를 끄고 까닭을 한 줄 (화면만 고쳐요)
         self.assertIn("const tooOften = why => !!why && why.status === 429;", app)
         self.assertIn("if (tooOften(why)) { S.ai = false; S.aiOff = `세부 항목 점검을 껐어요. ${why.message}`; }", app)
-        self.assertIn("{ status: res.status }", read("api.js"))
+        self.assertIn("{ status: res.status, key: data.key === true }", read("api.js"))
         self.assertIn('"세부 항목까지 함께 점검하기"(크롬 확장에서는 "세기 어려운 항목도 AI로 확인하기")', read("privacy.html"))
 
     def test_photo_count_is_typed_by_the_blogger_and_empty_means_unknown(self):
