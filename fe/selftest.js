@@ -471,6 +471,12 @@
         && items().length === 4 && items()[0].startsWith('고칠 것 · 예시 문장이 남아 있음') && !items()[0].includes('우리 기준')
         && items()[3].startsWith('직접 볼 것 · 같은 키워드 반복 없음 · 참고 (우리 기준)')
         && !!$('draft-polish') && !$('draft-shape') && !q('#draft-out #experience'));
+      // 초안 지문 (2026-12-05): 만든 초안은 지문(숫자)만 그 캠페인에 두고, 그 초안을 거의 그대로 넣은 글로는 말투 카드를 쌓지 않아요
+      const camp = S.campaign && PromPatchVault.get(S.campaign), cards = PromPatchVoice.list().length;
+      const posted = ['시험 제목', top, a.replace('[예시] ', ''), b.replace('[예시] ', ''), '주차가 불편했어요.'].join('\n');
+      ok('만든 초안은 지문(숫자)만 그 캠페인에 남고, 그 초안을 거의 그대로 넣은 글로는 말투 카드를 쌓지 않음',
+        !!camp && Array.isArray(camp.aiPrints) && camp.aiPrints.length === 1 && camp.aiPrints[0].length > 0 && camp.aiPrints[0].every(Number.isInteger)
+        && !JSON.stringify(camp.aiPrints).includes('라떼') && await PromPatchVoice.stack(posted, '', '') === false && PromPatchVoice.list().length === cards);
       let copied = '';
       const realClip = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
       try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { copied = t; } } }); } catch { /* 바꿀 수 없는 브라우저 */ }
