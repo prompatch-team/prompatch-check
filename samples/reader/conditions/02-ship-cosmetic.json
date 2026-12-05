@@ -1,0 +1,89 @@
+{
+  "version": "0.4",
+  "guide_id": "02-ship-cosmetic",
+  "platform": null,
+  "campaign_type": "체험",
+  "ai_ban": {
+    "banned": false,
+    "quotes": []
+  },
+  "conditions": [
+    {
+      "id": "c1",
+      "type": "title_keyword",
+      "label": "제목에 '건성 수분크림' 포함",
+      "countable": true,
+      "params": {
+        "keywords": [
+          "건성 수분크림"
+        ],
+        "pick": "any"
+      },
+      "guide_quote": {
+        "text": "제목에 \"건성 수분크림\"을 넣어 주세요.",
+        "start": 94,
+        "end": 116
+      }
+    },
+    {
+      "id": "c2",
+      "type": "photo_count",
+      "label": "사진 8장 이상",
+      "countable": true,
+      "params": {
+        "min": 8
+      },
+      "guide_quote": {
+        "text": "손등에 덜어 바르는 사진, 제형이 보이는 사진을 포함해 사진 8장 이상",
+        "start": 119,
+        "end": 158
+      }
+    },
+    {
+      "id": "c3",
+      "type": "length",
+      "label": "본문 1,000자 이상",
+      "countable": true,
+      "params": {
+        "min": 1000,
+        "count_spaces": null
+      },
+      "guide_quote": {
+        "text": "본문 1,000자 이상",
+        "start": 161,
+        "end": 173
+      }
+    },
+    {
+      "id": "c4",
+      "type": "disclosure",
+      "label": "협찬 받은 사실 표시",
+      "countable": true,
+      "params": {
+        "phrase": null,
+        "position": null
+      },
+      "guide_quote": {
+        "text": "협찬 받은 사실을 꼭 밝혀 주세요.",
+        "start": 176,
+        "end": 195
+      }
+    },
+    {
+      "id": "c5",
+      "type": "banned_terms",
+      "label": "효능 단정 표현 금지",
+      "countable": false,
+      "params": {
+        "terms": [],
+        "category": "효능을 단정하는 표현",
+        "scope": "title_and_body"
+      },
+      "guide_quote": {
+        "text": "효능을 단정하는 표현은 쓰지 말아 주세요.",
+        "start": 198,
+        "end": 221
+      }
+    }
+  ]
+}

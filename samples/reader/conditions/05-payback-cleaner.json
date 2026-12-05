@@ -1,0 +1,92 @@
+{
+  "version": "0.4",
+  "guide_id": "05-payback-cleaner",
+  "platform": null,
+  "campaign_type": "체험",
+  "ai_ban": {
+    "banned": false,
+    "quotes": []
+  },
+  "conditions": [
+    {
+      "id": "c1",
+      "type": "outside_draft",
+      "label": "사고 나서 돌려받는 캠페인",
+      "countable": false,
+      "params": {
+        "what": "사고 나서 돌려받는 캠페인"
+      },
+      "guide_quote": {
+        "text": "바람결 무선 청소기 구매 후 돌려받는 캠페인 (지어낸 가이드)",
+        "start": 0,
+        "end": 34
+      },
+      "source": "rule"
+    },
+    {
+      "id": "c2",
+      "type": "title_keyword",
+      "label": "제목에 키워드 무선 청소기 추천",
+      "countable": true,
+      "params": {
+        "keywords": [
+          "무선 청소기 추천"
+        ],
+        "pick": "any"
+      },
+      "guide_quote": {
+        "text": "제목 키워드: 무선 청소기 추천",
+        "start": 225,
+        "end": 242
+      }
+    },
+    {
+      "id": "c3",
+      "type": "keyword_count",
+      "label": "본문에 가벼운 무선 청소기 2번 이상",
+      "countable": true,
+      "params": {
+        "keywords": [
+          "가벼운 무선 청소기"
+        ],
+        "min": 2,
+        "pick": "any",
+        "scope": "body"
+      },
+      "guide_quote": {
+        "text": "본문 키워드: 가벼운 무선 청소기 2회",
+        "start": 245,
+        "end": 266
+      }
+    },
+    {
+      "id": "c4",
+      "type": "video_count",
+      "label": "먼지통 비우는 장면 동영상 1개 이상",
+      "countable": true,
+      "params": {
+        "min": 1
+      },
+      "guide_quote": {
+        "text": "먼지통 비우는 장면을 동영상으로 넣어 주세요.",
+        "start": 269,
+        "end": 294
+      }
+    },
+    {
+      "id": "c5",
+      "type": "disclosure",
+      "label": "글 맨 위에 대가 제공 문구",
+      "countable": true,
+      "params": {
+        "phrase": null,
+        "position": "top"
+      },
+      "guide_quote": {
+        "text": "글 맨 위에 대가를 받았다는 문구를 넣어 주세요.",
+        "start": 297,
+        "end": 324
+      }
+    }
+  ]
+}

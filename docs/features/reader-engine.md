@@ -34,6 +34,20 @@
 - 카드는 읽을 사람과 고를 이유 두 줄만 먼저 보여요. 화면 말은 `docs/plain-words.md`의 "글 방향 추천 문구" 표를 따라요.
 - 스위치가 꺼져 있으면 화면, 요청, 저장이 전과 같아요.
 
+## 파일 구조 (2026-12-05)
+
+독자 엔진 코드를 단계마다 폴더로 나눴어요. 하는 일은 나누기 전과 같아요.
+
+- `ai/reader.py`: 겉 엔진과 공통 검사예요. 지시를 이어 붙이고, AI를 부르고, 결과를 묶어요. 서버는 여기만 불러요.
+- `ai/promreader.py`, `ai/promreader_names.py`: PromReader(독자 유형)와 글 꼴이에요.
+- `ai/subengines/icp/`: 읽을 사람 (단계 코드 `who`)
+- `ai/subengines/usp/`: 고를 이유 (`why`)
+- `ai/subengines/path/`: 들어오는 길 (`path`). AI 없이 코드만이에요.
+- `ai/subengines/click/`: 제목·미리보기 첫 두 줄·대표 사진 (`click`)
+- `ai/subengines/order/`: 끝까지 읽기·글 구성 (`order`)
+- 폴더마다 `prompt.py`(AI에 주는 지시 조각), `checks.py`(코드 검사와 결과 조각), 테스트, `eval/`(평가 묶음 자리), `README.md`가 있어요. 담당은 `.github/CODEOWNERS`에 있어요.
+- 재기: `python -m ai.subengines <이름>`. AI를 부르지 않고 `samples/reader/`의 지어낸 가이드와 저장한 AI 답으로 돌려요.
+
 ## 관련 자료
 
 - 코드, 테스트, 형식 파일: 없어요
