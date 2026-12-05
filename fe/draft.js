@@ -1,16 +1,18 @@
-// 초안 틀 잡기. 가이드 항목 + (있으면) 말투 카드로 블로거가 고쳐 쓸 초안을 만들어요 (2026-12-02 카티 결정: 메모 칸 없음).
+// 초안. 가이드 항목 + (있으면) 말투 카드로 블로거가 고쳐 쓸 초안을 만들어요 (2026-12-02 카티 결정: 메모 칸 없음).
 //
 // - AI 말투 초안: 서버(ai/draft.py)가 만들어요. 경험·느낌·평가 문장은 블로거가 고쳐 쓸 예시예요. "[예시] "로 시작하고 노란색으로 보여요.
 //   [예시] 표시는 서버의 코드가 붙여요 (가이드 안내 문장과 말투 카드의 인사·마무리만 빼고 모두). 복사한 글에도 남아요.
-// - 가이드에 생성형 AI 금지 항목이 있는 캠페인도 AI 말투 초안을 만들어요. 단추를 누르면 금지로 본 가이드 문장과 함께 먼저 경고하고,
+// - 가이드에 생성형 AI 금지 항목이 있는 캠페인도 AI 말투 초안을 만들어요. 고르면 금지로 본 가이드 문장과 함께 먼저 경고하고,
 //   "알겠습니다"를 눌러야 만들어요 (2026-12-04 밤 카티 결정. 전에는 이런 캠페인에서 AI 없이 만드는 가이드 뼈대를 줬어요).
+// - 2026-12-05 카티 결정: 초안 탭은 없어요. "점검하기"를 누르고 "초안 만들기"를 고르면 확인 창(confirm)이 하나씩 뜬 뒤 만들어요.
+//   이 파일의 view는 만든 초안만 보여 줘요.
 // - 메모가 없거나 모자라면 고쳐 쓸 예시를 [예시]로 표시해 제안하고, 블로거가 자기 경험으로 바꿔 쓰게 해요.
 //   남은 예시 문장은 초안 점검에서 "고칠 것"으로 보여 주고(서버의 p9), 복사할 때도 한 줄 알려요.
 // - 경험 메모 (없어도 돼요, 2026-12-02 저녁 카티 결정): "내 경험·느낌 메모 (선택)" 칸은 접혀 있다가 누르면 펼쳐져요. 적으면 초안이 그 경험을 살려 쓰고,
 //   메모와 맞는 문장은 [예시] 없이 나와요 (맞는지는 서버의 코드가 메모와 대조해서 정해요). 적었을 때만 메모도 AI 서비스로 가요. 안 적으면 지금과 같아요.
 // - 초안과 메모는 저장하지 않아요. 이 화면이 열려 있는 동안만 기억해요.
 // - 네이버 화면에 자동으로 넣지 않아요. 블로거가 복사해서 직접 붙여 넣어요.
-// - AI 기본법 제31조(투명성): AI 말투 초안 단추를 처음 누르면 생성형 AI로 만든다고 먼저 알려요(한 번 보면 기억).
+// - AI 기본법 제31조(투명성): 초안을 처음 만들 때 생성형 AI로 만든다고 먼저 알려요(한 번 보면 기억).
 //   AI가 만든 초안에는 화면에 늘 "AI로 만든 초안이에요"를 붙여요. 복사한 글에는 그 줄을 넣지 않고(2026-12-01 카티 결정: 그대로 올리면
 //   발행 글에 남아요), 복사 단추를 누를 때 "AI로 만든 초안을 복사했어요. 내 경험으로 고쳐 쓴 뒤 올려 주세요."라고 알려요.
 // 상태(S)와 서버를 몰라요. 서버에 보내는 일과 복사, 생성형 AI 안내를 봤는지 기억하는 일은 받은 도구(tools)로만 해요.
@@ -28,8 +30,8 @@ const Draft = (() => {
   const AI_MARK = 'AI로 만든 초안이에요.';
   const AI_COPIED = 'AI로 만든 초안을 복사했어요. 내 경험으로 고쳐 쓴 뒤 올려 주세요.';       // AI 초안을 복사할 때 띄우는 안내
   const examplesLeft = n => `예시 문장이 ${n}곳 남아 있어요. 내 경험으로 바꿔 주세요.`;      // 복사할 때 (be/engine.py의 p9와 같은 말)
-  // 화면이 열려 있는 동안만 기억해요: 만든 초안, 진행 글자, 생성형 AI 안내를 보여 줬는지
-  let made = null, busy = '', error = '', aiAsk = false;
+  // 화면이 열려 있는 동안만 기억해요: 만든 초안, 진행 글자, 실패 까닭
+  let made = null, busy = '', error = '';
   let memo = '', memoOpen = false;     // 적은 경험 메모와 메모 칸을 펼쳤는지 (저장하지 않아요)
   // 가이드 확인 칸 (2026-12-04 카티 결정): AI 금지로 잡히지 않은 캠페인에서도, AI 초안·추천 제목을 만들기 전에 블로거가 가이드를 봤다고 눌러요.
   // 우리 판단이 금지를 놓칠 수 있어서예요. 이 캠페인을 보는 동안만 기억하고 저장하지 않아요 (다른 가이드·캠페인으로 가면 다시 눌러요)
@@ -37,7 +39,8 @@ const Draft = (() => {
   const BAN_OK = '가이드에 AI 사용 금지가 없는지 확인했어요';
   // AI 금지 캠페인의 경고 (2026-12-04 밤 카티 결정): 금지로 잡힌 캠페인도 AI 초안·추천 제목을 막지 않아요. 단추를 누르면 금지로 본 가이드 문장과 함께
   // 먼저 경고하고, "알겠습니다"를 눌러야 만들어요. 누른 것은 이 캠페인을 보는 동안만 기억하고 저장하지 않아요 (다른 가이드·캠페인으로 가면 다시 물어요)
-  let banAck = false, banAsk = false;
+  let banAck = false;
+  let nameOk = false;                  // 이 캠페인에서 제품 이름을 확인했는지 (저장하지 않아요)
   const BAN_WARN = '이 캠페인은 가이드가 AI 사용을 막고 있어요.';
   const BAN_WARN_MORE = 'AI로 만든 글은 가이드에 어긋날 수 있어요. 그래도 만들려면 눌러 주세요.';
   const MEMO_MAX = 1000;               // contracts/draft-request의 memo 한도
@@ -65,13 +68,13 @@ const Draft = (() => {
     return pick ? Array.from(pick).slice(0, PRODUCT_MAX).join('') : '';
   }
   const productPart = name => { const s = String(name || '').trim(); return s ? { product_name: Array.from(s).slice(0, PRODUCT_MAX).join('') } : {}; };
-  // 이름 칸 하나 (초안 칸과 추천 제목 칸이 같이 써요). at: { product() 지금 이름, setProduct(이름, 저장할지) }. 적을 때마다 onChange로 알려서 옆의 AI 단추를 켜고 꺼요
-  function productBox(id, at, onChange) {
+  // 이름 칸 하나 (확인 창 안에 들어가요). at: { product() 지금 이름, setProduct(이름, 저장할지) }. 비우면 창의 확인 단추가 꺼져요
+  function productBox(id, at) {
     const help = h('p', { class: 'hint', id: `${id}-help`, text: at.product().trim() ? PRODUCT_HELP : PRODUCT_NEED });
     const input = h('input', { type: 'text', id, class: 'title-input', autocomplete: 'off', maxlength: String(PRODUCT_MAX),
       placeholder: '가게 이름이나 제품 이름', 'aria-describedby': `${id}-help` });
     input.value = at.product();
-    input.addEventListener('input', () => { at.setProduct(input.value, false); help.textContent = input.value.trim() ? PRODUCT_HELP : PRODUCT_NEED; onChange(); });
+    input.addEventListener('input', () => { at.setProduct(input.value, false); help.textContent = input.value.trim() ? PRODUCT_HELP : PRODUCT_NEED; });
     input.addEventListener('change', () => at.setProduct(input.value, true));
     return h('div', { class: 'need product-name' }, h('label', { for: id, text: '제품·가게 이름' }), input, help);
   }
@@ -112,54 +115,60 @@ const Draft = (() => {
         : b.text)));
   }
 
-  // 금지 캠페인의 경고 하나를 만들어요: 안내, 금지로 본 가이드 문장, "알겠습니다" (초안 칸과 추천 제목 칸이 같이 써요)
-  function banWarn(doc, id, onOk) {
-    return h('div', { class: 'banner', id, role: 'alert' },
-      h('p', { text: BAN_WARN }), h('p', { text: banReason(doc) }), h('p', { text: BAN_WARN_MORE }),
-      button('알겠습니다', 'quiet', () => { banAck = true; onOk(); }, { id: `${id}-ok` }));
+  // 확인 창을 한 번에 하나씩 띄워요 (2026-12-05 카티 결정: 칸이 늘어나는 대신 가운데 뜨는 창으로). 초안·추천 제목·글 방향 추천이 같이 써요.
+  // 1) 제품·가게 이름: 가이드에서 찾은 이름을 채워 두고, 이 캠페인을 보는 동안 한 번만 물어요 (적어야 다음으로 가요)
+  // 2) AI 금지 캠페인이면 금지로 본 가이드 문장과 경고("알겠습니다"), 아니면 "가이드에 AI 사용 금지가 없는지 확인했어요"
+  // 3) notice가 있으면(초안만) 생성형 AI 안내를 처음 한 번. 누른 것은 저장하지 않고 다른 캠페인으로 가면 다시 물어요 (안내를 본 것만 기기에 기억해요)
+  // at: { product() 지금 이름, setProduct(이름, 저장할지) }. 모두 지나면 true, 하나라도 취소하면 false
+  async function confirm(doc, at, notice = null) {
+    const opener = document.activeElement && document.activeElement.id;
+    if (!nameOk) {
+      const ok = await modal({ id: 'product-ask', title: '제품·가게 이름을 확인해 주세요', lines: ['가이드와 다르면 고쳐 주세요.'], opener,
+        body: [productBox('draft-product', at)], ok: { label: '이 이름으로', id: 'product-ok', on: () => !!at.product().trim() } });
+      if (!ok) return false;
+      at.setProduct(at.product(), true);
+      nameOk = true;
+    }
+    if (banned(doc)) {
+      if (!banAck && !await modal({ id: 'ban-warn', title: BAN_WARN, lines: [banReason(doc), BAN_WARN_MORE], opener, ok: { label: '알겠습니다', id: 'ban-warn-ok' } })) return false;
+      banAck = true;
+    } else if (!banOk) {
+      const box = h('input', { type: 'checkbox', id: 'draft-ban-ok' });
+      const ok = await modal({ id: 'ban-ok', title: '가이드를 한 번 봐 주세요', lines: ['AI 사용을 막는 가이드도 있어요.', '우리가 놓칠 수 있어서 직접 봐 주세요.'], opener,
+        body: [h('label', { class: 'opt', for: 'draft-ban-ok' }, box, h('span', { text: BAN_OK }))], ok: { label: '확인', id: 'ban-ok-go', on: () => box.checked } });
+      if (!ok) return false;
+      banOk = true;
+    }
+    if (notice && !notice.seen()) {
+      if (!await modal({ id: 'ai-notice', title: AI_NOTICE, lines: [hasMemo() ? '가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 가요.' : '가이드 항목과 말투 카드가 AI 서비스(Anthropic)로 가요.'],
+        opener, ok: { label: '알겠어요', id: 'ai-notice-ok' } })) return false;
+      await notice.see();
+    }
+    return true;
   }
 
-  // 확인 칸 하나를 만들어요. 누르면 onChange로 알려서 옆의 AI 단추를 켜고 꺼요 (초안 칸과 추천 제목 칸이 같이 써요)
-  function banOkBox(id, onChange) {
-    const box = h('input', { type: 'checkbox', id });
-    box.checked = banOk;
-    box.addEventListener('change', () => { banOk = box.checked; onChange(); });
-    return h('label', { class: 'opt', for: id }, box, h('span', { text: BAN_OK }));
+  // AI 말투 초안: AI를 한 번 불러요. 확인 창(confirm)을 다 지난 뒤에 app.js가 불러요. 가이드 항목 가운데 셀 수 있는 것은 서버의 코드가 채워요
+  // tools: { draft(request) → 초안 결과, event(name), product(), reader() 받은 글 방향 추천, redraw() }
+  const readerPart = tools => { const r = tools.reader && tools.reader(); return r ? { reader: r } : {}; };
+  async function make(card, tools) {
+    error = '';
+    busy = '가이드에 맞춰 초안을 쓰고 있어요. 조금 걸려요.';
+    tools.redraw();
+    try {
+      made = { kind: 'ai', draft: await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...readerPart(tools) })), polished: false };
+      tools.event('draft_make');
+    } catch (why) {
+      error = why.message;
+    }
+    busy = '';
+    tools.redraw();
   }
 
-  // 화면 (웹의 "초안 만들기" 탭, 크롬 확장의 처음 화면)
-  // tools: { copy(text, button, done), draft(request) → 초안 결과, event(name), notice({ seen(), see() } 생성형 AI 안내를 봤는지. 없으면 null), guide(가이드 글),
-  //          product() 제품 이름, setProduct(이름, 저장할지) }
+  // 초안 칸 (2026-12-05): 만든 초안, 만드는 중, 실패만 보여 줘요. 아무것도 없으면 null이라 처음 화면에 칸이 없어요.
+  // tools: make와 같고 + copy(text, button, done), polish를 위해 card
   function view(doc, card, tools) {
-    const ban = banned(doc), notice = tools.notice;
-    // 받은 글 방향 추천 (#155): 독자 엔진을 켜고 추천을 받았을 때만 초안 요청에 실어요. 없으면 요청이 지금과 같아요
-    const readerPart = () => { const r = tools.reader && tools.reader(); return r ? { reader: r } : {}; };
-    const named = () => !!tools.product().trim();
-    const aiOff = () => !!busy || (!ban && !banOk) || !named();
-    const sync = () => { const b = document.getElementById('draft-ai'); if (b) b.disabled = aiOff(); };
-    const redraw = () => { const old = document.getElementById('draft-box'); if (old) { const fresh = view(doc, card, tools); fresh.open = true; old.replaceWith(fresh); } };
-    // AI 말투 초안: AI를 한 번 불러요. 가이드 항목 가운데 셀 수 있는 것은 서버의 코드가 채워요
-    // 생성형 AI 사전 안내(AI 기본법): 처음 누를 때 한 번 보여 주고, 봤다는 것만 이 기기에 기억해요 (기억하는 곳은 받은 도구)
-    const remembers = !!notice;
-    const makeAi = async () => {
-      if (!ban && !banOk) return;                         // 가이드 확인 칸을 누르기 전에는 AI를 부르지 않아요
-      if (!named()) return;                               // 제품 이름을 적기 전에도 부르지 않아요 (#142)
-      if (ban && !banAck) { banAsk = true; error = ''; return redraw(); }      // 금지 캠페인: 경고를 보고 "알겠습니다"를 눌러야 불러요
-      banAsk = false;
-      if (remembers && !notice.seen()) { aiAsk = true; error = ''; return redraw(); }
-      aiAsk = false;
-      error = '';
-      busy = '가이드에 맞춰 초안을 쓰고 있어요. 조금 걸려요.';
-      redraw();
-      try {
-        made = { kind: 'ai', draft: await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...readerPart() })), polished: false };
-        tools.event('draft_make');
-      } catch (why) {
-        error = why.message;
-      }
-      busy = '';
-      redraw();
-    };
+    if (!made && !busy && !error) return null;
+    const redraw = tools.redraw;
     // "더 다듬기": 누를 때만 AI를 한 번 더 불러요 (2026-11-29 카티 결정. 전에는 초안을 만들 때 저절로 불렀어요)
     const polish = async () => {
       const d0 = made.draft;
@@ -167,19 +176,13 @@ const Draft = (() => {
       busy = '가이드에 맞게 한 번 더 다듬고 있어요.';
       redraw();
       try {
-        made = { ...made, draft: await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...readerPart(), fix: d0.fix, previous: { title: d0.title, blocks: d0.blocks } })), polished: true };
+        made = { ...made, draft: await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...readerPart(tools), fix: d0.fix, previous: { title: d0.title, blocks: d0.blocks } })), polished: true };
       } catch (why) {
         error = why.message;                               // 처음 초안은 그대로 보여 줘요
       }
       busy = '';
       redraw();
     };
-    // 처음 누를 때만: 생성형 AI로 만든다고 먼저 알리고, "알겠어요"를 누르면 기억한 뒤 초안을 만들어요
-    const ask = aiAsk && h('div', { class: 'banner', id: 'ai-notice', role: 'status' },
-      h('p', { text: AI_NOTICE }),
-      h('p', { text: hasMemo() ? '가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 가요.' : '가이드 항목과 말투 카드가 AI 서비스(Anthropic)로 가요.' }),
-      button('알겠어요', 'quiet', async () => { await notice.see(); makeAi(); }, { id: 'ai-notice-ok' }));
-    const warn = ban && banAsk && !banAck && banWarn(doc, 'ban-warn', makeAi);
     const d = made && made.draft;
     // 초안을 점검기로 본 결과 (초안 결과의 left): 잘 지킨 것이 아닌 항목만 보여 줘요. 다 됐다는 표시는 쓰지 않아요
     const left = (d && d.left) || [], n = status => left.filter(x => x.status === status).length;
@@ -227,21 +230,9 @@ const Draft = (() => {
         button('더 다듬기', 'quiet', polish, { id: 'draft-polish', disabled: !!busy }),
         h('p', { class: 'hint', text: `가이드와 덜 맞는 곳 ${d.fix.length}가지를 AI가 한 번 더 고쳐요. 누를 때만 초안${hasMemo() ? '과 메모' : ''}가 AI 서비스로 가요.` })) : null,
       h('p', { class: 'hint', text: '[예시] 문장은 내 경험으로 바꾸고, 사진 자리 표시는 사진을 넣은 뒤 지워 주세요. 다 쓰고 "점검하기"로 한 번 더 확인해요.' }));
-    return h('details', { class: 'fold draft-box', id: 'draft-box' },
-      h('summary', { text: ban ? '초안 틀 잡기 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안 틀 잡기' }),     // 펼치기 전에 미리 알려요
-      ban ? h('p', { class: 'banner', id: 'draft-ban', text: BAN_WARN })
-        : h('p', { class: 'hint', text: '가이드에 맞춘 초안을 만들어요. 경험 부분은 [예시]로 채워 둬요. 내 경험으로 바꿔 써 주세요.' }),
-      ban ? h('p', { class: 'hint', id: 'draft-ban-why', text: banReason(doc) }) : null,
-      memoBox(),
-      productBox('draft-product', tools, sync),
-      ban ? null : banOkBox('draft-ban-ok', sync),
-      h('div', { class: 'draft-actions' },
-        // 금지 캠페인에도 같은 단추 하나예요. 누르면 먼저 경고해요 (2026-12-04 밤. 뼈대 단추는 없앴어요)
-        button('AI 말투 초안 만들기', 'primary', makeAi, { id: 'draft-ai', disabled: aiOff() })),
-      h('p', { class: 'hint', id: 'draft-ai-help', text: sentLine() }),
-      readerPart().reader ? h('p', { class: 'hint', id: 'draft-reader', text: '받은 글 방향 추천(읽을 사람·고를 이유·글 꼴)도 같이 보내요.' }) : null,
-      warn,
-      ask,
+    return h('section', { class: 'draft-box', id: 'draft-box', 'aria-labelledby': 'draft-box-title', tabindex: '-1' },
+      h('h2', { id: 'draft-box-title', text: banned(doc) ? '초안 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안' }),
+      readerPart(tools).reader ? h('p', { class: 'hint', id: 'draft-reader', text: '받은 글 방향 추천(읽을 사람·고를 이유·글 꼴)도 같이 보냈어요.' }) : null,
       busy && h('p', { class: 'banner reading', id: 'draft-busy', role: 'status', text: busy }),
       error && h('p', { class: 'field-err', id: 'draft-fail', role: 'alert', text: error }),
       out);
@@ -253,15 +244,18 @@ const Draft = (() => {
       'aria-describedby': 'draft-memo-help', placeholder: '맛있었음, 직원 친절, 주차 불편' });
     area.value = memo;
     area.addEventListener('input', () => { memo = area.value; memoOpen = true; const help = document.getElementById('draft-ai-help'); if (help) help.textContent = sentLine(); });
-    const box = h('details', { class: 'draft-memo', id: 'draft-memo', open: memoOpen },
+    // 2026-12-05: 처음 화면의 접힌 칸이에요. 초안을 만들 때만 써요. 무엇이 AI 서비스로 가는지 한 줄도 여기에 둬요
+    const box = h('details', { class: 'fold draft-memo', id: 'draft-memo', open: memoOpen },
       h('summary', { text: '내 경험·느낌 메모 (선택)' }),
       h('p', { class: 'hint', id: 'draft-memo-help', text: '"맛있었음, 직원 친절, 주차 불편" 정도로 짧게 적어도 돼요. 적은 경험은 [예시] 없이 초안에 살려 써요.' }),
-      area);
+      area,
+      h('p', { class: 'hint', id: 'draft-ai-help', text: sentLine() }));
     box.addEventListener('toggle', () => { memoOpen = box.open; });
     return box;
   }
 
-  return { EXAMPLE_MARK, AI_MARK, AI_COPIED, MEMO_MAX, PRODUCT_MAX, guessProduct, productBox, productPart, banned, banReason, BAN_OK, banOkBox, banOk: () => banOk, BAN_WARN, banWarn, banAck: () => banAck, textOf, progressLine, requestOf, view, memoBox, sentLine,
-    // forget(): 다른 가이드·캠페인으로 가면 초안을 잊어요. 적던 메모는 남겨요 (가이드를 읽어 보관함에 넣을 때도 불려서요). all이면 메모도 비워요 ("칸 비우기")
-    examplesLeft, forget(all = false) { made = null; error = ''; busy = ''; aiAsk = false; banOk = false; banAck = false; banAsk = false; if (all) { memo = ''; memoOpen = false; } } };
+  return { EXAMPLE_MARK, AI_MARK, AI_COPIED, MEMO_MAX, PRODUCT_MAX, guessProduct, productBox, productPart, banned, banReason, BAN_OK, banOk: () => banOk, BAN_WARN,
+    banAck: () => banAck, textOf, progressLine, requestOf, confirm, make, view, memoBox, sentLine, examplesLeft,
+    // forget(): 다른 가이드·캠페인으로 가면 초안과 확인한 것을 잊어요. 적던 메모는 남겨요 (가이드를 읽어 보관함에 넣을 때도 불려서요). all이면 메모도 비워요 ("칸 비우기")
+    forget(all = false) { made = null; error = ''; busy = ''; banOk = false; banAck = false; nameOk = false; if (all) { memo = ''; memoOpen = false; } } };
 })();

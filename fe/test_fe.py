@@ -76,7 +76,7 @@ def run_js(files: tuple[str, ...], expr: str):
     node = shutil.which("node")
     if not node:
         return None
-    code = "\n".join(read(f) for f in files) + f"\nprocess.stdout.write(JSON.stringify({expr}));"
+    code = "\n".join(read(f) for f in files) + f"\nPromise.resolve({expr}).then(v => process.stdout.write(JSON.stringify(v)));"      # 약속(async)도 기다려요
     done = subprocess.run([node, "-"], input=code.encode("utf-8"), capture_output=True, timeout=60)
     if done.returncode:
         raise AssertionError(done.stderr.decode("utf-8", "replace"))
@@ -1089,49 +1089,51 @@ class DraftBox(unittest.TestCase):
             self.assertIn(words, read("privacy.html"), words)                                  # 사전 고지: 생성형 AI를 쓰는 네 곳
 
     def test_one_ai_button_and_the_ban_campaign_warns_first(self):
-        """금지 캠페인도 보통 캠페인도 AI 초안 단추 하나예요. 금지 캠페인의 뼈대 길은 없어요 (2026-12-04 밤 카티 결정).
-        초안 탭의 한 번에 만드는 단추("AI 초안 만들기")도 같은 AI 단추를 눌러요 (WebShell 시험과 화면 자체 시험)."""
+        """금지 캠페인도 보통 캠페인도 초안을 만드는 길은 하나예요. 금지 캠페인의 뼈대 길은 없어요 (2026-12-04 밤 카티 결정).
+        2026-12-05 카티 결정: 초안 탭과 AI 단추는 없어요. "점검하기"에서 "초안 만들기"를 고르면 확인 창(Draft.confirm)을 하나씩 지난 뒤 만들어요."""
         code, web = read("draft.js"), read("web.js")
-        self.assertIn("ban ? '초안 틀 잡기 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안 틀 잡기'", code)      # 펼치기 전에 미리 알려요
-        self.assertIn("button('AI 말투 초안 만들기', 'primary', makeAi, { id: 'draft-ai', disabled: aiOff() })", code)
-        self.assertIn("const aiOff = () => !!busy || (!ban && !banOk) || !named();", code)       # 제품 이름을 적어야 켜져요 (#142)
-        for gone in ("skeleton", "뼈대 만들기", "draft-make", "소제목 자리"):
+        self.assertIn("h('h2', { id: 'draft-box-title', text: banned(doc) ? '초안 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안' }),", code)
+        for gone in ("skeleton", "뼈대 만들기", "draft-make", "소제목 자리", "draft-ai'", "makeAi", "banOkBox", "banWarn("):
             self.assertNotIn(gone, code + web, gone)
         self.confirm_step(code)
         self.warn_step(code)
 
+    def chain(self, code):
+        return code[code.index("async function confirm("):code.index("// AI 말투 초안: AI를 한 번 불러요")]
+
     def warn_step(self, code):
-        """2026-12-04 밤 카티 결정: 금지로 잡힌 캠페인도 AI 초안·추천 제목을 막지 않아요. 단추를 누르면 금지로 본 가이드 문장과 함께 먼저 경고하고,
-        "알겠습니다"를 눌러야 만들어요. 누른 것은 저장하지 않고, 다른 가이드·캠페인으로 가면 다시 물어요."""
+        """2026-12-04 밤 카티 결정: 금지로 잡힌 캠페인도 AI 초안·추천 제목을 막지 않아요. 고르면 금지로 본 가이드 문장과 함께 먼저 경고하고,
+        "알겠습니다"를 눌러야 만들어요. 누른 것은 저장하지 않고, 다른 가이드·캠페인으로 가면 다시 물어요. 2026-12-05부터 가운데 뜨는 창이에요."""
         self.assertIn("const BAN_WARN = '이 캠페인은 가이드가 AI 사용을 막고 있어요.';", code)
-        self.assertIn("h('p', { text: BAN_WARN }), h('p', { text: banReason(doc) }), h('p', { text: BAN_WARN_MORE }),", code)      # 안내와 금지로 본 까닭
-        self.assertIn("button('알겠습니다', 'quiet', () => { banAck = true; onOk(); }, { id: `${id}-ok` })", code)
-        self.assertIn("if (ban && !banAck) { banAsk = true; error = ''; return redraw(); }", code)       # 누르기 전에는 AI를 부르지 않아요
-        self.assertIn("const warn = ban && banAsk && !banAck && banWarn(doc, 'ban-warn', makeAi);", code)
-        self.assertIn("banAck = false; banAsk = false; if (all)", code)                   # forget(): 캠페인마다 다시 물어요
+        chain = self.chain(code)
+        self.assertIn("modal({ id: 'ban-warn', title: BAN_WARN, lines: [banReason(doc), BAN_WARN_MORE], opener, ok: { label: '알겠습니다', id: 'ban-warn-ok' } })", chain)
+        self.assertLess(chain.index("if (banned(doc)) {"), chain.index("} else if (!banOk) {"))     # 금지 캠페인에는 확인 칸 대신 경고
+        self.assertIn("banAck = true;", chain)
+        self.assertIn("banOk = false; banAck = false; nameOk = false; if (all)", code)       # forget(): 캠페인마다 다시 물어요
         for kept_nowhere in ("store.js", "vault.js"):
             self.assertNotIn("banAck", read(kept_nowhere))                                # 저장하지 않아요
         self.assertNotIn("뼈대와 점검만 드려요", code)                                    # 이제 막지 않아요
         app, results = read("app.js"), read("results.js")
-        self.assertIn("warn: onOk => (ban() && !Draft.banAck() ? Draft.banWarn(S.doc, 'title-ban-warn', onOk) : null)", app)
-        self.assertIn("ok: () => named() && (ban() || Draft.banOk()),", app)          # 제품 이름을 적어야 켜져요 (#142)
-        self.assertIn("okBox: (id, on) => [Draft.productBox('title-product', { product: productNow, setProduct }, on), ban() ? null : Draft.banOkBox(id, on)],", app)
-        self.assertIn("warn = onTitle.warn ? onTitle.warn(() => btn.click()) : null;", results)
-        self.assertIn("if (warn) return btn.before(warn);", results)
-        self.assertLess(results.index("if (warn) return btn.before(warn);"), results.index("const got = await onTitle();"))      # 경고가 AI 부르기보다 먼저예요
+        # 추천 제목·글 방향 추천도 같은 확인 창을 써요. 창을 다 지나야 AI를 불러요
+        self.assertIn("const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow, setProduct }, notice);", app)
+        self.assertEqual(app.count("confirm: () => confirmAi()"), 2)
+        self.assertIn("if (onTitle.confirm && !await onTitle.confirm()) return;", results)
+        self.assertLess(results.index("if (onTitle.confirm && !await onTitle.confirm()) return;"), results.index("const got = await onTitle();"))
+        self.assertIn("if (onReader.confirm && !await onReader.confirm()) return;", results)
+        self.assertLess(results.index("if (onReader.confirm && !await onReader.confirm()) return;"), results.index("const got = await onReader();"))
 
     def confirm_step(self, code):
         """2026-12-04 카티 결정: AI 금지로 잡히지 않은 캠페인에서도, 초안·추천 제목을 만들기 전에 블로거가 가이드를 확인했다고 눌러요.
-        금지로 잡힌 캠페인에는 이 칸 대신 경고가 떠요 (warn_step). 눌렀다는 것은 저장하지 않고, 다른 가이드·캠페인으로 가면 잊어요."""
+        금지로 잡힌 캠페인에는 이 칸 대신 경고가 떠요 (warn_step). 눌렀다는 것은 저장하지 않고, 다른 가이드·캠페인으로 가면 잊어요.
+        2026-12-05: 확인 칸은 창 안에 있고, 누르기 전에는 확인 단추가 꺼져 있어요. 제품 이름도 창으로 먼저 물어요 (#142)"""
         self.assertIn("const BAN_OK = '가이드에 AI 사용 금지가 없는지 확인했어요';", code)
-        self.assertIn("if (!ban && !banOk) return;", code)                                # 단추가 꺼져 있어도 한 번 더 막아요
-        self.assertIn("ban ? null : banOkBox('draft-ban-ok',", code)                      # 금지 캠페인에는 확인 칸이 없어요 (경고가 대신해요)
-        self.assertIn("aiAsk = false; banOk = false; banAck = false;", code)              # forget(): 다른 가이드·캠페인이면 다시 눌러요
+        chain = self.chain(code)
+        self.assertIn("ok: { label: '확인', id: 'ban-ok-go', on: () => box.checked } }", chain)      # 누르기 전에는 확인 단추가 꺼져 있어요
+        self.assertIn("const box = h('input', { type: 'checkbox', id: 'draft-ban-ok' });", chain)      # 처음에는 비어 있어요
+        self.assertIn("ok: { label: '이 이름으로', id: 'product-ok', on: () => !!at.product().trim() } }", chain)     # 이름을 적어야 다음으로
+        self.assertLess(chain.index("product-ask"), chain.index("if (banned(doc)) {"))
         self.assertNotIn("banOk", read("store.js"))                                       # 저장하지 않아요
-        app, results = read("app.js"), read("results.js")
-        self.assertIn("{ id: 'title-pick-ask', disabled: !ok() }", results)
-        self.assertIn("onTitle.okBox('title-ban-ok', () => { ask.disabled = !ok(); })", results)
-        self.assertIn("if (!ok()) return;", results)
+        self.assertNotIn("innerHTML", code)
 
     def test_check_result_is_shown_with_the_ai_draft(self):
         """초안을 점검기로 본 결과(초안 결과의 left)를 초안 아래에 같이 보여 줘요. 고칠 것과 직접 볼 것만, 쉬운 말로."""
@@ -1169,25 +1171,61 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
     """2026-12-01에 되살린 말투 카드·초안 틀이 화면에 붙는 모양. 로그인·결제·플랜은 되살리지 않았어요."""
 
     def test_voice_card_reads_own_posts_only_and_keeps_the_card_only(self):
-        """말투 카드: 원문을 서버로 보내거나 저장하지 않아요. 저장하는 것은 카드와 내 블로그 아이디뿐이에요.
-        본인 글 화면 읽기는 확장(chrome.tabs가 있을 때)에서만, 누를 때만, 본인 글일 때만이에요."""
+        """말투 카드: 원문을 서버로 보내거나 저장하지 않아요. 저장하는 것은 쌓인 카드(글 지문·가이드 지문·날·카드)와 합친 카드뿐이에요.
+        2026-12-05 카티 결정: 점검이나 초안을 고를 때 넣은 글로 한 장씩 쌓여요. 발행된 글을 읽던 "지금 보는 내 글 읽기"와 내 블로그 아이디는 없앴어요."""
         code = re.sub(r"//.*", "", read("voice.js"))
-        self.assertEqual(sorted(set(re.findall(r"chrome\.[\w.]+", code))), [
-            "chrome.scripting", "chrome.scripting.executeScript", "chrome.tabs", "chrome.tabs.onActivated.addListener",
-            "chrome.tabs.onUpdated.addListener", "chrome.tabs.query"])
-        for word in ("fetch(", "Api.", "XMLHttpRequest", "sendBeacon", "WebSocket", "innerHTML"):
+        self.assertIsNone(re.search(r"chrome\.", code))                                  # 화면을 읽는 코드가 없어요
+        for word in ("fetch(", "Api.", "XMLHttpRequest", "sendBeacon", "WebSocket", "innerHTML", "executeScript", "pp.me", "grabPost", "voice-agree"):
             self.assertNotIn(word, code, word)
-        self.assertEqual(sorted(re.findall(r"Store\.set\(\{ \[(\w+)\]: ([^}]+?) \}", code)),
-                         [("KEY", "card"), ("KEY", "card"), ("KEY", "null"), ("ME", "{ blogId: id")])
-        grab = code[code.index("function grabPost("):code.index("const PromPatchVoice")]
-        self.assertEqual(sorted(set(re.findall(r"\.(\w+)\(", grab))), ["querySelector"])               # 찾기만 해요
-        self.assertIn("'.se-viewer .se-main-container'", grab)
-        self.assertEqual(code.count("executeScript"), 1)
-        read_here = code[code.index("async function readHere"):code.index("async function make")]
-        self.assertLess(read_here.index("if (!here.can)"), read_here.index("executeScript"))
-        self.assertIn("texts = [];", code[code.index("async function make"):code.index("async function drop")])   # 카드를 만들면 원문을 버려요
-        self.assertIn("if (!TABS) return;", code)                                  # 웹에서는 탭을 보지 않아요
-        self.assertIn("if (!agreed)", code)                                        # 붙여 넣기는 "내가 쓴 글만 넣었어요" 뒤에만
+        self.assertEqual(re.findall(r"Store\.set\(\{([^}]+)\}", code), [" [LIST]: items.length ? items : null, [KEY]: merged "])
+        self.assertIn("const KEY = 'pp.style', LIST = 'pp.voices';", code)
+        self.assertIn("const MAX = 10;", code)
+        stack = code[code.index("async function stack("):code.index("async function drop(")]
+        self.assertIn("const card = Style.card([body], [String(title || '').trim()]);", stack)
+        self.assertIn("items = [{ id, guide: g, at: Calendar.today(), card }, ...items.filter(x => x.id !== id && !(g && x.guide === g))].slice(0, MAX);", stack)
+        self.assertNotIn("text", re.sub(r"bodyOnly\(text\)", "", stack.split("\n", 1)[1]))      # 원문은 카드만 만들고 남기지 않아요
+        self.assertIn("'내 글이 아니면 지워 주세요.'", code)
+        app = read("app.js")
+        self.assertIn("if (VOICE && S.draft.trim()) await VOICE.stack(S.draft, S.extra.title, currentGuide()).catch(() => {});", app)
+        self.assertNotIn("rememberMe", app + (ROOT / "extension" / "panel.js").read_text(encoding="utf-8"))
+
+    def test_stacked_cards_dedupe_cap_and_merge(self):
+        """같은 글이나 같은 가이드면 새로 쌓지 않고 바꿔요. 10장까지만 둬요. 초안은 합친 카드 한 장을 써요 (지어낸 글)."""
+        post = lambda n: f"지어낸 글 {n}번이에요. 오늘 다녀온 곳이 좋았어요! 다음에 또 갈게요 😊"
+        got = run_js(("calendar.js", "reader.js", "style.js", "voice.js"),
+                     "(async () => { const saved = {}; globalThis.Store = { web: true, get: async () => ({}), set: async o => Object.assign(saved, o) };"
+                     " globalThis.document = { getElementById: () => null };"
+                     " const V = PromPatchVoice; await V.load();"
+                     " await V.stack(%s, '', 'g1'); await V.stack(%s, '', 'g1'); const sameGuide = V.list().length;"
+                     " await V.stack(%s, '', 'g2'); await V.stack(%s, '', 'g3'); const same = V.list().length;"
+                     " for (let i = 0; i < 12; i++) await V.stack('다른 글 ' + i + '번이에요. 좋았어요.', '', 'x' + i);"
+                     " const capped = V.list().length; const merged = V.get();"
+                     " await V.drop(V.list()[0].id);"
+                     " return { sameGuide, same, capped, after: V.list().length, merged, keys: Object.keys(saved).sort(),"
+                     " one: Style.merge([V.list()[0].card]), words: JSON.stringify(saved) }; })()"
+                     % tuple(json.dumps(x, ensure_ascii=False) for x in (post(1), post(2), post(3), post(3))))
+        if got is None:
+            self.skipTest("node 없음")
+        self.assertEqual(got["sameGuide"], 1)                  # 같은 가이드로 고쳐서 다시 → 바꿔요
+        self.assertEqual(got["same"], 2)                       # 같은 글 → 바꿔요
+        self.assertEqual(got["capped"], 10)
+        self.assertEqual(got["after"], 9)
+        self.assertEqual(got["keys"], ["pp.style", "pp.voices"])
+        self.assertEqual(got["merged"]["made_from"], 10)
+        self.assertNotIn("지어낸 글", got["words"])            # 저장한 것에 글이 없어요
+        self.assertNotIn("다른 글", got["words"])
+
+    def test_merge_weights_by_sentences(self):
+        a = {"made_from": 1, "sentences": 30, "endings": [{"form": "요", "share": 1}], "tails": [], "sentence_length": {"median": 20},
+             "marks": {"emoji_per_100": 10, "laugh_per_100": 0, "exclaim_per_100": 0, "favorite_emoji": ["😊"]}, "phrases": [], "opening": "", "closing": ""}
+        b = {**a, "sentences": 10, "endings": [{"form": "다", "share": 1}], "sentence_length": {"median": 40}, "marks": {**a["marks"], "emoji_per_100": 50}}
+        got = run_js(("style.js",), "Style.merge(%s)" % json.dumps([a, b], ensure_ascii=False))
+        if got is None:
+            self.skipTest("node 없음")
+        self.assertEqual(got["sentence_length"]["median"], 25)          # (20×30 + 40×10) / 40
+        self.assertEqual(got["marks"]["emoji_per_100"], 20)
+        self.assertEqual(got["endings"], [{"form": "요", "share": 0.75}, {"form": "다", "share": 0.25}])
+        self.assertEqual((got["made_from"], got["sentences"]), (2, 40))
 
     def test_screens_load_the_shared_files_and_nothing_for_login_or_plans(self):
         for page in (read("index.html"), (ROOT / "extension" / "panel.html").read_text(encoding="utf-8")):
@@ -1203,34 +1241,35 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         code = re.sub(r"//.*", "", read("draft.js"))                     # 설명 줄은 빼고 봐요
         for word in ("plan", "login", "로그인", "유료", "무료", "점검 패스", "pass_"):
             self.assertNotIn(word, code, word)
-        make = code[code.index("const makeAi = async"):code.index("const polish = async")]
-        self.assertLess(make.index("if (remembers && !notice.seen())"), make.index("tools.draft("))      # 안내를 보기 전에는 AI를 부르지 않아요
+        make = read("app.js")[read("app.js").index("async function makeDraft()"):]
+        self.assertLess(make.index("if (!await confirmAi(AI_NOTICE_SEEN)) return;"), make.index("await Draft.make("))      # 확인 창과 안내를 지나기 전에는 AI를 부르지 않아요
+        self.assertIn("if (notice && !notice.seen()) {", code)
         self.assertIn("가이드 항목과 말투 카드가 AI 서비스(Anthropic)로 가요.", code)
         self.assertIn("AI 말투 초안을 만들면 가이드 항목과 말투 카드가 AI 서비스(Anthropic)로 전송돼요. 내 글은 보내지 않아요.", code)
         # 경험 메모 칸 (2026-12-02 저녁): 접혀 있다가 누르면 펼쳐져요. 적었을 때만 메모도 간다고 말해요
-        self.assertIn("const box = h('details', { class: 'draft-memo', id: 'draft-memo', open: memoOpen },", code)
+        self.assertIn("const box = h('details', { class: 'fold draft-memo', id: 'draft-memo', open: memoOpen },", code)
         self.assertIn("let memo = '', memoOpen = false;", code)
         self.assertIn("'AI 말투 초안을 만들면 가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 전송돼요. 내 글은 보내지 않아요.'", code)
         self.assertIn("hasMemo() ? '가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 가요.'", code)
-        self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...readerPart() })", code)      # 확인한 제품 이름도 실어요 (#142)
+        self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...readerPart(tools) })", code)      # 확인한 제품 이름도 실어요 (#142)
         app = read("app.js")                                                  # 받은 글 방향 추천은 추천 제목 요청에도 같은 모양으로 실어요 (#162)
         self.assertIn("...(readerForDraft() ? { reader: readerForDraft() } : {}) });", app)
         self.assertIn("...(readerOk(c.reader) ? { reader: c.reader } : {}) };", read("vault.js"))      # 가져오기는 그릴 수 있는 모양만
         self.assertIn("(r.version === '0.1' || r.version === '0.2')", read("vault.js"))      # 옛 추천(0.1)은 PromReader 줄 없이 그려요 (2026-12-05)
         self.assertNotRegex(read("results.js"), "'(가설|성립|임시|못 세움|추정)")                     # 안에서 쓰는 이름은 화면 글자에 없어요
-        self.assertIn("forget(all = false) { made = null; error = ''; busy = ''; aiAsk = false; banOk = false; banAck = false; banAsk = false; if (all) { memo = ''; memoOpen = false; } }", code)      # 가이드를 읽어 보관함에 넣어도 메모는 남아요
+        self.assertIn("forget(all = false) { made = null; error = ''; busy = ''; banOk = false; banAck = false; nameOk = false; if (all) { memo = ''; memoOpen = false; } }", code)      # 가이드를 읽어 보관함에 넣어도 메모는 남아요
         self.assertIn("if (typeof Draft === 'object') Draft.forget(true);", read("web.js"))      # 칸 비우기는 메모도 비워요
         self.assertIn("경험 메모를 적었으면 그 메모도", read("privacy.html"))
         voice = read("voice.js")
         self.assertIn("(협찬 글에는 안 써요)", voice)                              # 내돈내산 같은 제목 습관은 모아도 협찬 글에 안 써요
-        self.assertIn("const made = Style.card(texts, titles);", voice)
+        self.assertIn("const card = Style.card([body], [String(title || '').trim()]);", voice)
         # 예시 문장: 노란색 표시, 복사 글에 "[예시]"가 남고, 남았으면 복사할 때 한 줄 더 알려요
         self.assertIn("p.example ? exampleMark(p.text, words) : p.text", code)
         self.assertIn("return h('mark', { class: 'example', title: EXAMPLE_NOTE }, at.map(s => words.includes(s) ? h('strong', { class: 'keyword', text: s }) : s));", code)
         self.assertIn("const KEYWORD_KEEP = '굵은 글자는 가이드 키워드예요. 바꿔 쓸 때도 남겨 주세요.';", code)      # [예시] 안의 키워드는 굵게, 남겨 달라는 안내 (2026-12-02 저녁)
         self.assertIn("if (d.examples) still.textContent = examplesLeft(d.examples);", code)
         app = read("app.js")
-        self.assertIn("notice: { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } },", app)
+        self.assertIn("const AI_NOTICE_SEEN = { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } };", app)
         self.assertIn("if (typeof Draft === 'object') Draft.forget();", app)                            # 다른 캠페인을 열면 초안을 잊어요
         self.assertNotIn("PLAN", app)
         api = read("api.js")
@@ -1239,12 +1278,13 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
 
     def test_file_and_wipe_carry_the_voice_card_too(self):
         code = read("vault.js")
-        self.assertIn("await Store.set({ [STYLE_KEY]: Style.clean(data.style) });", code)               # 가져온 카드는 한도에 맞게 잘라요
-        self.assertIn("await Store.set({ [KEY]: null, [STYLE_KEY]: null });", code)
-        self.assertIn("const KEY = 'pp.style', ME = 'pp.me';", read("voice.js"))
+        self.assertIn("await Store.set({ [STYLE_KEY]: Style.clean(data.style), [VOICES_KEY]: null });", code)      # 가져온 카드는 한도에 맞게 잘라요
+        self.assertIn("await Store.set({ [KEY]: null, [STYLE_KEY]: null, [VOICES_KEY]: null });", code)          # 쌓인 카드도 지워요
+        self.assertIn("const KEY = 'pp.style', LIST = 'pp.voices';", read("voice.js"))
+        self.assertIn("VOICES_KEY = 'pp.voices'", code)
         self.assertIn("STYLE_KEY = 'pp.style'", code)
         page = read("privacy.html")
-        for line in ("읽은 글과 붙여 넣은 글은 이 기기 밖으로 나가지 않아요.", "만든 초안은 저장하지 않아요.",
+        for line in ("카드를 만드는 데 쓴 글은 우리 서버와 AI 서비스로 보내지 않아요.", "내 글이 아니면 지워 주세요.", "만든 초안은 저장하지 않아요.",
                      "다 쓴 뒤 보관함의 캠페인과 말투 카드를 하나씩 지울 수 있어요.", '크롬 확장에서 "파일로 내보내기"를 누르면'):
             self.assertIn(line, page, line)
 
@@ -1328,18 +1368,17 @@ class WebShell(unittest.TestCase):
         self.assertIn("function shownTips() {\n  const now = new Set(", app.replace("\r\n", "\n"))
 
     def test_draft_area_is_easy_to_find(self):
-        """2026-12-02 카티 결정: 가이드 칸 아래와 결과 화면에 "이 가이드로 초안 틀 잡기". 가이드를 고치면 초안 칸이 말없이 사라지지 않고 한 줄을 남겨요.
-        왼쪽 메뉴는 늘리지 않아요."""
+        """결과 화면에 "이 가이드로 초안 만들기" (웹과 확장 모두, 2026-12-05). 가이드를 고치면 초안 칸이 말없이 사라지지 않고 한 줄을 남겨요.
+        가이드를 아직 읽지 않았으면 보관함 저장과 같은 길로 읽은 뒤에 확인 창을 띄워요. 왼쪽 메뉴는 늘리지 않아요."""
         app, web = read("app.js"), read("web.js")
         self.assertIn("const draftReady = () => !!S.doc && (!!S.campaign || (!!S.readGuide && S.readGuide === currentGuide()));", app)
         self.assertIn("'가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.'", app)
-        self.assertIn("WEBUI ? button('이 가이드로 초안 틀 잡기', 'quiet', () => openDraftArea(), { id: 'draft-go-result' }) : null,", app)
-        opener = app[app.index("async function openDraftArea("):app.index("function askFirst()")]
-        self.assertLess(opener.index("if (draftReady()) return unfold();"), opener.index("await VAULT.save(unfold);"))     # 이미 읽은 가이드면 다시 읽지 않아요
+        self.assertIn("button('이 가이드로 초안 만들기', 'quiet', makeDraft, { id: 'draft-go-result' }),", app)
+        maker = app[app.index("async function makeDraft()"):app.index("// 가이드의 나머지 조건(AI가 읽는 것)을 받아")]
+        self.assertLess(maker.index("if (!draftReady()) {"), maker.index("await VAULT.save("))          # 이미 읽은 가이드면 다시 읽지 않아요
+        self.assertLess(maker.index("await VAULT.save("), maker.index("confirmAi("))
         for word in ("Api.draft", "Api.extract", "Api.judge"):                       # 가이드 읽기는 보관함 저장과 같은 길로만
-            self.assertNotIn(word, opener, word)
-        self.assertIn("h('span', { text: '이 가이드로 초안 틀 잡기' })", web)
-        self.assertIn("guide.addEventListener('input', () => { go.hidden = !guide.value.trim(); });", web)     # 가이드 칸에 글이 있을 때만
+            self.assertNotIn(word, maker, word)
         menu = web[web.index("function side(p)"):web.index("// 가운데: 캠페인 보관함 목록")]
         self.assertEqual(len(re.findall(r"item\('", menu)), 2)                      # 캠페인 보관함, 사용 가이드 (늘리지 않아요. 예시로 해 보기는 뺐어요)
         self.assertNotIn("draft-go", menu)
@@ -1360,34 +1399,52 @@ class WebShell(unittest.TestCase):
         self.assertNotIn("new-campaign", web)
         self.assertIn("button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' })", web)
 
-    def test_tabs_split_check_draft_and_voice(self):
-        """2026-12-02 카티 결정: 점검 카드 위의 탭 "점검하기 | 초안 만들기 | 내 말투". 누른 탭만 보이고, 가이드 칸은 탭끼리 같이 써요.
-        초안 탭의 단추 하나로 가이드 읽기(보관함 저장)와 초안 만들기까지 이어서 해요. "이 가이드로 초안 틀 잡기"는 초안 탭으로 가요."""
-        app, web = read("app.js"), read("web.js")
-        self.assertIn("const PANES = [['check', '점검하기', 'check'], ['draft', '초안 만들기', 'pencil'], ['voice', '내 말투', 'sliders']];", web)
-        self.assertIn("pane === 'draft' ? h('div', { class: 'pair draft-pane', id: 'draft-area' }, guideCard(p, null), h('div', { class: 'draft-side' }, draftStart(p)))", web)
-        self.assertIn(": pane === 'voice' ? h('div', { class: 'voice-pane', id: 'voice-area' }, opened(p.voice))", web)
-        self.assertEqual(web.count("guideCard(p, "), 2)                           # 두 탭이 같은 가이드 칸을 써요 (한 번에 한 탭만 그려요)
-        self.assertIn("const go = () => openDraftArea(() => { const b = $('draft-ai'); if (b) b.click(); });", web)      # 금지 캠페인도 AI 단추라서 경고가 먼저예요 (2026-12-04 밤)
-        opener = app[app.index("async function openDraftArea("):app.index("function askFirst()")]
-        self.assertIn("if (WEBUI) WEBUI.pane('draft');", opener)
-        self.assertIn("if (then) then();", opener)
-        self.assertIn("menuOf(VAULT.files())", web[web.index("function dataPage()"):])      # 가린 데이터 탭의 코드는 그대로예요
+    def test_one_flow_without_tabs(self):
+        """2026-12-05 카티 결정: 점검·초안·말투 탭을 없앴어요. 가이드(꼭)와 내 글(있으면)을 넣고 "점검하기"를 누르면 할 일을 고르는 창이 떠요.
+        내 글이 없으면 점검은 꺼지고 까닭을 한 줄 보여 줘요. 초안은 내 글 없이도 만들 수 있어요."""
+        app, web, css = read("app.js"), read("web.js"), read("web.css")
+        for gone in ("PANES", "pane-", "draftStart", "draft-start", "openDraftArea", "askFirst", "voice-area"):
+            self.assertNotIn(gone, app + web + css, gone)
+        pick = app[app.index("async function choose()"):app.index("// 세부 항목 점검 동의")]
+        self.assertIn("if (!S.guide.trim()) return fail('가이드를 붙여 넣어 주세요.', 'guide');", pick)
+        self.assertIn("{ id: 'choose-check', label: '가이드 지켰는지 점검하기', off: !!why, why: why || '내 글이 가이드 항목을 지켰는지 봐요.' },", pick)
+        self.assertIn("{ id: 'choose-draft', label: '초안 만들기', why: '가이드에 맞춘 초안을 AI로 만들어요.' }] });", pick)
+        self.assertIn("const why = SOURCE ? await readPost() : S.draft.trim() ? '' : '내 글이 없어서 점검은 할 수 없어요. 글을 넣으면 켜져요.';", pick)
+        self.assertIn("onclick: choose }, icon('check')", web)
+        self.assertIn("button('점검하기', 'primary', choose, { id: 'check' })", app)          # 확장 패널도 같아요
+        self.assertIn("p.memo,\n      p.draftBox,\n      p.voice];", web.replace("\r\n", "\n"))     # 점검하기 아래: 메모, 만든 초안, 쌓인 말투 카드
+
+    def test_one_dialog_helper(self):
+        """2026-12-05 카티 결정: 확인은 모두 가운데 뜨는 같은 창이에요. 브라우저의 <dialog>와 showModal()로, 글은 textContent로만 넣어요.
+        옆 패널(360px)에서도 잘리지 않게 화면 너비 안에 두고 창 안에서 내려요."""
+        results, css = read("results.js"), read("style.css")
+        helper = results[results.index("function modal("):results.index("const STATUS = {")]
+        self.assertIn("dlg.showModal();", helper)
+        self.assertIn("dlg.addEventListener('cancel', e => { if (!cancel) e.preventDefault(); });", helper)      # 열쇠 창만 Esc가 없어요
+        self.assertIn("if (el && !document.querySelector('dialog.modal[open]')) el.focus({ preventScroll: true });", helper)
+        self.assertIn("dlg.addEventListener('close', end);", helper)      # 연 단추로 초점을 돌려줘요
+        self.assertNotIn("innerHTML", helper)
+        self.assertIn("dialog.modal { width: min(480px, calc(100vw - 2rem)); max-width: calc(100vw - 2rem); max-height: calc(100vh - 2rem); overflow: auto;", css)
+        app = read("app.js")
+        self.assertEqual(len(re.findall(r"\bmodal\(\{ id: '(choose|ask-ai|key-gate)'", app)), 3)
+        self.assertEqual(len(re.findall(r"modal\(\{ id: '(product-ask|ban-warn|ban-ok|ai-notice)'", read("draft.js"))), 4)
+        self.assertNotIn("viewKey", app)
+        self.assertIn("return modal({ id: 'key-gate', title: KEY_LOCKED, cancel: null, opener: 'main',", app)
 
     def test_ai_switch_keeps_saying_what_is_sent(self):
         """"세부 항목까지 함께 점검하기"는 내 글을 AI 서비스로 보내는 체크예요. 무엇이 가는지 체크 옆에 꼭 적어요. 웹에서는 글만 가요 (사진은 확장에서만).
-        2026-12-04 카티 결정: 점검하기를 누르면 먼저 묻는 칸으로 옮겼어요. 기본은 켬이고, 금지 경고와는 상관없어요. 예시 모드는 묻지 않아요."""
+        2026-12-04 카티 결정: 점검하기를 누르면 먼저 묻는 칸으로 옮겼어요. 기본은 켬이고, 금지 경고와는 상관없어요. 예시 모드는 묻지 않아요.
+        2026-12-05: "가이드 지켰는지 점검하기"를 고르면 뜨는 가운데 창이에요."""
         app, web = read("app.js"), read("web.js")
-        box = app[app.index("function askFirst()"):app.index("// 가이드의 나머지 조건(AI가 읽는 것)을 받아")]
+        box = app[app.index("async function askCheck()"):app.index("// 말투 카드 쌓기")]
         self.assertIn("h('strong', { text: WEBUI ? '세부 항목까지 함께 점검하기' : '세기 어려운 항목도 AI로 확인하기' })", box)
         self.assertIn(": '세기 어려운 항목을 AI로 확인해요. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.';", box)     # 웹: 사진을 말하지 않아요
         self.assertIn("const help = PHOTOS ? '켜면 내 글과 글 속 사진이", box)                                                  # 확장: 사진도 간다고 적어요
-        self.assertIn("if (Api.mock) return start();", box)
-        self.assertIn("button('점검 시작', 'primary', () => { S.asking = false; start(); }, { id: 'check-go' })", box)
+        self.assertIn("if (!Api.mock) {", box)
+        self.assertIn("ok: { label: '점검 시작', id: 'check-go' } });", box)
+        self.assertLess(box.index("if (!ok) return;"), box.index("return start();"))
         self.assertNotIn("ban", box.lower())                                                 # 금지 경고와는 상관없어요
-        self.assertIn("ai: true, asking: false, aiOff: '',", app)                             # 기본은 켬
-        self.assertIn("onclick: askFirst }, icon('check')", web)
-        self.assertIn("button('점검하기', 'primary', askFirst, { id: 'check' }),", app)       # 확장 패널도 같아요
+        self.assertIn("ai: true, aiOff: '',", app)                                            # 기본은 켬
         self.assertNotIn("p.useAi", web)
         # 서버가 "너무 자주"(429)라고 답하면 체크를 끄고 까닭을 한 줄 (화면만 고쳐요)
         self.assertIn("const tooOften = why => !!why && why.status === 429;", app)

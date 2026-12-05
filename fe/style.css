@@ -230,13 +230,24 @@ input.title-input:focus { background: var(--c-surface); }
 .opt { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-2) 0; cursor: pointer; }
 .opt input { width: 20px; height: 20px; margin: 3px 0 0; flex: none; accent-color: var(--c-brand); }
 .opt em { color: var(--c-text-2); font-style: normal; }
-.go .use-ai { font-size: var(--t-sm); max-width: 32em; }
 .samples { margin-top: var(--s-4); }
-/* 점검하기를 누르면 먼저 묻는 칸 (2026-12-04): 세부 항목 점검을 고르고 점검 시작 */
-.ask-ai { flex-basis: 100%; display: grid; gap: var(--s-3); max-width: 40em; padding: var(--s-4); border: 1px solid var(--c-line, #ddd); border-radius: 12px; }
-.ask-ai .ask-title { margin: 0; font-weight: 700; }
-.ask-ai .use-ai { font-size: var(--t-sm); }
-.ask-ai .ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-5); }
+/* 가운데 뜨는 확인 창 (2026-12-05, results.js의 modal): 할 일 고르기, 세부 항목 점검 동의, 제품 이름, AI 금지 경고, 가이드 확인, 열쇠.
+   좁은 옆 패널(360px)에서도 잘리지 않게 화면 너비 안에 두고, 길면 창 안에서 내려요. 닫혀 있으면 브라우저가 숨겨요 (display를 정하지 않아요) */
+dialog.modal { width: min(480px, calc(100vw - 2rem)); max-width: calc(100vw - 2rem); max-height: calc(100vh - 2rem); overflow: auto; margin: auto;
+  padding: var(--s-5); border: 1px solid var(--c-line); border-radius: var(--r-md); background: var(--c-bg); color: var(--c-text); box-sizing: border-box; }
+dialog.modal::backdrop { background: rgba(27, 35, 51, .55); }
+dialog.modal[open] { display: grid; gap: var(--s-3); }
+dialog.modal h2 { font-size: var(--t-lg); }
+dialog.modal .hint { margin: 0; }
+dialog.modal .opt { font-size: var(--t-sm); }
+dialog.modal .need { display: grid; gap: var(--s-1); }
+dialog.modal .title-input { width: 100%; box-sizing: border-box; min-height: 44px; padding: var(--s-2) var(--s-3); border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); background: var(--c-field); }
+dialog.modal .title-input:focus { border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-wash); outline: none; }
+.modal-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-top: var(--s-2); }
+.modal-choices { display: grid; gap: var(--s-3); }
+.modal-choice-row { display: grid; gap: var(--s-1); }
+.modal-choice { width: 100%; min-height: 52px; justify-content: flex-start; text-align: left; }
+.modal-choice:disabled { opacity: .55; cursor: not-allowed; }
 .sample-list { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }
 .sample-list .quiet { background: var(--c-sunken); border-color: var(--c-line); font-weight: 400; }
 .sample-list .quiet:hover { background: var(--c-surface); border-color: var(--c-line-strong); }
@@ -567,22 +578,16 @@ sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-heig
 /* ── 말투 카드·초안 틀 (웹과 확장 같이 써요. 2026-12-01에 되살림) ── */
 /* 내 말투 카드 */
 .voice { margin-bottom: var(--s-4); }
-.voice-add { margin-top: var(--s-3); display: grid; gap: var(--s-2); justify-items: start; }
-.voice-paste { min-height: 72px; width: 100%; }
 .voice .hint:empty, #draft-copied:empty, #draft-copied-examples:empty { display: none; }
-/* 말투 카드 (2026-12-02): 붙여 넣는 칸이 맨 위, 카드는 갈래별 칩으로 */
-.voice-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+/* 말투 카드 (2026-12-02, 2026-12-05 쌓이는 목록): 쌓인 카드 목록이 맨 위, 합친 카드는 갈래별 칩으로 */
 .voice-card { margin-top: var(--s-4); padding: var(--s-4); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); display: grid; gap: var(--s-3); }
-.voice-card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--s-2); }
-.voice-card-head h3 { font-size: var(--t-md); }
-.voice-card-tools { display: flex; gap: var(--s-3); font-size: var(--t-sm); }
+.voice-card h3 { font-size: var(--t-md); }
 .voice-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s-3); }
 .voice-group { padding: var(--s-3); background: var(--c-sunken); border-radius: var(--r-sm); min-width: 0; }
 .voice-group-name { font-size: var(--t-sm); font-weight: 700; margin-bottom: var(--s-2); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); margin: 0; padding: 0; list-style: none; }
 .chip { padding: 2px var(--s-2); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 999px; font-size: var(--t-sm); overflow-wrap: anywhere; }
-.voice-about { margin-top: var(--s-3); }
-.voice-more > summary, .voice-fix > summary { color: var(--c-text-2); min-height: 44px; display: inline-flex; align-items: center; width: max-content; }
+.voice-more > summary { color: var(--c-text-2); min-height: 44px; display: inline-flex; align-items: center; width: max-content; }
 /* 초안의 경험 메모 칸 (접혀 있다가 누르면 펼쳐져요) */
 .draft-memo { margin-top: var(--s-3); width: 100%; }
 .draft-memo > summary { color: var(--c-text-2); min-height: 44px; display: inline-flex; align-items: center; width: max-content; font-weight: 700; }
@@ -603,7 +608,19 @@ mark.example { background: #FFE98A; color: inherit; padding: 0 2px; border-radiu
 .draft-left { margin: var(--s-2) 0; padding-left: var(--s-4); display: grid; gap: var(--s-2); }
 .draft-text mark.example strong.keyword { font-weight: 700; }
 
-/* 결과 화면 세 묶음 (2026-12-02 밤): 가이드 점검 / 조언(검색에 잘 뜨게 · 더 많이 눌리게) */
+/* 결과 화면 차례 (2026-12-05): 고칠 것 → 직접 볼 것(한 줄로 접힘) → 추천(글 방향, 조언 두 묶음) → 잘 지킨 것 */
+.look-fold > summary, .recommend > h2 { font-size: var(--t-md); font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.look-fold[open] > summary { margin-bottom: var(--s-2); }
+.recommend .advice { margin-top: var(--s-3); padding-top: var(--s-2); border-top: 1px solid var(--c-line); }
+.recommend .advice > summary { font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.card-fold > summary { display: flex; align-items: flex-start; }
+.card-fold > summary::before { margin-top: .6em; flex: none; }
+.card-fold > summary .card-main { flex: 1; min-width: 0; }
+.card-fold[open] > summary { margin-bottom: var(--s-2); }
+.card-extra { display: grid; gap: var(--s-1); margin-bottom: var(--s-2); }
+.voice-list { margin: var(--s-2) 0; padding: 0; list-style: none; display: grid; gap: var(--s-1); }
+.voice-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3);
+  background: var(--c-sunken); border-radius: var(--r-sm); font-size: var(--t-sm); }
 .suggest { margin-top: var(--s-2); padding: var(--s-2) var(--s-3); background: var(--c-surface); border: 1px dashed var(--c-line-strong); border-radius: var(--r-sm); }
 .suggest .hint { margin: 0; font-size: var(--t-xs); }
 .suggest-text { margin: var(--s-1) 0; font-size: var(--t-sm); }
@@ -616,8 +633,6 @@ mark.example { background: #FFE98A; color: inherit; padding: 0 2px; border-radiu
 .reader-lead { margin: 0 0 var(--s-1); }
 .reader-more > summary { font-size: var(--t-sm); color: var(--c-text-2); cursor: pointer; }
 .advice-more > summary { font-size: var(--t-sm); color: var(--c-text-2); cursor: pointer; }
-.bundle { margin: 0 0 var(--s-3); font-size: var(--t-sm); font-weight: 700; color: var(--c-text-2); letter-spacing: .02em; }
-#bundle-advice { margin-top: var(--s-6); padding-top: var(--s-4); border-top: 2px solid var(--c-line-strong); }
 .advice .general { margin-top: var(--s-2); }
 .tag.grade-tag { margin: 0 var(--s-2) 0 0; font-size: var(--t-xs, .75rem); color: var(--c-text-2); background: transparent; }
 .kw-table { width: 100%; border-collapse: collapse; margin: var(--s-2) 0; font-size: var(--t-sm); }

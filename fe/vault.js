@@ -18,7 +18,7 @@ const PromPatchVault = (() => {
   const MAIN = ['keyword_count', 'title_keyword', 'length', 'photo_count', 'video_count', 'hashtag', 'link', 'map'];   // 목록에 먼저 보여 줄 항목
   let items = {};                     // id → 캠페인
   let name = '', note = '', fileNote = '', busy = false;
-  const BACKUP = 'prompatch-backup', STYLE_KEY = 'pp.style';     // 내보낸 파일의 표시, 말투 카드 자리 (voice.js의 KEY와 같아요)
+  const BACKUP = 'prompatch-backup', STYLE_KEY = 'pp.style', VOICES_KEY = 'pp.voices';     // 내보낸 파일의 표시, 합친 말투 카드와 쌓인 카드 자리 (voice.js의 KEY·LIST와 같아요)
   const MAX_FILE = 5 * 1024 * 1024;
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -52,7 +52,7 @@ const PromPatchVault = (() => {
     return c.id;
   }
 
-  // "보관함에 넣기": 글 없이 가이드만 읽어서 넣어요. done: 넣고 그 캠페인을 연 뒤에 할 일 (웹의 "이 가이드로 초안 틀 잡기")
+  // "보관함에 넣기": 글 없이 가이드만 읽어서 넣어요. done: 넣고 그 캠페인을 연 뒤에 할 일 ("초안 만들기"를 고르면 확인 창으로 이어요)
   async function put(done) {
     const guide = currentGuide();
     if (!guide.trim()) { note = '가이드를 붙여 넣어 주세요.'; return render(); }
@@ -119,7 +119,7 @@ const PromPatchVault = (() => {
     await load();
     let style = false;
     if (data.style && typeof data.style === 'object' && typeof Style === 'object') {
-      await Store.set({ [STYLE_KEY]: Style.clean(data.style) });
+      await Store.set({ [STYLE_KEY]: Style.clean(data.style), [VOICES_KEY]: null });      // 쌓인 카드 대신 가져온 카드 한 장으로 시작해요
       style = true;
       if (typeof PromPatchVoice === 'object') await PromPatchVoice.load();
     }
@@ -135,7 +135,7 @@ const PromPatchVault = (() => {
   async function wipe() {
     const ids = Object.keys(items);
     items = {};
-    await Store.set({ [KEY]: null, [STYLE_KEY]: null });     // 빈 목록도 남기지 않고 지워요
+    await Store.set({ [KEY]: null, [STYLE_KEY]: null, [VOICES_KEY]: null });     // 빈 목록도 남기지 않고 지워요 (쌓인 말투 카드도)
     if (typeof PromPatchVoice === 'object') await PromPatchVoice.load();
     fileNote = '모두 지웠어요.';
     for (const id of ids) forgetSaved(id);

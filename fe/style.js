@@ -270,5 +270,41 @@ const Style = (() => {
         phrases, opening, closing, title: titleHabits(titles, texts), tags: tagHabits(texts),
       });
     },
+
+    // 쌓인 카드 여러 장 → 초안에 쓸 카드 하나 (2026-12-05). 카드는 글 하나에 한 장씩이라, 숫자는 문장 수로 가중 평균하고 어미 비율은 합쳐요.
+    // cards: 쌓인 차례 (맨 앞이 가장 최근). 글자를 보지 않고 카드만 봐요.
+    // ponytail: 문장 길이·문단·사진 사이는 카드마다의 가운데 값을 평균해서 진짜 가운데 값과 조금 달라요. 자주 쓰는 표현·인사·마무리는
+    //   두 글 이상에 나와야 잡혀서 글 하나짜리 카드에는 없어요. 카드 절반 이상에 같은 것이 있을 때만 남아요. 제목·태그 습관은 가장 최근 카드의 것이에요
+    merge(cards) {
+      const list = (cards || []).filter(Boolean);
+      if (list.length < 2) return list.length ? clean(list[0]) : null;
+      const w = list.map(c => Math.max(1, Number(c.sentences) || 0)), total = w.reduce((a, b) => a + b, 0);
+      const avg = get => {
+        let s = 0, n = 0;
+        list.forEach((c, i) => { const v = get(c); if (v != null && Number.isFinite(Number(v))) { s += Number(v) * w[i]; n += w[i]; } });
+        return n ? Math.round(s / n) : null;
+      };
+      const forms = (key, max) => {
+        const out = {};
+        list.forEach((c, i) => (c[key] || []).forEach(e => { out[e.form] = (out[e.form] || 0) + (Number(e.share) || 0) * w[i]; }));
+        return Object.entries(out).map(([form, s]) => ({ form, share: Math.round((s / total) * 100) / 100 })).sort((a, b) => b.share - a.share).slice(0, max);
+      };
+      const counted = values => { const n = {}; for (const v of values.filter(Boolean)) n[v] = (n[v] || 0) + 1; return n; };
+      const rank = values => { const n = counted(values); return Object.keys(n).sort((a, b) => n[b] - n[a]); };
+      const often = values => { const n = counted(values); return rank(values).filter(v => n[v] >= Math.ceil(list.length / 2)); };
+      const mark = key => avg(c => (c.marks || {})[key]);
+      return clean({
+        made_from: list.reduce((n, c) => n + (Number(c.made_from) || 0), 0), sentences: list.reduce((n, c) => n + (Number(c.sentences) || 0), 0),
+        endings: forms('endings', ENDINGS), tails: forms('tails', TAILS),
+        sentence_length: { median: avg(c => (c.sentence_length || {}).median) },
+        paragraph: { sentences_median: avg(c => (c.paragraph || {}).sentences_median) },
+        between_photos: { chars_median: avg(c => (c.between_photos || {}).chars_median) },
+        marks: { emoji_per_100: mark('emoji_per_100'), laugh_per_100: mark('laugh_per_100'), exclaim_per_100: mark('exclaim_per_100'),
+          tilde_per_100: mark('tilde_per_100'), cry_per_100: mark('cry_per_100'), favorite_emoji: rank(list.flatMap(c => (c.marks || {}).favorite_emoji || [])),
+          period_per_100: mark('period_per_100'), emoji_body_per_100: mark('emoji_body_per_100') },
+        phrases: often(list.flatMap(c => c.phrases || [])), opening: often(list.map(c => c.opening))[0] || '', closing: often(list.map(c => c.closing))[0] || '',
+        title: (list.find(c => c.title) || {}).title, tags: (list.find(c => c.tags) || {}).tags,
+      });
+    },
   };
 })();

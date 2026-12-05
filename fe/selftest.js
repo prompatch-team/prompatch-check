@@ -26,15 +26,30 @@
     render();
     await wait();
   };
-  // 서버 모드: 점검하기를 누르면 먼저 묻는 칸이 뜨고, "점검 시작"으로 점검해요 (예시 모드는 묻지 않고 바로 점검해요)
-  const go = () => { $('check').click(); if ($('check-go')) $('check-go').click(); };
+  // 점검하기 → 고르는 창에서 "가이드 지켰는지 점검하기" → (서버 모드) 동의 창의 "점검 시작" (2026-12-05). 예시 모드는 동의 창 없이 바로 점검해요
+  // 창이 닫힌 뒤에 이어져서(close 이벤트) 조금 기다려요. 점검 중 화면을 거쳤는지는 views에 남겨요
+  const views = [];
+  const realShow = window.show;
+  window.show = (view, focusId) => { views.push(view); const out = realShow(view, focusId); if (view === 'busy') views.live = $('busy') && $('busy').getAttribute('aria-live'); return out; };
+  // 서버 모드: 고르는 창에서 점검을 골라 동의 창(세부 항목 점검)까지 열어요
+  const openConsent = async () => { views.length = 0; $('check').click(); await wait(); $('choose-check').click(); await until(() => !!$('use-ai')); };
+  // 고르는 창에서 "초안 만들기"
+  const pickDraft = async () => { $('check').click(); await until(() => !!$('choose-draft')); $('choose-draft').click(); await settle(); };
+  const pressCheck = async () => {
+    views.length = 0;
+    $('check').click();
+    await wait();
+    if ($('choose-check') && !$('choose-check').disabled) $('choose-check').click();
+    await settle();
+    if ($('check-go')) { $('check-go').click(); await settle(); }
+  };
+  const go = pressCheck;
   // 가이드의 나머지(AI 몫)까지 다 읽을 때까지 기다려요 (예시 모드는 60ms쯤 걸리는 것처럼 흉내 내요)
   const ready = async () => { for (let i = 0; i < 300 && (S.view !== 'result' || S.aiState === 'reading' || S.checking); i++) await new Promise(r => setTimeout(r, 10)); };
   const run = async id => {
     if (id && S.view !== 'input') { $('edit').click(); await wait(); }
     if (id) await sample(id);
-    $('check').click();
-    await settle();
+    await pressCheck();
     await ready();
   };
   const key = k => q(`[data-key="${k}"]`);
@@ -96,16 +111,17 @@
     noTitle.title = null;
     Object.assign(S, { base: noTitle, draft: noTitle.draft_text, pasted: noTitle.draft_text });
     type($('post-title'), two.request.title);
-    $('check').click();
-    ok('점검하기를 누르면 먼저 묻는 칸이 뜨고, "세부 항목까지 함께 점검하기"가 기본으로 켜져 있음', !!$('ask-ai') && $('use-ai').checked && !$('use-ai').disabled
+    await openConsent();
+    ok('점검하기에서 점검을 고르면 가운데 동의 창이 뜨고, "세부 항목까지 함께 점검하기"가 기본으로 켜져 있음', $('ask-ai').tagName === 'DIALOG' && $('ask-ai').open && $('use-ai').checked && !$('use-ai').disabled
       && $('ask-ai').textContent.includes('세부 항목까지 함께 점검하기') && $('ask-ai').textContent.includes('켜면 내 글이 AI 서비스(Anthropic)로 전송돼요.')
       && !$('ask-ai').textContent.includes('사진') && S.view === 'input' && document.activeElement === $('check-go'));
     $('check-cancel').click();
-    ok('"닫기"를 누르면 묻는 칸이 닫히고 점검하지 않음', !$('ask-ai') && S.view === 'input' && document.activeElement === $('check'));
-    $('check').click();
+    await settle();
+    ok('"취소"를 누르면 동의 창이 닫히고 점검하지 않으며 점검하기로 초점이 돌아옴', !$('ask-ai') && S.view === 'input' && document.activeElement === $('check'));
+    await openConsent();
     $('use-ai').click();                                  // 이번에는 끄고 점검해요 (AI를 끈 결과를 먼저 봐요)
     $('check-go').click();
-    ok('누르면 점검 중 화면이 먼저 나옴', S.view === 'busy' && !!$('busy'));
+    ok('누르면 점검 중 화면이 먼저 나옴', await until(() => views.includes('busy')) && views.live === 'polite');
     ok('코드 결과를 먼저 보이고, 가이드의 나머지까지 읽으면 교정지가 채워짐 (조건 14개)',
       await until(() => S.view === 'result' && S.aiState === 'done' && !S.checking) && !$('mock-banner')
       && all('#conds-list .cond').length === 14);
@@ -148,8 +164,8 @@
     ok('AI를 끈 채로는 판단 보류 메모에 "켜면 같이 볼게요"가 보이고 판단 요청이 가지 않음', await until(() => S.view === 'result' && !S.checking && row('c99'))
       && row('c99').classList.contains('hold') && row('c99').textContent.includes('AI로 확인하기를 켜면 같이 볼게요') && judgeCalls() === noJudge);
     $('edit').click();
-    $('check').click();
-    $('use-ai').click();                                  // 묻는 칸의 체크로 다시 켜요
+    await openConsent();
+    $('use-ai').click();                                  // 동의 창의 체크로 다시 켜요
     $('check-go').click();
     ok('처음 화면에서 AI로 살펴보기를 켜고 점검하면 판단 요청이 가고 AI 결과를 이어 붙임', await until(() => S.view === 'result' && !S.checking
       && !S.judging && judgeCalls() > noJudge && row('c99') && row('c99').querySelector('.say').textContent.startsWith('AI 참고'))
@@ -163,10 +179,10 @@
     ok('다시 점검하면 달라진 결과 없음 표시가 없음', !q('.tag.changed'));
     $('edit').click();
     type($('guide'), '가'.repeat(20001));
-    go();
+    await go();
     ok('너무 긴 가이드는 보내기 전에 이유를 알려 줌', S.view === 'input' && $('guide-err').textContent.includes('너무 길어요'));
     type($('guide'), '오늘 점심은 국수를 먹었어요.');
-    go();
+    await go();
     // 서버가 AI를 부르기 전에 거절하거나(위쪽 안내), 조건이 하나도 없으면(가이드 칸 옆 안내) 이유를 말해 줘요
     const why = () => ($('guide-err') && $('guide-err').textContent) || ($('form-error') && $('form-error').textContent) || '';
     ok('가이드가 아닌 글이면 사람이 알아들을 말로 알려 줌', await until(() => S.view === 'input' && why())
@@ -179,7 +195,7 @@
     Object.assign(S, { base: untitled, draft: untitled.draft_text, pasted: untitled.draft_text, ai: false });
     render();
     type($('post-title'), '');
-    go();
+    await go();
     await until(() => S.view === 'result' && !S.checking);
     ok('제목 칸을 비우면 "제목을 몰라요"가 뜨고 제목 키워드는 판단 보류', $('ms-title').textContent === '제목을 몰라요'
       && !!row('c1') && row('c1').classList.contains('hold') && !!$('need-title'));
@@ -189,7 +205,7 @@
     const calls = extracts();
     $('edit').click();
     type($('draft'), $('draft').value + '\n덧붙인 문장이에요.');
-    go();
+    await go();
     ok('원고만 고쳐 다시 점검하면 조건을 다시 뽑지 않고 적은 제목도 남음', await until(() => S.view === 'result' && S.res.request.draft_text.includes('덧붙인'))
       && extracts() === calls && S.res.request.title === '바다숲녹차 후기');
     // 강남맛집 키워드(제목 + 본문 + 태그 칸): 붙여 넣은 글에 태그 칸이 없으면 판단 보류 + 태그 입력칸. 적은 태그는 tag_area로 (지어낸 키워드)
@@ -301,116 +317,99 @@
     $('clear-fields').click();
     ok('"칸 비우기"를 누르면 내 글 칸(제목·본문·사진 수)도 빔 (2026-12-02)', $('draft').value === '' && S.draft === '' && $('post-title').value === ''
       && S.extra.title === '' && $('post-photos').value === '' && S.extra.photo === null && !S.base);
-    // 점검 카드 위의 탭 (2026-12-02 카티 결정): 점검하기 | 초안 만들기 | 내 말투. 누른 탭만 보여요
-    const checkOnly = !$('draft-box') && !$('voice') && !!$('check') && $('pane-check').getAttribute('aria-selected') === 'true';
-    $('pane-voice').click();
-    const voiceOnly = !!$('voice') && $('voice').open && !$('check') && !$('guide') && !$('voice-read');
-    $('pane-draft').click();
-    const draftOnly = !!$('guide') && !$('check') && !$('draft') && !$('draft-box') && !!$('draft-start-go') && document.activeElement === $('pane-draft');
-    ok('탭 셋: 점검하기에는 가이드·내 글·점검하기만, 내 말투에는 말투 카드만, 초안 만들기에는 가이드와 "AI 초안 만들기" 단추만 (캠페인을 열기 전)',
-      checkOnly && voiceOnly && draftOnly && all('#work .pane-tab').map(b => b.textContent).join() === '점검하기,초안 만들기,내 말투');
-    $('pane-check').click();
+    // 한 흐름 (2026-12-05 카티 결정): 탭이 없어요. 가이드·내 글·점검하기, 그 아래 경험 메모(접힘)와 쌓인 말투 카드(접힘). 초안은 만들기 전에는 없어요
+    ok('탭이 없고, 점검하기 아래에 경험 메모와 말투 카드가 접혀 있음 (초안 칸은 만들기 전에는 없음)',
+      !q('.panes, .pane-tab') && !!$('check') && !!$('draft-memo') && !$('draft-memo').open && !!$('voice') && !$('voice').open && !$('draft-box')
+      && !!($('check').compareDocumentPosition($('draft-memo')) & Node.DOCUMENT_POSITION_FOLLOWING) && !$('voice-agree') && !$('voice-paste'));
+    // 고르는 창: 내 글이 없으면 점검은 꺼지고 까닭이 한 줄. 취소하면 점검하기로 초점이 돌아와요
+    type($('guide'), '지어낸 가이드 한 줄');
+    $('check').click();
+    await wait();
+    const chooser = q('dialog.modal#choose');
+    ok('점검하기를 누르면 가운데 창에서 "가이드 지켰는지 점검하기"와 "초안 만들기" 중에 고르고, 내 글이 없으면 점검은 꺼지고 까닭이 한 줄 보임',
+      !!chooser && chooser.open && all('#choose .modal-choice').map(b => b.textContent).join() === '가이드 지켰는지 점검하기,초안 만들기'
+      && $('choose-check').disabled && $('choose-check-why').textContent.includes('내 글이 없어서') && !$('choose-draft').disabled
+      && document.activeElement === $('choose-draft') && $('choose-title').textContent === '무엇을 할까요?');
+    $('choose-cancel').click();
+    await settle();
+    ok('취소하면 창이 닫히고 점검하기로 초점이 돌아오며 아무것도 하지 않음', !q('dialog.modal') && document.activeElement === $('check') && S.view === 'input');
+    type($('guide'), '');
     q('[data-campaign="cselftest1"] .vault-name').click();
     await settle();
-    $('pane-draft').click();
-    ok('보관함의 캠페인을 열고 초안 만들기 탭을 누르면 초안 칸이 펼쳐져 있고, 단추는 AI 말투 초안 하나, 로그인·유료 안내는 없음',
-      !!$('draft-box') && $('draft-box').open && !$('draft-make') && !!$('draft-ai') && $('draft-ai').disabled && !!$('draft-ban-ok') && !q('[id^="memo-"]') && !$('pass-notice') && !$('draft-login') && !$('pass-notify'));
-    // AI 금지 캠페인: 조건 목록의 ai_ban 칸이 금지면 금지로 본 가이드 문장을 까닭으로 보여 줌. 단추는 AI 초안 하나예요 (뼈대 단추는 없앴어요).
-    // 누르면 먼저 경고하고 "알겠습니다"를 눌러야 다음으로 가요 (2026-12-04 밤 카티 결정)
+    // AI 금지 캠페인: 조건 목록의 ai_ban 칸이 금지면, 초안을 고른 뒤 금지로 본 가이드 문장과 함께 경고 창이 떠요. "알겠습니다"를 눌러야 다음으로 가요 (2026-12-04 밤)
     {
       const kept = S.doc.ai_ban;
       S.doc.ai_ban = { banned: true, quotes: [{ text: '- 생성형 AI 이용 불가', start: 0, end: 14 }] };
-      render();
-      const banned = !!$('draft-ban') && !$('draft-make') && !!$('draft-ai') && !$('draft-ai').disabled && !$('draft-ban-ok') && !$('ban-warn')
-        && !!$('draft-ban-why') && $('draft-ban-why').textContent === '금지로 본 까닭: "- 생성형 AI 이용 불가"';
-      $('draft-ai').click();
+      let called = 0;
+      const realDraft = Api.draft;
+      Api.draft = async () => { called += 1; throw new Error('지어낸 실패'); };
+      await pickDraft();
+      const named = !!$('product-ask') && $('draft-product').value === '시험 제품' && !$('product-ok').disabled;
+      $('product-ok').click();
       await settle();
-      const warned = !!$('ban-warn') && !Draft.banAck() && !$('ai-notice') && !$('draft-busy') && !$('draft-out')
-        && $('ban-warn').textContent.includes('이 캠페인은 가이드가 AI 사용을 막고 있어요.')
+      const warned = !!$('ban-warn') && $('ban-warn').open && !Draft.banAck() && !$('ban-ok') && called === 0
+        && $('ban-warn-title').textContent === '이 캠페인은 가이드가 AI 사용을 막고 있어요.'
         && $('ban-warn').textContent.includes('금지로 본 까닭: "- 생성형 AI 이용 불가"') && $('ban-warn-ok').textContent === '알겠습니다';
       $('ban-warn-ok').click();
       await settle();
-      ok('AI 금지 캠페인에서 AI 초안 단추를 누르면 금지로 본 가이드 문장과 함께 경고가 먼저 뜨고, "알겠습니다"를 눌러야 다음(생성형 AI 안내)으로 감',
-        banned && warned && Draft.banAck() && !$('ban-warn') && !!$('ai-notice') && !$('draft-out'));
+      ok('AI 금지 캠페인에서 초안 만들기를 고르면 제품 이름 창 다음에 금지로 본 가이드 문장과 경고 창이 뜨고, "알겠습니다"를 눌러야 다음(생성형 AI 안내)으로 감',
+        named && warned && Draft.banAck() && !$('ban-warn') && !!$('ai-notice') && called === 0 && !$('draft-out'));
+      $('ai-notice-cancel').click();
+      await settle();
+      ok('안내 창을 취소하면 AI를 부르지 않고 안내를 본 것으로 기억하지 않음', called === 0 && !$('ai-notice') && !localStorage.getItem('pp.aiNotice') && !$('draft-box'));
       Draft.forget();
-      render();
-      ok('"알겠습니다"는 저장하지 않아서 다른 캠페인으로 갔다 오면 다시 물음', !Draft.banAck() && !$('ban-warn') && !$('ai-notice'));
-      // 초안 탭의 한 번에 만드는 단추("AI 초안 만들기")도 같아요: 경고가 먼저 뜨고, 뼈대를 만들지 않고, AI를 부르지 않아요 (2026-12-04 밤)
-      {
-        const keep = { campaign: S.campaign, guide: S.guide }, realSave = VAULT.save, realDraft = Api.draft;
-        Object.assign(S, { campaign: null, guide: '아직 읽지 않은 지어낸 가이드' });
-        render();
-        const start = !!$('draft-start-go') && !$('draft-box');
-        let called = 0;
-        VAULT.save = async done => { S.campaign = keep.campaign; render(); done(); };      // 가이드 읽기·보관함 저장 대신 열어 둔 캠페인으로
-        Api.draft = async () => { called += 1; throw new Error('지어낸 실패'); };
-        $('draft-start-go').click();
-        await settle();
-        ok('초안 탭의 "AI 초안 만들기"도 AI 금지 캠페인에서는 경고가 먼저 뜨고, 뼈대를 만들거나 AI를 부르지 않음',
-          start && !!$('ban-warn') && !Draft.banAck() && !$('draft-out') && !$('draft-make') && !$('ai-notice') && called === 0);
-        Object.assign(S, keep);
-        VAULT.save = realSave;
-        Api.draft = realDraft;
-      }
-      // 추천 제목도 같아요: 단추를 누르면 경고가 먼저 뜨고, "알겠습니다"를 눌러야 AI를 불러요 (2026-12-04 밤)
-      {
-        Draft.forget();
-        let asked = 0;
-        const onTitle = Object.assign(async () => { asked += 1; return { title: '지어낸 추천 제목' }; },
-          { ok: () => true, okBox: () => null, warn: onOk => (!Draft.banAck() ? Draft.banWarn(S.doc, 'title-ban-warn', onOk) : null) });
-        const box = suggestBox({ kind: 'title_pick', suggest: { field: 'title', text: '○○ 후기' } }, null, onTitle);
-        document.body.append(box);
-        box.querySelector('#title-pick-ask').click();
-        await settle();
-        const warned = asked === 0 && !!$('title-ban-warn') && $('title-ban-warn').textContent.includes('금지로 본 까닭: "- 생성형 AI 이용 불가"');
-        $('title-ban-warn-ok').click();
-        await settle();
-        ok('AI 금지 캠페인에서 추천 제목 받기를 누르면 경고가 먼저 뜨고, "알겠습니다"를 누른 뒤에만 제목을 받음',
-          warned && asked === 1 && Draft.banAck() && !$('title-ban-warn') && box.querySelector('#title-pick-text').textContent === '지어낸 추천 제목');
-        box.remove();
-      }
+      ok('"알겠습니다"는 저장하지 않아서 다른 캠페인으로 갔다 오면 다시 물음', !Draft.banAck());
+      // 추천 제목도 같은 확인 창을 써요: 경고가 먼저 뜨고, "알겠습니다"를 눌러야 AI를 불러요
+      let asked = 0;
+      const onTitle = Object.assign(async () => { asked += 1; return { title: '지어낸 추천 제목' }; }, { confirm: () => confirmAi() });
+      const box = suggestBox({ kind: 'title_pick', suggest: { field: 'title', text: '○○ 후기' } }, null, onTitle);
+      $('main').append(box);
+      box.querySelector('#title-pick-ask').click();
+      await until(() => !!$('product-ok'));
+      $('product-ok').click();
+      await settle();
+      const titleWarned = asked === 0 && !!$('ban-warn') && $('ban-warn').textContent.includes('금지로 본 까닭: "- 생성형 AI 이용 불가"');
+      $('ban-warn-ok').click();
+      await until(() => asked === 1);
+      ok('AI 금지 캠페인에서 추천 제목 받기를 누르면 같은 창으로 경고가 먼저 뜨고, "알겠습니다"를 누른 뒤에만 제목을 받음',
+        titleWarned && asked === 1 && Draft.banAck() && !$('ban-warn') && box.querySelector('#title-pick-text').textContent === '지어낸 추천 제목');
+      box.remove();
+      Api.draft = realDraft;
       if (kept) S.doc.ai_ban = kept; else delete S.doc.ai_ban;
       Draft.forget();
       render();
     }
-    // 가이드 확인 칸 (2026-12-04): 금지로 잡히지 않은 캠페인에서도 눌러야 AI 초안 단추가 켜져요
+    // 제품 이름 창 (#142): 보관함의 이름을 채워 두고, 비우면 확인 단추가 꺼지고, 적으면 켜지며 보관함 캠페인에 같이 저장해요
     {
-      $('draft-ai').click();
-      await settle();
-      const waited = $('draft-ai').disabled && !Draft.banOk() && !$('ai-notice') && !$('draft-busy') && !$('draft-fail');
-      $('draft-ban-ok').click();
-      const on = !$('draft-ai').disabled && Draft.banOk();
-      render();
-      ok('AI 초안 단추는 "가이드에 AI 사용 금지가 없는지 확인했어요"를 누르기 전에는 꺼져 있고, 누르면 켜지며 다시 그려도 그대로',
-        waited && on && !$('draft-ai').disabled && $('draft-ban-ok').checked
-        && q('label[for="draft-ban-ok"]').textContent === '가이드에 AI 사용 금지가 없는지 확인했어요');
-    }
-    // 제품 이름 칸 (#142, 2026-12-04): 보관함의 이름을 채워 두고, 비우면 AI 초안 단추가 꺼지고, 적으면 켜지며 보관함 캠페인에 같이 저장해요
-    {
+      await pickDraft();
       const filled = $('draft-product').value === '시험 제품' && $('draft-product-help').textContent.includes('이 이름만');
       type($('draft-product'), '');
-      const off = $('draft-ai').disabled && $('draft-product-help').textContent.includes('못 찾았어요');
+      const off = $('product-ok').disabled && $('draft-product-help').textContent.includes('못 찾았어요');
       type($('draft-product'), '지어낸 빵집');
-      const on = !$('draft-ai').disabled;
-      $('draft-product').dispatchEvent(new Event('change'));
-      await settle();
+      const on = !$('product-ok').disabled;
+      $('draft-product').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));      // Enter는 확인이에요
+      await until(() => !!$('ban-ok'));
       const kept = VAULT.get('cselftest1').product === '지어낸 빵집';
-      type($('draft-product'), '시험 제품');
-      $('draft-product').dispatchEvent(new Event('change'));
-      await settle();
       const guessed = Draft.guessProduct('지어낸 안내\n- 제품명 : 솔빛 크림\n', null) === '솔빛 크림' && Draft.guessProduct('업체명: ○○베이커리', null) === ''
         && Draft.guessProduct('안내만 있어요', { conditions: [{ type: 'exact_phrase', params: { allowed: '이슬결' } }] }) === '이슬결';
-      ok('제품 이름 칸: 보관함의 이름을 채워 두고, 비우면 AI 초안 단추가 꺼지고, 적으면 켜지며 보관함 캠페인에 같이 저장함. 가이드의 "제품명:" 줄과 정한 표기에서 찾고 빈자리(○○)는 채우지 않음',
-        filled && off && on && kept && guessed && VAULT.get('cselftest1').product === '시험 제품');
+      ok('제품 이름 창: 보관함의 이름을 채워 두고, 비우면 확인 단추가 꺼지고, 적고 Enter를 누르면 다음 창으로 가며 보관함 캠페인에 같이 저장함. 가이드의 "제품명:" 줄과 정한 표기에서 찾고 빈자리(○○)는 채우지 않음',
+        filled && off && on && kept && guessed);
+      // 가이드 확인 창 (2026-12-04): 금지로 잡히지 않은 캠페인에서도 "가이드에 AI 사용 금지가 없는지 확인했어요"를 눌러야 확인 단추가 켜져요
+      const waited = $('ban-ok-go').disabled && !$('draft-ban-ok').checked && !Draft.banOk() && q('label[for="draft-ban-ok"]').textContent === '가이드에 AI 사용 금지가 없는지 확인했어요';
+      $('draft-ban-ok').click();
+      const enabled = !$('ban-ok-go').disabled;
+      $('ban-ok-go').click();
+      await settle();
+      ok('가이드 확인 창: 칸을 누르기 전에는 확인 단추가 꺼져 있고, 누르면 켜짐', waited && enabled && Draft.banOk());
+      ok('처음 초안을 만들 때는 생성형 AI 안내 창부터 보여 주고, 아직 AI를 부르지 않음',
+        !!$('ai-notice') && $('ai-notice').textContent.includes('생성형 AI(Claude)') && $('ai-notice').textContent.includes('가이드 항목과 말투 카드')
+        && !$('draft-busy') && !$('draft-fail') && !localStorage.getItem('pp.aiNotice'));
+      $('ai-notice-ok').click();
+      ok('"알겠어요"를 누르면 안내를 본 것만 이 기기에 기억하고, 예시 모드에서는 AI 초안을 만들 수 없다고 알려 줌',
+        await until(() => !!$('draft-fail')) && $('draft-fail').textContent.includes('예시 모드') && localStorage.getItem('pp.aiNotice') === 'true' && !$('ai-notice'));
+      setProduct('시험 제품', true);
+      await settle();
     }
-    $('draft-ai').click();
-    await settle();
-    ok('AI 말투 초안을 처음 누르면 생성형 AI 안내부터 보여 주고, 아직 AI를 부르지 않음',
-      !!$('ai-notice') && $('ai-notice').textContent.includes('생성형 AI(Claude)') && $('ai-notice').textContent.includes('가이드 항목과 말투 카드')
-      && !$('draft-busy') && !$('draft-fail') && !localStorage.getItem('pp.aiNotice'));
-    $('ai-notice-ok').click();
-    ok('"알겠어요"를 누르면 안내를 본 것만 이 기기에 기억하고, 예시 모드에서는 AI 초안을 만들 수 없다고 알려 줌',
-      await until(() => !!$('draft-fail')) && $('draft-fail').textContent.includes('예시 모드') && localStorage.getItem('pp.aiNotice') === 'true' && !$('ai-notice'));
     // 경험 메모 칸 (2026-12-02 저녁): 처음엔 접혀 있고, 누르면 펼쳐져요. 적으면 안내 문구가 "적은 메모"까지 말하고, 요청에 메모가 실려요
     {
       const closedFirst = !!$('draft-memo') && !$('draft-memo').open && !$('draft-ai-help').textContent.includes('메모');
@@ -421,27 +420,23 @@
       let sent = null;
       const realDraft = Api.draft;
       Api.draft = async (doc, request) => { sent = request; throw new Error('지어낸 실패'); };
-      $('draft-ai').click();
+      await pickDraft();                                  // 이 캠페인에서 확인 창은 다 지났어요 (다시 묻지 않아요)
       await until(() => !!$('draft-fail'));
       Api.draft = realDraft;
-      ok('경험 메모 칸은 접혀 있다가 누르면 펼쳐지고, 적으면 "적은 메모"도 간다고 알리고 요청에 실림 (다시 그려도 펼친 채)',
+      ok('경험 메모 칸은 접혀 있다가 누르면 펼쳐지고, 적으면 "적은 메모"도 간다고 알리고 요청에 실림 (다시 그려도 펼친 채). 한 번 지난 확인 창은 다시 묻지 않음',
         closedFirst && opened && $('draft-memo').open && $('draft-ai-help').textContent.includes('적은 메모가 AI 서비스(Anthropic)로 전송돼요')
         && !!sent && sent.memo === '라떼 고소했음, 직원 친절' && sent.version === '0.6' && sent.product_name === '시험 제품'      // 확인한 제품 이름도 실려요 (#142)
-        && sent.guide_text === '지어낸 가이드' && !('reader' in sent) && !$('draft-reader'));      // 보관함에서 연 캠페인도 가이드 글이 같이 가요 (서버가 금지를 다시 판단해요). 추천을 안 받았으면 reader 칸이 없어요
+        && sent.guide_text === '지어낸 가이드' && !('reader' in sent) && !$('draft-reader') && !q('dialog.modal'));
       type($('draft-memo-text'), '');
       // 글 방향 추천을 받았으면 (#155) 초안 요청에 실리고, 그렇다고 한 줄 알려요
       S.reader = { guide: readerGuide(), result: { readers: [{ who: '근처 직장인', situation: '점심시간이 짧은' }], reasons: [{ text: '매일 새로 무친 반찬' }],
         read_to_end: { order: [{ part: '반찬 소개' }], locked: false } } };
-      render();
-      await settle();
-      if ($('draft-box')) $('draft-box').open = true;
       sent = null;
       Api.draft = async (doc, request) => { sent = request; throw new Error('지어낸 실패'); };
-      const told = !!$('draft-reader');
-      $('draft-ai').click();
+      await pickDraft();
       await until(() => !!$('draft-fail'));
       Api.draft = realDraft;
-      ok('받은 글 방향 추천은 초안 요청에 실리고 그렇다고 한 줄 알림 (#155)', told && !!sent
+      ok('받은 글 방향 추천은 초안 요청에 실리고 그렇다고 한 줄 알림 (#155)', !!$('draft-reader') && !!sent
         && JSON.stringify(sent.reader) === JSON.stringify({ who: '근처 직장인', situation: '점심시간이 짧은', reasons: ['매일 새로 무친 반찬'], order: ['반찬 소개'] }));
       S.reader = null;
       render();
@@ -463,10 +458,11 @@
         left: [{ label: '예시 문장이 남아 있음', status: 'missing', rule_id: 'p9', note: '예시 문장이 2곳 남아 있어요. 내 경험으로 바꿔 주세요' },
           { label: '사진 10장 이상', status: 'missing', note: '사진을 10장 더 넣어 주세요' }, { label: '리뷰 등록기간', status: 'hold', note: '글 밖에서 확인할 것이에요' },
           { label: '같은 키워드 반복 없음', status: 'hold', rule_id: 'p3', note: '이어진 두 문장에 같은 키워드가 반복돼요' }] });
-      $('draft-ai').click();
+      await pickDraft();
       const items = () => all('#draft-check .draft-left li').map(li => li.textContent);
-      ok('AI 초안 화면: "AI로 만든 초안이에요", 반영 한 줄(예시 문장 바꾸기), 노란 [예시] 둘, 초안을 점검한 결과(맨 앞 고칠 것은 남은 예시 문장), 더 다듬기, 경험 확인 목록 없음',
+      ok('AI 초안 화면: 점검하기 아래에 "AI로 만든 초안이에요", 반영 한 줄(예시 문장 바꾸기), 노란 [예시] 둘, 초안을 점검한 결과(맨 앞 고칠 것은 남은 예시 문장), 더 다듬기, 경험 확인 목록 없음',
         await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.'
+        && !!($('check').compareDocumentPosition($('draft-box')) & Node.DOCUMENT_POSITION_FOLLOWING)
         && $('draft-progress').textContent === '가이드 항목 3개 중 2개 반영 · 남은 일: 예시 문장 2곳 바꾸기, 글 120자 더'
         && all('#draft-text mark.example').map(m => m.textContent).join('|') === `${a}|${b}`
         && !!kw && all('#draft-text mark.example strong.keyword').map(s => s.textContent).join('|') === kw && !!$('draft-keyword-keep')      // [예시] 안의 키워드는 굵게, 남겨 달라는 안내
@@ -487,51 +483,44 @@
       Api.draft = realDraft;
       S.doc.conditions = S.doc.conditions.filter(c => c.id !== 'c97');
     }
-    localStorage.removeItem('pp.aiNotice');
-    S.aiNotice = false;
-    // 내 말투 카드: "내가 쓴 글만 넣었어요"에 표시해야 받고, 카드만 이 브라우저에 남겨요 ("내 말투" 탭에서)
-    $('pane-voice').click();
-    // 2026-12-02 카티 결정: 탭을 열자마자 붙여 넣는 칸이 맨 위에, 설명은 아래로 짧게 (나머지는 "자세히"에 접어 둬요)
-    const box = q('#voice .voice-add');
-    ok('내 말투 탭의 맨 위는 붙여 넣는 칸이고, 표시와 만들기 단추가 바로 아래, 설명은 그 밑에 접혀 있음',
-      !!box && box.firstElementChild === $('voice-paste') && !!(box.compareDocumentPosition(q('#voice .voice-about')) & Node.DOCUMENT_POSITION_FOLLOWING)
-      && !!(($('voice-paste').compareDocumentPosition($('voice-agree')) & Node.DOCUMENT_POSITION_FOLLOWING)) && !!q('#voice .voice-go #voice-make')
-      && !q('#voice .voice-more').open);
+    // 내 말투 카드 (2026-12-05 카티 결정): 초안이나 점검을 고를 때 내 글이 있으면 그 글로 카드가 한 장 쌓여요. 카드만 이 브라우저에 남아요
     const mine = '안녕하세요 모카예요. 오늘은 동네 카페에서 라떼를 마셨어요. 진짜 고소했어요. 다음에 또 갈 거예요.';
-    // 보기 화면에서 복사한 모양(제목이 [출처] 줄에 있어요)으로 붙여 넣어 제목 습관도 모아요 (지어낸 글과 제목)
+    // 보기 화면에서 복사한 모양(머리 줄과 [출처] 줄)으로 넣고 제목은 제목 칸에 (지어낸 글과 제목)
     const titled = '[서면 카페] 봄날 라떼 솔직 후기 ☕';
     const viewCopy = ['일상 기록', titled, '', '프로파일', '가나다 ・ 2026. 1. 2. 10:00', 'URL 복사  이웃추가', '본문 기타 기능', '', mine, `[출처] ${titled}|작성자 가나다`].join('\n');
-    paste($('voice-paste'), '', mine);
-    await wait();
-    ok('표시하지 않고 붙여 넣으면 받지 않음', $('voice-note').textContent.includes('내가 쓴 글만 넣었어요') && $('voice-make').disabled);
-    $('voice-agree').click();
-    paste($('voice-paste'), '', viewCopy);
-    await wait();
-    ok('표시한 뒤 붙여 넣으면 글 수만 알려 주고, 붙여 넣은 글은 화면에 보이지 않음',
-      $('voice-note').textContent.includes('글 1개를 읽었어요') && $('voice-paste').value === '' && !$('voice').textContent.includes('동네 카페'));
-    $('voice-make').click();
-    ok('말투 카드를 만들면 카드만 이 브라우저에 남고, 원문 문장은 남지 않음',
-      await until(() => !!$('voice-summary')) && !!localStorage.getItem('pp.style') && !localStorage.getItem('pp.style').includes('동네 카페'));
-    ok('만든 말투 카드는 갈래 다섯(끝맺음, 인사·마무리, 이모지·웃음, 문장 길이·문단, 표현)의 칩으로 보이고, 다시 만들기·지우기는 카드 옆에 작게',
+    type($('post-title'), titled);
+    type($('draft'), viewCopy);
+    await pickDraft();
+    await until(() => !!$('voice-list'));
+    const saved = () => localStorage.getItem('pp.voices') || '';
+    ok('초안을 고르면 넣은 글로 말투 카드가 한 장 쌓이고, 카드만 이 브라우저에 남고 원문·제목·머리 줄은 남지 않음',
+      all('#voice-list .voice-row').length === 1 && !!localStorage.getItem('pp.style') && !saved().includes('동네 카페') && !saved().includes('봄날')
+      && !saved().includes('프로파일') && !localStorage.getItem('pp.style').includes('동네 카페') && !$('voice').textContent.includes('동네 카페')
+      && $('voice-mine').textContent === '내 글이 아니면 지워 주세요.' && q('#voice > summary').textContent === '내 말투 카드 1장');
+    await pickDraft();
+    ok('같은 글로 다시 고르면 새로 쌓지 않고 그 카드를 바꿈', all('#voice-list .voice-row').length === 1);
+    $('voice').open = true;
+    ok('합친 말투 카드는 갈래 일곱의 칩으로 보이고, 제목 습관은 대괄호·끝맺음·이모지를 모으고 제목 글자는 없음',
       all('#voice-card .voice-group-name').map(e => e.textContent).join() === '끝맺음,자주 쓰는 인사·마무리,이모지·웃음 습관,문장 길이·문단,자주 쓰는 표현,제목 습관,태그 습관'
-      && all('#voice-card .chip').length >= 5 && !!q('#voice-card .voice-card-tools #voice-again') && !!q('#voice-card .voice-card-tools #voice-drop')
-      && !q('#voice-card .voice-fix').open && !$('voice-card').textContent.includes('동네 카페'));
-    {
-      const chips = all('#voice-card .voice-group')[5].textContent;
-      ok('제목 습관 칩: 대괄호, 끝맺음, 이모지를 모으고 제목 글자는 카드에 남기지 않음', chips.includes('대괄호 [ ]로 시작') && chips.includes('끝맺음 "솔직 후기"')
-        && chips.includes('이모지 씀') && !localStorage.getItem('pp.style').includes('봄날') && !$('voice-card').textContent.includes('봄날'));
-      const saved = JSON.parse(localStorage.getItem('pp.style'));
-      ok('보기 화면 복사의 머리 줄(카테고리·프로파일·작성자)은 말투 카드에 들어가지 않음', saved.opening !== '일상 기록' && !localStorage.getItem('pp.style').includes('프로파일'));
-    }
+      && all('#voice-card .chip').length >= 5 && all('#voice-card .voice-group')[5].textContent.includes('대괄호 [ ]로 시작')
+      && all('#voice-card .voice-group')[5].textContent.includes('끝맺음 "솔직 후기"') && !$('voice-card').textContent.includes('봄날'));
+    q('#voice-list [data-voice-drop]').click();
+    ok('카드 옆 "지우기"를 누르면 그 카드가 지워지고 저장소에도 남지 않음', await until(() => !$('voice-list')) && !!$('voice-empty')
+      && !localStorage.getItem('pp.voices') && !localStorage.getItem('pp.style'));
+    await pickDraft();
+    await until(() => !!$('voice-list'));
+    type($('post-title'), '');
+    type($('draft'), '');
+    localStorage.removeItem('pp.aiNotice');
+    S.aiNotice = false;
     const realConfirm = window.confirm;
     window.confirm = () => true;
     PromPatchVault.files().querySelector('#vault-clear').click();      // 사이트에서는 가렸지만 코드는 그대로예요
     ok('가린 "이 브라우저에서 모두 지우기" 코드를 부르면 보관함이 비고 저장소에도 남지 않음',
       await until(() => !!$('vault-empty')) && !localStorage.getItem('pp.campaigns'));
-    ok('모두 지우기는 말투 카드도 지우고, 열어 둔 캠페인의 초안 틀도 닫음',
-      await until(() => !$('voice-summary')) && !localStorage.getItem('pp.style') && !$('draft-box'));
+    ok('모두 지우기는 쌓인 말투 카드도 지우고, 열어 둔 캠페인의 초안 칸도 닫음',
+      await until(() => !$('voice-list')) && !localStorage.getItem('pp.style') && !localStorage.getItem('pp.voices') && !$('draft-box'));
     window.confirm = realConfirm;
-    $('pane-check').click();
   }
   ok('점검 설정 칸이 없고, AI 확인은 기본으로 켜져 있음 (예시 모드에서는 묻는 칸도 AI 체크도 없음)',
     !$('settings') && !$('opt-captions') && !$('opt-tips') && S.ai === true && !$('ask-ai') && !$('use-ai'));
@@ -559,19 +548,27 @@
     Api.useKey = async k => { if (k !== 'Ab3dEf7h') throw Object.assign(new Error('x'), { status: 403, key: true }); return { need: true, role: 'tester' }; };
     Object.assign(S, { locked: true, keyMsg: '' });
     render();
-    const gate = !!$('key-gate') && !$('guide') && $('key-title').textContent === '지금은 시험 기간이라 초대받은 분만 쓸 수 있어요.';
+    // 가운데 뜨는 창이에요 (2026-12-05). 취소 단추가 없고 Esc로도 닫히지 않아요 (열쇠 없이는 서버가 요청을 받지 않아서요)
+    const esc = new Event('cancel', { cancelable: true });
+    if ($('key-gate')) $('key-gate').dispatchEvent(esc);
+    const gate = !!$('key-gate') && $('key-gate').tagName === 'DIALOG' && $('key-gate').open && !$('key-gate-cancel') && esc.defaultPrevented
+      && $('key-gate-title').textContent === '지금은 시험 기간이라 초대받은 분만 쓸 수 있어요.' && document.activeElement === $('access-key');
     $('access-key').value = 'zzzzzzzz';
     $('key-go').click();
     const wrong = await until(() => $('access-key-err').textContent.includes('맞지 않아요')) && !!$('key-gate');
     $('access-key').value = 'Ab3dEf7h';
     $('key-go').click();
     const opened = await until(() => !$('key-gate') && !!$('guide')) && S.role === 'tester' && localStorage.getItem('pp.accessKey') === '"Ab3dEf7h"';
-    ok('시험 기간 열쇠: 거절되면 열쇠 칸만 보이고, 틀리면 칸 옆에 알리고, 맞으면 기기에 두고 원래 화면으로', gate && wrong && opened);
+    ok('시험 기간 열쇠: 거절되면 가운데 열쇠 창이 뜨고(취소·Esc 없음), 틀리면 창 안에 알리고, 맞으면 기기에 두고 창이 닫힘', gate && wrong && opened);
     Api.useKey = realUse;
     Object.assign(S, { role: null, locked: false });
     await Store.set({ 'pp.accessKey': null });
     render();
   }
+  // 여기부터는 말투 카드를 쌓지 않아요: 쌓으면 점검 요청에 제목 습관(title_habit)이 실려서 미리 계산한 예시 결과와 달라져요. 쌓기는 위에서 봤어요
+  await Store.set({ 'pp.voices': null, 'pp.style': null });
+  await PromPatchVoice.load();
+  PromPatchVoice.stack = async () => {};
   $('check').click();
   await settle();
   ok('빈 칸으로 누르면 무엇이 빠졌는지 칸 옆에 알려 줌 (예시 모드는 묻는 칸 없이 바로)', !$('ask-ai') && S.view === 'input' && $('guide-err').textContent === '가이드를 붙여 넣어 주세요.'
@@ -579,11 +576,10 @@
   type($('guide'), '가'.repeat(20001));
   $('check').click();
   await settle();
-  ok('너무 긴 가이드는 보내기 전에 알려 줌', $('guide-err').textContent.includes('너무 길어요'));
+  ok('너무 긴 가이드는 고르는 창 없이 보내기 전에 알려 줌', $('guide-err').textContent.includes('너무 길어요') && !$('choose'));
   type($('guide'), '예시가 아닌 가이드');
   type($('draft'), '그냥 쓴 원고예요.');
-  $('check').click();
-  await settle();
+  await pressCheck();
   ok('예시가 아닌 가이드는 예시 모드 안내가 나옴', S.view === 'input' && $('form-error').textContent.includes('예시 가이드만'));
 
   // ── 2. 원고 붙여 넣기 ──
@@ -646,9 +642,8 @@
   // ── 3. 예시 2로 점검: 교정지 ──
   await sample('sample-2');
   ok('예시를 고르면 두 칸이 채워짐', $('guide').value.length > 0 && $('draft').value === S.base.draft_text);
-  $('check').click();
-  ok('누르면 점검 중 화면이 나옴', S.view === 'busy' && $('busy').getAttribute('aria-live') === 'polite');
-  await settle();
+  await pressCheck();
+  ok('누르면 고르는 창에서 점검을 고른 뒤 점검 중 화면이 나옴', views.includes('busy') && views.live === 'polite');
   ok('코드가 읽은 결과를 먼저 보여 주고 나머지는 읽는 중이라고 알려 줌',
     S.view === 'result' && S.aiState === 'reading' && $('ai-status').textContent.includes('가이드의 나머지를 읽고 있어요')
     && S.doc.conditions.every(c => c.source === 'rule') && !$('mock-banner'));
@@ -708,12 +703,17 @@
     render();
     await settle();
     const card = $('reader-card');
-    const placed = !!card && !!card.closest('#advice-click') && card.parentElement.querySelector('#reader-card') === card && $('reader-ask').disabled;
-    type($('reader-product'), '지어낸 백반집');
-    $('reader-ban-ok').click();
-    await settle();
-    const ready = !$('reader-ask').disabled && asked === null;
+    // 추천 칸 맨 위예요 (2026-12-05). 누르면 초안과 같은 확인 창이 하나씩 떠요: 제품 이름(비우면 확인 단추가 꺼져요) → 가이드 확인
+    const placed = !!card && card.closest('#recommend') && $('recommend').querySelector('.reader-card, details.advice') === card && !$('reader-ask').disabled;
     $('reader-ask').click();
+    await until(() => !!$('product-ok'));
+    const needName = $('product-ok').disabled && asked === null;
+    type($('draft-product'), '지어낸 백반집');
+    $('product-ok').click();
+    await until(() => !!$('ban-ok-go'));
+    $('draft-ban-ok').click();
+    $('ban-ok-go').click();
+    const ready = needName && asked === null;
     await until(() => !!$('reader-hypo'));
     const folded = !!$('reader-more') && !$('reader-more').open && $('reader-more').contains($('reader-who'))      // 처음에는 한 줄만 (#162)
       && !/가설|성립|임시|못 세움|추정/.test($('reader-card').textContent);                                           // 안에서 쓰는 이름은 화면에 없어요
@@ -858,6 +858,20 @@
     && !!q('#look [data-key="principle:p3"]') && !q('#notes [data-key="principle:p3"]'));
   ok('통과한 항목은 접혀 있음', $('kept-list') && !$('kept-list').open && all('#kept .row').length === S.res.result.results.filter(r => r.status === 'kept').length
     + S.res.result.principles.filter(p => p.status === 'kept').length);
+  // 결과 차례 (2026-12-05 카티 결정): 고칠 것 → 직접 볼 것(한 줄로 접힘) → 추천(글 방향, 조언) → 잘 지킨 것(접힘). 묶음 이름표(가이드 점검·조언)는 없어요
+  {
+    const lookN = Number($('summary').textContent.match(/직접 볼 것 (\d+)개/)[1]);
+    ok('결과 차례: 고칠 것 → 직접 볼 것(한 줄로 접힘, 개수는 맨 위 요약과 같음) → 추천 → 잘 지킨 것(접힘)',
+      [...$('side').children].map(e => e.id || 'fix').join() === 'fix,look-fold,bait-line,recommend,kept-list' && !q('.bundle')
+      && !$('look-fold').open && $('look-title').textContent === `직접 볼 것 ${lookN}개` && $('recommend-title').textContent === '추천'
+      && all('#recommend > details.advice').length === 2 && all('#recommend > details.advice').every(d => !d.open));
+    ok('고칠 것 카드는 항목 이름과 한 줄만 먼저 보이고, 근거와 단추는 눌러서 펼침',
+      all('#notes details.card-fold').length > 0 && all('#notes details.card-fold').every(d => !d.open && !!d.querySelector(':scope > summary .label')
+        && !!d.querySelector(':scope > summary .say') && !d.querySelector(':scope > summary .more, :scope > summary button')));
+    const same = sameNote([{ r: { note: '사진 내용은 직접 확인해 주세요 (가이드 3장)', label: '외관' } }, { r: { note: '다른 말이에요', label: '맛' } },
+      { r: { note: '사진 내용은 직접 확인해 주세요 (가이드 5장)', label: '메뉴' } }]);
+    ok('직접 볼 것은 같은 말(괄호 속 숫자만 다른 말도)끼리 묶고 항목 이름은 하나하나 둠', same.map(l => l.map(e => e.r.label).join('+')).join() === '외관+메뉴,맛');
+  }
   ok('원고 밖 조건은 따로 접어 두고 개수에서 뺌', $('outside-list') && !$('outside-list').open
     && q('#outside-list summary').textContent === '글 밖에서 확인할 것 1개' && !key('condition:c14'));
   const lookNotes = all('#look > li:not(.basis-head)').map(n => n.textContent);
@@ -1084,8 +1098,7 @@
   $('reset').click();
   await settle();
   await sample('sample-3');
-  $('check').click();
-  await settle();
+  await pressCheck();
   const early = S.doc.conditions.find(c => c.countable && Number.isInteger(c.params.min) && c.source === 'rule');
   const earlySig = sig(early);
   q(`[data-edit="${early.id}"]`).click();
@@ -1126,37 +1139,44 @@
     S.base.video_count === 0 && S.base.photo_count === 1 && $('draft-read').textContent.includes('사진 1장(GIF 1개 포함)')
     && $('draft-read').textContent.includes('링크 카드 1개 (example.invalid)')
     && JSON.stringify(S.base.tag_area) === '["#녹차"]');
-  $('check').click();
-  await settle();
+  await pressCheck();
   await ready();
   ok('결과에도 "링크 카드 N개 (도메인)"이 보이고, 아래 태그가 접혀 있으면 "하단 태그는 직접 붙여 넣어 주세요"와 태그 칸을 보여 줌',
     S.view === 'result' && $('paste-line').textContent === 'GIF 1개 (사진 수에 포함) · 링크 카드 1개 (example.invalid)' && !!$('need-tags')
     && $('needs').textContent.includes('하단 태그는 직접 붙여 넣어 주세요'));
 
-  // ── "이 가이드로 초안 틀 잡기"로 초안 칸을 찾아요. 가이드를 고치면 한 줄을 남겨요 ──
+  // ── 결과 화면의 "이 가이드로 초안 만들기" (2026-12-05): 확인 창을 지나면 처음 화면의 점검하기 아래에 초안 칸이 생겨요. 가이드를 고치면 한 줄을 남겨요 ──
   {
     $('reset').click();
     await settle();
     await run('sample-2');
     await settle();
+    Draft.forget();
+    const passAll = async () => {
+      await until(() => !!$('product-ok'));
+      if (!$('draft-product').value.trim()) type($('draft-product'), '지어낸 녹차');
+      $('product-ok').click();
+      await until(() => !!$('ban-ok-go'));
+      $('draft-ban-ok').click();
+      $('ban-ok-go').click();
+      await until(() => !!$('ai-notice-ok') || !!$('draft-fail'));
+      if ($('ai-notice-ok')) $('ai-notice-ok').click();
+    };
     $('draft-go-result').click();
-    await settle();
-    ok('결과 화면의 "이 가이드로 초안 틀 잡기"는 처음 화면의 초안 만들기 탭으로 가서 초안 칸을 펼침', S.view === 'input'
-      && WEBUI.pane() === 'draft' && $('pane-draft').getAttribute('aria-selected') === 'true'
-      && !!$('draft-box') && $('draft-box').open);
+    const fromResult = await until(() => !!$('product-ask')) && S.view === 'result';
+    await passAll();
+    ok('결과 화면의 "이 가이드로 초안 만들기"는 확인 창을 하나씩 지난 뒤 처음 화면의 점검하기 아래에 초안 칸을 보여 줌 (예시 모드는 만들 수 없다고 알려 줌)',
+      fromResult && await until(() => S.view === 'input' && !!$('draft-fail')) && !!$('draft-box') && $('draft-fail').textContent.includes('예시 모드'));
     type($('guide'), S.guide + '\n지어낸 한 줄');
     ok('가이드를 고치면 초안 칸 대신 "가이드가 바뀌었어요" 한 줄이 보임', !$('draft-box') && $('draft-stale').textContent === '가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.');
     render();
     ok('화면을 다시 그려도 그 한 줄이 남음', !$('draft-box') && !!$('draft-stale'));
-    $('pane-check').click();                         // "칸 비우기"와 "이 가이드로 초안 틀 잡기"는 점검하기 탭에 있어요
     $('clear-fields').click();
-    const hiddenWhenEmpty = $('draft-go').hidden && !$('draft-stale');
     type($('guide'), Api.scenarios.find(x => x.id === 'sample-2').guide);
-    const shownWhenTyped = !$('draft-go').hidden;
-    $('draft-go').click();
-    await until(() => S.campaign && $('draft-box') && $('draft-box').open);
-    ok('가이드 칸에 글이 있을 때만 "이 가이드로 초안 틀 잡기"가 보이고, 저장하지 않은 가이드면 가이드를 읽어 보관함에 넣은 뒤 초안 칸을 펼침',
-      hiddenWhenEmpty && shownWhenTyped && !!S.campaign && PromPatchVault.get(S.campaign).guide === S.readGuide && $('draft-box').open && !$('draft-stale'));
+    await pickDraft();
+    await passAll();
+    ok('읽지 않은 가이드로 초안 만들기를 고르면 가이드를 읽어 보관함에 넣은 뒤 확인 창을 띄우고 초안 칸을 보여 줌',
+      await until(() => !!$('draft-fail')) && !!S.campaign && PromPatchVault.get(S.campaign).guide === S.readGuide && !!$('draft-box') && !$('draft-stale'));
   }
 
   const local = location.protocol === 'file:' ? 'file:' : location.origin;
