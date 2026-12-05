@@ -544,12 +544,16 @@ PHOTO_HARNESS = r"""
   await PromPatchVault.load();
   render();
   out.onboardPhoto = $('onboard-photo') ? $('onboard-photo').textContent : null;
-  // 점검하기 → 고르는 창(편집 중인 글을 읽은 뒤) → "가이드 지켰는지 점검하기" → 동의 창 (2026-12-04, 창은 2026-12-05)
-  const consent = async () => { $('check').click(); await until(() => $('choose-check'), '고르는 창'); $('choose-check').click(); await until(() => $('use-ai'), '동의 창'); };
+  // 점검하기 → 고르는 화면(편집 중인 글을 읽은 뒤) → "가이드 지켰는지 점검하기" → 동의 창 (2026-12-04, 고르기는 2026-12-05에 다음 화면으로)
+  // 고르는 화면에서 동의 창을 취소하면 그 화면에 남아요. "입력으로 돌아가기"로 처음 화면에 돌아가요 (적은 가이드는 그대로)
+  const toInput = () => { if (S.view !== 'input' && $('back-input')) $('back-input').click(); };
+  const consent = async () => { toInput(); $('check').click(); await until(() => $('choose-check'), '고르는 창'); $('choose-check').click(); await until(() => $('use-ai'), '동의 창'); };
   $('guide').value = DATA.guide; $('guide').dispatchEvent(new Event('input'));      // 가이드가 있어야 고르는 창이 떠요
   await consent();
   out.switchText = $('use-ai').closest('label').textContent;
   $('check-cancel').click();
+  out.cancelView = S.view;
+  toInput();
   await setBase();
 
   // 1. AI 확인을 끈 채로 점검: 찍기 0번, 사진 자리도 읽지 않아요
@@ -799,6 +803,7 @@ class InBrowserPhotos(unittest.TestCase):
         self.assertTrue(got["wrapped"])
         # 확장에서는 스위치와 첫 사용 안내에 사진이 간다고 적혀 있어요
         self.assertIn("켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요. 사진 속 협찬 표시도 함께 확인해요.", got["switchText"])
+        self.assertEqual(got["cancelView"], "choose")                         # 동의 창을 취소하면 고르는 화면에 남아요 (2026-12-05)
         self.assertEqual(got["onboardPhoto"], '"AI로 확인하기"를 켜면 글 속 사진도 찍어 AI 서비스(Anthropic)로 보내 확인해요. 저장하지 않아요.')
         calls = lambda a, b: asked[a["server"]["photos"]:b["server"]["photos"]]      # 두 단계 사이에 AI에 물은 것
         stages = lambda a, b: [c["stage"] for c in calls(a, b)]
