@@ -1061,7 +1061,7 @@ class DraftBox(unittest.TestCase):
         draft_js, app_js = read("draft.js"), read("app.js")
         for gone in ("withBan", "LEGACY_AI_BAN", "tools.guide"):
             self.assertNotIn(gone, draft_js + app_js, gone)
-        self.assertIn("draft: request => askAi(Api.draft, request)", app_js)
+        self.assertIn("const d = await askAi(Api.draft, request);", app_js)
         self.assertIn("return askAi(Api.title, {", app_js)
         ask = app_js[app_js.index("async function askAi("):app_js.index('// "추천 제목 받기"')]
         self.assertIn("{ ...asked, guide_text: guide }", ask)
@@ -1171,23 +1171,69 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
     """2026-12-01에 되살린 말투 카드·초안 틀이 화면에 붙는 모양. 로그인·결제·플랜은 되살리지 않았어요."""
 
     def test_voice_card_reads_own_posts_only_and_keeps_the_card_only(self):
-        """말투 카드: 원문을 서버로 보내거나 저장하지 않아요. 저장하는 것은 쌓인 카드(글 지문·가이드 지문·날·카드)와 합친 카드뿐이에요.
-        2026-12-05 카티 결정: 점검이나 초안을 고를 때 넣은 글로 한 장씩 쌓여요. 발행된 글을 읽던 "지금 보는 내 글 읽기"와 내 블로그 아이디는 없앴어요."""
+        """말투 카드: 원문을 서버로 보내거나 저장하지 않아요. 저장하는 것은 쌓인 카드(글 지문·가이드 지문·날·카드), 합친 카드, 내 블로그 아이디뿐이에요.
+        2026-12-05 카티 결정: 점검이나 초안을 고를 때 넣은 글로 한 장씩 쌓여요. 확장의 "내 말투로 등록"도 같은 목록에 쌓아요:
+        확장(chrome.tabs가 있을 때)에서만, 누를 때만, 본인 블로그 글일 때만 읽어요. 카드 고치기와 다시 만들기는 없어요."""
         code = re.sub(r"//.*", "", read("voice.js"))
-        self.assertIsNone(re.search(r"chrome\.", code))                                  # 화면을 읽는 코드가 없어요
-        for word in ("fetch(", "Api.", "XMLHttpRequest", "sendBeacon", "WebSocket", "innerHTML", "executeScript", "pp.me", "grabPost", "voice-agree"):
+        self.assertEqual(sorted(set(re.findall(r"chrome\.[\w.]+", code))), [
+            "chrome.scripting", "chrome.scripting.executeScript", "chrome.tabs", "chrome.tabs.onActivated.addListener",
+            "chrome.tabs.onUpdated.addListener", "chrome.tabs.query"])
+        for word in ("fetch(", "Api.", "XMLHttpRequest", "sendBeacon", "WebSocket", "innerHTML", "voice-agree", "voice-edit", "voice-again", "voice-paste"):
             self.assertNotIn(word, code, word)
-        self.assertEqual(re.findall(r"Store\.set\(\{([^}]+)\}", code), [" [LIST]: items.length ? items : null, [KEY]: merged "])
-        self.assertIn("const KEY = 'pp.style', LIST = 'pp.voices';", code)
+        self.assertEqual(re.findall(r"Store\.set\(\{([^}]+)\}", code), [" [ME]: { blogId: id ", " [LIST]: items.length ? items : null, [KEY]: merged "])
+        self.assertIn("const KEY = 'pp.style', LIST = 'pp.voices', ME = 'pp.me';", code)
         self.assertIn("const MAX = 10;", code)
-        stack = code[code.index("async function stack("):code.index("async function drop(")]
+        stack = code[code.index("async function stack("):code.index("async function readHere(")]
+        self.assertLess(stack.index("if (fromOurDraft(body))"), stack.index("Style.card("))          # 우리 초안과 거의 같은 글은 카드를 만들지 않아요
         self.assertIn("const card = Style.card([body], [String(title || '').trim()]);", stack)
         self.assertIn("items = [{ id, guide: g, at: Calendar.today(), card }, ...items.filter(x => x.id !== id && !(g && x.guide === g))].slice(0, MAX);", stack)
         self.assertNotIn("text", re.sub(r"bodyOnly\(text\)", "", stack.split("\n", 1)[1]))      # 원문은 카드만 만들고 남기지 않아요
         self.assertIn("'내 글이 아니면 지워 주세요.'", code)
+        grab = code[code.index("function grabPost("):code.index("const PromPatchVoice")]
+        self.assertEqual(sorted(set(re.findall(r"\.(\w+)\(", grab))), ["querySelector"])               # 찾기만 해요
+        self.assertIn("'.se-viewer .se-main-container'", grab)
+        self.assertEqual(code.count("executeScript"), 1)
+        read_here = code[code.index("async function readHere"):code.index("async function drop(")]
+        self.assertLess(read_here.index("if (!here.can)"), read_here.index("executeScript"))          # 누른 지금 본인 글인지 다시 보고 읽어요
+        self.assertIn("await stack(got.request.draft_text, found.title || got.request.title)", read_here)   # 같은 목록·같은 지문·같은 한도
+        self.assertIn("if (!TABS) return;", code)                                  # 웹에서는 탭을 보지 않아요
+        self.assertIn("TABS ? button('내 말투로 등록', 'quiet', readHere, { id: 'voice-read', disabled: !here.can }) : null,", code)
+        self.assertIn("if (id !== me) return { can: false, why: '다른 사람의 글이에요. 내 블로그 글에서만 등록할 수 있어요.' };", code)
         app = read("app.js")
         self.assertIn("if (VOICE && S.draft.trim()) await VOICE.stack(S.draft, S.extra.title, currentGuide()).catch(() => {});", app)
-        self.assertNotIn("rememberMe", app + (ROOT / "extension" / "panel.js").read_text(encoding="utf-8"))
+        self.assertIn("if (found && typeof PromPatchVoice === 'object') PromPatchVoice.rememberMe(tab.url || '');", (ROOT / "extension" / "panel.js").read_text(encoding="utf-8"))
+
+    def test_no_card_from_a_post_that_is_nearly_our_draft(self):
+        """우리가 만든 초안을 거의 그대로 점검하면 말투 카드를 쌓지 않아요 (2026-12-05 카티 결정). 보관함에는 초안 지문만 있어요 (지어낸 글)."""
+        draft = ("[예시] 지어낸 바다숲 녹차 스틱을 아침마다 한 잔씩 타 마셨어요. 물에 잘 풀려서 출근 준비할 때 편했어요. "
+                 "[예시] 쌉쌀한 맛이 적어서 처음 마시는 분도 괜찮을 것 같아요. 한 포에 한 잔이라 양을 맞추기 쉬웠어요. "
+                 "[예시] 작은 스틱이라 가방에 넣어 다니기 좋았어요. 회사에서도 뜨거운 물만 있으면 바로 마실 수 있었어요.")
+        edited = (draft.replace("[예시] ", "").replace("아침마다", "매일 아침").replace("편했어요", "정말 편했어요")
+                  .replace("괜찮을 것 같아요", "괜찮겠어요"))
+        mine = ("주말에 동네 빵집에 다녀왔어요. 갓 나온 소금빵이 따뜻해서 바로 하나 먹었어요. "
+                "창가 자리에 앉아 커피를 마시며 책을 조금 읽었어요. 다음에는 친구랑 같이 가 보려고요.")
+        got = run_js(("calendar.js", "reader.js", "style.js", "voice.js"),
+                     "(async () => { const saved = {}; globalThis.Store = { web: true, get: async () => ({}), set: async o => Object.assign(saved, o) };"
+                     " globalThis.document = { getElementById: () => null };"
+                     " const print = Style.sketch(%s); globalThis.PromPatchVault = { prints: () => [print] };"
+                     " const V = PromPatchVoice; await V.load();"
+                     " const same = await V.stack(%s, '', 'g1'); const light = await V.stack(%s, '', 'g2'); const own = await V.stack(%s, '', 'g3');"
+                     " return { same, light, own, n: V.list().length, near: Style.overlap(print, %s), far: Style.overlap(print, %s),"
+                     " print, kept: JSON.stringify(print) }; })()"
+                     % tuple(json.dumps(x, ensure_ascii=False) for x in (draft, draft, edited, mine, edited, mine)))
+        if got is None:
+            self.skipTest("node 없음")
+        self.assertEqual((got["same"], got["light"], got["own"], got["n"]), (False, False, True, 1))
+        self.assertGreaterEqual(got["near"], 0.5)                 # 조금 고친 초안도 기준(0.5) 위예요
+        self.assertLess(got["far"], 0.1)
+        self.assertLessEqual(len(got["print"]), 64)               # 지문은 숫자 64개까지
+        self.assertTrue(all(isinstance(x, int) for x in got["print"]))
+        self.assertNotIn("녹차", got["kept"])                      # 지문에 글자가 없어요
+        code, app = read("vault.js"), read("app.js")
+        self.assertIn("items[id] = { ...c, aiPrints: [print, ...(c.aiPrints || [])].slice(0, PRINTS) };", code)      # 캠페인에 두니 같이 지워져요
+        self.assertIn("draft: draftAndPrint,", app)
+        self.assertIn("await VAULT.addPrint(S.campaign, Style.sketch(", app)
+        self.assertIn("NEAR: 0.5,                         // 우리 기준", read("style.js"))
 
     def test_stacked_cards_dedupe_cap_and_merge(self):
         """같은 글이나 같은 가이드면 새로 쌓지 않고 바꿔요. 10장까지만 둬요. 초안은 합친 카드 한 장을 써요 (지어낸 글)."""
@@ -1280,12 +1326,14 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         code = read("vault.js")
         self.assertIn("await Store.set({ [STYLE_KEY]: Style.clean(data.style), [VOICES_KEY]: null });", code)      # 가져온 카드는 한도에 맞게 잘라요
         self.assertIn("await Store.set({ [KEY]: null, [STYLE_KEY]: null, [VOICES_KEY]: null });", code)          # 쌓인 카드도 지워요
-        self.assertIn("const KEY = 'pp.style', LIST = 'pp.voices';", read("voice.js"))
+        self.assertIn("const KEY = 'pp.style', LIST = 'pp.voices', ME = 'pp.me';", read("voice.js"))
         self.assertIn("VOICES_KEY = 'pp.voices'", code)
         self.assertIn("STYLE_KEY = 'pp.style'", code)
         page = read("privacy.html")
         for line in ("카드를 만들려고 따로 보내는 것은 없어요.", "내 글이 아니면 지워 주세요.", "만든 초안은 저장하지 않아요.",
-                     "다 쓴 뒤 보관함의 캠페인과 말투 카드를 하나씩 지울 수 있어요.", '크롬 확장에서 "파일로 내보내기"를 누르면'):
+                     "다 쓴 뒤 보관함의 캠페인과 말투 카드를 하나씩 지울 수 있어요.", '크롬 확장에서 "파일로 내보내기"를 누르면',
+                     "다른 사람의 글 화면에서는 버튼이 꺼져 있어요. 이렇게 읽은 글은 이 기기 밖으로 나가지 않아요.",
+                     "만든 초안에서 뽑은 짧은 지문(글로 되돌릴 수 없는 숫자)만 그 캠페인과 같이 이 기기 안에 두고, 캠페인과 같이 지워요."):
             self.assertIn(line, page, line)
 
 

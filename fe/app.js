@@ -503,7 +503,15 @@ async function stackVoice() {
 const draftReady = () => !!S.doc && (!!S.campaign || (!!S.readGuide && S.readGuide === currentGuide()));
 const staleLine = () => h('p', { class: 'hint draft-stale', id: 'draft-stale', role: 'status', text: '가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.' });
 const AI_NOTICE_SEEN = { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } };
-const draftTools = () => ({ copy: copyText, draft: request => askAi(Api.draft, request), event: name => Api.event(name), product: productNow,
+// 만든 초안(다듬은 것도)은 지문만 그 캠페인에 둬요 (2026-12-05). 이 초안을 거의 그대로 점검하면 말투 카드를 쌓지 않아요 (voice.js). 초안 글은 저장하지 않아요
+async function draftAndPrint(request) {
+  const d = await askAi(Api.draft, request);
+  if (VAULT && S.campaign && d && typeof Style === 'object') {
+    await VAULT.addPrint(S.campaign, Style.sketch([d.title || '', ...(d.blocks || []).map(b => b.text || '')].join('\n'))).catch(() => {});
+  }
+  return d;
+}
+const draftTools = () => ({ copy: copyText, draft: draftAndPrint, event: name => Api.event(name), product: productNow,
   reader: readerForDraft, redraw: () => { if (S.view === 'input') render(); } });
 // 확인 창 묶음 (Draft.confirm): 초안·추천 제목·글 방향 추천이 같이 써요
 const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow, setProduct }, notice);

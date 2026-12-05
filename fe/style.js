@@ -35,6 +35,17 @@ const Style = (() => {
   const per100 = (n, total) => (total ? Math.round(n * 100 / total) : 0);
   const count = (s, re) => (s.match(re) || []).length;
   const cut = (s, n) => Array.from(String(s || '').trim()).slice(0, n).join('');
+  // 초안 지문의 조각 (sketch·overlap): 띄어쓰기와 [예시]를 빼고 SHINGLE글자씩 겹쳐 자른 조각의 해시(FNV-1a 32비트) 모음
+  const SHINGLE = 4, SKETCH = 64;
+  const grams = text => {
+    const s = Array.from(String(text || '').replace(/\[예시\]/g, '').replace(/\s+/g, '')), out = new Set();
+    for (let i = 0; i + SHINGLE <= s.length; i++) {
+      let x = 0x811c9dc5;
+      for (const ch of s.slice(i, i + SHINGLE).join('')) { x ^= ch.codePointAt(0); x = Math.imul(x, 0x01000193) >>> 0; }
+      out.add(x);
+    }
+    return out;
+  };
   const top = (map, n) => Object.entries(map).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, n);
   const shares = (map, total, n, min) => top(map, n).map(([form, c]) => ({ form, share: Math.round(c * 100 / total) / 100 })).filter(e => e.share >= min);
   const hangul = w => (w.match(/[가-힣]+/) || [''])[0];
@@ -306,5 +317,19 @@ const Style = (() => {
         title: (list.find(c => c.title) || {}).title, tags: (list.find(c => c.tags) || {}).tags,
       });
     },
+
+    // 초안 지문 (2026-12-05 카티 결정): 우리가 만든 초안을 거의 그대로 점검하면 말투 카드를 쌓지 않으려고, 초안은 글로 되돌릴 수 없는 지문으로만 둬요.
+    // 조각 해시 가운데 가장 작은 SKETCH개만 남겨요 (차례도 글자도 남지 않아요).
+    sketch(text) {
+      return [...grams(text)].sort((a, b) => a - b).slice(0, SKETCH);
+    },
+    // 지문의 조각 가운데 이 글에도 있는 몫 (0~1). NEAR 이상이면 초안을 거의 그대로 쓴 글로 봐요.
+    // ponytail: 조각 64개 표본이라 몫이 ±0.1쯤 흔들려요. 초안을 절반 넘게 고쳐 쓰면 내 글로 봐요. 더 가려야 하면 표본을 늘리거나 문장 단위로 비교해요
+    overlap(print, text) {
+      if (!Array.isArray(print) || !print.length) return 0;
+      const have = grams(text);
+      return print.filter(x => have.has(x)).length / print.length;
+    },
+    NEAR: 0.5,                         // 우리 기준
   };
 })();
