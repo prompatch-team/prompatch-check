@@ -346,15 +346,22 @@ const READER_FROM = { guide: '가이드', memo: '내 메모', blogger: '내가 �
 const READER_SLOTS = [['title', '제목'], ['first_lines', '미리보기 첫 두 줄'], ['cover_photo', '대표 사진']];
 // PromReader(독자 유형, 2026-12-05): 유형 이름과 축 이름은 서버가 보내요 (이름표는 서버 한 곳). 옛 추천(0.1)에는 없어서 그 줄 없이 그려요
 const PROMREADER = 'PromReader(독자 유형)';
-const readerType = t => h('p', { class: 'reader-type', id: 'reader-type' }, h('strong', { text: `${PROMREADER}: ` }), `${t.code} ${t.name}`);
+// 결과 칸 맨 위 (2026-12-05 카티 결정): 네 글자와 쉬운 이름, 네 축의 이름으로 만든 한 줄. 누르면 축마다 까닭 한 줄씩 펼쳐요.
+// 서버가 설명 한 줄을 따로 주지 않아서 한 줄은 받은 축 이름으로만 만들어요 (새 낱말을 짓지 않아요)
+const typeLine = t => {
+  const at = k => (t.axes.find(a => a.axis === k) || {}).label;
+  return [at('read'), at('time'), at('value')].filter(Boolean).join(' · ') + (at('shape') ? ` · 글 꼴: ${at('shape')}` : '');
+};
+const readerType = t => h('details', { class: 'reader-type-fold', id: 'reader-type-fold' },
+  h('summary', {}, h('span', { class: 'reader-type', id: 'reader-type' }, h('strong', { text: `${PROMREADER}: ` }), `${t.code} ${t.name}`),
+    h('small', { class: 'reader-type-line', id: 'reader-type-line', text: typeLine(t) })),
+  h('ul', { class: 'reader-list', id: 'reader-axes' }, t.axes.map(a => h('li', { 'data-axis': a.axis }, h('strong', { text: `${a.title}: ` }), a.label,
+    h('small', { class: 'why', text: ` ${a.say}` }), a.quote ? h('p', { class: 'hint', text: `가이드 문장: ${a.quote}` }) : null))));
 function readerShape(t) {
   const size = t.size;
   const sizeLine = `전체 ${size.chars.toLocaleString()}자쯤${size.chars_from === 'guide' ? ' (가이드보다 조금 넘게)' : ' (우리 기준)'}`
     + ` · 사진 ${size.photos}장${size.photos_from === 'guide' ? '' : ' (우리 기준)'}`;
   return [
-    h('h3', { text: PROMREADER }),
-    h('ul', { class: 'reader-list', id: 'reader-axes' }, t.axes.map(a => h('li', { 'data-axis': a.axis }, h('strong', { text: `${a.title}: ` }), a.label,
-      h('small', { class: 'why', text: ` ${a.say}` }), a.quote ? h('p', { class: 'hint', text: `가이드 문장: ${a.quote}` }) : null))),
     h('h3', { text: '글 꼴' }), h('p', { class: 'hint', id: 'reader-size', text: sizeLine }),
     t.order_locked ? h('p', { class: 'hint', id: 'reader-layout', text: '가이드가 글 차례를 정했어요. 가이드대로 써요.' })
       : h('ol', { class: 'reader-list', id: 'reader-layout' }, t.layout.map(b => h('li', {}, b.part,
@@ -469,6 +476,12 @@ function readerCard(onReader) {
   const done = onReader.got();
   if (done) { box.append(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(done, onReader.copy, onReader.steps))); return box; }
   const hint = h('p', { class: 'hint', id: 'reader-hint', text: '누가 왜 고를지, 어떻게 눌리고 끝까지 읽힐지 추천해요.' });
+  // 검색어로 쓸 키워드 칸 (2026-12-05): 가이드에 키워드가 없으면 제품 이름을 미리 채워요. 블로거가 지우거나 더 적을 수 있어요.
+  // 받은 값은 블로거가 적은 키워드로만 가요 (AI가 키워드를 만들지 않아요). 이 칸은 점검의 키워드 보기와 따로예요
+  const w = onReader.words ? onReader.words() : null;
+  const from = w && w.product ? h('p', { class: 'hint', id: 'reader-keywords-from', text: READER_PRODUCT_WORD }) : null;
+  const words = w ? h('input', { type: 'text', id: 'reader-keywords', value: w.text, placeholder: '쉼표로 나눠 적어요', autocomplete: 'off' }) : null;
+  if (words) words.addEventListener('input', () => { onReader.setWords(words.value); if (from) from.remove(); });
   const ask = button('글 방향 추천 받기', 'quiet', async e => {
     const btn = e.currentTarget;
     if (onReader.confirm && !await onReader.confirm()) return;      // 확인 창: 제품 이름 → 금지 경고 또는 가이드 확인 (2026-12-05)
@@ -479,15 +492,21 @@ function readerCard(onReader) {
       box.replaceChildren(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(got, onReader.copy, onReader.steps)));
     } catch (err) { hint.textContent = err.message || '추천을 받지 못했어요'; btn.disabled = false; }
   }, { id: 'reader-ask' });
-  box.append(hint, ask, h('p', { class: 'hint', text: '누르면 가이드·제품 이름·적은 키워드를 AI로 보내요. 저장하지 않아요.' }));
+  box.append(hint, ...(words ? [h('label', { for: 'reader-keywords', text: '검색어로 쓸 키워드' }), words, from].filter(Boolean) : []), ask,
+    h('p', { class: 'hint', text: '누르면 가이드·제품 이름·적은 키워드를 AI로 보내요. 저장하지 않아요.' }));
   return box;
 }
+const READER_PRODUCT_WORD = '제품 이름을 키워드로 썼어요. 더 넣고 싶으면 적어 주세요';
 
-// 추천 칸 (2026-12-05): 글 방향 추천(PromReader)이 맨 위, 그 아래 "검색에 잘 뜨게"·"더 많이 눌리게"는 한 줄로 접어 둬요.
+// "더 많이 눌리게" 묶음은 화면에서 숨겨요 (2026-12-05 카티 결정: 클릭률 서브 엔진으로 옮길 후보). 서버 카드와 아래 코드는 그대로 둬요.
+// 제목 추천 카드는 "추천 제목 받기"(AI)가 달려 있어서 숨기지 않고 묶음 밖에 따로 보여 줘요
+const ADVICE_HIDDEN = ['click'];
+// 추천 칸 (2026-12-05): 글 방향 추천(PromReader)은 결과 칸 맨 위로 옮겼어요. 여기는 "검색에 잘 뜨게"를 한 줄로 접어 둬요.
 // 펼치면 두 개만 먼저 보이고 나머지와 일반 조언 한 줄은 한 번 더 접혀 있어요. 고칠 것 개수에는 넣지 않아요
 // items: [[팁, 번호]] (번호는 원고의 자리 표시와 같아요)
-function adviceGroups(items, onShow, onApply = null, onTitle = null, onReader = null) {
-  return [onReader ? readerCard(onReader) : null, ...ADVICE.map(([key, name, general]) => {
+function adviceGroups(items, onShow, onApply = null, onTitle = null) {
+  const pick = items.filter(([t]) => t.kind === 'title_pick');
+  return [...ADVICE.filter(([key]) => !ADVICE_HIDDEN.includes(key)).map(([key, name, general]) => {
     const mine = items.filter(([t]) => t.group === key).sort((a, b) => adviceRank(a[0]) - adviceRank(b[0]));
     const open = mine.slice(0, ADVICE_OPEN), more = mine.slice(ADVICE_OPEN);
     return h('details', { class: 'advice', id: `advice-${key}` },
@@ -499,7 +518,7 @@ function adviceGroups(items, onShow, onApply = null, onTitle = null, onReader = 
         h('summary', { text: more.length ? `조언 ${more.length}개 더` : '흔히 권하는 것' }),
         more.length ? h('ul', { class: 'tip-list' }, more.map(([t, i]) => tipItem(t, i, onShow, onApply, onTitle))) : null,
         h('p', { class: 'hint general', text: general })));
-  })];
+  }), pick.length ? h('ul', { class: 'tip-list', id: 'title-pick' }, pick.map(([t, i]) => tipItem(t, i, onShow, onApply, onTitle))) : null];
 }
 
 // 키워드 보기 (2026-12-02 밤): 가이드 키워드와 내가 적은 키워드가 제목·본문·소제목·태그에 몇 번 있는지. 세기만 해요.

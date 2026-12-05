@@ -88,6 +88,16 @@ class Engine(unittest.TestCase):
         self.assertIn("<keywords>\n시장 백반 맛집, 혼밥 점심\n</keywords>", sent)        # 검색어는 코드가 준 것뿐이에요
         self.assertIn("<product>\n노을빛백반\n</product>", sent)
 
+    def test_product_name_as_the_bloggers_keyword_when_the_guide_has_none(self):
+        """2026-12-05: 가이드에 키워드가 없으면 화면이 확인한 제품 이름을 블로거 키워드로 보내요. 엔진은 그대로 블로거 낱말로 써요."""
+        fake = Fake(answer(title="노을빛백반 반찬 여섯 가지 점심"))                  # 제목에도 그 키워드를 넣으라고 해요 (블로거 키워드도 검색어예요)
+        out = run(fake, conditions=conds(), product_name="노을빛백반", keywords=["노을빛백반"])
+        self.assertEqual((len(fake.calls), out["failed"]), (1, None))
+        self.assertEqual(out["search"], {"words": [{"word": "노을빛백반", "source": "blogger"}], "note": None})
+        self.assertEqual((out["hypothesis"]["grade"], out["hypothesis"]["links"]["search"]), ("holds", "ok"))
+        self.assertIn("검색창에 '노을빛백반'을 쳐 볼 거예요", out["hypothesis"]["sentence"])
+        self.assertIn("<keywords>\n노을빛백반\n</keywords>", fake.calls[0]["messages"][0]["content"])
+
     def test_bad_words_are_sent_back_once_with_the_reason(self):
         fake = Fake(answer(title="시장 백반 맛집 내돈내산 후기", first_lines=["역대급 반찬이에요."]), answer())
         out = run(fake)

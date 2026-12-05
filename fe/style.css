@@ -428,11 +428,25 @@ sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-heig
 .lost p { margin-top: var(--s-3); color: var(--c-text-2); }
 .lost .primary { margin-top: var(--s-5); }
 
+/* ── 고르기 화면과 초안 결과 화면 (2026-12-05: 입력 → 고르기 → 결과로 넘어가요) ── */
+.back-input, .to-side { justify-self: start; }            /* 결과 머리(grid) 안에서 늘어나지 않게 */
+.back-input { margin-bottom: var(--s-3); }
+.choose-page { max-width: 560px; }
+.choose-page h1 { font-size: var(--t-2xl); margin-bottom: var(--s-5); }
+.choose-page h1:focus, .draft-head h1:focus { outline: none; }
+.to-side { display: none; }                         /* 좁은 화면에서만: 초안이 위, 결과가 아래라서 */
+.draft-main .draft-box { margin-top: 0; }
+.reader-type-fold > summary { cursor: pointer; }
+.reader-type-line { display: block; color: var(--c-text-2); margin-top: var(--s-1); }
+.side > .reader-card { margin-bottom: var(--s-5); }            /* 결과 칸 맨 위의 글 방향 추천과 고칠 것 사이 */
+
 /* ── 반반 화면과 태블릿: 메모는 원고 아래에 차례로 ── */
 @media (max-width: 1080px) {
   .proof { grid-template-columns: 1fr; }
   .side { position: static; max-height: none; overflow: visible; order: -1; margin-bottom: var(--s-5); }   /* 좁은 화면: 결과 칸을 내 글 위에 */
   .result-head, #main > .banner, .needs, .lists { margin-right: 0; }
+  .draft-proof > .side { order: 0; margin-top: var(--s-5); }       /* 초안 결과 화면은 초안이 위예요 */
+  .to-side { display: inline-flex; }
 }
 
 /* ── 휴대폰 ── */
