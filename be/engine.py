@@ -60,9 +60,7 @@ KEYWORD_REPEAT_FACTOR = _setting("PROMPATCH_KEYWORD_REPEAT_FACTOR", 2)
 #   - 서식(HTML)이 있으면 화면(analyze.js)이 스마트에디터 구조로 글 블록 글자만 draft_text에 넣어요.
 #     글 중간에 직접 쓴 #해시태그와 주소도 글 블록이라 세요.
 #   - 글만 있으면 보기 화면에서 딸려 온 줄(viewer_skip)을 빼서 최대한 같게 맞추고 "글자만으로 센 값"이라고 적어요.
-#   - 사진 설명(캡션): 요청의 captions 자리. 기본은 세요. PROMPATCH_COUNT_CAPTIONS=0이면 빼요.
-#     요청에 count_captions(참/거짓)가 있으면 그 값을 써요 (화면의 "설정").
-COUNT_CAPTIONS = os.environ.get("PROMPATCH_COUNT_CAPTIONS", "1").strip() != "0"
+#   - 사진 설명(캡션): 요청의 captions 자리. 늘 세요 (2026-12-05 카티 결정. 끄는 설정은 없어요).
 TITLE_REPEAT_MIN = 2          # p3: 제목 안에 같은 키워드가 이 횟수 이상이면 "직접 볼 것" (우리 기준. 공식 숫자는 없어요)
 BODY_FRONT_CHARS = 300        # 본문 키워드 위치 안내: 본문 앞 300자 안에 한 번 나오면 "앞부분" (우리 기준)
 MAX_SPANS = 200               # 항목 하나가 돌려주는 위치 개수의 상한 (응답이 한없이 커지는 것을 막아요)
@@ -129,8 +127,6 @@ class Draft:
         draft, self.body_map = nfc(request["draft_text"])
         self.by_user = request.get("counts_source") == "user"
         self.text_mode = request.get("input_mode") == "text"
-        given = request.get("count_captions")
-        self.count_captions = given if isinstance(given, bool) else COUNT_CAPTIONS
         # 체험단 배너가 글 맨 위에 있는지 (화면이 서식에서 찾아요). 글만 붙여 넣으면 그림을 못 봐서 None(모름)
         banner = request.get("banner_top")
         self.banner_top = banner if isinstance(banner, bool) and not self.text_mode else (None if self.text_mode else False)
@@ -176,9 +172,9 @@ class Draft:
             if drop and counted and not counted[-1].strip():
                 counted.pop()           # 뺀 줄 바로 앞의 빈 줄도 빼요 (서식으로 센 값과 공백 포함 수를 맞춰요)
             search.append(" " * len(line) if not key or drop else line)
-            # 사진 설명 줄: 찾는 사본에는 남기고, 설정이 끄면 글자 수에서만 빼요
+            # 사진 설명 줄: 찾는 사본에도 글자 수에도 넣고, 몇 줄인지 설명에 적어요
             self.caption_lines += caption and not drop
-            if key not in MARKS and not drop and not (caption and not self.count_captions):
+            if key not in MARKS and not drop:
                 marks = len(INLINE_MARK.findall(clean))
                 self.inline_marks += marks
                 counted.append(INLINE_MARK.sub("", clean) if marks else clean)      # 자리 글자는 글자 수에 넣지 않아요
@@ -867,7 +863,7 @@ def rule_length(c, p, d):
     if d.viewer_lines:
         note += f". 블로그 화면에서 딸려 온 줄(제목·작성자·태그 목록·링크 카드 글 등) {d.viewer_lines}개는 세지 않았어요"
     if d.caption_lines:
-        note += f". 사진 설명 {d.caption_lines}줄은 " + ("셌어요" if d.count_captions else "세지 않았어요")
+        note += f". 사진 설명 {d.caption_lines}줄은 셌어요"
     return result(c, "kept" if actual >= need else "missing", note, (), need, actual, "자")
 
 

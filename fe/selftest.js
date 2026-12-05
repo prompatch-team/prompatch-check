@@ -281,7 +281,7 @@
     $('vault-find').dispatchEvent(new Event('input'));
     ok('보관함 목록은 진짜 보관함 내용이고, 이름으로 찾을 수 있음 (총 1개, 저장한 날과 마감)', none && $('vault-count').textContent === '총 1개'
       && all('#vault-list [data-campaign]').length === 1 && q('[data-campaign="cselftest1"] .shelf-day').textContent.endsWith('마감일 모름')
-      && all('#vault-sort option').map(o => o.textContent).join() === '최신순,마감 빠른 순' && !!q('[data-campaign="cselftest1"] .shelf-more [data-drop]'));
+      && !q('#vault-sort') && !!q('[data-campaign="cselftest1"] .shelf-more [data-drop]'));
     $('vault-find').value = '';
     $('vault-find').dispatchEvent(new Event('input'));
     type($('post-photos'), '3');
@@ -688,10 +688,10 @@
       search: { words: [], note: '가이드에 키워드가 없어요. 넣고 싶은 키워드를 적어 주세요' },
       click: { title: slot(null, true, '가이드가 제목을 정했어요. 가이드대로 써요'), cover_photo: slot('반찬이 놓인 한 상'),
         first_lines: { lines: [{ text: '지어낸 백반집에서 식사를 제공받아 썼어요.', from: 'guide' }, { text: '[예시] 점심이 짧은 날 찾았어요.', from: 'guess' }], locked: false, note: null } },
-      promreader: { code: 'GHWV', name: '지어낸 유형 이름',
-        axes: [axis('read', 'skim', '읽는 법', '훑어봐요', 'code', '지금 갈 사람이라 훑어보는 쪽이에요'), axis('time', 'now', '찾는 때', '지금 갈 곳', 'code', '가서 쓰고 키워드에 지역·끼니 말이 있어요'),
+      promreader: { code: 'QGVJ', name: '지어낸 유형 이름',
+        axes: [axis('read', 'skim', '읽는 법', '훑어봐요', 'code', '지금 쓸 것을 찾는 사람이라 훑어보는 쪽이에요'), axis('time', 'now', '찾는 때', '지금 쓸 것', 'code', '가서 쓰고 키워드에 지역·끼니 말이 있어요'),
           axis('value', 'worth', '고르는 기준', '실속', 'code', '고를 이유가 쓰임 쪽이라 실속이에요 (우리 기준)'),
-          axis('shape', 'story', '이 독자에게 맞는 글 꼴', '가본 듯이', 'ai', '가이드 문장을 보고 골랐어요', '방문 후기로 써 주세요')],
+          axis('shape', 'story', '이 독자에게 맞는 글 꼴', '겪어 본 듯이', 'ai', '가이드 문장을 보고 골랐어요', '방문 후기로 써 주세요')],
         industry: { kind: '음식점', meet: 'visit', claims: 'none' },
         layout: [{ part: '협찬 문구', chars: 0, photos: 0, locked: false }, { part: '총평', chars: 50, photos: 0, locked: false }, { part: '대표 사진', chars: 0, photos: 1, locked: true }],
         order_locked: false, shots: [{ scene: '가이드가 정한 대표 사진', part: '대표 사진', count: 1, from: 'guide', cover: true }],
@@ -725,9 +725,9 @@
       && q('#reader-click mark.example').textContent === '[예시] 점심이 짧은 날 찾았어요.' && $('reader-words').textContent.includes('넣고 싶은 키워드')
       && all('#reader-order li').length === 2 && all('#reader-check li').length === 2 && !q('#notes #reader-card')
       // PromReader (2026-12-05): 첫 줄에 네 글자와 이름, "자세히" 안에 축마다 까닭 한 줄과 글 꼴·찍을 사진. 미리보기 첫 두 줄은 협찬 줄이 맨 위
-      && $('reader-card').querySelector('.reader-type') === $('reader-type') && $('reader-type').textContent === 'PromReader(독자 유형): GHWV 지어낸 유형 이름'
+      && $('reader-card').querySelector('.reader-type') === $('reader-type') && $('reader-type').textContent === 'PromReader(독자 유형): QGVJ 지어낸 유형 이름'
       && !$('reader-more').contains($('reader-type')) && all('#reader-axes li').length === 4
-      && q('#reader-axes [data-axis="shape"]').textContent.includes('가본 듯이') && q('#reader-axes [data-axis="shape"]').textContent.includes('가이드 문장: 방문 후기로 써 주세요')
+      && q('#reader-axes [data-axis="shape"]').textContent.includes('겪어 본 듯이') && q('#reader-axes [data-axis="shape"]').textContent.includes('가이드 문장: 방문 후기로 써 주세요')
       && all('#reader-layout li').length === 3 && q('#reader-layout li:last-child').textContent.includes('가이드대로')
       && $('reader-size').textContent === '전체 650자쯤 (가이드보다 조금 넘게) · 사진 5장 (우리 기준)' && all('#reader-shots li').length === 1
       && all('#reader-click [data-slot="first_lines"] .reader-line').length === 2
@@ -742,7 +742,7 @@
     const saved = VAULT.get(S.campaign);
     ok('받은 추천은 보관함 캠페인과 같이 이 기기에 두고(다시 그려도 그대로), 초안·제목 요청에는 읽을 사람 한 명·고를 이유·글 차례와 PromReader·글 꼴만 실음 (#162)',
       !!$('reader-hypo') && JSON.stringify(forDraft) === JSON.stringify({ who: '근처 직장인', situation: '점심시간이 짧은', reasons: ['매일 새로 무친 반찬'], order: ['협찬 표시', '반찬 소개'],
-        type: { code: 'GHWV', name: '지어낸 유형 이름' },
+        type: { code: 'QGVJ', name: '지어낸 유형 이름' },
         layout: [{ part: '협찬 문구', chars: 0, photos: 0 }, { part: '총평', chars: 50, photos: 0 }, { part: '대표 사진', chars: 0, photos: 1 }],
         shots: [{ scene: '가이드가 정한 대표 사진', count: 1 }] })
       && saved.reader.readers[0].who === '근처 직장인' && saved.guide === S.readGuide);

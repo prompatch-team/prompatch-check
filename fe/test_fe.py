@@ -456,10 +456,7 @@ class EditorCopy(unittest.TestCase):
         text_lines = [l for l in self.lines if l not in engine.MARKS and l != "창가 자리 라떼"]
         self.assertEqual(len(text_lines), 13)
         self.assertEqual(sum(len(l) for l in text_lines), 376)
-        req = dict(self.req, count_captions=False)
-        d = engine.Draft(req)
-        self.assertEqual((d.chars_with_spaces, d.chars), (376, 308))
-        d = engine.Draft(dict(self.req, count_captions=True))
+        d = engine.Draft(self.req)                                       # 사진 설명은 늘 넣어요 (2026-12-05)
         self.assertEqual((d.chars_with_spaces, d.chars), (376 + 8, 308 + 6))
 
     def test_body_keywords_count_body_hashtags(self):

@@ -39,7 +39,7 @@
         }
       ],
       "promreader": {
-        "code": "GHWV",
+        "code": "QGVJ",
         "name": "서둘러 고르는 사람",
         "axes": [
           {
@@ -48,14 +48,14 @@
             "title": "읽는 법",
             "label": "훑어봐요",
             "by": "code",
-            "say": "지금 갈 사람이라 훑어보는 쪽이에요",
+            "say": "지금 쓸 것을 찾는 사람이라 훑어보는 쪽이에요",
             "quote": null
           },
           {
             "axis": "time",
             "side": "now",
             "title": "찾는 때",
-            "label": "지금 갈 곳",
+            "label": "지금 쓸 것",
             "by": "code",
             "say": "가서 쓰고 키워드에 지역·끼니 말이 있어요",
             "quote": null
@@ -73,7 +73,7 @@
             "axis": "shape",
             "side": "story",
             "title": "이 독자에게 맞는 글 꼴",
-            "label": "가본 듯이",
+            "label": "겪어 본 듯이",
             "by": "ai",
             "say": "가이드와 업종을 보고 골랐어요",
             "quote": null

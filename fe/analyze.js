@@ -46,7 +46,7 @@ const MARK = { photo: '[사진]', video: '[동영상]', map: '[지도]' };
 const SKIP = new Set(['script', 'style', 'noscript', 'template', 'head', 'meta', 'link', 'title', 'svg', 'button']);
 // 글자 수 기준 (2026-11-27): "네이버 블로그 본문 글 블록에 쓴 글자". 스마트에디터 글 블록(se-module-text)이 있는 서식이면
 // 글 블록 안의 글자만 본문(draft)에 넣어요. 보기 화면 머리·꼬리, 맨 아래 태그 칸, 링크 카드·동영상·지도 안 글은 빠져요.
-// 사진 설명(se-caption)은 글 블록이라 넣고, 자리를 captions로 따로 알려요 (빼는 것은 서버 설정 PROMPATCH_COUNT_CAPTIONS=0).
+// 사진 설명(se-caption)은 글 블록이라 넣고, 자리를 captions로 따로 알려요. 사진 설명은 늘 글자 수에 넣어요.
 // se-module-text, se-oglink는 실제 붙여넣기에서 확인했어요. se-caption은 2026-11-27 글쓰기 화면 복사 시험(samples/editor/)에서 확인했어요.
 const SE_TEXT = 'se-module-text', SE_CAPTION = 'se-caption';
 // 글쓰기 화면에서 복사하면 빈 칸의 안내 글자("사진 설명을 입력하세요." 등)가 se-placeholder로 따라와요. 글이 아니라서 읽지 않아요.

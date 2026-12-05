@@ -8,7 +8,7 @@
 
 const PromPatchWeb = (() => {
   let tab = 'campaign';        // campaign(캠페인 관리) | data(데이터, 지금은 가려요)
-  let find = '', sort = 'new'; // 보관함 목록의 찾는 말과 차례 (이 화면이 열려 있는 동안만)
+  let find = '';               // 보관함 목록의 찾는 말 (이 화면이 열려 있는 동안만)
   let fold = null;             // 휴대폰에서 펼쳐 둔 칸: null(둘 다 접음) | side(메뉴) | shelf(보관함). PC에서는 늘 둘 다 보여요
   let shelfOpen = true;        // PC에서 가운데 보관함 목록 칸을 열어 뒀는지 (2026-12-02 카티 결정). 이 브라우저에 기억하는 일은 app.js가 store.js로 해요
   let pane = 'check';          // 점검 카드 위의 탭 (2026-12-02 카티 결정): check(점검하기) | draft(초안 만들기) | voice(내 말투). 가이드 칸은 탭끼리 같이 써요
@@ -124,13 +124,12 @@ const PromPatchWeb = (() => {
     return h('div', { class: 'web-toggles' }, one('side', 'sliders', '메뉴', 'side'), one('shelf', 'folder', `보관함 ${VAULT.all().length}개`, 'vault'));
   }
 
-  // 가운데: 캠페인 보관함 목록. 이름으로 찾고, 차례를 바꾸고, 카드를 누르면 그 캠페인을 열어요
+  // 가운데: 캠페인 보관함 목록. 이름으로 찾고, 카드를 누르면 그 캠페인을 열어요. 차례는 마감 빠른 순으로 고정이에요 (2026-12-05)
   const dotted = day => String(day || '').replace(/-/g, '.');
   function shelfList() {
     const all = VAULT.all(), q = find.trim().toLowerCase();
     if (!all.length) return h('p', { class: 'hint', id: 'vault-empty', text: '아직 저장한 캠페인이 없어요. 가이드를 붙여 넣고 "보관함에 저장"을 눌러 주세요.' });
     const hit = all.filter(c => !q || c.name.toLowerCase().includes(q));
-    if (sort === 'new') hit.sort((a, b) => (a.savedAt < b.savedAt ? 1 : a.savedAt > b.savedAt ? -1 : 0));      // VAULT.all()은 마감 빠른 차례예요
     if (!hit.length) return h('p', { class: 'hint', id: 'vault-none', text: '찾는 캠페인이 없어요.' });
     return h('ul', { class: 'shelf-list', id: 'vault-list' }, hit.map(c => h('li', { class: `shelf-card${c.id === S.campaign ? ' on' : ''}`, 'data-campaign': c.id },
       button(c.name, 'link vault-name', () => openSaved(c), { 'aria-pressed': String(c.id === S.campaign) }),
@@ -144,14 +143,11 @@ const PromPatchWeb = (() => {
     const search = h('input', { type: 'search', id: 'vault-find', class: 'find-input', placeholder: '캠페인 검색', 'aria-label': '캠페인 검색', autocomplete: 'off' });
     search.value = find;
     search.addEventListener('input', () => { find = search.value; redrawList(); });
-    const order = h('select', { id: 'vault-sort', 'aria-label': '보관함 차례' }, h('option', { value: 'new', text: '최신순' }), h('option', { value: 'due', text: '마감 빠른 순' }));
-    order.value = sort;
-    order.addEventListener('change', () => { sort = order.value; redrawList(); });
     return h('section', { class: 'shelf', id: 'vault', 'aria-labelledby': 'vault-label' },
       h('h2', { id: 'vault-label', text: '캠페인 보관함' }),
       h('p', { class: 'hint', text: '저장한 캠페인을 관리하세요.' }),
       h('label', { class: 'find' }, icon('search'), search),
-      h('div', { class: 'shelf-bar' }, order, h('span', { class: 'hint', id: 'vault-count', text: `총 ${VAULT.all().length}개` })),
+      h('div', { class: 'shelf-bar' }, h('span', { class: 'hint', id: 'vault-count', text: `총 ${VAULT.all().length}개` })),
       h('div', { id: 'shelf-body' }, shelfList()),
       h('p', { class: 'hint shelf-note', text: VAULT.keepNote() }));
   }
