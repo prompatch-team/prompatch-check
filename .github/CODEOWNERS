@@ -9,5 +9,3 @@
 /ai/reader.py               @kartee-dev
 /ai/promreader*.py          @kartee-dev
 /contracts/reader-*         @kartee-dev
-/fe/                        @kartee-dev
-/be/server.py               @kartee-dev
