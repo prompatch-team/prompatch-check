@@ -155,7 +155,8 @@ const Draft = (() => {
     busy = '가이드에 맞춰 초안을 쓰고 있어요. 조금 걸려요.';
     tools.redraw();
     try {
-      made = { kind: 'ai', draft: await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...readerPart(tools) })), polished: false };
+      const reader = readerPart(tools);                // 받은 글 방향 추천을 같이 보냈는지는 만들 때 적어 둬요 (나중에 받아도 바뀌지 않게)
+      made = { kind: 'ai', draft: await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...reader })), polished: false, sentReader: !!reader.reader };
       tools.event('draft_make');
     } catch (why) {
       error = why.message;
@@ -164,7 +165,8 @@ const Draft = (() => {
     tools.redraw();
   }
 
-  // 초안 칸 (2026-12-05): 만든 초안, 만드는 중, 실패만 보여 줘요. 아무것도 없으면 null이라 처음 화면에 칸이 없어요.
+  // 초안 칸 (2026-12-05): 만든 초안, 만드는 중, 실패만 보여 줘요. 아무것도 없으면 null이에요.
+  // 초안 결과 화면의 왼쪽이에요. 초안을 점검한 결과와 조언은 오른쪽 칸(checkView)에 따로 그려요
   // tools: make와 같고 + copy(text, button, done), polish를 위해 card
   function view(doc, card, tools) {
     if (!made && !busy && !error) return null;
@@ -184,17 +186,6 @@ const Draft = (() => {
       redraw();
     };
     const d = made && made.draft;
-    // 초안을 점검기로 본 결과 (초안 결과의 left): 잘 지킨 것이 아닌 항목만 보여 줘요. 다 됐다는 표시는 쓰지 않아요
-    const left = (d && d.left) || [], n = status => left.filter(x => x.status === status).length;
-    const checked = made && Array.isArray(d.left) ? h('details', { class: 'fold draft-check', id: 'draft-check', open: n('missing') > 0 },
-      h('summary', { text: `초안을 점검한 결과 · 고칠 것 ${n('missing')} · 직접 볼 것 ${n('hold')}` }),
-      // 숫자를 우리가 정한 항목에는 결과 화면과 같은 이름표를 붙여요 (results.js의 묶음 규칙. 개수는 결과 화면처럼 상태로 세요)
-      left.length ? h('ul', { class: 'draft-left' }, left.map(x => h('li', { 'data-status': x.status, 'data-rule': x.rule_id || null },
-        h('strong', { text: `${x.status === 'missing' ? '고칠 것' : '직접 볼 것'} · ${x.label}` }),
-        x.rule_id && typeof basisGroup === 'function' && basisGroup('principle', x) === 'ours' ? h('span', { class: 'hint', text: ' · 참고 (우리 기준)' }) : null,
-        h('br'), x.note)))
-        : h('p', { class: 'hint', text: '고칠 것과 직접 볼 것이 없어요.' }),
-      h('p', { class: 'hint', text: '초안을 그대로 점검한 결과예요. 글을 채운 뒤 "점검하기"로 한 번 더 확인해 주세요.' })) : null;
     const out = d && h('div', { class: 'draft-out', id: 'draft-out', 'data-kind': made.kind },
       h('p', { class: 'banner', id: 'draft-ai-mark', text: AI_MARK }),
       h('p', { class: 'banner', text: '노란색 [예시] 문장은 내 경험으로 바꿔 써 주세요.' }),
@@ -215,27 +206,46 @@ const Draft = (() => {
         }, { id: 'draft-copy' });
         return [btn, said, still];
       })(),
-      checked,
-      // 초안 아래 조언 (2026-12-02 밤): 초안을 점검한 결과의 조언 카드. 제안 제목은 누르면 위 제목과 바꿔요(이 화면 안에서만)
-      (d.advice || []).length ? h('details', { class: 'fold draft-advice', id: 'draft-advice' },
-        h('summary', { text: `더 많이 눌리게·검색에 잘 뜨게 조언 ${d.advice.length}개` }),
-        h('p', { class: 'hint', text: typeof ADVICE_LINE === 'string' ? ADVICE_LINE : '' }),
-        h('ul', { class: 'tip-list' }, d.advice.map(a => h('li', { class: 'tip', 'data-advice': a.kind },
-          h('strong', { text: a.label }), ' ', h('span', { class: 'hint', text: a.grade === 'A' ? 'A · 네이버 안내' : 'C · 업계 글' }), h('br'), a.note,
-          typeof suggestBox === 'function' ? suggestBox(a, (t, btn) => {
-            if (t.suggest.field === 'title') { made = { ...made, draft: { ...d, title: t.suggest.text } }; redraw(); }
-            else tools.copy(t.suggest.text, btn, '복사했어요');
-          }) : null)))) : null,
       !made.polished && d.fix.length ? h('div', { class: 'draft-polish' },
         button('더 다듬기', 'quiet', polish, { id: 'draft-polish', disabled: !!busy }),
         h('p', { class: 'hint', text: `가이드와 덜 맞는 곳 ${d.fix.length}가지를 AI가 한 번 더 고쳐요. 누를 때만 초안${hasMemo() ? '과 메모' : ''}가 AI 서비스로 가요.` })) : null,
       h('p', { class: 'hint', text: '[예시] 문장은 내 경험으로 바꾸고, 사진 자리 표시는 사진을 넣은 뒤 지워 주세요. 다 쓰고 "점검하기"로 한 번 더 확인해요.' }));
     return h('section', { class: 'draft-box', id: 'draft-box', 'aria-labelledby': 'draft-box-title', tabindex: '-1' },
       h('h2', { id: 'draft-box-title', text: banned(doc) ? '초안 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안' }),
-      readerPart(tools).reader ? h('p', { class: 'hint', id: 'draft-reader', text: '받은 글 방향 추천(읽을 사람·고를 이유·글 꼴)도 같이 보냈어요.' }) : null,
+      (made ? made.sentReader : !!readerPart(tools).reader) ? h('p', { class: 'hint', id: 'draft-reader', text: '받은 글 방향 추천(읽을 사람·고를 이유·글 꼴)도 같이 보냈어요.' }) : null,
       busy && h('p', { class: 'banner reading', id: 'draft-busy', role: 'status', text: busy }),
       error && h('p', { class: 'field-err', id: 'draft-fail', role: 'alert', text: error }),
       out);
+  }
+
+  // 초안 결과 화면의 오른쪽 (2026-12-05): 초안을 그대로 점검한 결과(초안 결과의 left)와 검색 조언. 새로 서버를 부르지 않아요
+  function checkView(tools) {
+    if (!made) return null;
+    const d = made.draft, redraw = tools.redraw;
+    // 초안을 점검기로 본 결과 (초안 결과의 left): 잘 지킨 것이 아닌 항목만 보여 줘요. 다 됐다는 표시는 쓰지 않아요
+    const left = (d && d.left) || [], n = status => left.filter(x => x.status === status).length;
+    const checked = made && Array.isArray(d.left) ? h('details', { class: 'fold draft-check', id: 'draft-check', open: n('missing') > 0 },
+      h('summary', { text: `초안을 점검한 결과 · 고칠 것 ${n('missing')} · 직접 볼 것 ${n('hold')}` }),
+      // 숫자를 우리가 정한 항목에는 결과 화면과 같은 이름표를 붙여요 (results.js의 묶음 규칙. 개수는 결과 화면처럼 상태로 세요)
+      left.length ? h('ul', { class: 'draft-left' }, left.map(x => h('li', { 'data-status': x.status, 'data-rule': x.rule_id || null },
+        h('strong', { text: `${x.status === 'missing' ? '고칠 것' : '직접 볼 것'} · ${x.label}` }),
+        x.rule_id && typeof basisGroup === 'function' && basisGroup('principle', x) === 'ours' ? h('span', { class: 'hint', text: ' · 참고 (우리 기준)' }) : null,
+        h('br'), x.note)))
+        : h('p', { class: 'hint', text: '고칠 것과 직접 볼 것이 없어요.' }),
+      h('p', { class: 'hint', text: '초안을 그대로 점검한 결과예요. 글을 채운 뒤 "점검하기"로 한 번 더 확인해 주세요.' })) : null;
+    // 초안 아래 조언 (2026-12-02 밤): 초안을 점검한 결과의 조언 카드. 제안 제목은 누르면 위 제목과 바꿔요(이 화면 안에서만)
+    // "더 많이 눌리게" 카드는 숨겨요 (2026-12-05 카티 결정, 결과 화면과 같아요. 클릭률 서브 엔진으로 옮길 후보). 서버 카드는 그대로예요
+    const advice = (d.advice || []).filter(a => a.group === 'search');
+    const tips = advice.length ? h('details', { class: 'fold draft-advice', id: 'draft-advice' },
+        h('summary', { text: `검색에 잘 뜨게 조언 ${advice.length}개` }),
+        h('p', { class: 'hint', text: typeof ADVICE_LINE === 'string' ? ADVICE_LINE : '' }),
+        h('ul', { class: 'tip-list' }, advice.map(a => h('li', { class: 'tip', 'data-advice': a.kind },
+          h('strong', { text: a.label }), ' ', h('span', { class: 'hint', text: a.grade === 'A' ? 'A · 네이버 안내' : 'C · 업계 글' }), h('br'), a.note,
+          typeof suggestBox === 'function' ? suggestBox(a, (t, btn) => {
+            if (t.suggest.field === 'title') { made = { ...made, draft: { ...d, title: t.suggest.text } }; redraw(); }
+            else tools.copy(t.suggest.text, btn, '복사했어요');
+          }) : null)))) : null;
+    return [checked, tips];
   }
 
   // "내 경험·느낌 메모 (선택)": 처음엔 접혀 있고, 누르면 펼쳐져요. 막 적어도 되는 칸 하나
@@ -255,7 +265,7 @@ const Draft = (() => {
   }
 
   return { EXAMPLE_MARK, AI_MARK, AI_COPIED, MEMO_MAX, PRODUCT_MAX, guessProduct, productBox, productPart, banned, banReason, BAN_OK, banOk: () => banOk, BAN_WARN,
-    banAck: () => banAck, textOf, progressLine, requestOf, confirm, make, view, memoBox, sentLine, examplesLeft,
+    banAck: () => banAck, textOf, progressLine, requestOf, confirm, make, view, checkView, has: () => !!(made || busy || error), memoBox, sentLine, examplesLeft,
     // forget(): 다른 가이드·캠페인으로 가면 초안과 확인한 것을 잊어요. 적던 메모는 남겨요 (가이드를 읽어 보관함에 넣을 때도 불려서요). all이면 메모도 비워요 ("칸 비우기")
     forget(all = false) { made = null; error = ''; busy = ''; banOk = false; banAck = false; nameOk = false; if (all) { memo = ''; memoOpen = false; } } };
 })();

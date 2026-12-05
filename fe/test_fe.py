@@ -1297,7 +1297,8 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("let memo = '', memoOpen = false;", code)
         self.assertIn("'AI 말투 초안을 만들면 가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 전송돼요. 내 글은 보내지 않아요.'", code)
         self.assertIn("hasMemo() ? '가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 가요.'", code)
-        self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...readerPart(tools) })", code)      # 확인한 제품 이름도 실어요 (#142)
+        self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...reader })", code)      # 확인한 제품 이름도 실어요 (#142)
+        self.assertIn("const reader = readerPart(tools);", code)
         app = read("app.js")                                                  # 받은 글 방향 추천은 추천 제목 요청에도 같은 모양으로 실어요 (#162)
         self.assertIn("...(readerForDraft() ? { reader: readerForDraft() } : {}) });", app)
         self.assertIn("...(readerOk(c.reader) ? { reader: c.reader } : {}) };", read("vault.js"))      # 가져오기는 그릴 수 있는 모양만
@@ -1448,19 +1449,25 @@ class WebShell(unittest.TestCase):
         self.assertIn("button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' })", web)
 
     def test_one_flow_without_tabs(self):
-        """2026-12-05 카티 결정: 점검·초안·말투 탭을 없앴어요. 가이드(꼭)와 내 글(있으면)을 넣고 "점검하기"를 누르면 할 일을 고르는 창이 떠요.
-        내 글이 없으면 점검은 꺼지고 까닭을 한 줄 보여 줘요. 초안은 내 글 없이도 만들 수 있어요."""
+        """2026-12-05 카티 결정: 점검·초안·말투 탭을 없앴어요. 가이드(꼭)와 내 글(있으면)을 넣고 "점검하기"를 누르면 할 일을 고르는 화면으로 넘어가요.
+        내 글이 없으면 점검은 꺼지고 까닭을 한 줄 보여 줘요. 초안은 내 글 없이도 만들 수 있어요.
+        화면은 입력 → 고르기 → 결과(점검 결과 또는 초안 결과)로 넘어가고, 고르기·결과 화면에는 "입력으로 돌아가기"가 있어요 (2026-12-05 카티 결정)."""
         app, web, css = read("app.js"), read("web.js"), read("web.css")
         for gone in ("PANES", "pane-", "draftStart", "draft-start", "openDraftArea", "askFirst", "voice-area"):
             self.assertNotIn(gone, app + web + css, gone)
         pick = app[app.index("async function choose()"):app.index("// 세부 항목 점검 동의")]
         self.assertIn("if (!S.guide.trim()) return fail('가이드를 붙여 넣어 주세요.', 'guide');", pick)
-        self.assertIn("{ id: 'choose-check', label: '가이드 지켰는지 점검하기', off: !!why, why: why || '내 글이 가이드 항목을 지켰는지 봐요.' },", pick)
-        self.assertIn("{ id: 'choose-draft', label: '초안 만들기', why: '가이드에 맞춘 초안을 AI로 만들어요.' }] });", pick)
-        self.assertIn("const why = SOURCE ? await readPost() : S.draft.trim() ? '' : '내 글이 없어서 점검은 할 수 없어요. 글을 넣으면 켜져요.';", pick)
+        self.assertIn("pick('choose-check', '가이드 지켰는지 점검하기', !!why, why || '내 글이 가이드 항목을 지켰는지 봐요.', askCheck),", pick)
+        self.assertIn("pick('choose-draft', '초안 만들기', false, '가이드에 맞춘 초안을 AI로 만들어요.', makeDraft)));", pick)
+        self.assertIn("S.chooseWhy = SOURCE ? await readPost() : S.draft.trim() ? '' : '내 글이 없어서 점검은 할 수 없어요. 글을 넣으면 켜져요.';", pick)
+        self.assertIn("show('choose', S.chooseWhy ? 'choose-draft' : 'choose-check');", pick)
+        self.assertIn("const view = { input: viewInput, busy: viewBusy, choose: viewChoose, result: viewResult, draft: viewDraft }[S.view];", app)
+        # "입력으로 돌아가기": 고르기·점검 결과·초안 결과 화면 셋에 있어요. 적은 칸(S.guide, S.draft)은 비우지 않아요
+        self.assertEqual(app.count("backButton(),"), 3)
+        self.assertIn("const backButton = () => button('입력으로 돌아가기', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' });", app)
         self.assertIn("onclick: choose }, icon('check')", web)
         self.assertIn("button('점검하기', 'primary', choose, { id: 'check' })", app)          # 확장 패널도 같아요
-        self.assertIn("p.memo,\n      p.draftBox,\n      p.voice];", web.replace("\r\n", "\n"))     # 점검하기 아래: 메모, 만든 초안, 쌓인 말투 카드
+        self.assertIn("p.memo,\n      p.draftBox,\n      p.voice];", web.replace("\r\n", "\n"))     # 점검하기 아래: 메모, "만든 초안 보기", 쌓인 말투 카드
 
     def test_one_dialog_helper(self):
         """2026-12-05 카티 결정: 확인은 모두 가운데 뜨는 같은 창이에요. 브라우저의 <dialog>와 showModal()로, 글은 textContent로만 넣어요.
@@ -1474,7 +1481,7 @@ class WebShell(unittest.TestCase):
         self.assertNotIn("innerHTML", helper)
         self.assertIn("dialog.modal { width: min(480px, calc(100vw - 2rem)); max-width: calc(100vw - 2rem); max-height: calc(100vh - 2rem); overflow: auto;", css)
         app = read("app.js")
-        self.assertEqual(len(re.findall(r"\bmodal\(\{ id: '(choose|ask-ai|key-gate)'", app)), 3)
+        self.assertEqual(len(re.findall(r"\bmodal\(\{ id: '(ask-ai|key-gate)'", app)), 2)      # 할 일 고르기는 창이 아니라 다음 화면이에요 (2026-12-05)
         self.assertEqual(len(re.findall(r"modal\(\{ id: '(product-ask|ban-warn|ban-ok|ai-notice)'", read("draft.js"))), 4)
         self.assertNotIn("viewKey", app)
         self.assertIn("return modal({ id: 'key-gate', title: KEY_LOCKED, cancel: null, opener: 'main',", app)
@@ -1598,7 +1605,8 @@ class AdviceScreen(unittest.TestCase):
         fn = app[app.index("function applySuggest(t, btn) {"):app.index("// \"자리 보기\"")]
         self.assertIn("if (SOURCE || (s.field === 'body' && !plain)) return copyText(s.text, btn, '복사했어요');", fn)    # 확장은 복사만
         self.assertNotIn("chrome.", fn)
-        self.assertIn("adviceGroups(advice, openTip, applySuggest, aiTitle(), aiReader())", app)
+        self.assertIn("adviceGroups(advice, openTip, applySuggest, aiTitle())", app)
+        self.assertIn("(r => r && readerCard(r))(aiReader()),", app)          # 글 방향 추천(PromReader)은 결과 칸 맨 위예요 (2026-12-05)
         self.assertIn("if (t.kind === 'title_pick') return copyText(s.text, btn, '복사했어요');", fn)    # 제목 추천은 어디서나 복사만 (2026-12-02 밤)
         ai = app[app.index("function aiTitle() {"):app.index("// \"자리 보기\"")]
         self.assertIn("Api.mock", ai)

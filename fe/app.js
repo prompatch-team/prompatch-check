@@ -1,5 +1,6 @@
 // 화면. 처음에는 "가이드"(꼭), "내 글"(있으면) 두 칸과 "점검하기" 하나만 보여요 (2026-12-05: 점검·초안·말투 탭을 하나로 합쳤어요).
-// 누르면 할 일을 고르는 창이 떠요: "가이드 지켰는지 점검하기"(내 글이 있을 때만)와 "초안 만들기". 그 뒤의 확인도 가운데 뜨는 창으로 하나씩 물어요.
+// 화면은 차례로 넘어가요 (2026-12-05 카티 결정): 입력 → 할 일 고르기("가이드 지켰는지 점검하기"는 내 글이 있을 때만, "초안 만들기") → 결과.
+// 고른 뒤의 확인은 가운데 뜨는 창으로 하나씩 물어요. 결과와 고르기 화면에는 "입력으로 돌아가기"가 있고, 적은 가이드와 글은 그대로예요.
 // 점검 결과는 원고 위에 빨간 표시와 여백 메모를 단 "교정지"로 보여 줘요.
 //
 // - 원고를 읽어 오는 부분은 reader.js, 결과를 그리는 부분은 results.js예요. 이 파일은 상태와 흐름만 맡아요.
@@ -26,7 +27,7 @@ const TYPE = {
   outside_draft: '글 밖에서 확인', judgment: '직접 볼 것',
 };
 const UNIT = { keyword_count: '회', length: '자', photo_count: '장', video_count: '개', link: '개' };
-const fresh = () => ({ title: '', photo: null, video: null, map: null, tags: '', mine: '' });
+const fresh = () => ({ title: '', photo: null, video: null, map: null, tags: '', mine: '', readerWords: null });   // readerWords: 글 방향 추천 키워드 칸을 블로거가 고쳤을 때만 글자
 // 크롬 확장(extension/panel.js)에서만 있어요: "점검하기"를 누른 그때, 편집 중인 글을 읽어 오는 함수. 웹에서는 null이라 붙여 넣기로 받아요
 const SOURCE = typeof PromPatchSource === 'function' ? PromPatchSource : null;
 // 캠페인 보관함(vault.js): 가이드와 읽은 항목을 이 기기 안(store.js)에 둬요. 내 글은 넣지 않아요. 웹과 확장 같이 써요
@@ -201,8 +202,11 @@ function render() {
   mode.hidden = !Api.mock;
   mode.textContent = '예시 모드: 지어낸 예시로만 해 볼 수 있어요';
   if (WEBUI) WEBUI.tabs();
-  const view = { input: viewInput, busy: viewBusy, result: viewResult }[S.view];
+  const view = { input: viewInput, busy: viewBusy, choose: viewChoose, result: viewResult, draft: viewDraft }[S.view];
+  // 늦게 온 응답(열쇠 확인, 보관함 읽기)으로 다시 그려도 초점을 잃지 않게, 같은 id의 새 칸으로 돌려줘요
+  const had = document.activeElement && $('main').contains(document.activeElement) ? document.activeElement.id : '';
   $('main').replaceChildren(...tidy(view()));
+  if (had && document.activeElement === document.body && $(had)) $(had).focus({ preventScroll: true });
   document.body.dataset.view = S.view;
   if (S.locked && !$('key-gate')) askKey();
 }
@@ -312,7 +316,7 @@ function viewInput() {
     S.guide = guide.value;
     S.formPick = null;
     if (S.campaign) { S.campaign = null; $('vault').replaceWith(WEBUI ? WEBUI.shelf() : VAULT.view(null)); $('vault-picked').replaceWith(VAULT.saveRow(null)); }
-    if ($('draft-box') && !draftReady()) { S.draftStale = true; $('draft-box').replaceWith(staleLine()); }
+    if ($('draft-open') && !draftReady()) { S.draftStale = true; $('draft-open').replaceWith(staleLine()); }
   });
 
   const draft = h('textarea', { id: 'draft', class: 'paper-input', spellcheck: 'false', 'aria-describedby': 'draft-help draft-read draft-err',
@@ -347,10 +351,11 @@ function viewInput() {
     h('p', { class: 'sheet-help', id: `${id}-help`, text: help }),
     input, after);
 
-  // 점검하기 아래: 경험 메모(초안에만 써요, 접힘), 만든 초안, 쌓인 말투 카드(접힘). 웹의 새 틀과 아래의 다이어리 화면이 같은 것을 써요.
-  // 초안 칸: 만든 초안이 있을 때만 보여요. 가이드를 고쳐서 닫았으면 그 자리에 "가이드가 바뀌었어요" 한 줄을 둬요
+  // 점검하기 아래: 경험 메모(초안에만 써요, 접힘), "만든 초안 보기", 쌓인 말투 카드(접힘). 웹의 새 틀과 아래의 다이어리 화면이 같은 것을 써요.
+  // 초안은 초안 결과 화면에 있어요 (2026-12-05). 여기는 그 화면으로 가는 단추만 둬요. 가이드를 고쳤으면 그 자리에 "가이드가 바뀌었어요" 한 줄을 둬요
   const memo = typeof Draft === 'object' ? Draft.memoBox() : null;
-  const draftBox = typeof Draft === 'object' && VAULT && draftReady() ? Draft.view(S.doc, VOICE && VOICE.get(), draftTools())
+  const draftBox = typeof Draft === 'object' && VAULT && draftReady() && Draft.has()
+    ? button('만든 초안 보기', 'quiet', () => show('draft', 'draft-page-title'), { id: 'draft-open' })
     : (S.draftStale && S.guide.trim() ? staleLine() : null);
   // 웹: 새 틀이 자리를 잡아요 (같은 칸과 조각을 넘겨요). 아래는 확장 패널의 화면이에요
   // 보관함 칸을 열고 닫으면 이 브라우저에 기억해요 (저장이 안 되면 기억하지 않고, 다음에는 열린 채로 시작해요)
@@ -377,7 +382,7 @@ function viewInput() {
         : sheet('draft', '내 글 (있으면)', '블로그 에디터에서 쓴 글이에요. 없어도 초안은 만들 수 있어요', [titleField, draft], read, draftErr)),
     h('div', { class: 'go' },
       button('점검하기', 'primary', choose, { id: 'check' })),
-    // 경험 메모, 만든 초안, 쌓인 말투 카드는 점검하기 아래에 둬요
+    // 경험 메모, "만든 초안 보기", 쌓인 말투 카드는 점검하기 아래에 둬요
     memo,
     draftBox,
     VOICE && VOICE.view(),
@@ -457,18 +462,28 @@ async function readPost() {
   return '';
 }
 
-// "점검하기" (2026-12-05 카티 결정): 할 일을 고르는 창이 떠요. 가이드는 꼭 있어야 하고, 내 글이 없으면 점검은 꺼지고 까닭을 한 줄 보여 줘요.
-// 고른 뒤의 확인도 창으로 하나씩 물어요: 점검은 세부 항목 점검 동의, 초안은 제품 이름 → 금지 경고 또는 가이드 확인 → 생성형 AI 안내(처음 한 번)
+// "점검하기" (2026-12-05 카티 결정): 할 일을 고르는 화면으로 넘어가요. 가이드는 꼭 있어야 하고, 내 글이 없으면 점검은 꺼지고 까닭을 한 줄 보여 줘요.
+// 고른 뒤의 확인은 창으로 하나씩 물어요: 점검은 세부 항목 점검 동의, 초안은 제품 이름 → 금지 경고 또는 가이드 확인 → 생성형 AI 안내(처음 한 번)
 async function choose() {
   S.error = null;
   if (!S.guide.trim()) return fail('가이드를 붙여 넣어 주세요.', 'guide');
   if (S.guide.replace(/\r\n?/g, '\n').length > MAX_GUIDE) return fail(`가이드가 너무 길어요. ${MAX_GUIDE.toLocaleString()}자까지 점검할 수 있어요.`, 'guide');
-  const why = SOURCE ? await readPost() : S.draft.trim() ? '' : '내 글이 없어서 점검은 할 수 없어요. 글을 넣으면 켜져요.';
-  const pick = await modal({ id: 'choose', title: '무엇을 할까요?', opener: 'check', choices: [
-    { id: 'choose-check', label: '가이드 지켰는지 점검하기', off: !!why, why: why || '내 글이 가이드 항목을 지켰는지 봐요.' },
-    { id: 'choose-draft', label: '초안 만들기', why: '가이드에 맞춘 초안을 AI로 만들어요.' }] });
-  if (pick === 'choose-check') return askCheck();
-  if (pick === 'choose-draft') return makeDraft();
+  S.chooseWhy = SOURCE ? await readPost() : S.draft.trim() ? '' : '내 글이 없어서 점검은 할 수 없어요. 글을 넣으면 켜져요.';
+  show('choose', S.chooseWhy ? 'choose-draft' : 'choose-check');
+}
+// 결과·고르기·초안 화면 맨 위: 처음 화면으로 돌아가요. 적은 가이드와 글은 그대로예요. 브라우저 뒤로 가기는 쓰지 않아요 (자체 시험이 주소의 #을 써서요)
+const backButton = () => button('입력으로 돌아가기', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' });
+function viewChoose() {
+  const why = S.chooseWhy || '';
+  const pick = (id, label, off, line, go) => h('div', { class: 'modal-choice-row' },
+    button(label, 'quiet modal-choice', go, { id, disabled: off, 'aria-describedby': `${id}-why` }),
+    h('p', { class: 'hint', id: `${id}-why`, text: line }));
+  return h('section', { class: 'choose-page', id: 'choose-page', 'aria-labelledby': 'choose-title' },
+    backButton(),
+    h('h1', { id: 'choose-title', tabindex: '-1', text: '무엇을 할까요?' }),
+    h('div', { class: 'modal-choices' },
+      pick('choose-check', '가이드 지켰는지 점검하기', !!why, why || '내 글이 가이드 항목을 지켰는지 봐요.', askCheck),
+      pick('choose-draft', '초안 만들기', false, '가이드에 맞춘 초안을 AI로 만들어요.', makeDraft)));
 }
 
 // 세부 항목 점검 동의 (2026-12-04 카티 결정, 창은 2026-12-05): 기본은 켬이고 점검할 때마다 물어요.
@@ -481,7 +496,7 @@ async function askCheck() {
     // 확장에서는 사진 확인도 이 체크를 따라가요 (새 스위치·새 동의 없이). 그래서 사진도 간다고 여기에 적어요
     const help = PHOTOS ? '켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요. 사진 속 협찬 표시도 함께 확인해요. 결과는 참고용이에요.'
       : '세기 어려운 항목을 AI로 확인해요. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.';
-    const ok = await modal({ id: 'ask-ai', title: '점검하기 전에 골라 주세요', opener: 'check', cancelId: 'check-cancel',
+    const ok = await modal({ id: 'ask-ai', title: '점검하기 전에 골라 주세요', opener: 'choose-check', cancelId: 'check-cancel',
       body: [h('label', { class: 'opt use-ai', for: 'use-ai' }, useAi, h('span', {},
         h('strong', { text: WEBUI ? '세부 항목까지 함께 점검하기' : '세기 어려운 항목도 AI로 확인하기' }), h('br'), help)),
         S.aiOff ? h('p', { class: 'hint ai-off', id: 'ai-off', role: 'status', text: S.aiOff }) : null],
@@ -512,25 +527,43 @@ async function draftAndPrint(request) {
   return d;
 }
 const draftTools = () => ({ copy: copyText, draft: draftAndPrint, event: name => Api.event(name), product: productNow,
-  reader: readerForDraft, redraw: () => { if (S.view === 'input') render(); } });
+  reader: readerForDraft, redraw: () => { if (S.view === 'draft') render(); } });
 // 확인 창 묶음 (Draft.confirm): 초안·추천 제목·글 방향 추천이 같이 써요
 const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow, setProduct }, notice);
 // "초안 만들기" (2026-12-05): 이 가이드를 아직 읽지 않았으면 보관함에 저장하는 것과 같이 가이드를 읽어 넣은 뒤에(AI를 한 번 불러요) 확인 창을 띄워요.
-// 만든 초안은 처음 화면의 "점검하기" 아래에 보여요. 초안은 쌓인 말투 카드를 합친 한 장으로 써요
+// 만든 초안은 초안 결과 화면에 보여요 (2026-12-05). 초안은 쌓인 말투 카드를 합친 한 장으로 써요
 async function makeDraft() {
   if (typeof Draft !== 'object' || !VAULT) return;
+  const from = S.view;
   if (!draftReady()) {
     let read = false;
-    show('input');
+    show('input');                                      // 가이드를 읽는 동안의 안내와 못 읽은 까닭은 처음 화면의 보관함 칸에 보여요
     await VAULT.save(() => { read = true; });
-    if (!read) return;                                  // 못 읽었으면 보관함 칸에 까닭이 보여요
+    if (!read) return;
+    show(from);
   }
   if (!await confirmAi(AI_NOTICE_SEEN)) return;
   await stackVoice();
-  show('input');
+  show('draft', 'draft-page-title');
   await Draft.make(VOICE && VOICE.get(), draftTools());
-  const box = $('draft-box');
-  if (box) { box.scrollIntoView({ block: 'start' }); box.focus({ preventScroll: true }); }
+}
+// 초안 결과 화면 (2026-12-05 카티 결정): 왼쪽은 초안, 오른쪽은 글 방향 추천과 그 초안을 점검한 결과예요 (점검 결과 화면과 같은 짜임).
+// 좁은 화면에서는 초안이 위, 결과가 아래이고 맨 위에 "결과로 바로 가기"가 있어요. 초안 점검은 초안 응답에 이미 들어 있어서 서버를 더 부르지 않아요
+function viewDraft() {
+  const tools = draftTools();
+  const reader = aiReader();
+  return [
+    h('div', { class: 'result-head draft-head' },
+      backButton(),
+      h('h1', { id: 'draft-page-title', tabindex: '-1', text: '초안과 점검 결과' }),
+      button('결과로 바로 가기', 'quiet to-side', () => { const side = $('side'); side.scrollIntoView({ block: 'start' }); side.focus({ preventScroll: true }); },
+        { id: 'to-side' })),
+    h('div', { class: 'proof draft-proof' },
+      h('div', { class: 'draft-main' }, Draft.view(S.doc, VOICE && VOICE.get(), tools) || h('p', { class: 'hint', text: '만든 초안이 없어요.' })),
+      h('aside', { class: 'margin side', id: 'side', tabindex: '-1', 'aria-label': '초안 확인 결과' },
+        reader ? readerCard(reader) : null,
+        Draft.checkView(tools))),
+  ];
 }
 
 // 가이드의 나머지 조건(AI가 읽는 것)을 받아 조건 목록을 바꾸고 다시 점검해요. 코드 결과는 그동안 그대로 보여요.
@@ -859,19 +892,30 @@ function aiTitle() {
 // 누를 때만 AI를 불러요. 추천 제목과 같은 확인 창(제품 이름, 가이드 확인)과 금지 캠페인 경고를 써요. 적은 키워드("키워드 보기")도 같이 보내요.
 // 받은 결과는 보관함 캠페인과 같이 이 기기 안에 둬요 (#162, 2026-12-04 카티 결정). 가이드가 같으면 다시 부르지 않고, 가이드가 바뀌면 새 캠페인이라 다시 받아요
 const readerGuide = () => S.readGuide || currentGuide();
+// 글 방향 추천의 키워드 칸 (2026-12-05): 블로거가 고치면 그 글자, 아니면 "더 넣고 싶은 키워드"에 적은 것.
+// 가이드에 키워드 항목이 없고 적은 것도 없으면 제품 이름을 미리 채워요. 블로거가 확인한 값이라 블로거 키워드로 가요 (AI가 만들지 않아요)
+const guideHasWords = () => S.doc.conditions.some(c => ['title_keyword', 'keyword_count'].includes(c.type)
+  && ((c.params || {}).keywords || []).some(w => typeof w === 'string' && w.trim()));
+function readerWords() {
+  if (typeof S.extra.readerWords === 'string') return { text: S.extra.readerWords, product: false };
+  const name = !guideHasWords() && !String(S.extra.mine || '').trim() ? productNow().trim() : '';
+  return name ? { text: name, product: true } : { text: S.extra.mine || '', product: false };
+}
 function aiReader() {
   if (!Api.readerOn() || !S.doc || typeof Draft !== 'object') return null;
   const guide = readerGuide();
-  const words = String(S.extra.mine || '').split(/[,，]/).map(s => s.trim()).filter(Boolean).slice(0, 10);
+  // 키워드는 누를 때(확인 창 뒤) 읽어요. 그래야 창에서 확인한 제품 이름이 들어가요
+  const words = () => readerWords().text.split(/[,，]/).map(s => s.trim()).filter(Boolean).slice(0, 10);
   const ask = async () => {
-    const got = await askAi(Api.reader, { version: '0.1', ...Draft.productPart(productNow()), ...(words.length ? { keywords: words } : {}) });
+    const w = words();
+    const got = await askAi(Api.reader, { version: '0.1', ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) });
     S.reader = { guide, result: got };
     if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
     return got;
   };
-  const base = () => ({ ...Draft.productPart(productNow()), ...(words.length ? { keywords: words } : {}) });
+  const base = () => { const w = words(); return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) }; };
   return Object.assign(ask, { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, base),
-    confirm: () => confirmAi() });
+    confirm: () => confirmAi(), words: readerWords, setWords: v => { S.extra.readerWords = v; } });
 }
 // 단계별 확인 시험 (2026-12-05): 시험 기간 이용 열쇠가 있을 때만. 참가 열쇠는 처음 한 번 동의를 묻고, 동의해야 단추가 생겨요.
 // 관리자 열쇠(팀원)는 묻지 않고 단추가 생기고, 다시 만들기 횟수 제한이 없고 기록도 남지 않아요 (서버가 정해요).
@@ -1213,6 +1257,7 @@ function viewResult() {
 
   return [
     h('div', { class: 'result-head' },
+      backButton(),
       due && Calendar.dday(due.day) ? h('p', { class: 'dday', id: 'dday' }, h('small', { text: '리뷰 마감까지' }), Calendar.dday(due.day)) : null,
       h('h1', { id: 'summary', tabindex: '-1', text: `고칠 것 ${notes.length}개 · 직접 볼 것 ${lookCount}개 · 잘 지킨 것 ${kept.length}개` }),
       // 가이드 형식은 가이드의 칸 이름으로 알아봐요. 묻지 않고, 못 알아보면 일반 가이드로 읽어요
@@ -1250,9 +1295,10 @@ function viewResult() {
     needs(),
     h('div', { class: 'proof' },
       proofSheet(request, notes, picked && picked[1], openTips()),
-      // 오른쪽 칸 (2026-12-05): ① 고칠 것 ② 직접 볼 것(한 줄로 접힘) ③ 추천(글 방향, 조언) ④ 잘 지킨 것(접힘). PC에서는 긴 글을 내려도 따라와요(sticky).
-      // 직접 볼 것이 추천보다 위예요: 가이드 항목이라 블로거가 꼭 확인해야 하고, 추천은 해도 되고 안 해도 되는 것이라서요
+      // 오른쪽 칸 (2026-12-05): ⓪ PromReader(글 방향 추천) ① 고칠 것 ② 직접 볼 것(한 줄로 접힘) ③ 추천(검색 조언) ④ 잘 지킨 것(접힘). PC에서는 긴 글을 내려도 따라와요(sticky).
+      // 직접 볼 것이 검색 조언보다 위예요: 가이드 항목이라 블로거가 꼭 확인해야 하고, 조언은 해도 되고 안 해도 되는 것이라서요
       h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },
+        (r => r && readerCard(r))(aiReader()),
         h('section', { class: 'side-group', 'aria-labelledby': 'fix-title' },
           h('h2', { id: 'fix-title', text: `고칠 것 ${notes.length}개` }),
           notes.length ? h('ol', { class: 'notes', id: 'notes' }, byBasis(notes, list => grouped(list, 'fix')))
@@ -1266,7 +1312,7 @@ function viewResult() {
         h('p', { class: 'hint', id: 'bait-line', text: '제목·대표 사진이 글 내용과 맞는지 직접 봐 주세요. 글과 상관없는 유행 키워드는 빼 주세요.' }),
         h('section', { class: 'side-group recommend', id: 'recommend', 'aria-labelledby': 'recommend-title' },
           h('h2', { id: 'recommend-title', text: '추천' }),
-          adviceGroups(advice, openTip, applySuggest, aiTitle(), aiReader())),
+          adviceGroups(advice, openTip, applySuggest, aiTitle())),
         kept.length ? h('details', { class: 'fold side-fold', id: 'kept-list' },
           h('summary', { text: `잘 지킨 것 ${kept.length}개` }),
           h('ol', { class: 'rows', id: 'kept' }, byBasis(kept.map(([kind, r]) => ({ kind, r })),
@@ -1294,7 +1340,7 @@ function viewResult() {
         const why = await readPost();                    // 누른 지금 편집 중인 글을 다시 읽어요
         return why ? fail(why, 'draft') : start();
       }, { id: 'edit' }),
-      // 이 가이드로 초안 만들기 (2026-12-05): 확인 창을 지나면 처음 화면에 초안이 생겨요
+      // 이 가이드로 초안 만들기 (2026-12-05): 확인 창을 지나면 초안 결과 화면으로 가요
       button('이 가이드로 초안 만들기', 'quiet', makeDraft, { id: 'draft-go-result' }),
       button('새로 확인하기', 'quiet', () => {
         Object.assign(S, { guide: '', draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, doc: null, res: null,
