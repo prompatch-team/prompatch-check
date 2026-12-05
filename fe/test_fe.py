@@ -744,6 +744,16 @@ class PhotoCheck(unittest.TestCase):
         self.assertIn("S.onboarded = !!got[ONBOARD_KEY] && (!PHOTOS || !!got[PHOTO_NOTICE_KEY]);", app)
         self.assertIn("PHOTOS ? h('p', { class: 'hint', id: 'onboard-photo', text: PHOTO_NOTICE }) : null,", app)
 
+    def test_usage_guide_is_hidden_but_kept(self):
+        """12/5 카티 결정: 새 흐름은 화면만 보고 알 수 있어서 사용 가이드(첫 사용 안내, 다시 보기 단추, 웹 메뉴의 "사용 가이드")를 가려요. 코드는 남겨요."""
+        app, web = read("app.js"), read("web.js")
+        self.assertIn("const ONBOARD_HIDDEN = true;", app)
+        self.assertIn("if (ONBOARD_HIDDEN || S.onboarded) return null;", app)
+        self.assertIn("!ONBOARD_HIDDEN && S.onboarded && button('사용 안내 다시 보기'", app)
+        self.assertIn("ONBOARD_HIDDEN ? null : [h('hr'), item('help', '사용 가이드', openGuide, { id: 'onboard-open' })]),", web)
+        self.assertIn("function openGuide()", web)                                  # 코드는 그대로예요
+        self.assertIn("켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요.", app)    # 사진이 간다는 말은 확장의 동의 창에 남아요
+
     def test_privacy_page_says_what_the_photo_check_does(self):
         page = read("privacy.html")
         for line in ("AI 확인을 끄면 개수와 글 안의 위치만 세요.", "처음에는 켜져 있고, 끄고 점검하면 찍지 않아요.", "원하지 않으면 점검하기를 누를 때 묻는 칸에서 끄면 돼요.",
@@ -1429,7 +1439,7 @@ class WebShell(unittest.TestCase):
         for word in ("Api.draft", "Api.extract", "Api.judge"):                       # 가이드 읽기는 보관함 저장과 같은 길로만
             self.assertNotIn(word, maker, word)
         menu = web[web.index("function side(p)"):web.index("// 가운데: 캠페인 보관함 목록")]
-        self.assertEqual(len(re.findall(r"item\('", menu)), 2)                      # 캠페인 보관함, 사용 가이드 (늘리지 않아요. 예시로 해 보기는 뺐어요)
+        self.assertEqual(len(re.findall(r"item\('", menu)), 2)                      # 캠페인 보관함, 사용 가이드(가림, 12/5) (늘리지 않아요. 예시로 해 보기는 뺐어요)
         self.assertNotIn("draft-go", menu)
 
     def test_shelf_opens_and_closes_and_is_remembered(self):

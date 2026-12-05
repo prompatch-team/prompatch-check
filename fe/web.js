@@ -102,8 +102,8 @@ const PromPatchWeb = (() => {
       h('div', { class: 'side-menu' },
         item('folder', '캠페인 보관함', () => toggleShelf(p.keepShelf), { class: `side-item${shelfOpen ? ' on' : ''}`, id: 'side-vault',
           'aria-expanded': String(shelfOpen), 'aria-controls': 'vault' }),
-        h('hr'),
-        item('help', '사용 가이드', openGuide, { id: 'onboard-open' })),
+        // "사용 가이드"는 가려요 (12/5 카티 결정: 새 흐름은 화면만 보고 알 수 있어서 사용 가이드를 가림). openGuide는 남겨 둬요
+        ONBOARD_HIDDEN ? null : [h('hr'), item('help', '사용 가이드', openGuide, { id: 'onboard-open' })]),
       // 예시 모드(파일로 연 화면)에는 받을 확장이 없어요
       Api.mock ? null : h('button', { type: 'button', class: 'side-ext', id: 'side-ext', 'aria-haspopup': 'dialog', 'aria-controls': 'get-ext',
         onclick: () => { const box = $('get-ext'); if (box) box.showModal(); } }, icon('puzzle'),

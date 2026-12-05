@@ -131,8 +131,11 @@ const ACCESS_KEY = 'pp.accessKey', TESTER_OK_KEY = 'pp.testerOk';    // 시험 �
 const AI_NOTICE_KEY = 'pp.aiNotice';            // 생성형 AI로 초안을 만든다는 안내를 본 적이 있는지 (AI 기본법 사전 안내. 참·거짓 하나만)
 const PHOTO_NOTICE_KEY = 'pp.photoNotice';      // 사진 확인 안내를 본 적이 있는지 (확장에서만. 이미 안내를 닫은 사람에게도 한 번 다시 보여 줘요)
 const PHOTO_NOTICE = '"AI로 확인하기"를 켜면 글 속 사진도 찍어 AI 서비스(Anthropic)로 보내 확인해요. 저장하지 않아요.';
+// 사용 가이드(첫 사용 안내, 다시 보기 단추, 웹 메뉴의 "사용 가이드")는 가려요 (12/5 카티 결정: 새 흐름은 화면만 보고 알 수 있어서 사용 가이드를 가림).
+// 코드는 남겨요. 사진이 AI로 간다는 말은 확장의 동의 창(askCheck)에 그대로 있어요
+const ONBOARD_HIDDEN = true;
 function onboard() {
-  if (S.onboarded) return null;
+  if (ONBOARD_HIDDEN || S.onboarded) return null;
   const close = async () => {
     S.onboarded = true;
     if (typeof Store === 'object') await Store.set({ [ONBOARD_KEY]: true, ...(PHOTOS ? { [PHOTO_NOTICE_KEY]: true } : {}) });
@@ -386,7 +389,8 @@ function viewInput() {
     memo,
     draftBox,
     VOICE && VOICE.view(),
-    S.onboarded && button('사용 안내 다시 보기', 'link', () => { S.onboarded = false; render(); $('onboard').scrollIntoView(); }, { id: 'onboard-open' }),
+    // 사용 가이드를 가려서 다시 보기 단추도 가려요 (12/5 카티 결정)
+    !ONBOARD_HIDDEN && S.onboarded && button('사용 안내 다시 보기', 'link', () => { S.onboarded = false; render(); $('onboard').scrollIntoView(); }, { id: 'onboard-open' }),
     getExtension(),
   ];
   return VAULT ? [VAULT.view(S.campaign), h('div', { class: 'page', id: 'page' }, page)] : page;

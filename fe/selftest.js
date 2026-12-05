@@ -246,11 +246,11 @@
   ok('원고 칸 위에 제목 한 줄 입력칸이 있고 비워도 됨',
     all('.pair input[type="text"]:not(#vault-name)').map(i => i.id).join() === 'post-title' && !$('post-title').required
     && !!($('post-title').compareDocumentPosition($('draft')) & Node.DOCUMENT_POSITION_FOLLOWING));
-  // 첫 사용 안내: 처음에는 세 단계를 보이고, "알겠어요"를 누르면 이 기기에 기억해서 다시 안 보여요 (다시 보기 단추는 있어요)
-  await until(() => !!$('onboard'));
-  ok('처음 온 사람에게 첫 사용 안내 세 단계가 보임', !!$('onboard') && all('#onboard .onboard-steps li').length === 3);
-  $('onboard-close').click();
-  ok('"알겠어요"를 누르면 안내를 닫고 이 기기에 기억함', await until(() => !$('onboard') && localStorage.getItem('pp.onboarded') === 'true') && !!$('onboard-open'));
+  // 사용 가이드는 가렸어요 (12/5 카티 결정: 새 흐름은 화면만 보고 알 수 있어서). 처음 온 사람에게도 안내 칸·다시 보기 단추·메뉴 항목이 없어요. 코드는 남아요
+  await settle();
+  ok('사용 가이드는 가려서 처음 온 사람에게도 안내 칸, 다시 보기 단추, 메뉴의 "사용 가이드"가 없음 (코드는 남음)',
+    S.onboarded === false && !$('onboard') && !$('onboard-open') && !$('onboard-close') && ONBOARD_HIDDEN === true && typeof onboard === 'function'
+    && !all('button, a').some(b => /사용 (가이드|안내)/.test(b.textContent)));
   // 2026-12-04 카티 결정: 사이트에서는 파일로 내보내기·가져오기·모두 지우기를 가려요 (코드는 그대로예요. 크롬 확장은 내보내기·가져오기를 써요)
   ok('웹에도 캠페인 보관함이 있고, 사이트에는 파일로 내보내기·가져오기·모두 지우기가 없음',
     !!$('vault') && !$('vault-export') && !$('vault-import') && !$('vault-file') && !$('vault-clear') && Store.web && !q('[data-tab="data"]'));
@@ -271,7 +271,7 @@
       && !!q('[data-campaign="cselftest1"]')));
     // 새 틀 (2026-12-01 시안): 위쪽 탭, 왼쪽 메뉴, 보관함 목록, 사진 수 칸
     ok('위쪽 탭은 캠페인 관리 하나이고 왼쪽 메뉴가 있으며, 예시로 해 보기·로그인·알림·프로필은 없음', all('#tabs .tab').map(b => b.textContent).join() === '캠페인 관리'
-      && q('#tabs .tab.on').dataset.tab === 'campaign' && !$('new-campaign') && !!$('clear-fields') && !!$('side-vault') && !$('try-sample') && !!$('onboard-open')
+      && q('#tabs .tab.on').dataset.tab === 'campaign' && !$('new-campaign') && !!$('clear-fields') && !!$('side-vault') && !$('try-sample') && !$('onboard-open')
       && !q('[id*="login"], [id*="profile"], [id*="bell"], [id*="account"]'));
     // 좁은 창(휴대폰 너비)에서는 메뉴와 보관함이 접혀 있고 단추로 펼쳐요. 넓은 창(PC)에서는 단추가 안 보이고 둘 다 늘 보여요
     const narrow = matchMedia('(max-width: 860px)').matches, seen = id => getComputedStyle($(id)).display !== 'none';
