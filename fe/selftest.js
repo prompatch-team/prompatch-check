@@ -435,9 +435,14 @@
       await toInput();
       ok('처음 화면으로 돌아오면 메모 칸이 펼친 채이고 "만든 초안 보기" 단추가 생김', $('draft-memo').open && !!$('draft-open') && !$('draft-box'));
       type($('draft-memo-text'), '');
-      // 글 방향 추천을 받았으면 (#155) 초안 요청에 실리고, 그렇다고 한 줄 알려요
-      S.reader = { guide: readerGuide(), result: { readers: [{ who: '근처 직장인', situation: '점심시간이 짧은' }], reasons: [{ text: '매일 새로 무친 반찬' }],
-        read_to_end: { order: [{ part: '반찬 소개' }], locked: false } } };
+      // 글 방향 추천을 받았으면 (#155) 초안 요청에 실리고, 그렇다고 한 줄 알려요. 초안 결과 오른쪽에도 그 카드가 그려져서 계약의 칸을 다 채운 지어낸 추천이에요
+      const slot = text => ({ text, locked: false, source: 'guess', note: null });
+      const heldReader = { version: '0.1', model: 'claude-haiku-5-5', readers: [{ who: '근처 직장인', situation: '점심시간이 짧은', source: 'guide' }],
+        reasons: [{ text: '매일 새로 무친 반찬', source: 'guide' }], search: { words: [{ word: '지어낸 동네 백반', source: 'blogger' }], note: null },
+        click: { title: slot('[예시] 지어낸 제목'), cover_photo: slot('반찬이 놓인 한 상') },
+        read_to_end: { order: [{ part: '반찬 소개', why: '고를 이유예요' }], locked: false, note: null },
+        hypothesis: { sentence: '지어낸 문장이에요.', links: {}, grade: 'tentative' }, to_check: [], failed: null };
+      S.reader = { guide: readerGuide(), result: heldReader };
       sent = null;
       Api.draft = async (doc, request) => { sent = request; throw new Error('지어낸 실패'); };
       await pickDraft();
@@ -445,6 +450,44 @@
       Api.draft = realDraft;
       ok('받은 글 방향 추천은 초안 요청에 실리고 그렇다고 한 줄 알림 (#155)', !!$('draft-reader') && !!sent
         && JSON.stringify(sent.reader) === JSON.stringify({ who: '근처 직장인', situation: '점심시간이 짧은', reasons: ['매일 새로 무친 반찬'], order: ['반찬 소개'] }));
+      // 초안 결과 오른쪽 칸 (2026-12-05 카티 결정): 가이드만 넣고 만든 초안도, 받아 둔 추천을 점검 결과와 같은 카드로 보여 줘요.
+      // 다시 연 캠페인으로 점검 없이 초안을 만들면 스위치 표시가 오지 않아요. 그래도 받아 둔 것은 보이고, AI를 다시 부르지 않아요
+      {
+        const realOn = Api.readerOn, realReader = Api.reader;
+        let readerCalls = 0;
+        Api.reader = async () => { readerCalls += 1; throw new Error('지어낸 실패'); };
+        Api.readerOn = () => false;
+        S.reader = { guide: readerGuide(), result: heldReader };
+        const parts = ['reader-hypo', 'reader-who', 'reader-why', 'reader-words', 'reader-click', 'reader-order'];
+        sent = null;
+        Api.draft = async (doc, request) => { sent = request; throw new Error('지어낸 실패'); };
+        await pickDraft();
+        await until(() => !!$('draft-fail'));
+        ok('가이드만 넣고 만든 초안도 결과 오른쪽 맨 위에 받아 둔 글 방향 추천(읽을 사람·고를 이유·들어오는 길·첫 화면·글 차례)이 보이고 AI를 다시 부르지 않음 (스위치 표시가 없어도)',
+          S.chooseWhy.includes('내 글이 없어서') && S.view === 'draft' && $('side').firstElementChild === $('reader-card')
+          && parts.every(id => $('side').contains($(id))) && !$('reader-ask') && readerCalls === 0 && !!sent && !!sent.reader && !!$('draft-reader'));
+        // 서버 답이 스위치가 꺼져 있다고 했으면 초안 결과에도 받아 둔 카드를 보이지 않아요 (점검 결과와 같아요. 스위치가 꺼지면 화면이 전과 같아요)
+        const realOff = Api.readerOff;
+        Api.readerOff = () => true;
+        render();
+        await settle();
+        ok('서버가 스위치가 꺼져 있다고 알려 줬으면 초안 결과에 받아 둔 글 방향 추천 카드가 없음', S.view === 'draft' && !$('reader-card') && readerCalls === 0);
+        Api.readerOff = realOff;
+        // 받아 둔 추천이 없으면: 스위치가 켜져 있을 때 받기 단추만 있고 저절로 부르지 않아요. 표시가 없으면 카드도 없어요 (전과 같아요)
+        S.reader = null;
+        Api.readerOn = () => true;
+        await pickDraft();
+        await until(() => !!$('draft-fail'));
+        const asking = $('side').firstElementChild === $('reader-card') && !!$('reader-ask') && !$('reader-hypo') && readerCalls === 0;
+        Api.readerOn = () => false;
+        render();
+        await settle();
+        ok('받아 둔 추천이 없으면 초안 결과에 "글 방향 추천 받기" 단추만 있고 AI를 저절로 부르지 않음. 스위치 표시가 없으면 카드도 없음',
+          asking && !$('reader-card') && readerCalls === 0 && !sent.reader);
+        Api.draft = realDraft;
+        Api.readerOn = realOn;
+        Api.reader = realReader;
+      }
       S.reader = null;
       render();
       await settle();
@@ -793,6 +836,24 @@
       await askNow();
       ok('키워드 칸: 가이드에 키워드가 없으면 제품 이름을 채우고 한 줄 알림, 그대로 받으면 그 이름이 키워드로 감, 가이드에 키워드가 있으면 채우지 않음, 블로거가 지우면 키워드 없이 보냄 (점검 요청과 따로)',
         filled && sentName && guideWords && lineGone && !!asked && !('keywords' in asked) && S.extra.readerWords === '' && S.extra.mine === '');
+      // 칸이 비어 있으면 확인 창에서 제품 이름을 처음 적어도 키워드 없이 가요 (2026-12-05 카티 결정: 칸에 보이는 값만)
+      S.reader = null;
+      S.extra.readerWords = null;
+      setProduct('', false);
+      Draft.forget();                                    // 제품 이름 확인 창을 다시 띄워요
+      render();
+      await settle();
+      const emptyField = $('reader-keywords').value === '' && !$('reader-keywords-from');
+      asked = null;
+      $('reader-ask').click();
+      await until(() => !!$('product-ok'));
+      type($('draft-product'), '지어낸 백반집');
+      $('product-ok').click();
+      await until(() => !!asked || !!$('ban-ok-go'));
+      if ($('ban-ok-go')) { if (!$('draft-ban-ok').checked) $('draft-ban-ok').click(); $('ban-ok-go').click(); }
+      await until(() => !!asked);
+      ok('키워드 칸이 비어 있으면 확인 창에서 제품 이름을 적어도 키워드 없이 보냄 (칸에 보이는 값만)',
+        emptyField && !!asked && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
       S.extra.readerWords = null;
       S.doc.conditions = conds;
       S.reader = keep;
@@ -842,6 +903,28 @@
     await check();
     await settle();
     const hiddenOff = !$('reader-card') && readerForDraft() !== null;        // 꺼지면 카드를 그리지 않아요 (둔 것은 지우지 않아요)
+    {
+      // 초안 결과 (2026-12-05 카티 결정): 받아 둔 추천은 초안 요청에 실려 가니까, 오른쪽 맨 위에 점검 결과와 같은 카드로 보여요 (PromReader와 다섯 갈래 모두)
+      const realDraft = Api.draft, before = calls.n;
+      let sentDraft = null;
+      Api.draft = async (doc, request) => { sentDraft = request; throw new Error('지어낸 실패'); };
+      $('draft-go-result').click();
+      for (let i = 0; i < 4 && S.view !== 'draft'; i++) {
+        await until(() => S.view === 'draft' || !!$('product-ok') || !!$('ban-ok-go') || !!$('ban-warn-ok') || !!$('ai-notice-ok'));
+        if ($('product-ok')) $('product-ok').click();
+        else if ($('ban-warn-ok')) $('ban-warn-ok').click();
+        else if ($('ban-ok-go')) { if (!$('draft-ban-ok').checked) $('draft-ban-ok').click(); $('ban-ok-go').click(); }
+        else if ($('ai-notice-ok')) $('ai-notice-ok').click();
+        await settle();
+      }
+      await until(() => !!$('draft-fail'));
+      const parts = ['reader-type', 'reader-hypo', 'reader-who', 'reader-why', 'reader-words', 'reader-click', 'reader-order'];
+      ok('점검 결과에서 만든 초안: 결과 오른쪽 맨 위에 받아 둔 글 방향 추천이 점검 결과와 같은 카드(PromReader·읽을 사람·고를 이유·들어오는 길·첫 화면·글 차례)로 보이고 AI를 다시 부르지 않음',
+        S.view === 'draft' && $('side').firstElementChild === $('reader-card') && parts.every(id => $('side').contains($(id)))
+        && all('#reader-click [data-slot]').length === 3 && !$('reader-ask') && calls.n === before && !!sentDraft && !!sentDraft.reader);
+      Api.draft = realDraft;
+      await toInput();
+    }
     ok('보관함에서 다시 연 캠페인은 저장한 카드를 다시 부르지 않고 보여 주고, 가이드가 다르면 새로 받으며, 꺼지면 카드가 없음 (#162)',
       reopened && fresh && hiddenOff);
     ok('옛 추천(0.1)은 PromReader 줄과 미리보기 첫 두 줄 없이 그리고, 초안 요청에도 그 칸이 없음 (2026-12-05)', oldShown);
@@ -879,14 +962,23 @@
       q('[data-like="path"]').click();
       await settle();
       const liked = JSON.stringify(stepCalls[1]) === JSON.stringify({ action: 'like', stage: 'path' });
+      // 다시 만들기는 그 추천을 받을 때 보낸 키워드로 해요. 다시 연 캠페인에서 가이드에 키워드가 없어도 제품 이름으로 돌아가지 않아요
+      const condsKept = S.doc.conditions;
+      S.doc.conditions = condsKept.filter(c => !['title_keyword', 'keyword_count'].includes(c.type));
+      S.reader = { ...S.reader, result: { ...S.reader.result, search: { words: [{ word: '지어낸 골목 백반', source: 'blogger' }, { word: '지어낸 가이드 낱말', source: 'guide' }], note: null } } };
+      const productKept = S.product;
+      setProduct('지어낸 백반집', false);
       q('[data-redo="click"]').click();
       q('[data-step="click"] [data-reason="plain"]').click();
       await until(() => $('reader-card').textContent.includes('새로 받은 대표 사진 장면'));
+      S.doc.conditions = condsKept;
+      S.product = productKept;
+      const redoWords = !!redoAsked && JSON.stringify(redoAsked.keywords) === '["지어낸 골목 백반"]';
       const r = redoAsked && redoAsked.redo;
       const redone = !!r && redoAsked.version === '0.3' && r.stage === 'click' && r.reason === 'plain' && !('participant' in r)
         && /^[0-9a-f]{16}$/.test(r.card) && r.keep.version === '0.2' && !('text' in r) && S.reader.redos.click === 1
         && q('[data-redo="click"]').textContent === '다시 만들기 (남은 4번)' && $('reader-more').open
-        && JSON.stringify(stepCalls.map(x => x.action)) === '["join","like"]';
+        && JSON.stringify(stepCalls.map(x => x.action)) === '["join","like"]' && redoWords;
       S.reader.redos.click = 5;
       render();
       await settle();

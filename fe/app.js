@@ -555,7 +555,7 @@ async function makeDraft() {
 // 좁은 화면에서는 초안이 위, 결과가 아래이고 맨 위에 "결과로 바로 가기"가 있어요. 초안 점검은 초안 응답에 이미 들어 있어서 서버를 더 부르지 않아요
 function viewDraft() {
   const tools = draftTools();
-  const reader = aiReader();
+  const reader = aiReader(true);
   return [
     h('div', { class: 'result-head draft-head' },
       backButton(),
@@ -905,10 +905,14 @@ function readerWords() {
   const name = !guideHasWords() && !String(S.extra.mine || '').trim() ? productNow().trim() : '';
   return name ? { text: name, product: true } : { text: S.extra.mine || '', product: false };
 }
-function aiReader() {
-  if (!Api.readerOn() || !S.doc || typeof Draft !== 'object') return null;
+// held: 초안 결과 화면이에요. 받아 둔 추천은 초안 요청에 실려 가니까, 스위치를 아직 모를 때도 그대로 보여 줘요 (2026-12-05 카티 결정).
+// 스위치 표시는 가이드 읽기·점검 답에만 와서, 다시 연 캠페인으로 점검 없이 초안을 만들면 오지 않아요.
+// 서버 답이 꺼져 있다고 했으면 점검 결과처럼 보이지 않아요. 받기 단추는 켜짐 표시가 있을 때만이에요
+function aiReader(held = false) {
+  if (!S.doc || typeof Draft !== 'object') return null;
   const guide = readerGuide();
-  // 키워드는 누를 때(확인 창 뒤) 읽어요. 그래야 창에서 확인한 제품 이름이 들어가요
+  if (!Api.readerOn() && !(held && !Api.readerOff() && S.reader && S.reader.guide === guide)) return null;
+  // 키워드는 칸에 보이는 값만 가요 (2026-12-05 카티 결정). 누를 때 칸의 값을 먼저 적어 두어서, 비운 칸이면 확인 창의 제품 이름도 가지 않아요
   const words = () => readerWords().text.split(/[,，]/).map(s => s.trim()).filter(Boolean).slice(0, 10);
   const ask = async () => {
     const w = words();
@@ -917,7 +921,9 @@ function aiReader() {
     if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
     return got;
   };
-  const base = () => { const w = words(); return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) }; };
+  // 다시 만들기는 그 추천을 받을 때 보낸 키워드(결과의 블로거 키워드)로 해요. 다시 연 캠페인에는 칸이 없어서 제품 이름으로 돌아가지 않게요
+  const sentWords = () => (S.reader && S.reader.guide === guide ? ((S.reader.result.search || {}).words || []).filter(x => x.source === 'blogger').map(x => x.word) : null);
+  const base = () => { const w = sentWords() || words(); return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) }; };
   return Object.assign(ask, { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, base),
     confirm: () => confirmAi(), words: readerWords, setWords: v => { S.extra.readerWords = v; } });
 }

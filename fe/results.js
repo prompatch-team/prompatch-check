@@ -484,6 +484,7 @@ function readerCard(onReader) {
   if (words) words.addEventListener('input', () => { onReader.setWords(words.value); if (from) from.remove(); });
   const ask = button('글 방향 추천 받기', 'quiet', async e => {
     const btn = e.currentTarget;
+    if (words) onReader.setWords(words.value);                       // 칸에 보이는 값만 보내요. 비어 있으면 키워드 없이 가요 (2026-12-05)
     if (onReader.confirm && !await onReader.confirm()) return;      // 확인 창: 제품 이름 → 금지 경고 또는 가이드 확인 (2026-12-05)
     btn.disabled = true;
     hint.textContent = '추천을 받고 있어요';
