@@ -123,9 +123,9 @@ def axes(ind: dict, conditions: dict, guide: str, words: list[str], reason: str,
     elif DETAIL.search(guide):
         read = say("read", "full", "code", "가이드가 자세히 쓰라고 해서 끝까지 읽는 쪽이에요")
     elif time["side"] == "now":
-        read = say("read", "skim", "code", "지금 갈 사람이라 훑어보는 쪽이에요")
+        read = say("read", "skim", "code", "지금 쓸 것을 찾는 사람이라 훑어보는 쪽이에요")
     else:
-        read = say("read", "full", "code", "저장해 둘 사람이라 끝까지 읽는 쪽이에요")
+        read = say("read", "full", "code", "나중에 쓸 것을 찾는 사람이라 끝까지 읽는 쪽이에요")
 
     ref = (INDUSTRY.get(ind["kind"]) or OTHER)[1]
     if conditions.get("campaign_type") == "기자단":
