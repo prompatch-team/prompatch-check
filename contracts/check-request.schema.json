@@ -143,7 +143,7 @@
     },
     "count_captions": {
       "type": "boolean",
-      "description": "없어도 됨. 사진 설명(captions)을 글자 수에 넣을지 (화면의 설정). 없으면 서버 설정(PROMPATCH_COUNT_CAPTIONS, 기본 넣음)"
+      "description": "없어도 됨. 옛 화면이 보내던 값이라 받기만 하고 쓰지 않아요. 사진 설명은 늘 글자 수에 넣어요 (2026-12-05)"
     },
     "banner_count": {
       "type": [
