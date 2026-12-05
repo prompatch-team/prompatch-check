@@ -32,6 +32,11 @@ def _write(line: str) -> None:
     sys.stdout.flush()
 
 
+def alarm(message: str) -> None:
+    """서버를 켤 때 꼭 봐야 하는 설정 오류를 크게 써요. 코드가 쓴 글과 설정 경로만 넘겨요 (가이드·글은 넘기지 않아요)."""
+    _write("!" * 70 + "\n[PromPatch 오류] " + message + "\n" + "!" * 70)
+
+
 def log_event(name: str, **fields) -> None:
     record = {"event": _clean(name), "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     record.update({k: _clean(v) for k, v in fields.items() if SAFE.fullmatch(k)})

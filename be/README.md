@@ -48,7 +48,7 @@
 | `GET /api/health`    | -                                                    | `{"ok": true}`                                                                          |
 | `GET /extension.zip` | -                                                    | 크롬 확장 zip. 이 서버 주소가 미리 들어가 있어요. `extension/make.py`와 같은 방식으로 주소마다 한 번만 만들어 메모리에 둬요. 주소는 `PROMPATCH_PUBLIC_URL`, 없으면 요청이 들어온 주소(https만. 내 PC는 http도). 서버에 `extension/`과 `fe/` 폴더가 같이 있어야 해요 |
 
-- 시험 기간 이용 열쇠 (2026-12-05, `be/testers.py`): 기본은 켬이라 점검·AI 주소(`/api/feedback`·`/api/event`·`/api/timing` 말고 모두)가 `X-PromPatch-Key` 머리글의 열쇠를 봐요. 관리자 열쇠는 한도와 다시 만들기 5번 제한이 없고 기록에 남지 않아요. 참가 열쇠는 참가 번호 하나예요. 만들기 `python -m be.testers make 4 20 저장소밖목록파일`, 끄기 `python -m be.testers off 3`(관리자는 `off a2`). 서버에는 확인 파일(`PROMPATCH_KEYS_FILE`, 비우면 `be/data/access-keys.json`)만 두고, 바꾸면 서버 파일도 바꿔 넣어요. 시험이 끝나면 `PROMPATCH_TEST_KEYS=0`.
+- 시험 기간 이용 열쇠 (2026-12-05, `be/testers.py`): `PROMPATCH_TEST_KEYS=1`일 때만 켜져요(기본 꺼짐). 켜지면 점검·AI 주소(`/api/feedback`·`/api/event`·`/api/timing` 말고 모두)가 `X-PromPatch-Key` 머리글의 열쇠를 봐요. 관리자 열쇠는 한도와 다시 만들기 5번 제한이 없고 기록에 남지 않아요. 참가 열쇠는 참가 번호 하나예요. 만들기 `python -m be.testers make 4 20 저장소밖목록파일`, 끄기 `python -m be.testers off 3`(관리자는 `off a2`). 서버에는 확인 파일(`PROMPATCH_KEYS_FILE`, 비우면 `be/data/access-keys.json`)만 두고, 바꾸면 서버 파일도 바꿔 넣어요. 켰는데 확인 파일이 없거나 깨졌으면 서버가 시작할 때 크게 알려요. 시험이 끝나면 `PROMPATCH_TEST_KEYS`를 비우거나 0으로 해요.
 - 서버가 밖으로 보내는 요청은 AI API 하나뿐이에요. 네이버나 체험단 플랫폼에 접속하지 않아요.
 - 받은 가이드·원고 글은 파일, DB, 로그에 남기지 않아요. 오류가 나면 오류 종류와 주소만 남겨요.
 - 한도: 가이드 20,000자, 원고 60,000자, 요청 본문 400KB, 조건 80개. AI를 부르는 주소는 IP 하나가 10분에 10번, 서버 전체가 하루 500번 (`.env`로 바꿔요, `.env.example`).
