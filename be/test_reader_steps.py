@@ -127,6 +127,35 @@ class KeyGate(ServerCase):
         r = self.as_key("참가 1")
         self.assertEqual((r.status_code, r.json()["error"]), (403, server.KEY_NEEDED))
 
+    def test_switch_is_off_unless_it_is_1(self):
+        for value, on in ((None, False), ("", False), ("0", False), ("yes", False), ("1", True), (" 1 ", True)):
+            env = {k: v for k, v in __import__("os").environ.items() if k != testers.SWITCH_ENV}
+            if value is not None:
+                env[testers.SWITCH_ENV] = value
+            with mock.patch.dict("os.environ", env, clear=True):
+                self.assertEqual(testers.keys_on(), on, value)
+
+    def test_startup_tells_loudly_when_on_without_a_good_file(self):
+        import os, subprocess, sys
+        root = Path(__file__).resolve().parents[1]
+        missing = Path(self.tmp.name) / "none.json"
+        broken = Path(self.tmp.name) / "broken.json"
+        broken.write_text("{not json", encoding="utf-8")
+        good = Path(self.tmp.name) / "keys.json"
+        for switch, path, loud in (("1", missing, "확인 파일이 없어요"), ("1", broken, "읽지 못했어요"), ("1", good, None), ("", missing, None)):
+            env = {**os.environ, testers.SWITCH_ENV: switch, testers.KEYS_ENV: str(path), "PYTHONIOENCODING": "utf-8"}
+            with mock.patch.dict("os.environ", env):
+                self.assertEqual(loud is None, testers.startup_problem() is None, (switch, path.name))
+            # 서버를 불러오기만 해도(배포에서 켤 때처럼) 오류 칸이 찍혀요
+            done = subprocess.run([sys.executable, "-c", "import be.server"], cwd=root, env=env, capture_output=True, timeout=120)
+            err = done.stdout.decode("utf-8", "replace") + done.stderr.decode("utf-8", "replace")
+            self.assertEqual(done.returncode, 0, err)
+            if loud:
+                self.assertIn("[PromPatch 오류]", err)
+                self.assertIn(loud, err)
+            else:
+                self.assertNotIn("[PromPatch 오류]", err)
+
     def test_switch_off_opens_everything_without_a_key(self):
         with mock.patch.dict("os.environ", {testers.SWITCH_ENV: "0"}):
             self.assertEqual(self.as_key(None).status_code, 200)

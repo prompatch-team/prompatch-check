@@ -44,7 +44,7 @@ needs_server = unittest.skipIf(server is None, "서버 패키지가 없어요 (p
 
 
 def keys_off():
-    """시험 기간 열쇠 스위치를 끈 채로 (기본은 켬). 서버를 띄우는 시험이 이것을 써요. 열쇠는 be/test_reader_steps.py가 따로 봐요."""
+    """시험 기간 열쇠 스위치를 끈 채로 (기본도 꺼짐이지만 내 PC의 환경 값과 상관없게). 서버를 띄우는 시험이 이것을 써요. 열쇠는 be/test_reader_steps.py가 따로 봐요."""
     return mock.patch.dict(os.environ, {"PROMPATCH_TEST_KEYS": "0"})
 
 

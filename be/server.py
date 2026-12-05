@@ -12,7 +12,7 @@ API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. a
 - POST /api/feedback  {"consent": true, "kind", "id", "label", "status"} → {"saved": true}
 - POST /api/reader-step  {"action": "join"|"like", "stage"} → {"saved": true}  (단계별 확인 시험, 참가 열쇠일 때만)
 - POST /api/key     {} → {"need": 거짓} (시험 기간이 아닐 때) 또는 {"need": 참, "role": "admin"|"tester"} (맞는 열쇠일 때)
-  시험 기간(PROMPATCH_TEST_KEYS, 기본 켬)에는 점검·AI 주소가 모두 X-PromPatch-Key 머리글의 열쇠를 봐요 (be/testers.py)
+  시험 기간(PROMPATCH_TEST_KEYS=1일 때만, 기본 꺼짐)에는 점검·AI 주소가 모두 X-PromPatch-Key 머리글의 열쇠를 봐요 (be/testers.py)
 - GET  /api/health
 - GET  /extension.zip  크롬 확장 zip (extension/make.py와 같은 방식으로 한 번 만들어 두고 내려줘요. 웹 화면의 "확장 프로그램 받기")
 
@@ -42,7 +42,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from jsonschema import Draft202012Validator
 
 from . import engine, photos, recorded, testers
-from .events import log_event, ms
+from .events import alarm, log_event, ms
 
 ROOT = Path(__file__).resolve().parent.parent
 # AI 코드(ai/)가 있을 때만 불러와요. 없으면 저장된 응답 모드로만 돌아요 (be/recorded.py).
@@ -258,6 +258,9 @@ def new_limiters() -> dict[str, Limiter]:
 
 limiters = new_limiters()
 app = FastAPI(title="PromPatch", docs_url=None, redoc_url=None, openapi_url=None)
+# 열쇠를 켰는데 확인 파일이 없거나 깨졌으면 시작할 때 크게 알려요. 서버는 켜지지만 점검·AI 요청은 모두 거절돼요
+if (_key_problem := testers.startup_problem()):
+    alarm(_key_problem)
 
 
 @app.middleware("http")

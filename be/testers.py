@@ -1,6 +1,8 @@
 """시험 기간 이용 열쇠와 단계별 확인 기록 (2026-12-05).
 
-- 시험 기간에는 열쇠가 있어야 점검과 AI 요청을 받아요. 스위치 PROMPATCH_TEST_KEYS=0이면 열쇠 없이 원래대로 열려요 (기본은 켬).
+- 시험 기간에는 열쇠가 있어야 점검과 AI 요청을 받아요. 스위치 PROMPATCH_TEST_KEYS=1일 때만 켜져요.
+  기본은 꺼짐이라 열쇠 없이 원래대로 열려요 (2026-12-05 바꿈. 서버에 확인 파일을 넣은 뒤에 켜요).
+  켰는데 확인 파일이 없거나 깨졌으면 서버가 시작할 때 크게 알려요 (startup_problem).
 - 열쇠는 두 종류예요. 관리자 열쇠(팀원)는 요청 한도와 다시 만들기 5번 제한이 없고 시험 기록에 남지 않아요.
   참가 열쇠는 열쇠 하나가 참가 번호 하나예요. 단계별 좋아요·다시 만들기가 켜지고 한도는 그대로예요.
 - 서버에는 열쇠 자체를 두지 않아요. 열쇠 확인 파일(PROMPATCH_KEYS_FILE, 없으면 be/data/access-keys.json)에는
@@ -42,11 +44,29 @@ MISS = object()
 
 
 def keys_on() -> bool:
-    return os.environ.get(SWITCH_ENV, "1").strip() != "0"
+    return os.environ.get(SWITCH_ENV, "").strip() == "1"
 
 
 def keys_path() -> Path:
     return Path(os.environ.get(KEYS_ENV, "").strip() or KEYS_FILE)
+
+
+def startup_problem() -> str | None:
+    """켰는데 확인 파일이 없거나 읽을 수 없으면 알릴 말. 꺼져 있거나 괜찮으면 None."""
+    if not keys_on():
+        return None
+    path = keys_path()
+    if not path.exists():
+        return (f"열쇠를 켰는데(PROMPATCH_TEST_KEYS=1) 확인 파일이 없어요: {path}\n"
+                "이대로면 아무도 점검할 수 없어요. 확인 파일을 넣거나 PROMPATCH_TEST_KEYS를 비워 주세요.")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        bytes.fromhex(data["salt"])
+        assert data["salt"] and isinstance(data["keys"], list)
+    except Exception:                                                    # 깨진 파일은 요청마다 500이 나요. 시작할 때 알려요
+        return (f"열쇠 확인 파일을 읽지 못했어요: {path}\n"
+                "python -m be.testers make로 만든 파일을 그대로 넣어 주세요.")
+    return None
 
 
 def digest(key: str, salt: str) -> str:
