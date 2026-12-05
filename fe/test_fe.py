@@ -1284,7 +1284,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("VOICES_KEY = 'pp.voices'", code)
         self.assertIn("STYLE_KEY = 'pp.style'", code)
         page = read("privacy.html")
-        for line in ("카드를 만드는 데 쓴 글은 우리 서버와 AI 서비스로 보내지 않아요.", "내 글이 아니면 지워 주세요.", "만든 초안은 저장하지 않아요.",
+        for line in ("카드를 만들려고 따로 보내는 것은 없어요.", "내 글이 아니면 지워 주세요.", "만든 초안은 저장하지 않아요.",
                      "다 쓴 뒤 보관함의 캠페인과 말투 카드를 하나씩 지울 수 있어요.", '크롬 확장에서 "파일로 내보내기"를 누르면'):
             self.assertIn(line, page, line)
 
