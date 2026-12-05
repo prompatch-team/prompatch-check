@@ -231,8 +231,16 @@ HARNESS = r"""
   const during = async promise => { let done = false; promise.then(() => { done = true; }, () => { done = true; }); while (!done) await tick(); return promise; };
   const type = v => { $('guide').value = v; $('guide').dispatchEvent(new Event('input')); };
   const aiDefault = S.ai;
-  // 2026-12-04: 점검하기를 누르면 먼저 묻는 칸이 떠요. 이 시험은 AI 확인을 끄고 "점검 시작"을 눌러요
-  const go = () => { $('check').click(); if ($('use-ai') && $('use-ai').checked) $('use-ai').click(); $('check-go').click(); };
+  // 2026-12-05: 점검하기를 누르면 편집 중인 글을 읽고 고르는 창이 떠요. "가이드 지켰는지 점검하기"를 고르면 동의 창이 떠요 (2026-12-04).
+  // 이 시험은 AI 확인을 끄고 "점검 시작"을 눌러요
+  const go = async () => {
+    $('check').click();
+    await settle(() => $('choose-check'));
+    $('choose-check').click();
+    await settle(() => $('use-ai'));
+    if ($('use-ai').checked) $('use-ai').click();
+    $('check-go').click();
+  };
   const KEY = 'pp.campaigns';
   const stored = async () => (await during(chrome.storage.local.get(KEY)))[KEY] || {};
   const rows = () => [...document.querySelectorAll('#vault-list [data-campaign]')];
@@ -251,7 +259,7 @@ HARNESS = r"""
   // 보관함 2: 다른 가이드를 붙여 넣고 점검하면 그 캠페인도 들어가요 (가이드를 고치면 고른 캠페인이 풀려요)
   type(DATA.guide);
   vault.unpicked = S.campaign === null && !!$('vault-put');
-  go();
+  await go();
   await settle(() => S.view === 'result' && ['done', 'failed'].includes(S.aiState) && S.campaign);
   const paste = Reader.fromPaste(DATA.body, '').request;
   const first = { view: S.view, ai: S.aiState, error: S.error, request: S.res && S.res.request,
@@ -274,7 +282,7 @@ HARNESS = r"""
   vault.oldGone = !(await stored()).old;
   document.querySelector(`[data-campaign="${mine.id}"] .vault-name`).click();
   vault.reopened = S.campaign === mine.id && S.view === 'input' && S.aiState === 'done' && $('guide').value === mine.guide;
-  go();
+  await go();
   await settle(() => S.view === 'result' && S.changed && !S.judging);
   vault.changed = [...(S.changed || [])];
   vault.flip = flip;
@@ -536,7 +544,10 @@ PHOTO_HARNESS = r"""
   await PromPatchVault.load();
   render();
   out.onboardPhoto = $('onboard-photo') ? $('onboard-photo').textContent : null;
-  $('check').click();                                    // 점검하기를 누르면 먼저 묻는 칸 (2026-12-04)
+  // 점검하기 → 고르는 창(편집 중인 글을 읽은 뒤) → "가이드 지켰는지 점검하기" → 동의 창 (2026-12-04, 창은 2026-12-05)
+  const consent = async () => { $('check').click(); await until(() => $('choose-check'), '고르는 창'); $('choose-check').click(); await until(() => $('use-ai'), '동의 창'); };
+  $('guide').value = DATA.guide; $('guide').dispatchEvent(new Event('input'));      // 가이드가 있어야 고르는 창이 떠요
+  await consent();
   out.switchText = $('use-ai').closest('label').textContent;
   $('check-cancel').click();
   await setBase();
@@ -544,8 +555,8 @@ PHOTO_HARNESS = r"""
   // 1. AI 확인을 끈 채로 점검: 찍기 0번, 사진 자리도 읽지 않아요
   out.steps.push('off');
   $('guide').value = DATA.guide; $('guide').dispatchEvent(new Event('input'));
-  $('check').click();
-  if ($('use-ai').checked) $('use-ai').click();      // 묻는 칸에서 끄고 점검해요
+  await consent();
+  if ($('use-ai').checked) $('use-ai').click();      // 동의 창에서 끄고 점검해요
   $('check-go').click();
   await settled('끈 채로 점검');
   out.off = await snap();
@@ -594,7 +605,7 @@ PHOTO_HARNESS = r"""
   show('input', 'guide');
   $('guide').value = DATA.guide2; $('guide').dispatchEvent(new Event('input'));
   const guide2 = DATA.guide2.replace(/\r\n?/g, '\n');
-  $('check').click();
+  await consent();
   $('check-go').click();                               // 켠 채로 점검 시작
   await until(() => S.view === 'result' && S.readGuide === guide2 && S.aiState === 'done', '새 가이드로 점검');
   await settled('가이드만 변경');

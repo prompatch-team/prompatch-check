@@ -54,10 +54,10 @@ main { padding-top: var(--s-3); }
 .dday { font-size: 40px; color: var(--c-brand); }
 
 /* 입력칸: 테두리가 보이는 둥근 칸 */
-.page .paper-input, .page input.title-input, .page .memo-input, .page .voice-paste {
+.page .paper-input, .page input.title-input, .page .memo-input {
   background: var(--c-field); border: 1px solid var(--c-line-strong); border-radius: var(--r-sm);
 }
-.page .paper-input:focus, .page input.title-input:focus, .page .memo-input:focus, .page .voice-paste:focus {
+.page .paper-input:focus, .page input.title-input:focus, .page .memo-input:focus {
   border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-wash); outline: none;
 }
 .page .paper-input { min-height: 14rem; font-size: var(--t-sm); }
