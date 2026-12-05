@@ -1352,24 +1352,17 @@ class NewCountingRules(unittest.TestCase):
         self.assertEqual(one("keyword_count", both, req("가나 가나 다라 다라"))["status"], "kept")
         self.assertEqual(one("keyword_count", both, req("가나 다라"))["status"], "missing")
 
-    def test_caption_lines_are_counted_by_default_and_can_be_left_out(self):
-        from unittest import mock
+    def test_caption_lines_are_always_counted(self):
         text = "본문 글이에요\n[사진]\n사진 설명\n끝 문단"
         at = text.index("사진 설명")
         request = req(text, captions=[{"start": at, "end": at + len("사진 설명")}])
         with_caption = one("length", {"min": 1, "count_spaces": False}, request)
         self.assertEqual(with_caption["actual"], len("본문글이에요사진설명끝문단"))
         self.assertIn("사진 설명 1줄은 셌어요", with_caption["note"])
-        with mock.patch.object(engine, "COUNT_CAPTIONS", False):
-            without = one("length", {"min": 1, "count_spaces": False}, request)
-        self.assertEqual(without["actual"], len("본문글이에요끝문단"))
-        self.assertIn("사진 설명 1줄은 세지 않았어요", without["note"])
-        # 화면의 설정(요청의 count_captions)이 서버 기본값보다 먼저예요
+        # 옛 화면이 보내던 count_captions=false는 받기만 하고 쓰지 않아요
         self.assertEqual(one("length", {"min": 1, "count_spaces": False}, dict(request, count_captions=False))["actual"],
-                         len("본문글이에요끝문단"))
-        with mock.patch.object(engine, "COUNT_CAPTIONS", False):
-            self.assertEqual(one("length", {"min": 1, "count_spaces": False}, dict(request, count_captions=True))["actual"],
-                             len("본문글이에요사진설명끝문단"))
+                         len("본문글이에요사진설명끝문단"))
+        self.assertFalse(hasattr(engine, "COUNT_CAPTIONS"))
         # 사진 설명 안의 키워드는 그대로 찾아요
         self.assertEqual(one("keyword_count", {"keywords": ["설명"], "min": 1}, request)["actual"], 1)
 
