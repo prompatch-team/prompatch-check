@@ -1,15 +1,20 @@
-// 내 말투 카드 (웹과 크롬 확장 같이 써요). 본인 글 몇 개에서 말투 특징만 뽑아 이 기기 안(store.js)에 둬요.
+// 내 말투 카드 (웹과 크롬 확장 같이 써요). 본인 글에서 말투 특징만 코드로 세어 이 기기 안(store.js)에 둬요.
 //
-// 지키는 선 (extension/README.md의 "본인 글 말투 등록"):
-// - 본인 블로그의 글 화면일 때만, "지금 보는 내 글 읽기"를 누를 때만 그 글을 읽어요. 남의 글 화면에서는 버튼이 꺼져 있어요.
-// - 읽은 원문은 기기 밖으로 나가지 않아요. 이 파일과 fe/style.js에는 서버로 보내는 코드가 없어요.
-// - 원문은 저장하지 않아요. 카드를 만들 때까지 메모리에만 두고, 만든 뒤 버려요. 저장하는 것은 말투 카드와 내 블로그 아이디뿐이에요.
-// - 붙여 넣어 등록할 때는 주인을 확인할 수 없어서 "내가 쓴 글만 넣었어요" 확인을 받아요.
-// - 웹은 네이버 화면을 읽을 수 없어서 붙여 넣기만 돼요. "지금 보는 내 글 읽기"와 탭 확인은 확장(chrome.tabs가 있을 때)에서만 켜져요.
+// 2026-12-05 카티 결정: 카드는 한 장씩 쌓여요 (stack). 쌓인 카드는 목록으로 보이고 한 장씩 지울 수 있어요. 내 글이 아니면 지우라고 한 줄 붙여요.
+// 쌓이는 길은 둘이에요.
+// - "점검하기"에서 점검이나 초안 만들기를 고른 그때 내 글이 있으면 그 글로 (확장은 누를 때 읽은 글쓰기 화면의 글).
+// - 확장의 "내 말투로 등록" (extension/README.md의 "본인 글 말투 등록"): 본인 블로그의 글 화면일 때만, 누를 때만 그 글을 읽어요.
+//   남의 글 화면에서는 버튼이 꺼져 있어요. 본인 블로그는 글쓰기 화면을 읽은 탭의 주소에서 기억한 블로그 아이디로 알아봐요 (rememberMe).
+// - 우리가 만든 초안을 거의 그대로 쓴 글이면 쌓지 않아요. 보관함에 둔 초안 지문(Style.sketch)과 겹치는 몫이 Style.NEAR 이상이면요.
+// - 원문은 저장하지 않아요. 카드를 만들 때만 메모리에 두고 바로 버려요. 같은 글인지 보려고 글의 지문(짧은 해시)만 둬요.
+//   같은 글이거나 같은 가이드로 다시 점검하면(고쳐서 다시 확인) 새로 쌓지 않고 그 카드를 바꿔요. 카드 고치기와 다시 만들기는 없어요.
+// - 초안은 쌓인 카드를 합친 한 장(Style.merge)을 써요. 합친 카드는 전처럼 pp.style에 둬요 (초안 요청과 보관함 파일이 이것만 봐요).
+// - 이 파일과 fe/style.js에는 서버로 보내는 코드가 없어요. 저장하는 것은 카드 목록, 합친 카드, 내 블로그 아이디뿐이에요.
+// - 웹은 다른 페이지를 읽을 수 없어서 "내 말투로 등록"과 탭 확인은 확장(chrome.tabs가 있을 때)에서만 켜져요.
 // 이 칸은 스스로 다시 그려요 (fe/app.js의 상태를 만지지 않아요).
 'use strict';
 
-// 네이버 화면 안에서 도는 함수예요 (chrome.scripting이 그대로 옮겨 넣어요). 발행된 글(보기 화면)의 본문 서식만 돌려줘요. 읽기만 해요.
+// 블로그 화면 안에서 도는 함수예요 (chrome.scripting이 그대로 옮겨 넣어요). 발행된 글(보기 화면)의 본문 서식만 돌려줘요. 읽기만 해요.
 // doc은 시험에서만 넘겨요.
 function grabPost(doc = document) {
   const body = doc.querySelector('.se-viewer .se-main-container');
@@ -18,15 +23,20 @@ function grabPost(doc = document) {
 }
 
 const PromPatchVoice = (() => {
-  const KEY = 'pp.style', ME = 'pp.me';
-  const GOOD = 3, MAX = 5;            // 글 3개부터 권해요. 5개까지 받아요 (1개로도 만들 수 있지만 덜 정확해요)
-  let card = null, mine = null;       // 말투 카드, 내 블로그 아이디
-  let texts = [], titles = [];        // 읽은 본인 글과 그 제목(있으면). 메모리에만 있고, 카드를 만들면 비워요
-  let here = { can: false, why: '' }; // 지금 탭에서 "지금 보는 내 글 읽기"를 쓸 수 있는지
-  let note = '', agreed = false;
+  const KEY = 'pp.style', LIST = 'pp.voices', ME = 'pp.me';      // 합친 카드, 쌓인 카드 목록 ({ id: 글 지문, guide: 가이드 지문, at: 날, card }), 내 블로그 아이디
+  const MAX = 10;                                  // ponytail: 최근 10장만 둬요. 더 쌓이면 오래된 것부터 지워요
+  let items = [], merged = null, mine = null, note = '';
+  let here = { can: false, why: '' };              // 지금 탭에서 "내 말투로 등록"을 쓸 수 있는지
   const TABS = typeof chrome === 'object' && chrome.tabs && chrome.scripting ? chrome.tabs : null;   // 확장에서만 있어요
 
-  // 네이버 블로그 주소 → 블로그 아이디 (못 알아보면 null). 주소만 봐요. 페이지는 읽지 않아요
+  // 글의 지문: FNV-1a 32비트. 같은 글인지만 봐요. ponytail: 아주 드물게 다른 글을 같은 글로 볼 수 있어요
+  const print = s => {
+    let x = 0x811c9dc5;
+    for (const ch of String(s || '').replace(/\s+/g, ' ').trim()) { x ^= ch.codePointAt(0); x = Math.imul(x, 0x01000193) >>> 0; }
+    return x.toString(16).padStart(8, '0');
+  };
+
+  // 블로그 주소 → 블로그 아이디 (못 알아보면 null). 주소만 봐요. 페이지는 읽지 않아요
   // 확인 못 한 것: 글쓰기 화면과 글 화면의 실제 주소 모양 (README의 "아직 확인하지 못한 것")
   function blogIdOf(url) {
     let u;
@@ -44,7 +54,6 @@ const PromPatchVoice = (() => {
     if (id !== me) return { can: false, why: '다른 사람의 글이에요. 내 블로그 글에서만 등록할 수 있어요.' };
     return { can: true, why: '지금 보는 글은 내 블로그 글이에요.' };
   }
-
   const currentTab = async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0] || {};
   async function refresh() {
     if (!TABS) return;
@@ -52,25 +61,6 @@ const PromPatchVoice = (() => {
     try { url = (await currentTab()).url || ''; } catch { /* 주소를 볼 수 없는 탭 */ }
     const next = state(url, mine);
     if (next.can !== here.can || next.why !== here.why) { here = next; redraw(); }
-  }
-  function redraw() {
-    const old = document.getElementById('voice');
-    if (old) { const open = old.open; const fresh = view(); fresh.open = open; old.replaceWith(fresh); }
-  }
-
-  async function load() {
-    const got = await Store.get([KEY, ME]);
-    card = got[KEY] || null;
-    mine = (got[ME] || {}).blogId || null;
-    await refresh();
-  }
-  // 글쓰기 화면을 읽는 데 성공한 탭의 주소에서 내 블로그 아이디를 기억해요 (글쓰기 화면은 주인만 열 수 있어요). 기기 안에만 둬요
-  async function rememberMe(url) {
-    const id = blogIdOf(url);
-    if (!id || id === mine) return;
-    mine = id;
-    await Store.set({ [ME]: { blogId: id } });
-    await refresh();
   }
 
   // 보기 화면에서 복사한 글의 머리(카테고리·제목·프로파일·작성자·"URL 복사" 줄)와 [출처] 꼬리 줄을 빼요 (2026-12-02 저녁:
@@ -81,16 +71,48 @@ const PromPatchVoice = (() => {
     const head = lines.slice(0, 12).reduce((at, l, i) => (VIEW_LINES.has(flat(l)) || Reader.AUTHOR_DATE.test(flat(l)) ? i : at), -1);
     return lines.slice(head + 1).filter(l => !(flat(l).startsWith('[출처]') && l.includes('|작성자'))).join('\n');
   }
-  function add(text, title = '') {
-    text = bodyOnly(text);
-    if (texts.length >= MAX) { note = `글은 ${MAX}개까지 받아요. "말투 카드 만들기"를 눌러 주세요.`; return redraw(); }
-    if (!Style.measure(text).sentences) { note = '글에서 문장을 찾지 못했어요.'; return redraw(); }
-    texts.push(text);
-    titles.push(String(title || '').trim());            // 글과 같은 차례로 (제목이 없으면 빈 글자. 본문으로 키워드를 가려내요)
-    note = `글 ${texts.length}개를 읽었어요.${texts.length < GOOD ? ` ${GOOD}개부터 더 정확해요.` : ''}`;
+
+  function redraw() {
+    const old = typeof document === 'object' && document.getElementById('voice');
+    if (old) { const open = old.open; const fresh = view(); fresh.open = open; old.replaceWith(fresh); }
+  }
+  // 저장소에서 읽어요. 전에 만든 카드(pp.style)만 있으면 그것을 첫 장으로 둬요
+  async function load() {
+    const got = await Store.get([KEY, LIST, ME]);
+    items = Array.isArray(got[LIST]) ? got[LIST].filter(x => x && x.card) : got[KEY] ? [{ id: 'old', guide: '', at: '', card: got[KEY] }] : [];
+    merged = got[KEY] || null;
+    mine = (got[ME] || {}).blogId || null;
+    redraw();
+    await refresh();
+  }
+  // 글쓰기 화면을 읽는 데 성공한 탭의 주소에서 내 블로그 아이디를 기억해요 (글쓰기 화면은 주인만 열 수 있어요). 기기 안에만 둬요
+  async function rememberMe(url) {
+    const id = blogIdOf(url);
+    if (!id || id === mine) return;
+    mine = id;
+    await Store.set({ [ME]: { blogId: id } });
+    await refresh();
+  }
+  async function save() {
+    merged = items.length ? Style.merge(items.map(x => x.card)) : null;
+    await Store.set({ [LIST]: items.length ? items : null, [KEY]: merged });
     redraw();
   }
-  // "지금 보는 내 글 읽기": 누른 지금 한 번 더 주소를 확인하고, 본인 글일 때만 읽어요
+  // 우리가 만든 초안을 거의 그대로 쓴 글인지 (보관함에 둔 초안 지문과 비교해요. 초안 글은 어디에도 없어요)
+  const fromOurDraft = body => typeof PromPatchVault === 'object' && PromPatchVault.prints().some(p => Style.overlap(p, body) >= Style.NEAR);
+  // 글 하나로 카드 한 장을 쌓아요. text·title은 여기서만 쓰고 버려요. guide: 같은 가이드면 그 카드를 바꿔요. 쌓았으면 true
+  async function stack(text, title = '', guide = '') {
+    const body = bodyOnly(text);
+    if (fromOurDraft(body)) { note = '우리가 만든 초안과 거의 같아서 말투 카드로 쌓지 않았어요.'; redraw(); return false; }
+    const card = Style.card([body], [String(title || '').trim()]);
+    if (!card) { note = '글에서 문장을 찾지 못했어요.'; redraw(); return false; }
+    const id = print(body), g = guide ? print(guide) : '';
+    items = [{ id, guide: g, at: Calendar.today(), card }, ...items.filter(x => x.id !== id && !(g && x.guide === g))].slice(0, MAX);
+    note = '';
+    await save();
+    return true;
+  }
+  // "내 말투로 등록": 누른 지금 한 번 더 주소를 확인하고, 본인 글일 때만 읽어요. 읽은 글은 카드만 만들고 버려요
   async function readHere() {
     let tab, frames;
     try {
@@ -99,71 +121,26 @@ const PromPatchVoice = (() => {
       if (!here.can) { note = here.why; return redraw(); }
       frames = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: grabPost });
     } catch {
-      note = '이 탭의 글은 읽지 못했어요. 글을 복사해서 아래 칸에 붙여 넣어 주세요.';
+      note = '이 탭의 글은 읽지 못했어요.';
       return redraw();
     }
     const found = frames.map(f => f.result).find(Boolean);
     const got = found ? Reader.fromPaste(found.body, '') : null;
-    if (!got || got.error) { note = '이 글은 읽지 못했어요. 글을 복사해서 아래 칸에 붙여 넣어 주세요.'; return redraw(); }
-    add(got.request.draft_text, found.title || got.request.title);
+    if (!got || got.error) { note = '이 글은 읽지 못했어요.'; return redraw(); }
+    if (await stack(got.request.draft_text, found.title || got.request.title)) { note = '내 말투 카드에 쌓았어요. 읽은 글은 버렸어요.'; redraw(); }
   }
-  async function make() {
-    const made = Style.card(texts, titles);
-    texts = [];                                           // 원문은 여기서 버려요
-    titles = [];
-    if (!made) { note = '글에서 문장을 찾지 못했어요.'; return redraw(); }
-    card = made;
-    note = '말투 카드를 만들었어요. 읽은 글은 버렸어요.';
-    await Store.set({ [KEY]: card });
-    redraw();
-  }
-  async function drop() {
-    card = null;
-    texts = [];
-    titles = [];
-    note = '';
-    await Store.set({ [KEY]: null });
-    redraw();
+  async function drop(id) {
+    items = items.filter(x => x.id !== id);
+    await save();
   }
 
-  // 카드 고치기: 블로거가 보고 고칠 수 있게, 숫자와 짧은 글자 칸으로 보여 줘요
-  const NUMBERS = [['sentence_length', 'median', '문장 길이 (글자)'], ['marks', 'emoji_per_100', '이모지 (문장 100개에 몇 번)'],
-    ['marks', 'laugh_per_100', 'ㅋㅋ·ㅎㅎ (문장 100개에 몇 번)'], ['marks', 'exclaim_per_100', '느낌표 (문장 100개에 몇 번)']];
-  function editor() {
-    const field = (id, label, value, attrs = {}) => {
-      const input = h('input', { id, type: 'text', autocomplete: 'off', ...attrs });
-      input.value = value;
-      return [input, h('div', { class: 'need' }, h('label', { for: id, text: label }), input)];
-    };
-    const [ends, endsRow] = field('voice-endings', '어미 버릇 (쉼표로 나눠요)', card.endings.map(e => e.form).join(', '));
-    const [phrases, phrasesRow] = field('voice-phrases', `자주 쓰는 표현 (쉼표로 나눠요, 하나에 ${Style.PHRASE}자까지)`, card.phrases.join(', '));
-    const [emoji, emojiRow] = field('voice-emoji', '자주 쓰는 이모지', card.marks.favorite_emoji.join(' '));
-    const [opening, openingRow] = field('voice-opening', '인사', card.opening, { maxlength: String(Style.LINE) });
-    const [closing, closingRow] = field('voice-closing', '마무리', card.closing, { maxlength: String(Style.LINE) });
-    const numbers = NUMBERS.map(([group, key, label]) => [group, key, ...field(`voice-${key}`, label, card[group][key], { type: 'number', min: '0', inputmode: 'numeric' })]);
-    const save = async () => {
-      const split = (v, by) => v.split(by).map(s => s.trim()).filter(Boolean);
-      const next = JSON.parse(JSON.stringify(card));
-      const forms = split(ends.value, ',');
-      next.endings = forms.map(f => card.endings.find(e => e.form === f) || { form: f, share: 0.1 });
-      next.phrases = split(phrases.value, ',');
-      next.marks.favorite_emoji = split(emoji.value, /[\s,]+/);
-      next.opening = opening.value;
-      next.closing = closing.value;
-      for (const [group, key, input] of numbers) next[group][key] = input.value;
-      card = Style.clean(next);
-      note = '고친 대로 저장했어요.';
-      await Store.set({ [KEY]: card });
-      redraw();
-    };
-    return h('div', { class: 'edit-box', id: 'voice-edit' }, endsRow, phrasesRow, emojiRow, openingRow, closingRow, numbers.map(n => n[3]),
-      h('div', { class: 'edit-actions' }, button('고친 대로 저장', 'quiet', save, { id: 'voice-save' })));      // 지우기는 카드 머리에 (voice-drop)
-  }
-  const summary = () => [`글 ${card.made_from}개로 만들었어요`, card.endings.length ? `어미 ${card.endings.slice(0, 3).map(e => e.form).join('·')}` : '',
-    `문장 ${card.sentence_length.median}자쯤`, card.marks.emoji_per_100 ? '이모지 씀' : '이모지 안 씀'].filter(Boolean).join(' · ');
-  // 카드를 한눈에: 지금 카드에 있는 항목을 갈래 다섯으로 묶어 작은 칩으로 보여 줘요 (2026-12-02 카티 결정. 값이 없는 칩은 "없음")
   const per100 = n => (n ? `문장 100개에 ${n}번` : '안 씀');
-  function groups() {
+  // 목록 한 줄: 쌓인 날과 숫자만 (글 제목·문장은 없어요)
+  const rowLine = x => [x.at ? Calendar.say(x.at) : '전에 만든 카드', `문장 ${x.card.sentence_length.median}자쯤`,
+    x.card.endings.length ? `어미 ${x.card.endings.slice(0, 2).map(e => e.form).join('·')}` : '', x.card.marks.emoji_per_100 ? '이모지 씀' : '이모지 안 씀']
+    .filter(Boolean).join(' · ');
+  // 합친 카드를 한눈에: 갈래마다 작은 칩 (2026-12-02 카티 결정. 값이 없는 칩은 "없음")
+  function groups(card) {
     const m = card.marks || {}, pct = e => `${e.form} ${Math.round(e.share * 100)}%`;
     return [
       ['끝맺음', [...card.endings.slice(0, 3).map(pct), ...(card.tails || []).slice(0, 2).map(e => `끝 글자 ${pct(e)}`),
@@ -174,12 +151,12 @@ const PromPatchVoice = (() => {
       ['문장 길이·문단', [`한 문장 ${card.sentence_length.median}자쯤`, (card.paragraph || {}).sentences_median ? `한 문단 ${card.paragraph.sentences_median}문장쯤` : '',
         (card.between_photos || {}).chars_median ? `사진 사이 ${card.between_photos.chars_median}자쯤` : '']],
       ['자주 쓰는 표현', card.phrases || []],
-      ['제목 습관', titleChips()],
-      ['태그 습관', tagChips()],
+      ['제목 습관', titleChips(card)],
+      ['태그 습관', tagChips(card)],
     ].map(([name, chips]) => [name, chips.filter(Boolean)]);
   }
   // 제목 습관 칩 (2026-12-02 저녁). 대가를 받지 않았다는 끝맺음(내돈내산 등)은 모아도 협찬 글에는 안 쓴다고 같이 적어요
-  function titleChips() {
+  function titleChips(card) {
     const t = card.title;
     if (!t) return ['제목 습관을 찾지 못했어요. 제목이 있는 글로 만들면 초안 제목이 내 스타일로 나와요'];
     const often = v => (v || 0) >= 0.5;
@@ -193,57 +170,39 @@ const PromPatchVoice = (() => {
     return [...(got.length ? got : ['눈에 띄는 습관 없음']), `제목 ${t.made_from}개에서`];      // 모은 습관이 없을 때 숫자만 덩그러니 두지 않아요
   }
   // 태그 습관 칩 (2026-12-02 밤). 초안의 태그 줄이 이 수와 모양을 따라요. 가이드 필수 태그가 먼저예요
-  function tagChips() {
+  function tagChips(card) {
     const t = card.tags;
     if (!t) return ['태그 습관을 찾지 못했어요. 태그가 있는 글로 만들면 초안 태그가 내 습관을 따라요'];
     return [`보통 ${t.count}개`, t.long >= 0.5 ? '낱말을 이어 붙인 긴 태그' : '짧은 낱말 태그', t.end >= 0.5 ? '글 끝에 모아 씀' : '글 사이에 씀',
       `태그 있는 글 ${t.made_from}개에서`];
   }
-  function cardView() {
-    const again = () => { note = '내 글을 위 칸에 다시 붙여 넣으면 새 카드로 바꿔요.'; redraw(); const p = document.getElementById('voice-paste'); if (p) p.focus(); };
-    return h('section', { class: 'voice-card', id: 'voice-card', 'aria-labelledby': 'voice-card-title' },
-      h('div', { class: 'voice-card-head' },
-        h('div', {}, h('h3', { id: 'voice-card-title', text: '내 말투 카드' }), h('p', { class: 'hint', id: 'voice-summary', text: summary() })),
-        h('div', { class: 'voice-card-tools' }, button('다시 만들기', 'link', again, { id: 'voice-again' }), button('지우기', 'link', drop, { id: 'voice-drop' }))),
-      h('div', { class: 'voice-groups' }, groups().map(([name, chips]) => h('div', { class: 'voice-group' },
-        h('p', { class: 'voice-group-name', text: name }),
-        h('ul', { class: 'chips' }, (chips.length ? chips : ['없음']).map(text => h('li', { class: 'chip', text })))))),
-      h('details', { class: 'voice-fix' }, h('summary', { text: '카드 고치기' }), editor()));
-  }
+  const cardView = card => h('section', { class: 'voice-card', id: 'voice-card', 'aria-labelledby': 'voice-card-title' },
+    h('h3', { id: 'voice-card-title', text: '초안에 쓰는 말투' }),
+    h('div', { class: 'voice-groups' }, groups(card).map(([name, chips]) => h('div', { class: 'voice-group' },
+      h('p', { class: 'voice-group-name', text: name }),
+      h('ul', { class: 'chips' }, (chips.length ? chips : ['없음']).map(text => h('li', { class: 'chip', text })))))));
 
   function view() {
-    const paste = h('textarea', { id: 'voice-paste', class: 'paper-input voice-paste', spellcheck: 'false', 'aria-label': '내 글 붙여 넣기',
-      placeholder: '내 블로그 글 하나를 복사해서 여기에 붙여 넣으세요. 붙여 넣은 글은 화면에 보이지 않고, 말투만 세요.' });
-    paste.addEventListener('paste', e => {
-      e.preventDefault();                                  // 붙여 넣은 서식을 화면에 넣지 않고 분석만 해요
-      if (!agreed) { note = '먼저 "내가 쓴 글만 넣었어요"에 표시해 주세요.'; return redraw(); }
-      const got = Reader.fromPaste(e.clipboardData.getData('text/html'), e.clipboardData.getData('text/plain'));
-      if (got.error) { note = got.error; return redraw(); }
-      add(got.request.draft_text, got.request.title);
-    });
-    const agree = h('input', { type: 'checkbox', id: 'voice-agree' });
-    agree.checked = agreed;
-    agree.addEventListener('change', () => { agreed = agree.checked; });
-    // 맨 위에 붙여 넣는 칸, 표시, 만들기 단추 (2026-12-02 카티 결정: 탭을 열자마자 바로 붙여 넣게). 설명은 아래로 짧게, 나머지는 "자세히"에
     return h('details', { class: 'fold voice', id: 'voice' },
-      h('summary', { text: card ? '내 말투 카드' : '내 말투 카드 만들기' }),
-      h('div', { class: 'voice-add' },
-        TABS ? button('지금 보는 내 글 읽기', 'quiet', readHere, { id: 'voice-read', disabled: !here.can }) : null,
-        TABS ? h('p', { class: 'hint', id: 'voice-here', text: here.why }) : null,
-        paste,
-        h('label', { class: 'opt', for: 'voice-agree' }, agree, h('span', { text: '내가 쓴 글만 넣었어요' })),
-        h('div', { class: 'voice-go' },
-          button('말투 카드 만들기', 'primary', make, { id: 'voice-make', disabled: !texts.length }),
-          h('p', { class: 'hint', id: 'voice-note', role: 'status', text: note }))),
-      card ? cardView() : null,
-      h('p', { class: 'hint voice-about', text: `내 글 ${GOOD}~${MAX}개에서 말투만 세어 카드로 만들어요. 초안을 이 말투로 써요.` }),
+      h('summary', { text: items.length ? `내 말투 카드 ${items.length}장` : '내 말투 카드' }),
+      h('p', { class: 'hint', text: '점검하거나 초안을 만들면 넣은 글로 카드가 쌓여요.' }),
+      h('p', { class: 'hint', id: 'voice-mine', text: '내 글이 아니면 지워 주세요.' }),
+      TABS ? button('내 말투로 등록', 'quiet', readHere, { id: 'voice-read', disabled: !here.can }) : null,
+      TABS ? h('p', { class: 'hint', id: 'voice-here', text: here.why }) : null,
+      h('p', { class: 'hint', id: 'voice-note', role: 'status', text: note }),
+      items.length ? h('ul', { class: 'voice-list', id: 'voice-list' }, items.map(x => h('li', { class: 'voice-row', 'data-voice': x.id },
+        h('span', { text: rowLine(x) }),
+        button('지우기', 'link', () => drop(x.id), { 'data-voice-drop': x.id, 'aria-label': `${rowLine(x)} 카드 지우기` }))))
+        : h('p', { class: 'hint', id: 'voice-empty', text: '아직 쌓인 카드가 없어요.' }),
+      merged ? cardView(merged) : null,
       h('details', { class: 'voice-more' }, h('summary', { text: '자세히' }),
-        h('p', { class: 'hint', text: '붙여 넣은 글은 화면에 보이지 않고, 이 기기 밖으로 나가지 않아요. 카드를 만든 뒤 버려요. 이 브라우저에는 카드만 남아요.' }),
-        h('p', { class: 'hint', text: TABS ? '방법은 둘이에요. 내 블로그 글을 연 탭에서 "지금 보는 내 글 읽기"를 누르거나, 글을 복사해 붙여 넣어요.'
-          : '내 블로그 글을 복사해서 위 칸에 붙여 넣어요. 글 하나씩 넣고, 다 넣으면 "말투 카드 만들기"를 눌러요.' }),
-        h('p', { class: 'hint', text: '글을 보기 화면에서 복사하면 제목도 함께 와서 제목 습관을 모아요. 제목 글자는 카드에 남지 않아요.' }),
-        // 웹은 파일로 내보내기·모두 지우기를 가려서 이 줄이 없어요 (2026-12-04)
-        Store.web ? null : h('p', { class: 'hint', text: '보관함 파일로 내보내기에 말투 카드도 함께 들어가요.' })));
+        h('p', { class: 'hint', text: `글에서 말투만 세고 글은 바로 버려요. 최근 ${MAX}장까지 둬요.` }),
+        h('p', { class: 'hint', text: '카드는 이 기기 안에만 있고 서버로 가지 않아요.' }),
+        h('p', { class: 'hint', text: '초안은 쌓인 카드를 합친 말투로 써요.' }),
+        TABS ? h('p', { class: 'hint', text: '내 블로그 글을 연 탭에서 "내 말투로 등록"을 눌러도 한 장 쌓여요.' }) : null,
+        h('p', { class: 'hint', text: '우리가 만든 초안과 거의 같은 글은 쌓지 않아요.' }),
+        // 웹은 파일로 내보내기를 가려서 이 줄이 없어요 (2026-12-04)
+        Store.web ? null : h('p', { class: 'hint', text: '보관함 파일로 내보내기에 합친 카드도 들어가요.' })));
   }
 
   // 다른 탭으로 가거나 주소가 바뀌면 버튼을 다시 켜고 꺼요. 탭의 주소만 봐요 (페이지는 누를 때만 읽어요)
@@ -252,5 +211,5 @@ const PromPatchVoice = (() => {
     chrome.tabs.onUpdated.addListener((id, change) => { if (change.url || change.status === 'complete') refresh(); });
   }
 
-  return { load, rememberMe, view, state, blogIdOf, get: () => card, pending: () => texts.length };
+  return { load, stack, drop, rememberMe, view, state, blogIdOf, get: () => merged, list: () => items.slice() };
 })();

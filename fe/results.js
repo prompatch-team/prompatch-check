@@ -21,6 +21,63 @@ const h = (tag, attrs = {}, ...kids) => {
 };
 const button = (label, cls, onclick, attrs = {}) => h('button', { type: 'button', class: cls, text: label, onclick, ...attrs });
 
+// 가운데 뜨는 확인 창 하나 (2026-12-05). 할 일 고르기, 세부 항목 점검 동의, 제품 이름, AI 금지 경고, 금지 아닌 캠페인 확인, 열쇠 입력이 같이 써요.
+// 브라우저의 <dialog>와 showModal()이라 배경이 어두워지고, Tab은 창 안에서만 돌고, Esc는 취소예요. Enter는 확인이에요.
+// 화면을 다시 그려도(#main을 바꿔도) 살아 있게 body에 붙여요. 한 번에 하나만 떠요. 닫히면 연 단추로 초점을 돌려줘요 (id로 다시 찾아요).
+// 글은 모두 h()의 text(textContent)로만 넣어요. 가이드 문장도 마찬가지예요.
+// ok: { label, id, on() 누를 수 있는지, onOk() false를 돌려주면 창을 그대로 둬요 }, choices: [{ id, label, off, why }],
+// cancel: 단추 이름 (null이면 취소 단추도 Esc도 없어요). 돌려주는 값: 확인이면 true, 고른 것이면 그 id, 취소면 false
+function modal({ id, title, lines = [], body = [], ok = null, choices = [], cancel = '취소', cancelId = null, opener = null }) {
+  const open = document.querySelector('dialog.modal');
+  if (open) open.dispatchEvent(new Event('close'));         // 앞의 창은 취소로 닫아요
+  const back = opener || (document.activeElement && document.activeElement.id) || '';
+  return new Promise(resolve => {
+    let value = false, ended = false;
+    // 닫기: 단추로 닫으면 바로 정리해요 (close 이벤트는 늦게 올 수 있어요). Esc로 닫히면 close 이벤트에서 정리해요
+    const end = () => {
+      if (ended) return;
+      ended = true;
+      if (dlg.open) dlg.close();
+      dlg.remove();
+      const el = back && document.getElementById(back);
+      if (el && !document.querySelector('dialog.modal[open]')) el.focus({ preventScroll: true });
+      resolve(value);
+    };
+    const finish = v => { value = v; end(); };
+    const sync = () => { if (okBtn) okBtn.disabled = !!ok.on && !ok.on(); };
+    const okBtn = ok ? button(ok.label, 'primary', async () => {
+      okBtn.disabled = true;
+      const keep = ok.onOk ? await ok.onOk() : true;
+      if (keep === false) return sync();
+      finish(true);
+    }, { id: ok.id }) : null;
+    const dlg = h('dialog', { class: 'modal', id, 'aria-labelledby': `${id}-title` },
+      h('h2', { id: `${id}-title`, text: title }),
+      lines.filter(Boolean).map(text => h('p', { class: 'hint', text })),
+      body,
+      choices.length ? h('div', { class: 'modal-choices' }, choices.map(c => h('div', { class: 'modal-choice-row' },
+        button(c.label, 'quiet modal-choice', () => finish(c.id), { id: c.id, disabled: !!c.off, 'aria-describedby': c.why ? `${c.id}-why` : null }),
+        c.why ? h('p', { class: 'hint', id: `${c.id}-why`, text: c.why }) : null))) : null,
+      okBtn || cancel ? h('div', { class: 'modal-row' }, okBtn,
+        cancel ? button(cancel, 'quiet', () => finish(false), { id: cancelId || `${id}-cancel` }) : null) : null);
+    dlg.addEventListener('input', sync);
+    dlg.addEventListener('change', sync);
+    dlg.addEventListener('cancel', e => { if (!cancel) e.preventDefault(); });
+    dlg.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.isComposing || !okBtn || ['TEXTAREA', 'BUTTON', 'A', 'SUMMARY'].includes(e.target.tagName)) return;
+      e.preventDefault();
+      if (!okBtn.disabled) okBtn.click();
+    });
+    dlg.addEventListener('close', end);
+    document.body.append(dlg);
+    sync();
+    dlg.showModal();
+    const first = [dlg.querySelector('input:not([type="checkbox"]):not(:disabled)'), dlg.querySelector('.modal-choice:not(:disabled)'),
+      okBtn && !okBtn.disabled ? okBtn : null, dlg.querySelector('input:not(:disabled)'), dlg.querySelector('.modal-row .quiet')].find(Boolean);
+    if (first) first.focus();
+  });
+}
+
 // 화면 글자: 개발 용어(missing, hold) 대신 쉬운 말
 const STATUS = { missing: '고칠 것', hold: '직접 볼 것', kept: '잘 지킨 것' };
 const ORDER = { missing: 0, hold: 1, kept: 2 };
@@ -125,25 +182,28 @@ function evidenceOf(r, request) {
 // 카드 한 장: 무엇이 문제인지 한 문장 + 어떻게 고치면 되는지 한 문장 + 버튼("글에서 보기", "가이드에서 보기").
 // 근거·숫자·"가이드 숫자 고치기"·"결과가 이상해요"는 "자세히" 안에 넣어요.
 // n: 내 글의 번호, whole: 글 전체에 대한 것(번호 대신 "글 전체"), quote: 가이드 문장, tips: 이 항목에 붙는 팁 목록
+// fold (2026-12-05): 항목 이름과 한 줄만 먼저 보이고, 나머지는 눌러서 펼쳐요. plain: 같은 말을 묶은 칸 안이라 한 줄을 다시 쓰지 않아요
 function noteCard(kind, r, { n = null, whole = false, onPick = null, foot = null, changed = false, cls = 'note-card', edit = null,
-  edited = false, hint = null, quote = '', tips = null, evidence = '' } = {}) {
+  edited = false, hint = null, quote = '', tips = null, evidence = '', fold = false, plain = false } = {}) {
   const ai = String(r.note || '').startsWith(AI_NOTE);
   const { head, rest } = splitNote(r.note);
   const numbers = numbersOf(r, head);
   const guide = quote ? h('p', { class: 'guide-quote', hidden: true }, h('q', { text: quote })) : null;
-  return h('li', { class: `${cls} ${r.status}`, 'data-key': keyOf(kind, r), 'data-n': n ? String(n) : null },
-    h('div', { class: 'card-main' },
-      n ? h('span', { class: 'num', text: String(n), title: `내 글의 ${n}번 자리` })
-        : whole ? h('span', { class: 'num whole', text: '글 전체', title: '글 전체에 대한 것이에요' }) : null,
-      h('div', { class: 'card-text' },
-        h('span', { class: 'label', text: r.label }),
-        h('strong', { class: 'say', text: head[0] || r.label }),
-        head.length > 1 ? h('span', { class: 'line', text: head.slice(1).join('. ') }) : null,
-        hint ? h('span', { class: 'count-note ai-hint', text: hint }) : null,
-        tagRow(ai && h('span', { class: 'tag', text: 'AI 참고' }),
-          basisTags(kind, r).map(t => h('span', { class: t.startsWith('우리 기준') ? 'tag ours' : 'tag', text: t })),
-          edited && h('span', { class: 'tag edited', text: '고쳤어요' }),
-          changed && h('span', { class: 'tag changed', text: '지난번과 달라졌어요' })))),
+  const extra = [head.length > 1 ? h('span', { class: 'line', text: head.slice(1).join('. ') }) : null,
+    hint ? h('span', { class: 'count-note ai-hint', text: hint }) : null,
+    tagRow(ai && h('span', { class: 'tag', text: 'AI 참고' }),
+      basisTags(kind, r).map(t => h('span', { class: t.startsWith('우리 기준') ? 'tag ours' : 'tag', text: t })),
+      edited && h('span', { class: 'tag edited', text: '고쳤어요' }),
+      changed && h('span', { class: 'tag changed', text: '지난번과 달라졌어요' }))];
+  const main = h('div', { class: 'card-main' },
+    n ? h('span', { class: 'num', text: String(n), title: `내 글의 ${n}번 자리` })
+      : whole ? h('span', { class: 'num whole', text: '글 전체', title: '글 전체에 대한 것이에요' }) : null,
+    h('div', { class: 'card-text' },
+      h('span', { class: 'label', text: r.label }),
+      plain ? null : h('strong', { class: 'say', text: head[0] || r.label }),
+      fold ? null : extra));
+  const attrs = { class: `${cls} ${r.status}`, 'data-key': keyOf(kind, r), 'data-n': n ? String(n) : null };
+  const inside = [fold ? h('div', { class: 'card-text card-extra' }, extra) : null,
     (onPick && r.draft_spans.length) || guide ? h('div', { class: 'card-actions' },
       onPick && r.draft_spans.length ? button('글에서 보기', 'link pick', onPick, { 'aria-pressed': 'false' }) : null,
       guide ? button('가이드에서 보기', 'link', e => {
@@ -160,7 +220,8 @@ function noteCard(kind, r, { n = null, whole = false, onPick = null, foot = null
       r.draft_spans.length ? h('p', { class: 'where', text: `글에서 ${r.draft_spans.length}곳` }) : null,
       r.basis ? h('p', { class: 'basis', text: `근거: ${r.basis}` }) : null,
       edit ? h('div', { class: 'card-tools' }, edit) : null,
-      foot));
+      foot)];
+  return fold ? h('li', attrs, h('details', { class: 'card-fold' }, h('summary', {}, main), inside)) : h('li', attrs, main, inside);
 }
 
 // 팁 한 줄 (점검 결과의 tips). 판정이 아니라서 고칠 것 개수에 넣지 않아요. 관련 항목 카드 바로 밑에 작게 붙여요.
@@ -201,7 +262,7 @@ function markPicked(key) {
   for (const li of document.querySelectorAll('[data-key]')) {
     const on = li.dataset.key === key;
     li.classList.toggle('on', on);
-    const pick = li.querySelector(':scope > .card-actions > .pick');
+    const pick = li.querySelector('.card-actions > .pick');
     if (pick) pick.setAttribute('aria-pressed', String(on));
   }
   const first = document.querySelector('#manuscript mark.on');
@@ -232,7 +293,7 @@ function keywordLinks(doc) {
       '에서 키워드를 직접 넣어 보세요. 상댓값이라 실제 검색 횟수와 달라요.'));
 }
 
-// 결과 화면 ②③ 묶음 (2026-12-02 밤 카티 결정): 업계 조언이에요. 판정이 아니라서 고칠 것 개수에 넣지 않아요.
+// 결과 화면 "추천" 칸의 조언 (2026-12-02 밤 카티 결정, 2026-12-05 추천 칸으로): 업계 조언이에요. 판정이 아니라서 고칠 것 개수에 넣지 않아요.
 // 카드는 내 글에서 짚을 곳이 있을 때만 서버가 줘요(tips의 group). 일반 조언은 묶음마다 한 줄로만 둬요
 const ADVICE_LINE = '업계에서 많이 권하는 방법이에요. 효과가 확인된 건 아니에요.';
 const GRADE = { A: 'A · 네이버 안내', C: 'C · 업계 글' };
@@ -254,15 +315,10 @@ function suggestBox(t, onApply, onTitle = null) {
     const text = h('p', { class: 'suggest-text', id: 'title-pick-text', text: s.text });
     const hint = h('p', { class: 'hint', id: 'title-pick-hint', text: '제목 틀 (○○는 내 글에 맞게 채워요)' });
     const copy = onApply ? button('복사하기', 'quiet', e => onApply({ ...t, suggest: { ...s, text: text.textContent } }, e.currentTarget), { id: 'title-pick-copy' }) : null;
-    // 가이드 확인 칸: "가이드에 AI 사용 금지가 없는지 확인했어요"를 눌러야 단추가 켜져요 (2026-12-04)
-    const ok = () => !(onTitle && onTitle.ok) || onTitle.ok();
+    // 누르면 확인 창이 하나씩 떠요 (2026-12-05): 제품 이름 → AI 금지 캠페인이면 금지로 본 가이드 문장과 경고, 아니면 "가이드에 AI 사용 금지가 없는지 확인했어요"
     const ask = onTitle ? button('추천 제목 받기', 'quiet', async e => {
       const btn = e.currentTarget;
-      if (!ok()) return;
-      // AI 금지 캠페인: 금지로 본 가이드 문장과 함께 먼저 경고하고, "알겠습니다"를 누르면 이어서 받아요 (2026-12-04 밤)
-      const old = document.getElementById('title-ban-warn'), warn = onTitle.warn ? onTitle.warn(() => btn.click()) : null;
-      if (old) old.remove();
-      if (warn) return btn.before(warn);
+      if (onTitle.confirm && !await onTitle.confirm()) return;
       btn.disabled = true;
       hint.textContent = '내 글에 맞는 제목을 받고 있어요';
       try {
@@ -270,9 +326,8 @@ function suggestBox(t, onApply, onTitle = null) {
         if (got && got.title) { text.textContent = got.title; hint.textContent = '추천 제목 (복사해서 쓰세요)'; btn.remove(); }
         else { hint.textContent = (got && got.note) || '제목을 받지 못했어요'; btn.disabled = false; }
       } catch (err) { hint.textContent = err.message || '제목을 받지 못했어요'; btn.disabled = false; }
-    }, { id: 'title-pick-ask', disabled: !ok() }) : null;
-    const okBox = onTitle && onTitle.okBox ? onTitle.okBox('title-ban-ok', () => { ask.disabled = !ok(); }) : null;
-    return h('div', { class: 'suggest', 'data-suggest': 'title_pick' }, hint, text, copy, okBox, ask,
+    }, { id: 'title-pick-ask' }) : null;
+    return h('div', { class: 'suggest', 'data-suggest': 'title_pick' }, hint, text, copy, ask,
       onTitle ? h('p', { class: 'hint', text: '누르면 내 글과 가이드를 AI로 보내 제목 하나를 받아요. 저장하지 않아요.' }) : null);
   }
   return h('div', { class: 'suggest', 'data-suggest': s.field },
@@ -281,9 +336,9 @@ function suggestBox(t, onApply, onTitle = null) {
     onApply ? button(s.field === 'title' ? '이 제목으로 바꾸기' : '이 줄 넣기', 'quiet', e => onApply(t, e.currentTarget), { 'data-apply': t.tip_id || t.kind }) : null);
 }
 
-// 글 방향 추천 카드 (독자 엔진 첫 판, #155): "더 많이 눌리게" 묶음 맨 위예요. 서버의 스위치가 켜졌을 때만 생겨요.
+// 글 방향 추천 카드 (독자 엔진 첫 판, #155): 결과의 "추천" 칸 맨 위예요. 서버의 스위치가 켜졌을 때만 생겨요.
 // 판정이 아니라서 고칠 것에 넣지 않아요. 가이드가 정한 자리는 추천하지 않고 가이드대로 쓰라고만 해요. 모두 복사만 해요
-// onReader: 누르면 추천을 받는 함수 (+ ok, okBox, warn, got, copy). app.js의 aiReader가 만들어요
+// onReader: 누르면 추천을 받는 함수 (+ confirm 확인 창, got, copy). app.js의 aiReader가 만들어요
 // 안에서 쓰는 이름(가설·성립·임시·못 세움·추정)은 화면에 쓰지 않아요 (#162, docs/plain-words.md)
 const readerFit = x => x.grade === 'holds' ? '잘 맞아요' : x.grade === 'none' ? '방향을 아직 못 잡았어요'
   : x.links && x.links.search === 'unknown' ? '키워드를 더 적으면 좋아요' : '고를 이유를 가이드에서 더 찾아보면 좋아요';
@@ -416,38 +471,35 @@ function readerCard(onReader) {
   const hint = h('p', { class: 'hint', id: 'reader-hint', text: '누가 왜 고를지, 어떻게 눌리고 끝까지 읽힐지 추천해요.' });
   const ask = button('글 방향 추천 받기', 'quiet', async e => {
     const btn = e.currentTarget;
-    if (!onReader.ok()) return;
-    const old = document.getElementById('reader-ban-warn'), warn = onReader.warn(() => btn.click());
-    if (old) old.remove();
-    if (warn) return btn.before(warn);
+    if (onReader.confirm && !await onReader.confirm()) return;      // 확인 창: 제품 이름 → 금지 경고 또는 가이드 확인 (2026-12-05)
     btn.disabled = true;
     hint.textContent = '추천을 받고 있어요';
     try {
       const got = await onReader();
       box.replaceChildren(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(got, onReader.copy, onReader.steps)));
     } catch (err) { hint.textContent = err.message || '추천을 받지 못했어요'; btn.disabled = false; }
-  }, { id: 'reader-ask', disabled: !onReader.ok() });
-  box.append(hint, ...tidy(onReader.okBox('reader-ban-ok', () => { ask.disabled = !onReader.ok(); })), ask,
-    h('p', { class: 'hint', text: '누르면 가이드·제품 이름·적은 키워드를 AI로 보내요. 저장하지 않아요.' }));
+  }, { id: 'reader-ask' });
+  box.append(hint, ask, h('p', { class: 'hint', text: '누르면 가이드·제품 이름·적은 키워드를 AI로 보내요. 저장하지 않아요.' }));
   return box;
 }
 
+// 추천 칸 (2026-12-05): 글 방향 추천(PromReader)이 맨 위, 그 아래 "검색에 잘 뜨게"·"더 많이 눌리게"는 한 줄로 접어 둬요.
+// 펼치면 두 개만 먼저 보이고 나머지와 일반 조언 한 줄은 한 번 더 접혀 있어요. 고칠 것 개수에는 넣지 않아요
 // items: [[팁, 번호]] (번호는 원고의 자리 표시와 같아요)
 function adviceGroups(items, onShow, onApply = null, onTitle = null, onReader = null) {
-  return ADVICE.map(([key, name, general]) => {
+  return [onReader ? readerCard(onReader) : null, ...ADVICE.map(([key, name, general]) => {
     const mine = items.filter(([t]) => t.group === key).sort((a, b) => adviceRank(a[0]) - adviceRank(b[0]));
     const open = mine.slice(0, ADVICE_OPEN), more = mine.slice(ADVICE_OPEN);
-    return h('section', { class: 'side-group advice', id: `advice-${key}`, 'aria-labelledby': `advice-${key}-title` },
-      h('h2', { id: `advice-${key}-title`, text: mine.length ? `${name} ${mine.length}개` : name }),
+    return h('details', { class: 'advice', id: `advice-${key}` },
+      h('summary', { id: `advice-${key}-title`, text: mine.length ? `${name} ${mine.length}개` : name }),
       h('p', { class: 'hint', text: ADVICE_LINE }),
-      key === 'click' && onReader ? readerCard(onReader) : null,
       open.length ? h('ul', { class: 'tip-list' }, open.map(([t, i]) => tipItem(t, i, onShow, onApply, onTitle)))
         : h('p', { class: 'clean', text: '내 글에서 짚을 곳은 없어요.' }),
       h('details', { class: 'more advice-more', id: `advice-${key}-more` },
         h('summary', { text: more.length ? `조언 ${more.length}개 더` : '흔히 권하는 것' }),
         more.length ? h('ul', { class: 'tip-list' }, more.map(([t, i]) => tipItem(t, i, onShow, onApply, onTitle))) : null,
         h('p', { class: 'hint general', text: general })));
-  });
+  })];
 }
 
 // 키워드 보기 (2026-12-02 밤): 가이드 키워드와 내가 적은 키워드가 제목·본문·소제목·태그에 몇 번 있는지. 세기만 해요.

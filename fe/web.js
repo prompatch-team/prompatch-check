@@ -11,7 +11,6 @@ const PromPatchWeb = (() => {
   let find = '';               // 보관함 목록의 찾는 말 (이 화면이 열려 있는 동안만)
   let fold = null;             // 휴대폰에서 펼쳐 둔 칸: null(둘 다 접음) | side(메뉴) | shelf(보관함). PC에서는 늘 둘 다 보여요
   let shelfOpen = true;        // PC에서 가운데 보관함 목록 칸을 열어 뒀는지 (2026-12-02 카티 결정). 이 브라우저에 기억하는 일은 app.js가 store.js로 해요
-  let pane = 'check';          // 점검 카드 위의 탭 (2026-12-02 카티 결정): check(점검하기) | draft(초안 만들기) | voice(내 말투). 가이드 칸은 탭끼리 같이 써요
 
   // 아이콘: 24칸 모눈에 선으로 (글자 색을 따라가요)
   const NS = document.querySelector('svg.wordmark').namespaceURI;      // 그림(SVG) 이름 공간. 머리의 로고에서 얻어요 (주소 글자를 코드에 적지 않아요)
@@ -199,56 +198,20 @@ const PromPatchWeb = (() => {
     return h('div', { class: 'photo-field' }, icon('image'), h('label', { for: 'post-photos', text: '사진 수' }), input, h('span', { text: '장' }), help);
   }
 
-  // 가이드 칸 바로 아래 "이 가이드로 초안 틀 잡기": 가이드 칸에 글이 있으면 보여요 (저장하지 않았어도). 누르면 초안 칸으로 내려가며 펼쳐요
-  function draftGo(guide) {
-    const go = h('button', { type: 'button', class: 'quiet draft-go', id: 'draft-go', hidden: !S.guide.trim(), onclick: () => openDraftArea() },
-      icon('pencil'), h('span', { text: '이 가이드로 초안 틀 잡기' }));
-    guide.addEventListener('input', () => { go.hidden = !guide.value.trim(); });
-    return go;
-  }
-
-  // 점검 카드 위의 탭 (2026-12-02 카티 결정): 점검하기 | 초안 만들기 | 내 말투. 누르면 그 탭만 보이고 맨 위로 가요
-  const PANES = [['check', '점검하기', 'check'], ['draft', '초안 만들기', 'pencil'], ['voice', '내 말투', 'sliders']];
-  function setPane(id) {
-    pane = id;
-    show('input');
-    const tab = $(`pane-${id}`);
-    if (tab) tab.focus({ preventScroll: true });
-  }
-  const tabsRow = () => h('div', { class: 'panes', role: 'tablist', 'aria-label': '할 일 고르기' }, PANES.map(([id, label, name]) =>
-    h('button', { type: 'button', role: 'tab', class: `pane-tab${pane === id ? ' on' : ''}`, id: `pane-${id}`, 'aria-selected': String(pane === id),
-      onclick: () => setPane(id) }, icon(name), h('span', { text: label }))));
-  const opened = box => { if (box && box.tagName === 'DETAILS') box.open = true; return box; };
-  // 초안 탭: 가이드를 읽어 둔 캠페인이면 초안 칸을 펼쳐 보여 주고, 아니면 "AI 초안 만들기" 단추 하나.
-  // 단추 하나로 가이드 읽기(보관함 저장)와 초안 만들기까지 이어서 해요 (처음 한 번은 생성형 AI 안내가 먼저 떠요. AI 금지 캠페인은 경고가 먼저)
-  function draftStart(p) {
-    if (p.draftBox && p.draftBox.id === 'draft-box') return opened(p.draftBox);
-    const go = () => openDraftArea(() => { const b = $('draft-ai'); if (b) b.click(); });      // 초안 칸의 AI 단추와 같아요: 금지 캠페인은 경고, 확인 칸을 안 눌렀으면 그대로 (2026-12-04 밤)
-    return [p.draftBox,                               // 가이드를 고쳐서 닫았으면 "가이드가 바뀌었어요" 한 줄
-      h('section', { class: 'w-card draft-start', id: 'draft-start', 'aria-labelledby': 'draft-start-title' },
-        h('h2', { class: 'w-title', id: 'draft-start-title', text: '이 가이드로 초안 만들기' }),
-        h('p', { class: 'hint', text: '가이드에 맞춘 초안을 만들어요. 경험 부분은 [예시]로 채워 둬요. 내 경험으로 바꿔 써 주세요.' }),
-        Draft.memoBox(),                              // 경험 메모 (선택). 초안 칸과 같은 메모를 써요 (2026-12-02 저녁)
-        h('button', { type: 'button', class: 'primary', id: 'draft-start-go', onclick: go }, icon('pencil'), h('span', { text: 'AI 초안 만들기' })),
-        h('p', { class: 'hint', text: '가이드를 읽어 보관함에 저장한 뒤 초안을 만들어요.' }),
-        h('p', { class: 'hint', id: 'draft-ai-help', text: Draft.sentLine() }))];
-  }
-
-  // 가이드 칸: 점검하기 탭과 초안 만들기 탭이 같은 칸(p.guide)을 써요 (한 번 붙여 넣으면 두 탭 모두에서 보여요). 한 번에 한 탭만 그려요
-  const guideCard = (p, below) => h('section', { class: 'w-card', 'aria-labelledby': 'guide-label' },
+  // 가이드 칸 (꼭 넣어요)
+  const guideCard = p => h('section', { class: 'w-card', 'aria-labelledby': 'guide-label' },
     head('doc', 'guide', '캠페인 가이드', '캠페인 페이지의 가이드를 처음부터 끝까지 붙여 넣으세요.'),
     h('div', { class: 'w-area' }, p.guide, counter(p.guide, MAX_GUIDE, 'guide-count', v => v.replace(/\r\n?/g, '\n').length)),
     h('p', { class: 'field-err', id: 'guide-err', role: 'alert', text: fieldError('guide') }),
-    VAULT.saveRow(S.campaign),
-    below);
+    VAULT.saveRow(S.campaign));
 
-  // 점검하기 탭: 가이드 | 내 글, 점검하기 줄
-  function checkPane(p) {
+  // 한 흐름 (2026-12-05 카티 결정: 점검·초안·말투 탭을 없앴어요): 가이드 | 내 글(있으면), 점검하기 줄, 경험 메모(접힘), 만든 초안, 쌓인 말투 카드(접힘)
+  function flow(p) {
     return [
       h('div', { class: 'pair' },
-        guideCard(p, draftGo(p.guide)),
+        guideCard(p),
         h('section', { class: 'w-card', 'aria-labelledby': 'draft-label' },
-          head('pencil', 'draft', '내 글', '블로그 글의 제목과 본문을 붙여 넣으세요.'),
+          head('pencil', 'draft', '내 글 (있으면)', '블로그 글의 제목과 본문을 붙여 넣으세요. 없어도 초안은 만들 수 있어요.'),
           h('label', { class: 'w-label', for: 'post-title', text: '제목' }), p.title,
           h('p', { class: 'hint', id: 'post-title-help', text: '글쓰기 화면에서 복사하면 제목이 안 따라와요. 적어 주시면 제목도 봐요.' }),
           h('label', { class: 'w-label', for: 'draft', text: '본문' }),
@@ -256,25 +219,24 @@ const PromPatchWeb = (() => {
           p.read, p.draftErr,
           photoField(p.draft))),
       h('div', { class: 'go web-go' },
-        // 누르면 세부 항목 점검을 먼저 묻는 칸이 떠요 (app.js의 askFirst, askBox)
-        h('button', { type: 'button', class: 'primary', id: 'check', onclick: askFirst }, icon('check'), h('span', { text: '점검하기' })),
-        button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' }),
-        p.ask)];
+        // 누르면 할 일(점검·초안)을 고르는 창이 떠요 (app.js의 choose)
+        h('button', { type: 'button', class: 'primary', id: 'check', onclick: choose }, icon('check'), h('span', { text: '점검하기' })),
+        button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' })),
+      p.memo,
+      p.draftBox,
+      p.voice];
   }
 
-  // 오른쪽: 점검 카드. p: app.js가 만든 칸과 조각들. 위쪽 탭으로 점검하기 | 초안 만들기 | 내 말투를 나눠요
+  // 오른쪽: 점검 카드. p: app.js가 만든 칸과 조각들
   function work(p) {
     return h('div', { class: 'work', id: 'work' },
       h('div', { class: 'intro' },
         h('h1', { id: 'page-title', tabindex: '-1', text: '내 글, 캠페인 가이드에 맞게 작성됐을까요?' }),
-        h('p', { class: 'lead', text: '캠페인 가이드와 내 글을 비교해 빠진 것과 고칠 곳을 확인하세요. 초안은 가이드에 맞춰 만들고, 경험 부분은 [예시]로 채워 둬요.' })),
+        h('p', { class: 'lead', text: '가이드는 꼭, 내 글은 있으면 넣어 주세요. "점검하기"를 누르면 점검과 초안 만들기 중에 골라요.' })),
       S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
       p.onboard,
       campHead(),
-      tabsRow(),
-      pane === 'draft' ? h('div', { class: 'pair draft-pane', id: 'draft-area' }, guideCard(p, null), h('div', { class: 'draft-side' }, draftStart(p)))
-        : pane === 'voice' ? h('div', { class: 'voice-pane', id: 'voice-area' }, opened(p.voice))
-          : checkPane(p),
+      flow(p),
       p.ext);                                         // 크롬 확장 설치 창 (왼쪽 메뉴의 카드를 누르면 떠요)
   }
 
@@ -292,8 +254,7 @@ const PromPatchWeb = (() => {
   return {
     tabs, shelf, icon,
     tab: () => tab,
-    pane(id) { if (id) pane = id; return pane; },
-    shelf(open) { if (typeof open === 'boolean') shelfOpen = open; return shelfOpen; },      // app.js가 저장소에서 읽은 값을 넘겨요    // app.js의 openDraftArea가 "초안 만들기" 탭으로 옮길 때 써요
+    shelf(open) { if (typeof open === 'boolean') shelfOpen = open; return shelfOpen; },      // app.js가 저장소에서 읽은 값을 넘겨요
     // 처음 화면 (app.js의 viewInput이 불러요)
     input(p) {
       if (tab === 'data') return dataPage();

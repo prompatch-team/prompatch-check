@@ -533,8 +533,8 @@ class Browser(unittest.TestCase):
         self.assertIsNotNone(report, "서버 자체 시험 결과가 화면에 나오지 않았어요")
         self.assertEqual(failed, [])
         self.assertGreaterEqual(int(report.group(2)), 17)                                      # 4단계 시험 7개 포함
-        # 2026-12-04: 점검하기를 누르면 먼저 묻는 칸이 뜨고 기본은 켬 ("예시로 해 보기"는 뺐어요)
-        self.assertIn('점검하기를 누르면 먼저 묻는 칸이 뜨고, "세부 항목까지 함께 점검하기"가 기본으로 켜져 있음', dom)
+        # 2026-12-04: 점검하기를 누르면 먼저 묻고 기본은 켬 ("예시로 해 보기"는 뺐어요). 2026-12-05: 고르는 창에서 점검을 고르면 가운데 동의 창이 떠요
+        self.assertIn('점검하기에서 점검을 고르면 가운데 동의 창이 뜨고, "세부 항목까지 함께 점검하기"가 기본으로 켜져 있음', dom)
         self.assertEqual([json.loads(line)["id"] for line in saved.splitlines()], ["c3"])    # 동의한 피드백 1건이 저장됨
 
 

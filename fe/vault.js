@@ -2,7 +2,8 @@
 //
 // 지키는 선 (extension/README.md):
 // - 저장하는 것: 캠페인 이름, 가이드 글, 가이드에서 읽은 항목, 마감일, 지난 결과의 항목별 상태(잘 지킴·고칠 것·직접 볼 것), 확인한 제품 이름(#142),
-//   받은 글 방향 추천(#162. 독자 엔진을 켰을 때만. 캠페인과 같이 지워지고 내보내져요).
+//   받은 글 방향 추천(#162. 독자 엔진을 켰을 때만. 캠페인과 같이 지워지고 내보내져요),
+//   우리가 만든 초안의 지문(2026-12-05. Style.sketch의 숫자 모음뿐이고 글로 되돌릴 수 없어요. 그 글로 말투 카드를 쌓지 않으려고요).
 // - 저장하지 않는 것: 내 글(제목·본문). 이 파일은 내 글을 받지도 않아요.
 // - 우리 서버에는 저장하지 않아요. 서버는 지금처럼 요청 때만 받아요.
 // - 마감일이 지나고 KEEP_AFTER_DEADLINE일 뒤에 스스로 지워요. 캠페인마다 지우기 버튼이 있어요.
@@ -18,7 +19,7 @@ const PromPatchVault = (() => {
   const MAIN = ['keyword_count', 'title_keyword', 'length', 'photo_count', 'video_count', 'hashtag', 'link', 'map'];   // 목록에 먼저 보여 줄 항목
   let items = {};                     // id → 캠페인
   let name = '', note = '', fileNote = '', busy = false;
-  const BACKUP = 'prompatch-backup', STYLE_KEY = 'pp.style';     // 내보낸 파일의 표시, 말투 카드 자리 (voice.js의 KEY와 같아요)
+  const BACKUP = 'prompatch-backup', STYLE_KEY = 'pp.style', VOICES_KEY = 'pp.voices';     // 내보낸 파일의 표시, 합친 말투 카드와 쌓인 카드 자리 (voice.js의 KEY·LIST와 같아요)
   const MAX_FILE = 5 * 1024 * 1024;
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -52,7 +53,7 @@ const PromPatchVault = (() => {
     return c.id;
   }
 
-  // "보관함에 넣기": 글 없이 가이드만 읽어서 넣어요. done: 넣고 그 캠페인을 연 뒤에 할 일 (웹의 "이 가이드로 초안 틀 잡기")
+  // "보관함에 넣기": 글 없이 가이드만 읽어서 넣어요. done: 넣고 그 캠페인을 연 뒤에 할 일 ("초안 만들기"를 고르면 확인 창으로 이어요)
   async function put(done) {
     const guide = currentGuide();
     if (!guide.trim()) { note = '가이드를 붙여 넣어 주세요.'; return render(); }
@@ -119,7 +120,7 @@ const PromPatchVault = (() => {
     await load();
     let style = false;
     if (data.style && typeof data.style === 'object' && typeof Style === 'object') {
-      await Store.set({ [STYLE_KEY]: Style.clean(data.style) });
+      await Store.set({ [STYLE_KEY]: Style.clean(data.style), [VOICES_KEY]: null });      // 쌓인 카드 대신 가져온 카드 한 장으로 시작해요
       style = true;
       if (typeof PromPatchVoice === 'object') await PromPatchVoice.load();
     }
@@ -135,7 +136,7 @@ const PromPatchVault = (() => {
   async function wipe() {
     const ids = Object.keys(items);
     items = {};
-    await Store.set({ [KEY]: null, [STYLE_KEY]: null });     // 빈 목록도 남기지 않고 지워요
+    await Store.set({ [KEY]: null, [STYLE_KEY]: null, [VOICES_KEY]: null });     // 빈 목록도 남기지 않고 지워요 (쌓인 말투 카드도)
     if (typeof PromPatchVoice === 'object') await PromPatchVoice.load();
     fileNote = '모두 지웠어요.';
     for (const id of ids) forgetSaved(id);
@@ -149,6 +150,15 @@ const PromPatchVault = (() => {
       button('파일에서 가져오기', 'link', () => pick.click(), { id: 'vault-import' }), pick,
       Store.web ? button('이 브라우저에서 모두 지우기', 'link', clearAll, { id: 'vault-clear' }) : null,
       h('p', { class: 'hint', id: 'vault-file-note', role: 'status', text: fileNote }));
+  }
+
+  // 우리가 만든 초안의 지문을 그 캠페인에 둬요. 숫자 모음만 받고 글은 받지 않아요. 캠페인과 같이 지워져요
+  const PRINTS = 5;                   // 캠페인마다 최근 5개 (우리 기준)
+  async function addPrint(id, print) {
+    const c = items[id];
+    if (!c || !Array.isArray(print) || !print.length) return;
+    items[id] = { ...c, aiPrints: [print, ...(c.aiPrints || [])].slice(0, PRINTS) };
+    await save();
   }
 
   async function remove(id) {
@@ -186,7 +196,8 @@ const PromPatchVault = (() => {
     : `가이드는 이 컴퓨터의 확장 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요.`);
 
   return {
-    load, keep, wipe, tools, keepNote,
+    load, keep, wipe, tools, keepNote, addPrint,
+    prints: () => Object.values(items).flatMap(c => c.aiPrints || []),      // 모든 캠페인의 초안 지문 (voice.js가 비교해요)
     save: put,                // 가이드를 읽어 넣고 그 캠페인을 열어요 (넣은 뒤 할 일을 줄 수 있어요)
     all: list,                // 넣어 둔 캠페인 (마감 빠른 차례). 웹의 새 화면(web.js)이 목록을 그릴 때 써요
     files: fileTools,         // 파일로 내보내기·가져오기·모두 지우기 단추

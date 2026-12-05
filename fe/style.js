@@ -35,6 +35,17 @@ const Style = (() => {
   const per100 = (n, total) => (total ? Math.round(n * 100 / total) : 0);
   const count = (s, re) => (s.match(re) || []).length;
   const cut = (s, n) => Array.from(String(s || '').trim()).slice(0, n).join('');
+  // 초안 지문의 조각 (sketch·overlap): 띄어쓰기와 [예시]를 빼고 SHINGLE글자씩 겹쳐 자른 조각의 해시(FNV-1a 32비트) 모음
+  const SHINGLE = 4, SKETCH = 64;
+  const grams = text => {
+    const s = Array.from(String(text || '').replace(/\[예시\]/g, '').replace(/\s+/g, '')), out = new Set();
+    for (let i = 0; i + SHINGLE <= s.length; i++) {
+      let x = 0x811c9dc5;
+      for (const ch of s.slice(i, i + SHINGLE).join('')) { x ^= ch.codePointAt(0); x = Math.imul(x, 0x01000193) >>> 0; }
+      out.add(x);
+    }
+    return out;
+  };
   const top = (map, n) => Object.entries(map).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, n);
   const shares = (map, total, n, min) => top(map, n).map(([form, c]) => ({ form, share: Math.round(c * 100 / total) / 100 })).filter(e => e.share >= min);
   const hangul = w => (w.match(/[가-힣]+/) || [''])[0];
@@ -270,5 +281,55 @@ const Style = (() => {
         phrases, opening, closing, title: titleHabits(titles, texts), tags: tagHabits(texts),
       });
     },
+
+    // 쌓인 카드 여러 장 → 초안에 쓸 카드 하나 (2026-12-05). 카드는 글 하나에 한 장씩이라, 숫자는 문장 수로 가중 평균하고 어미 비율은 합쳐요.
+    // cards: 쌓인 차례 (맨 앞이 가장 최근). 글자를 보지 않고 카드만 봐요.
+    // ponytail: 문장 길이·문단·사진 사이는 카드마다의 가운데 값을 평균해서 진짜 가운데 값과 조금 달라요. 자주 쓰는 표현·인사·마무리는
+    //   두 글 이상에 나와야 잡혀서 글 하나짜리 카드에는 없어요. 카드 절반 이상에 같은 것이 있을 때만 남아요. 제목·태그 습관은 가장 최근 카드의 것이에요
+    merge(cards) {
+      const list = (cards || []).filter(Boolean);
+      if (list.length < 2) return list.length ? clean(list[0]) : null;
+      const w = list.map(c => Math.max(1, Number(c.sentences) || 0)), total = w.reduce((a, b) => a + b, 0);
+      const avg = get => {
+        let s = 0, n = 0;
+        list.forEach((c, i) => { const v = get(c); if (v != null && Number.isFinite(Number(v))) { s += Number(v) * w[i]; n += w[i]; } });
+        return n ? Math.round(s / n) : null;
+      };
+      const forms = (key, max) => {
+        const out = {};
+        list.forEach((c, i) => (c[key] || []).forEach(e => { out[e.form] = (out[e.form] || 0) + (Number(e.share) || 0) * w[i]; }));
+        return Object.entries(out).map(([form, s]) => ({ form, share: Math.round((s / total) * 100) / 100 })).sort((a, b) => b.share - a.share).slice(0, max);
+      };
+      const counted = values => { const n = {}; for (const v of values.filter(Boolean)) n[v] = (n[v] || 0) + 1; return n; };
+      const rank = values => { const n = counted(values); return Object.keys(n).sort((a, b) => n[b] - n[a]); };
+      const often = values => { const n = counted(values); return rank(values).filter(v => n[v] >= Math.ceil(list.length / 2)); };
+      const mark = key => avg(c => (c.marks || {})[key]);
+      return clean({
+        made_from: list.reduce((n, c) => n + (Number(c.made_from) || 0), 0), sentences: list.reduce((n, c) => n + (Number(c.sentences) || 0), 0),
+        endings: forms('endings', ENDINGS), tails: forms('tails', TAILS),
+        sentence_length: { median: avg(c => (c.sentence_length || {}).median) },
+        paragraph: { sentences_median: avg(c => (c.paragraph || {}).sentences_median) },
+        between_photos: { chars_median: avg(c => (c.between_photos || {}).chars_median) },
+        marks: { emoji_per_100: mark('emoji_per_100'), laugh_per_100: mark('laugh_per_100'), exclaim_per_100: mark('exclaim_per_100'),
+          tilde_per_100: mark('tilde_per_100'), cry_per_100: mark('cry_per_100'), favorite_emoji: rank(list.flatMap(c => (c.marks || {}).favorite_emoji || [])),
+          period_per_100: mark('period_per_100'), emoji_body_per_100: mark('emoji_body_per_100') },
+        phrases: often(list.flatMap(c => c.phrases || [])), opening: often(list.map(c => c.opening))[0] || '', closing: often(list.map(c => c.closing))[0] || '',
+        title: (list.find(c => c.title) || {}).title, tags: (list.find(c => c.tags) || {}).tags,
+      });
+    },
+
+    // 초안 지문 (2026-12-05 카티 결정): 우리가 만든 초안을 거의 그대로 점검하면 말투 카드를 쌓지 않으려고, 초안은 글로 되돌릴 수 없는 지문으로만 둬요.
+    // 조각 해시 가운데 가장 작은 SKETCH개만 남겨요 (차례도 글자도 남지 않아요).
+    sketch(text) {
+      return [...grams(text)].sort((a, b) => a - b).slice(0, SKETCH);
+    },
+    // 지문의 조각 가운데 이 글에도 있는 몫 (0~1). NEAR 이상이면 초안을 거의 그대로 쓴 글로 봐요.
+    // ponytail: 조각 64개 표본이라 몫이 ±0.1쯤 흔들려요. 초안을 절반 넘게 고쳐 쓰면 내 글로 봐요. 더 가려야 하면 표본을 늘리거나 문장 단위로 비교해요
+    overlap(print, text) {
+      if (!Array.isArray(print) || !print.length) return 0;
+      const have = grams(text);
+      return print.filter(x => have.has(x)).length / print.length;
+    },
+    NEAR: 0.5,                         // 우리 기준
   };
 })();
