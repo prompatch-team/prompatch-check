@@ -141,7 +141,7 @@ class Assembly(unittest.TestCase):
         """12/3 기획 6-5의 ④ (지어낸 건조대): 500자 → 훑기, 받아서 씀 → 저장, 접은 폭 → 실속, 생활용품 → 기준별로."""
         out = decide(conds(500, 10, extra=(("link", {"url": "주소"}),)), product="바람결 건조대", words=("원룸 빨래건조대",), meet="ship",
                      reason="접으면 폭 12cm", ai={"shape": "criteria"})
-        self.assertEqual(out["code"], "GKWR")
+        self.assertEqual(out["code"], "QPVB")
         parts = [b["part"] for b in out["layout"]]
         self.assertLess(parts.index("한눈에 정리 표"), parts.index("설치"))                   # 훑기: 정리를 앞에
         self.assertEqual(parts[-3:], ["구하는 길", "링크", "마무리 · 태그"])
@@ -157,12 +157,12 @@ class DraftPayload(unittest.TestCase):
         old = {"who": "근처 직장인", "situation": "점심시간이 짧은", "reasons": ["매일 새로 무친 반찬"], "order": ["반찬 소개"]}
         before = f"{draft.READER_RULE}\n<reader>\n{draft.as_data(json.dumps(old, ensure_ascii=False))}\n</reader>"
         self.assertEqual(draft.reader_part(old, draft.READER_RULE, keys), before)
-        new = {**old, "type": {"code": "GHWV", "name": "지어낸 이름"}, "layout": [{"part": "총평", "chars": 50, "photos": 0}],
+        new = {**old, "type": {"code": "QGVJ", "name": "지어낸 이름"}, "layout": [{"part": "총평", "chars": 50, "photos": 0}],
                "shots": [{"scene": "한 상 전체", "count": 1}]}
         sent = draft.reader_part(new, draft.READER_RULE, keys)
         self.assertIn(draft.PROMREADER_RULE, sent)
-        self.assertIn('"code": "GHWV"', sent)
-        self.assertNotIn("GHWV", draft.reader_part(new, draft.TITLE_READER_RULE, ("who", "situation", "reasons")))
+        self.assertIn('"code": "QGVJ"', sent)
+        self.assertNotIn("QGVJ", draft.reader_part(new, draft.TITLE_READER_RULE, ("who", "situation", "reasons")))
 
 
 if __name__ == "__main__":
