@@ -488,7 +488,11 @@ class Privacy(ServerCase):
         self.assertEqual((page.status_code, page.headers["content-type"].split(";")[0]), (404, "text/html"))
         self.assertIn("없는 주소예요", page.text)
         self.assertEqual(self.client.get("/api/nothing").json(), {"error": "없는 주소예요."})
-        self.assertEqual(self.client.get("/api/health").json(), {"ok": True})
+        # health는 독자 엔진 스위치가 켜져 있으면 표시만 더해요. 끄면 전과 바이트까지 같아요 (화면이 처음 열 때 한 번 물어요)
+        with mock.patch.dict("os.environ", {server.READER_ENV: "1"}):
+            self.assertEqual(self.client.get("/api/health").content, b'{"ok":true,"reader":true}')
+        with mock.patch.dict("os.environ", {server.READER_ENV: "0"}):
+            self.assertEqual(self.client.get("/api/health").content, b'{"ok":true}')
 
 
 @needs_server

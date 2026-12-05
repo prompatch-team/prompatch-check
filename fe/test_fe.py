@@ -845,6 +845,38 @@ class AiReference(unittest.TestCase):
         self.assertIn('by_id = {r["condition_id"]: as_reference(r) for r in judged}', server)
 
 
+class ReaderSwitch(unittest.TestCase):
+    """독자 엔진 스위치 (2026-12-05 카티 결정): 화면을 처음 열 때 GET /api/health로 한 번만 물어요.
+    켜짐·꺼짐·모름 셋으로 나눠요. 못 닿으면 모르는 채로 둬요 (전과 같아요). 예시 모드에서는 묻지 않아요."""
+
+    def health(self, reply: str, protocol: str = "http:"):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node가 없어요")
+        code = (f"globalThis.location = {{ protocol: '{protocol}' }}; const calls = [];"
+                "globalThis.fetch = async (url, opt = {}) => { calls.push([url, opt.method || 'GET', 'body' in opt, JSON.stringify(opt.headers || {})]); "
+                + reply + " };\n" + read("mock-data.js") + "\n" + read("api.js")
+                + "\n(async () => { await Api.health(); return { on: Api.readerOn(), off: Api.readerOff(), calls }; })()"
+                ".then(v => process.stdout.write(JSON.stringify(v)));")
+        done = subprocess.run([node, "-"], input=code.encode("utf-8"), capture_output=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        return json.loads(done.stdout.decode("utf-8"))
+
+    def test_on_off_and_unknown(self):
+        on = self.health("return { ok: true, json: async () => ({ ok: true, reader: true }) };")
+        self.assertEqual((on["on"], on["off"]), (True, False))
+        self.assertEqual(on["calls"], [["/api/health", "GET", False, "{}"]])        # 글도 열쇠도 보내지 않아요
+        off = self.health("return { ok: true, json: async () => ({ ok: true }) };")
+        self.assertEqual((off["on"], off["off"]), (False, True))
+        for broken in ("return { ok: false, json: async () => ({}) };", "throw new TypeError('닿지 못함');"):
+            self.assertEqual({k: v for k, v in self.health(broken).items() if k != "calls"}, {"on": False, "off": False}, broken)
+        self.assertEqual(self.health("throw new Error('부르면 안 돼요');", protocol="file:")["calls"], [])
+
+    def test_asked_once_at_load(self):
+        self.assertEqual(len(re.findall(r"Api\.health\(", read("app.js"))), 1)
+        self.assertIn("askSwitch();", read("app.js"))
+
+
 class GuideTextInTheRequest(unittest.TestCase):
     """점검 요청에 가이드 글을 같이 보내요 (2026-12-01): 서버의 코드가 가이드 문장을 그대로 옮긴 곳(p8)을 찾는 데만 써요."""
 

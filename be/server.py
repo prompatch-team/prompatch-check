@@ -13,7 +13,7 @@ API 키 없이: PROMPATCH_AI_MODE=recorded (저장된 예시 응답만 써요. a
 - POST /api/reader-step  {"action": "join"|"like", "stage"} → {"saved": true}  (단계별 확인 시험, 참가 열쇠일 때만)
 - POST /api/key     {} → {"need": 거짓} (시험 기간이 아닐 때) 또는 {"need": 참, "role": "admin"|"tester"} (맞는 열쇠일 때)
   시험 기간(PROMPATCH_TEST_KEYS=1일 때만, 기본 꺼짐)에는 점검·AI 주소가 모두 X-PromPatch-Key 머리글의 열쇠를 봐요 (be/testers.py)
-- GET  /api/health
+- GET  /api/health  {"ok": true} (독자 엔진 스위치가 켜져 있으면 "reader": true를 더해요. 화면이 처음 열 때 한 번 물어요)
 - GET  /extension.zip  크롬 확장 zip (extension/make.py와 같은 방식으로 한 번 만들어 두고 내려줘요. 웹 화면의 "확장 프로그램 받기")
 
 지키는 것 (.claude/claude-security-guidance.md)
@@ -148,8 +148,9 @@ def reader_on() -> bool:
 
 
 def with_reader(got: dict) -> dict:
-    """가이드를 읽은 답에 독자 엔진 스위치가 켜졌다는 표시를 붙여요 (#155). 화면은 이 표시가 있을 때만 추천 카드를 보여 줘요.
-    꺼져 있으면 답이 지금과 바이트까지 같아요. 따로 묻는 요청을 두지 않으려고 가이드 읽기 답에 실어요 (웹과 확장 모두 처음에 부르는 길이에요)."""
+    """가이드 읽기·점검·health 답에 독자 엔진 스위치가 켜졌다는 표시를 붙여요 (#155). 화면은 이 표시가 있을 때만 추천 카드를 보여 줘요.
+    꺼져 있으면 답이 지금과 바이트까지 같아요. 다시 연 캠페인은 가이드를 다시 읽지 않아서, 화면이 처음 열 때 health로 한 번 물어요
+    (전에는 따로 묻는 요청을 두지 않았어요. 2026-12-05 카티 결정으로 바꿈. 새 주소를 만들지 않고 AI도 열쇠도 쓰지 않아요)."""
     return {**got, "reader": True} if reader_on() else got
 AI_BANNED = "이 캠페인은 가이드가 AI 사용을 막고 있어요. 까닭을 보고 다시 눌러 주세요."      # 첫 문장은 fe/draft.js의 경고와 같아요. 경고를 확인하지 않은 요청에 돌려줘요
 AI_BAN_UNKNOWN = "AI 사용 금지 여부를 확인하지 못했어요. 가이드를 다시 읽어 주세요."      # ai_ban 칸도 가이드 글도 안 왔을 때 (통과시키지 않아요)
@@ -440,7 +441,7 @@ def checked(route: str, conditions: dict, req: dict) -> dict:
 
 @app.get("/api/health")
 def health():
-    return {"ok": True}
+    return with_reader({"ok": True})
 
 
 @app.post("/api/extract")

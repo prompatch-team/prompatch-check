@@ -465,7 +465,8 @@
         await until(() => !!$('draft-fail'));
         ok('가이드만 넣고 만든 초안도 결과 오른쪽 맨 위에 받아 둔 글 방향 추천(읽을 사람·고를 이유·들어오는 길·첫 화면·글 차례)이 보이고 AI를 다시 부르지 않음 (스위치 표시가 없어도)',
           S.chooseWhy.includes('내 글이 없어서') && S.view === 'draft' && $('side').firstElementChild === $('reader-card')
-          && parts.every(id => $('side').contains($(id))) && !$('reader-ask') && readerCalls === 0 && !!sent && !!sent.reader && !!$('draft-reader'));
+          && parts.every(id => $('side').contains($(id))) && !$('reader-ask') && readerCalls === 0 && !!sent && !!sent.reader && !!$('draft-reader')
+          && $('reader-more').open);                     // 초안 결과에서는 "자세히"를 펼친 채로 그려요 (점검 결과는 접힌 채)
         // 서버 답이 스위치가 꺼져 있다고 했으면 초안 결과에도 받아 둔 카드를 보이지 않아요 (점검 결과와 같아요. 스위치가 꺼지면 화면이 전과 같아요)
         const realOff = Api.readerOff;
         Api.readerOff = () => true;
@@ -473,6 +474,34 @@
         await settle();
         ok('서버가 스위치가 꺼져 있다고 알려 줬으면 초안 결과에 받아 둔 글 방향 추천 카드가 없음', S.view === 'draft' && !$('reader-card') && readerCalls === 0);
         Api.readerOff = realOff;
+        // 처음 열 때 health로 스위치를 물어요 (2026-12-05): 다시 연 캠페인도 켜져 있으면 받기 단추, 꺼져 있으면 카드 없음. 못 닿으면 전과 같아요
+        {
+          const realHealth = Api.health, realOnH = Api.readerOn, realOffH = Api.readerOff, held = S.reader;
+          let said = null;
+          Api.readerOn = () => said === 'on';
+          Api.readerOff = () => said === 'off';
+          S.reader = null;
+          render();
+          await settle();
+          const before = S.view === 'draft' && !$('reader-card');
+          Api.health = async () => { said = 'on'; };
+          await askSwitch();
+          await settle();
+          const onShown = $('side').firstElementChild === $('reader-card') && !!$('reader-ask') && !$('reader-hypo') && readerCalls === 0;
+          S.reader = held;
+          said = null;
+          Api.health = async () => {};                   // 못 닿음: 모르는 채로 둬요
+          await askSwitch();
+          await settle();
+          const failKept = !!$('reader-hypo') && $('reader-more').open && readerCalls === 0;
+          Api.health = async () => { said = 'off'; };
+          await askSwitch();
+          await settle();
+          const offHidden = !$('reader-card') && readerCalls === 0;
+          ok('처음 열 때 health로 스위치를 물음: 켜져 있으면 다시 연 캠페인 초안 결과에도 받기 단추(AI 호출 없음), 꺼져 있으면 카드 없음, 못 닿으면 전과 같음',
+            before && onShown && failKept && offHidden);
+          Object.assign(Api, { health: realHealth, readerOn: realOnH, readerOff: realOffH });
+        }
         // 받아 둔 추천이 없으면: 스위치가 켜져 있을 때 받기 단추만 있고 저절로 부르지 않아요. 표시가 없으면 카드도 없어요 (전과 같아요)
         S.reader = null;
         Api.readerOn = () => true;
@@ -921,7 +950,7 @@
       const parts = ['reader-type', 'reader-hypo', 'reader-who', 'reader-why', 'reader-words', 'reader-click', 'reader-order'];
       ok('점검 결과에서 만든 초안: 결과 오른쪽 맨 위에 받아 둔 글 방향 추천이 점검 결과와 같은 카드(PromReader·읽을 사람·고를 이유·들어오는 길·첫 화면·글 차례)로 보이고 AI를 다시 부르지 않음',
         S.view === 'draft' && $('side').firstElementChild === $('reader-card') && parts.every(id => $('side').contains($(id)))
-        && all('#reader-click [data-slot]').length === 3 && !$('reader-ask') && calls.n === before && !!sentDraft && !!sentDraft.reader);
+        && all('#reader-click [data-slot]').length === 3 && !$('reader-ask') && calls.n === before && !!sentDraft && !!sentDraft.reader && $('reader-more').open);
       Api.draft = realDraft;
       await toInput();
     }
