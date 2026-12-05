@@ -415,10 +415,11 @@ function stepConsent(steps, redraw, r) {
     button('참여하지 않아요', 'quiet', async e => { const el = e.currentTarget; await steps.decline(); redraw(r, el); }, { id: 'step-no' }), msg);
 }
 // open: "자세히"를 펼친 채로 그려요 (초안 결과 화면. 2026-12-05 카티 결정). 점검 결과는 접힌 채예요
-function readerResult(r, copy, steps = null, open = false) {
+// named: 지금 제품 이름이 있는지. 검색어가 비었을 때 "넣고 싶은 키워드를 적어 주세요"는 제품 이름도 없을 때만 보여요 (2026-12-05)
+function readerResult(r, copy, steps = null, open = false, named = false) {
   const redraw = (got, el) => {                             // 다시 만든 카드를 그 자리에 다시 그리고 "자세히"를 펼쳐 둬요
     const card = el.closest('#reader-card');
-    card.replaceChildren(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(got, copy, steps, open)));
+    card.replaceChildren(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(got, copy, steps, open, named)));
     const more = document.getElementById('reader-more');
     if (more && steps && steps.on()) more.open = true;
   };
@@ -463,7 +464,7 @@ function readerResult(r, copy, steps = null, open = false) {
       h('h3', { text: '읽을 사람' }), h('ul', { class: 'reader-list', id: 'reader-who' }, r.readers.map(x => line(`${x.who} · ${x.situation}`, x.source))), bar('who'),
       h('h3', { text: '고를 이유' }), h('ul', { class: 'reader-list', id: 'reader-why' }, r.reasons.map(x => line(x.text, x.source))), bar('why'),
       h('h3', { text: '검색어' }), r.search.words.length ? h('ul', { class: 'reader-list', id: 'reader-words' }, r.search.words.map(x => line(x.word, x.source)))
-        : h('p', { class: 'hint', id: 'reader-words', text: r.search.note || '가이드에 키워드가 없어요.' }), bar('path'),
+        : h('p', { class: 'hint', id: 'reader-words', text: named ? READER_NO_WORDS : r.search.note || '가이드에 키워드가 없어요.' }), bar('path'),
       h('h3', { text: '첫 화면' }), h('ul', { class: 'reader-list', id: 'reader-click' }, READER_SLOTS.map(slot)), bar('click'),
       h('h3', { text: '끝까지 읽히는 글 차례' }), end.locked ? h('p', { class: 'hint', id: 'reader-order', text: end.note || '가이드대로 써요.' })
         : h('ol', { class: 'reader-list', id: 'reader-order' }, end.order.map(x => h('li', {}, x.part, h('small', { class: 'why', text: ` ${x.why}` })))), bar('order'),
@@ -475,23 +476,30 @@ function readerResult(r, copy, steps = null, open = false) {
 function readerCard(onReader) {
   const box = h('div', { class: 'suggest reader-card', id: 'reader-card' });
   const done = onReader.got();
-  if (done) { box.append(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(done, onReader.copy, onReader.steps, onReader.open))); return box; }
+  const named = () => !!(onReader.named && onReader.named());
+  if (done) { box.append(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(done, onReader.copy, onReader.steps, onReader.open, named()))); return box; }
   const hint = h('p', { class: 'hint', id: 'reader-hint', text: '누가 왜 고를지, 어떻게 눌리고 끝까지 읽힐지 추천해요.' });
   // 검색어로 쓸 키워드 칸 (2026-12-05): 가이드에 키워드가 없으면 제품 이름을 미리 채워요. 블로거가 지우거나 더 적을 수 있어요.
   // 받은 값은 블로거가 적은 키워드로만 가요 (AI가 키워드를 만들지 않아요). 이 칸은 점검의 키워드 보기와 따로예요
   const w = onReader.words ? onReader.words() : null;
-  const from = w && w.product ? h('p', { class: 'hint', id: 'reader-keywords-from', text: READER_PRODUCT_WORD }) : null;
+  const fromLine = () => h('p', { class: 'hint', id: 'reader-keywords-from', text: READER_PRODUCT_WORD });
   const words = w ? h('input', { type: 'text', id: 'reader-keywords', value: w.text, placeholder: '쉼표로 나눠 적어요', autocomplete: 'off' }) : null;
-  if (words) words.addEventListener('input', () => { onReader.setWords(words.value); if (from) from.remove(); });
+  const from = w && w.product ? fromLine() : null;
+  if (words) words.addEventListener('input', () => { onReader.setWords(words.value); box.querySelectorAll('#reader-keywords-from').forEach(x => x.remove()); });
   const ask = button('글 방향 추천 받기', 'quiet', async e => {
     const btn = e.currentTarget;
-    if (words) onReader.setWords(words.value);                       // 칸에 보이는 값만 보내요. 비어 있으면 키워드 없이 가요 (2026-12-05)
     if (onReader.confirm && !await onReader.confirm()) return;      // 확인 창: 제품 이름 → 금지 경고 또는 가이드 확인 (2026-12-05)
+    // 칸에 보이는 값만 보내요 (2026-12-05). 블로거가 고친 칸(비운 칸도)은 그대로, 고치지 않은 칸은 확인 창에서 적은 제품 이름을 칸에 먼저 채워요
+    if (words) {
+      const now = onReader.words();
+      words.value = now.text;
+      if (now.product && !box.querySelector('#reader-keywords-from')) words.after(fromLine());
+    }
     btn.disabled = true;
     hint.textContent = '추천을 받고 있어요';
     try {
       const got = await onReader();
-      box.replaceChildren(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(got, onReader.copy, onReader.steps, onReader.open)));
+      box.replaceChildren(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(got, onReader.copy, onReader.steps, onReader.open, named())));
     } catch (err) { hint.textContent = err.message || '추천을 받지 못했어요'; btn.disabled = false; }
   }, { id: 'reader-ask' });
   box.append(hint, ...(words ? [h('label', { for: 'reader-keywords', text: '검색어로 쓸 키워드' }), words, from].filter(Boolean) : []), ask,
@@ -499,6 +507,7 @@ function readerCard(onReader) {
   return box;
 }
 const READER_PRODUCT_WORD = '제품 이름을 키워드로 썼어요. 더 넣고 싶으면 적어 주세요';
+const READER_NO_WORDS = '키워드 없이 받았어요.';      // 제품 이름이 있는데 칸을 비우고 받았을 때 (2026-12-05)
 
 // "더 많이 눌리게" 묶음은 화면에서 숨겨요 (2026-12-05 카티 결정: 클릭률 서브 엔진으로 옮길 후보). 서버 카드와 아래 코드는 그대로 둬요.
 // 제목 추천 카드는 "추천 제목 받기"(AI)가 달려 있어서 숨기지 않고 묶음 밖에 따로 보여 줘요
@@ -525,9 +534,12 @@ function adviceGroups(items, onShow, onApply = null, onTitle = null) {
 
 // 키워드 보기 (2026-12-02 밤): 가이드 키워드와 내가 적은 키워드가 제목·본문·소제목·태그에 몇 번 있는지. 세기만 해요.
 // 바깥 데이터(검색량 등)는 쓰지 않고, 이 키워드를 넣으라는 추천도 아니에요. 적은 키워드는 저장하지 않아요
+// fill (2026-12-05): 가이드에 키워드가 없을 때 칸에 미리 채워 둘 제품 이름. 점검 요청에는 "다시 세기"를 눌러야 들어가요 (채우기만으로 결과가 바뀌지 않아요)
 const MY_KEYWORDS_MAX = 10;
-function keywordView(view, mine, onCount) {
-  const input = h('input', { type: 'text', id: 'my-keywords', value: mine, placeholder: '쉼표로 나눠 적어요', autocomplete: 'off' });
+const MY_KEYWORDS_FILLED = '제품 이름을 채워 뒀어요. 다시 세기를 누르면 세어요.';
+function keywordView(view, mine, onCount, fill = '') {
+  const filled = !mine && !!fill;
+  const input = h('input', { type: 'text', id: 'my-keywords', value: filled ? fill : mine, placeholder: '쉼표로 나눠 적어요', autocomplete: 'off' });
   const rows = (view && view.rows) || [];
   return h('details', { class: 'fold', id: 'keyword-view', open: rows.length ? '' : null },
     h('summary', { text: '키워드 보기' }),
@@ -540,5 +552,6 @@ function keywordView(view, mine, onCount) {
     view && view.unused.length ? h('p', { class: 'line', id: 'kw-unused', text: `소제목·태그에 아직 없는 가이드 말: ${view.unused.join(', ')}` }) : null,
     h('label', { for: 'my-keywords', text: `더 넣고 싶은 키워드 (${MY_KEYWORDS_MAX}개까지)` }),
     h('div', { class: 'row-input' }, input, button('다시 세기', 'quiet', () => onCount(input.value), { id: 'count-mine' })),
+    filled ? h('p', { class: 'hint', id: 'my-keywords-from', text: MY_KEYWORDS_FILLED }) : null,
     h('p', { class: 'hint', text: '적은 키워드는 저장하지 않아요.' }));
 }

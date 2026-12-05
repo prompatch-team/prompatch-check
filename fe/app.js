@@ -27,7 +27,8 @@ const TYPE = {
   outside_draft: '글 밖에서 확인', judgment: '직접 볼 것',
 };
 const UNIT = { keyword_count: '회', length: '자', photo_count: '장', video_count: '개', link: '개' };
-const fresh = () => ({ title: '', photo: null, video: null, map: null, tags: '', mine: '', readerWords: null });   // readerWords: 글 방향 추천 키워드 칸을 블로거가 고쳤을 때만 글자
+// readerWords: 글 방향 추천 키워드 칸을 블로거가 고쳤을 때만 글자. mineSet: "키워드 보기"의 다시 세기를 눌렀는지 (누르기 전에만 제품 이름을 채워 둬요)
+const fresh = () => ({ title: '', photo: null, video: null, map: null, tags: '', mine: '', readerWords: null, mineSet: false });
 // 크롬 확장(extension/panel.js)에서만 있어요: "점검하기"를 누른 그때, 편집 중인 글을 읽어 오는 함수. 웹에서는 null이라 붙여 넣기로 받아요
 const SOURCE = typeof PromPatchSource === 'function' ? PromPatchSource : null;
 // 캠페인 보관함(vault.js): 가이드와 읽은 항목을 이 기기 안(store.js)에 둬요. 내 글은 넣지 않아요. 웹과 확장 같이 써요
@@ -925,7 +926,7 @@ function aiReader(held = false) {
   const sentWords = () => (S.reader && S.reader.guide === guide ? ((S.reader.result.search || {}).words || []).filter(x => x.source === 'blogger').map(x => x.word) : null);
   const base = () => { const w = sentWords() || words(); return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) }; };
   return Object.assign(ask, { open: held, copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, base),
-    confirm: () => confirmAi(), words: readerWords, setWords: v => { S.extra.readerWords = v; } });
+    confirm: () => confirmAi(), words: readerWords, setWords: v => { S.extra.readerWords = v; }, named: () => !!productNow().trim() });
 }
 // 단계별 확인 시험 (2026-12-05): 시험 기간 이용 열쇠가 있을 때만. 참가 열쇠는 처음 한 번 동의를 묻고, 동의해야 단추가 생겨요.
 // 관리자 열쇠(팀원)는 묻지 않고 단추가 생기고, 다시 만들기 횟수 제한이 없고 기록도 남지 않아요 (서버가 정해요).
@@ -1331,7 +1332,8 @@ function viewResult() {
             list => list.map(e => card(e.kind, e.r, { cls: 'row' }))))) : null)),
     h('div', { class: 'lists' },
       looseTips(loose, openTip),
-      keywordView(shownResult().keyword_view, S.extra.mine, value => { S.extra.mine = value; check({ quiet: true }); }),
+      keywordView(shownResult().keyword_view, S.extra.mine, value => { S.extra.mine = value; S.extra.mineSet = true; check({ quiet: true }); },
+        !S.extra.mineSet && !guideHasWords() ? productNow().trim() : ''),
       outside.length ? h('details', { class: 'fold', id: 'outside-list' },
         h('summary', { text: `글 밖에서 확인할 것 ${outside.length}개` }),
         h('p', { class: 'hint', text: '등록 기간처럼 글만 봐서는 알 수 없는 것이에요. 위 개수에는 넣지 않았어요.' }),
