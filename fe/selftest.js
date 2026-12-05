@@ -773,18 +773,26 @@
       render();
       await settle();
       const filled = $('reader-keywords').value === '지어낸 백반집' && $('reader-keywords-from').textContent === '제품 이름을 키워드로 썼어요. 더 넣고 싶으면 적어 주세요';
+      const askNow = async () => {                       // 누르고 확인 창이 뜨면 지나가요 (이 캠페인에서 이미 지났으면 바로 받아요)
+        asked = null;
+        $('reader-ask').click();
+        for (let i = 0; i < 3 && !asked; i++) {
+          await until(() => !!asked || !!$('product-ok') || !!$('ban-ok-go'));
+          if ($('product-ok')) $('product-ok').click();
+          else if ($('ban-ok-go')) { if (!$('draft-ban-ok').checked) $('draft-ban-ok').click(); $('ban-ok-go').click(); }
+          await settle();
+        }
+      };
+      await askNow();                                    // 칸을 고치지 않고 받으면 확인한 제품 이름이 블로거 키워드로 가요
+      const sentName = !!asked && JSON.stringify(asked.keywords) === '["지어낸 백반집"]';
+      S.reader = null;
+      render();
+      await settle();
       type($('reader-keywords'), '');
       const lineGone = !$('reader-keywords-from');
-      asked = null;
-      $('reader-ask').click();
-      for (let i = 0; i < 3 && !asked; i++) {
-        await until(() => !!asked || !!$('product-ok') || !!$('ban-ok-go'));
-        if ($('product-ok')) $('product-ok').click();
-        else if ($('ban-ok-go')) { if (!$('draft-ban-ok').checked) $('draft-ban-ok').click(); $('ban-ok-go').click(); }
-        await settle();
-      }
-      ok('키워드 칸: 가이드에 키워드가 없으면 제품 이름을 채우고 한 줄 알림, 가이드에 키워드가 있으면 채우지 않음, 블로거가 지우면 키워드 없이 보냄 (점검 요청과 따로)',
-        filled && guideWords && lineGone && !!asked && !('keywords' in asked) && S.extra.readerWords === '' && S.extra.mine === '');
+      await askNow();
+      ok('키워드 칸: 가이드에 키워드가 없으면 제품 이름을 채우고 한 줄 알림, 그대로 받으면 그 이름이 키워드로 감, 가이드에 키워드가 있으면 채우지 않음, 블로거가 지우면 키워드 없이 보냄 (점검 요청과 따로)',
+        filled && sentName && guideWords && lineGone && !!asked && !('keywords' in asked) && S.extra.readerWords === '' && S.extra.mine === '');
       S.extra.readerWords = null;
       S.doc.conditions = conds;
       S.reader = keep;
@@ -922,10 +930,22 @@
       && !$('look-fold').open && $('look-title').textContent === `직접 볼 것 ${lookN}개` && $('recommend-title').textContent === '추천'
       && all('#recommend > details.advice').length === 1 && !!$('advice-search') && !$('advice-click') && all('#recommend > details.advice').every(d => !d.open));
     // "더 많이 눌리게" 카드는 숨겨요 (2026-12-05 카티 결정). 코드는 남겨 둬서 묶음 표에는 있어요. 제목 추천(추천 제목 받기)만 따로 보여요
-    ok('"더 많이 눌리게" 묶음은 화면에 없고(코드는 남음), 제목 추천 카드는 따로 남고, 그 묶음 카드는 "더 잘 쓰는 팁"으로도 가지 않음',
-      ADVICE.some(([k]) => k === 'click') && ADVICE_HIDDEN.includes('click') && !q('#side [data-tip] [data-suggest="first_lines"]')
-      && shownTips().filter(t => t.group === 'click' && t.kind !== 'title_pick').every(t => isAdvice(t))
-      && (!shownTips().some(t => t.kind === 'title_pick') || !!q('#title-pick [data-suggest="title_pick"]')));
+    // 이 예시 결과에는 조언 카드가 없어서 지어낸 카드 둘(첫 두세 줄, 제목 추천)을 잠깐 넣어 봐요
+    {
+      const res = shownResult(), keptTips = res.tips;
+      res.tips = [...(keptTips || []),
+        { tip_id: 'a91', kind: 'first_lines', group: 'click', grade: 'C', label: '첫 두세 줄에 결론', note: '지어낸 조언이에요', templates: [], draft_spans: [{ field: 'body', start: 0, end: 3 }] },
+        { tip_id: 'a92', kind: 'title_pick', group: 'click', grade: 'C', label: '제목 추천', note: '지어낸 틀이에요', templates: [], draft_spans: [], suggest: { field: 'title', text: '○○ 후기' } }];
+      S.tipsOpen = true;
+      render();
+      const marks = all('#ms-body mark.m-tip').length;
+      ok('"더 많이 눌리게" 묶음은 화면에 없고(코드는 남음), 제목 추천 카드는 따로 남고, 숨긴 카드는 팁 목록에서 빠져서 원고에도 자리 표시가 없음',
+        ADVICE.some(([k]) => k === 'click') && ADVICE_HIDDEN.includes('click') && !$('advice-click') && !q('[data-tip="a91"]') && marks === 0
+        && !shownTips().some(t => t.tip_id === 'a91') && !!q('#title-pick [data-tip="a92"] [data-suggest="title_pick"]'));
+      res.tips = keptTips;
+      S.tipsOpen = false;
+      render();
+    }
     ok('고칠 것 카드는 항목 이름과 한 줄만 먼저 보이고, 근거와 단추는 눌러서 펼침',
       all('#notes details.card-fold').length > 0 && all('#notes details.card-fold').every(d => !d.open && !!d.querySelector(':scope > summary .label')
         && !!d.querySelector(':scope > summary .say') && !d.querySelector(':scope > summary .more, :scope > summary button')));

@@ -1040,9 +1040,11 @@ function allItems() {
 }
 
 // 도움이 될 팁: 늘 보여 줘요. 지금 조건에서 나온 것만 보여 주고, 판정(allItems, fixNotes)에는 넣지 않아요
+// "더 많이 눌리게" 카드는 숨겨서(results.js의 ADVICE_HIDDEN, 2026-12-05) 여기서 빼요. 그래야 원고에 카드 없는 자리 표시가 남지 않아요. 제목 추천은 남겨요
 function shownTips() {
   const now = new Set(S.doc.conditions.map(c => c.id));
-  return (shownResult().tips || []).filter(t => !t.condition_id || now.has(t.condition_id));
+  return (shownResult().tips || []).filter(t => (!t.condition_id || now.has(t.condition_id))
+    && !(ADVICE_HIDDEN.includes(t.group) && t.kind !== 'title_pick'));
 }
 const openTips = () => (S.tipsOpen ? shownTips() : []);      // 펼쳐 둔 동안만 원고에 표시해요
 

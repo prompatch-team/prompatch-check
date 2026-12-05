@@ -437,6 +437,7 @@ sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-heig
 .draft-main .draft-box { margin-top: 0; }
 .reader-type-fold > summary { cursor: pointer; }
 .reader-type-line { display: block; color: var(--c-text-2); margin-top: var(--s-1); }
+.side > .reader-card { margin-bottom: var(--s-5); }            /* 결과 칸 맨 위의 글 방향 추천과 고칠 것 사이 */
 
 /* ── 반반 화면과 태블릿: 메모는 원고 아래에 차례로 ── */
 @media (max-width: 1080px) {
