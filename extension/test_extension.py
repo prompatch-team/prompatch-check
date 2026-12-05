@@ -801,10 +801,10 @@ class InBrowserPhotos(unittest.TestCase):
         if "harnessError" in got:                                          # 시험 코드가 멈춘 곳과 그때까지 온 단계
             self.fail(f"{got['harnessError']} (단계: {got.get('steps')})")
         self.assertTrue(got["wrapped"])
-        # 확장에서는 스위치와 첫 사용 안내에 사진이 간다고 적혀 있어요
+        # 확장에서는 동의 창의 스위치에 사진이 간다고 적혀 있어요. 사용 가이드(첫 사용 안내)는 가렸어요 (12/5 카티 결정)
         self.assertIn("켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요. 사진 속 협찬 표시도 함께 확인해요.", got["switchText"])
         self.assertEqual(got["cancelView"], "choose")                         # 동의 창을 취소하면 고르는 화면에 남아요 (2026-12-05)
-        self.assertEqual(got["onboardPhoto"], '"AI로 확인하기"를 켜면 글 속 사진도 찍어 AI 서비스(Anthropic)로 보내 확인해요. 저장하지 않아요.')
+        self.assertIsNone(got["onboardPhoto"])
         calls = lambda a, b: asked[a["server"]["photos"]:b["server"]["photos"]]      # 두 단계 사이에 AI에 물은 것
         stages = lambda a, b: [c["stage"] for c in calls(a, b)]
         shots = lambda a, b: b["n"]["shots"] - a["n"]["shots"]
