@@ -76,7 +76,6 @@ body[data-view="input"] main { display: block; }      /* style.css의 다이어�
 .find-input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: none; font-size: var(--t-sm); color: var(--c-text); }
 .find-input:focus { outline: none; }
 .shelf-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
-.shelf-bar select { min-height: 40px; font-size: var(--t-sm); border-color: var(--c-line); }
 /* style.css의 좁은 화면 규칙(색 탭을 가로로 넘겨 보기)이 새 목록에 걸리지 않게, 늘 세로 목록이에요 */
 #vault-list.shelf-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; overflow: visible; }
 .shelf > *, .shelf-card > * { min-width: 0; }
