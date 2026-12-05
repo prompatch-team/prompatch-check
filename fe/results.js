@@ -414,10 +414,11 @@ function stepConsent(steps, redraw, r) {
     }, { id: 'step-join' }),
     button('참여하지 않아요', 'quiet', async e => { const el = e.currentTarget; await steps.decline(); redraw(r, el); }, { id: 'step-no' }), msg);
 }
-function readerResult(r, copy, steps = null) {
+// open: "자세히"를 펼친 채로 그려요 (초안 결과 화면. 2026-12-05 카티 결정). 점검 결과는 접힌 채예요
+function readerResult(r, copy, steps = null, open = false) {
   const redraw = (got, el) => {                             // 다시 만든 카드를 그 자리에 다시 그리고 "자세히"를 펼쳐 둬요
     const card = el.closest('#reader-card');
-    card.replaceChildren(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(got, copy, steps)));
+    card.replaceChildren(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(got, copy, steps, open)));
     const more = document.getElementById('reader-more');
     if (more && steps && steps.on()) more.open = true;
   };
@@ -454,7 +455,7 @@ function readerResult(r, copy, steps = null) {
     h('p', { class: 'reader-hypo', id: 'reader-hypo' }, h('small', { class: 'from', text: readerFit(r.hypothesis) }), ' ',
       who && who.who ? `읽을 사람: ${who.who}${who.situation ? ` (${who.situation})` : ''}` : '글 방향을 아직 못 잡았어요.'),
     why && why.text ? h('p', { class: 'reader-lead', id: 'reader-lead' }, `고를 이유: ${why.text}`) : null,
-    h('details', { class: 'more reader-more', id: 'reader-more' }, h('summary', { text: '자세히' }), ...tidy(
+    h('details', { class: 'more reader-more', id: 'reader-more', open }, h('summary', { text: '자세히' }), ...tidy(
       t ? readerShape(t) : null,
       t ? bar('type') : null,
       r.hypothesis.sentence ? h('p', { class: 'hint', id: 'reader-sentence', text: r.hypothesis.sentence }) : null,
@@ -474,7 +475,7 @@ function readerResult(r, copy, steps = null) {
 function readerCard(onReader) {
   const box = h('div', { class: 'suggest reader-card', id: 'reader-card' });
   const done = onReader.got();
-  if (done) { box.append(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(done, onReader.copy, onReader.steps))); return box; }
+  if (done) { box.append(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(done, onReader.copy, onReader.steps, onReader.open))); return box; }
   const hint = h('p', { class: 'hint', id: 'reader-hint', text: '누가 왜 고를지, 어떻게 눌리고 끝까지 읽힐지 추천해요.' });
   // 검색어로 쓸 키워드 칸 (2026-12-05): 가이드에 키워드가 없으면 제품 이름을 미리 채워요. 블로거가 지우거나 더 적을 수 있어요.
   // 받은 값은 블로거가 적은 키워드로만 가요 (AI가 키워드를 만들지 않아요). 이 칸은 점검의 키워드 보기와 따로예요
@@ -490,7 +491,7 @@ function readerCard(onReader) {
     hint.textContent = '추천을 받고 있어요';
     try {
       const got = await onReader();
-      box.replaceChildren(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(got, onReader.copy, onReader.steps)));
+      box.replaceChildren(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(got, onReader.copy, onReader.steps, onReader.open)));
     } catch (err) { hint.textContent = err.message || '추천을 받지 못했어요'; btn.disabled = false; }
   }, { id: 'reader-ask' });
   box.append(hint, ...(words ? [h('label', { for: 'reader-keywords', text: '검색어로 쓸 키워드' }), words, from].filter(Boolean) : []), ask,

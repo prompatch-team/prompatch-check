@@ -924,7 +924,7 @@ function aiReader(held = false) {
   // 다시 만들기는 그 추천을 받을 때 보낸 키워드(결과의 블로거 키워드)로 해요. 다시 연 캠페인에는 칸이 없어서 제품 이름으로 돌아가지 않게요
   const sentWords = () => (S.reader && S.reader.guide === guide ? ((S.reader.result.search || {}).words || []).filter(x => x.source === 'blogger').map(x => x.word) : null);
   const base = () => { const w = sentWords() || words(); return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) }; };
-  return Object.assign(ask, { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, base),
+  return Object.assign(ask, { open: held, copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, base),
     confirm: () => confirmAi(), words: readerWords, setWords: v => { S.extra.readerWords = v; } });
 }
 // 단계별 확인 시험 (2026-12-05): 시험 기간 이용 열쇠가 있을 때만. 참가 열쇠는 처음 한 번 동의를 묻고, 동의해야 단추가 생겨요.
@@ -1367,6 +1367,8 @@ function viewResult() {
 
 render();
 if (VAULT) VAULT.load().then(render);                  // 보관함은 저장소에서 읽어 온 뒤에 한 번 더 그려요
+const askSwitch = () => Api.health().then(render);      // 독자 엔진 스위치를 한 번 물어요. 다시 연 캠페인에도 추천 카드·받기 단추가 생겨요
+askSwitch();
 // 첫 사용 안내를 닫은 적이 있는지. 확장에서는 사진 확인 안내를 본 적이 없으면 한 번 다시 보여 줘요
 if (VOICE) VOICE.load();                               // 말투 카드도 저장소에서 읽어요 (그 칸이 스스로 다시 그려요)
 if (typeof Store === 'object') Store.get([ONBOARD_KEY, PHOTO_NOTICE_KEY, AI_NOTICE_KEY, SHELF_KEY, ACCESS_KEY, TESTER_OK_KEY]).then(got => {

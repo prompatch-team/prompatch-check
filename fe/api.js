@@ -1,4 +1,4 @@
-// 서버와 만나는 곳은 이 파일 하나예요. 화면(app.js)은 Api.extract, Api.check, Api.judge, Api.photos, Api.feedback, Api.draft, Api.reader, Api.step, Api.event만 불러요.
+// 서버와 만나는 곳은 이 파일 하나예요. 화면(app.js)은 Api.extract, Api.check, Api.judge, Api.photos, Api.feedback, Api.draft, Api.reader, Api.step, Api.event, Api.health만 불러요.
 //
 // - 서버에서 열었을 때(http, https): 우리 서버의 /api/ 주소만 불러요. 다른 곳으로는 아무것도 보내지 않아요.
 //   가이드와 원고는 점검하려고 우리 서버로 보내고, 서버는 저장하지 않아요.
@@ -20,12 +20,12 @@ const Api = (() => {
   let key = '', locked = null;
 
   // 우리 서버의 /api/ 아래로만 보내요. 주소는 여기 한 곳에서만 만들어요.
-  // wait: 기다리는 시간(밀리초). 넘으면 멈추고 사람이 알아들을 말로 알려요
+  // wait: 기다리는 시간(밀리초). 넘으면 멈추고 사람이 알아들을 말로 알려요. payload가 null이면 아무것도 싣지 않은 GET이에요 (health만. 열쇠도 보내지 않아요)
   async function post(path, payload, wait = 90000) {
     let res;
     try {
       res = await fetch(SERVER + '/api/' + path, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { 'X-PromPatch-Key': key } : {}) }, body: JSON.stringify(payload),
+        ...(payload === null ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { 'X-PromPatch-Key': key } : {}) }, body: JSON.stringify(payload) }),
         credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.timeout(wait),
       });
     } catch (why) {
@@ -108,6 +108,16 @@ const Api = (() => {
     // 가이드 글과 확인한 제품 이름, 적은 키워드가 AI 서비스로 가요. 저장하지 않아요. 예시 모드에는 AI가 없어요
     readerOn: () => readerOn,
     readerOff: () => readerSeen && !readerOn,      // 서버 답이 꺼져 있다고 알려 줬을 때만 참 (아직 답이 없으면 거짓)
+    // 화면을 처음 열 때 한 번, 독자 엔진 스위치만 물어요 (2026-12-05 카티 결정). 다시 연 캠페인은 가이드를 다시 읽지 않아서 표시가 오지 않거든요.
+    // 글도 열쇠도 보내지 않고 AI도 부르지 않아요. 못 닿으면 모르는 채로 두고 알리지 않아요. 예시 모드에서는 묻지 않아요
+    async health() {
+      if (!live) return;
+      try {
+        const got = await post('health', null, 15000);
+        readerSeen = true;
+        if (got.reader === true) readerOn = true;
+      } catch { /* 모르는 채로 둬요 (전과 같아요) */ }
+    },
     async reader(doc, request) {
       if (!live) throw new Error('예시 모드에서는 글 방향 추천을 받을 수 없어요.');
       return post('reader', { conditions: doc, request }, 60000);
