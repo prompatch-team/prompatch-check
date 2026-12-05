@@ -157,6 +157,8 @@ class LeakCheck(unittest.TestCase):
         cmds = L.test_commands()
         named = [m for cmd in cmds for m in cmd[3:] if "." in m and not m.startswith("-")]
         self.assertIn("tools.test_leak_check", named)
+        if (L.ROOT / "ai" / "subengines").is_dir():
+            self.assertIn("ai.subengines.icp.test_icp", named)
         for name in named:
             self.assertTrue((L.ROOT / (name.replace(".", "/") + ".py")).exists(), name)
         self.assertEqual(any("discover" in cmd for cmd in cmds), (L.ROOT / "be" / "tests").is_dir())

@@ -56,8 +56,10 @@ HOOK = (
 def test_commands() -> list[list[str]]:
     """지금 저장소에 있는 테스트를 돌리는 명령. 테스트 파일이 늘거나 줄어도 훅을 다시 설치하지 않아도 돼요.
     - 영역 폴더 바로 아래의 test_*.py (be/test_engine.py → be.test_engine)
+    - 독자 엔진 서브 엔진 폴더의 test_*.py (ai/subengines/icp/test_icp.py → ai.subengines.icp.test_icp)
     - be/tests/ 폴더가 있으면 그 안의 테스트 (unittest discover)"""
     modules = sorted(f"{f.parent.name}.{f.stem}" for f in ROOT.glob("*/test_*.py") if not f.parent.name.startswith("."))
+    modules += sorted(".".join(f.relative_to(ROOT).with_suffix("").parts) for f in ROOT.glob("ai/subengines/*/test_*.py"))
     cmds = [[sys.executable, "-m", "unittest", *modules]] if modules else []
     if (ROOT / "be" / "tests").is_dir():
         cmds.append([sys.executable, "-m", "unittest", "discover", "-s", "be/tests"])
