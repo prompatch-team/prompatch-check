@@ -814,7 +814,7 @@
       && $('reader-lead').textContent === '고를 이유: 매일 새로 무친 반찬' && $('reader-more').contains($('reader-sentence'))
       && $('reader-who').textContent.includes('근처 직장인 · 점심시간이 짧은')
       && q('#reader-click [data-slot="title"]').textContent.includes('가이드대로 써요') && !q('#reader-click [data-slot="title"] [data-copy]')
-      && q('#reader-click mark.example').textContent === '[예시] 점심이 짧은 날 찾았어요.' && $('reader-words').textContent.includes('넣고 싶은 키워드')
+      && q('#reader-click mark.example').textContent === '[예시] 점심이 짧은 날 찾았어요.' && $('reader-words').textContent === '키워드 없이 받았어요.'
       && all('#reader-order li').length === 2 && all('#reader-check li').length === 2 && !q('#notes #reader-card')
       // PromReader (2026-12-05): 첫 줄에 네 글자와 이름, "자세히" 안에 축마다 까닭 한 줄과 글 꼴·찍을 사진. 미리보기 첫 두 줄은 협찬 줄이 맨 위
       && $('reader-card').querySelector('.reader-type') === $('reader-type') && $('reader-type').textContent === 'PromReader(독자 유형): QGVJ 지어낸 유형 이름'
@@ -865,7 +865,23 @@
       await askNow();
       ok('키워드 칸: 가이드에 키워드가 없으면 제품 이름을 채우고 한 줄 알림, 그대로 받으면 그 이름이 키워드로 감, 가이드에 키워드가 있으면 채우지 않음, 블로거가 지우면 키워드 없이 보냄 (점검 요청과 따로)',
         filled && sentName && guideWords && lineGone && !!asked && !('keywords' in asked) && S.extra.readerWords === '' && S.extra.mine === '');
-      // 칸이 비어 있으면 확인 창에서 제품 이름을 처음 적어도 키워드 없이 가요 (2026-12-05 카티 결정: 칸에 보이는 값만)
+      // 키워드 보기 칸 (2026-12-05): 가이드에 키워드가 없으면 제품 이름을 채워 두지만, 다시 세기를 누르기 전에는 점검 요청에 넣지 않아요 (결과가 그대로)
+      const kwFilled = $('my-keywords').value === '지어낸 백반집' && $('my-keywords-from').textContent === '제품 이름을 채워 뒀어요. 다시 세기를 누르면 세어요.'
+        && !('my_keywords' in finalRequest()) && S.extra.mine === '';
+      S.extra.mineSet = true;                            // 다시 세기를 누른 뒤 비웠으면 다시 채우지 않아요
+      render();
+      await settle();
+      const kwCleared = $('my-keywords').value === '' && !$('my-keywords-from');
+      S.extra.mineSet = false;
+      ok('키워드 보기 칸: 가이드에 키워드가 없으면 제품 이름을 채워 두고 한 줄 알림, 다시 세기 전에는 점검 요청에 넣지 않음, 세고 비우면 다시 채우지 않음',
+        kwFilled && kwCleared);
+      // 검색어 줄: 제품 이름이 없을 때만 "넣고 싶은 키워드를 적어 주세요" (2026-12-05)
+      const noName = fake.search.note, noNameEl = document.createElement('div'), namedEl = document.createElement('div');
+      noNameEl.append(...tidy(readerResult(fake, copyText, null, true, false)));
+      namedEl.append(...tidy(readerResult(fake, copyText, null, true, true)));
+      ok('글 방향 추천의 검색어가 비면: 제품 이름이 없을 때만 넣고 싶은 키워드를 적어 달라고 하고, 있으면 키워드 없이 받았다고만 함',
+        noNameEl.querySelector('#reader-words').textContent === noName && namedEl.querySelector('#reader-words').textContent === '키워드 없이 받았어요.');
+      // 칸을 고치지 않았는데 비어 있으면(가이드에서 이름을 못 찾음) 확인 창에서 적은 제품 이름을 칸에 채운 뒤 보내요 (2026-12-05 카티 결정. 칸에 보이는 값만은 그대로)
       S.reader = null;
       S.extra.readerWords = null;
       setProduct('', false);
@@ -873,6 +889,9 @@
       render();
       await settle();
       const emptyField = $('reader-keywords').value === '' && !$('reader-keywords-from');
+      let fieldWhenSent = null;
+      const realAsk = Api.reader;
+      Api.reader = async (doc, request) => { fieldWhenSent = $('reader-keywords') && $('reader-keywords').value; return realAsk(doc, request); };
       asked = null;
       $('reader-ask').click();
       await until(() => !!$('product-ok'));
@@ -881,8 +900,10 @@
       await until(() => !!asked || !!$('ban-ok-go'));
       if ($('ban-ok-go')) { if (!$('draft-ban-ok').checked) $('draft-ban-ok').click(); $('ban-ok-go').click(); }
       await until(() => !!asked);
-      ok('키워드 칸이 비어 있으면 확인 창에서 제품 이름을 적어도 키워드 없이 보냄 (칸에 보이는 값만)',
-        emptyField && !!asked && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
+      Api.reader = realAsk;
+      ok('키워드 칸을 고치지 않았는데 비어 있으면 확인 창에서 적은 제품 이름을 칸에 채운 뒤 보냄 (칸에 보이는 값만)',
+        emptyField && !!asked && asked.product_name === '지어낸 백반집' && JSON.stringify(asked.keywords) === '["지어낸 백반집"]'
+        && fieldWhenSent === '지어낸 백반집' && S.extra.readerWords === null && S.extra.mine === '');
       S.extra.readerWords = null;
       S.doc.conditions = conds;
       S.reader = keep;
