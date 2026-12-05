@@ -429,6 +429,7 @@ sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-heig
 .lost .primary { margin-top: var(--s-5); }
 
 /* ── 고르기 화면과 초안 결과 화면 (2026-12-05: 입력 → 고르기 → 결과로 넘어가요) ── */
+.back-input, .to-side { justify-self: start; }            /* 결과 머리(grid) 안에서 늘어나지 않게 */
 .back-input { margin-bottom: var(--s-3); }
 .choose-page { max-width: 560px; }
 .choose-page h1 { font-size: var(--t-2xl); margin-bottom: var(--s-5); }
