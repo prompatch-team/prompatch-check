@@ -14,7 +14,8 @@ const Api = (() => {
   // 크롬 확장(extension/)에서는 화면이 서버 밖에 있어서, 만들 때 정한 서버 주소를 앞에 붙여요. 웹에서는 빈 글자예요
   const SERVER = typeof PROMPATCH_SERVER === 'string' ? PROMPATCH_SERVER : '';
   // 독자 엔진 스위치 (#155): 서버가 켜 두었으면 가이드 읽기 답에 표시가 와요. 따로 묻는 요청은 없어요. 예시 모드에서는 늘 꺼져 있어요
-  let readerOn = false;
+  // readerSeen: 가이드 읽기나 점검 답을 한 번이라도 받았는지. 받았는데 표시가 없으면 서버가 꺼 둔 거예요 (모르는 것과 달라요)
+  let readerOn = false, readerSeen = false;
   // 시험 기간 이용 열쇠 (2026-12-05): 머리글로만 보내요 (주소에는 넣지 않아요). 서버가 열쇠를 거절하면 locked를 불러요
   let key = '', locked = null;
 
@@ -48,6 +49,7 @@ const Api = (() => {
     async extract(guide, { ai = true, form = null } = {}) {
       if (live) {
         const got = await post('extract', { guide, ai, ...(form ? { form } : {}) }, ai ? 90000 : 20000);
+        readerSeen = true;
         if (got.reader === true) readerOn = true;
         return { doc: got.conditions, dropped: got.dropped, form: got.form || null, scenario: null };
       }
@@ -65,6 +67,7 @@ const Api = (() => {
       if (live) {
         const result = await post('check', { conditions: doc, request });
         // 보관함에서 다시 연 캠페인은 가이드를 다시 읽지 않아서, 점검 답에도 스위치 표시가 와요 (#162). 결과에는 남기지 않아요
+        readerSeen = true;
         if (result.reader === true) { readerOn = true; delete result.reader; }
         return { result, request: copy(request), doc: copy(doc), exact: true };
       }
@@ -104,6 +107,7 @@ const Api = (() => {
     // 글 방향 추천 (독자 엔진 첫 판, #155): 서버의 스위치가 켜졌을 때만 카드가 생기고, 블로거가 누를 때만 불러요.
     // 가이드 글과 확인한 제품 이름, 적은 키워드가 AI 서비스로 가요. 저장하지 않아요. 예시 모드에는 AI가 없어요
     readerOn: () => readerOn,
+    readerOff: () => readerSeen && !readerOn,      // 서버 답이 꺼져 있다고 알려 줬을 때만 참 (아직 답이 없으면 거짓)
     async reader(doc, request) {
       if (!live) throw new Error('예시 모드에서는 글 방향 추천을 받을 수 없어요.');
       return post('reader', { conditions: doc, request }, 60000);

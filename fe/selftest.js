@@ -466,6 +466,13 @@
         ok('가이드만 넣고 만든 초안도 결과 오른쪽 맨 위에 받아 둔 글 방향 추천(읽을 사람·고를 이유·들어오는 길·첫 화면·글 차례)이 보이고 AI를 다시 부르지 않음 (스위치 표시가 없어도)',
           S.chooseWhy.includes('내 글이 없어서') && S.view === 'draft' && $('side').firstElementChild === $('reader-card')
           && parts.every(id => $('side').contains($(id))) && !$('reader-ask') && readerCalls === 0 && !!sent && !!sent.reader && !!$('draft-reader'));
+        // 서버 답이 스위치가 꺼져 있다고 했으면 초안 결과에도 받아 둔 카드를 보이지 않아요 (점검 결과와 같아요. 스위치가 꺼지면 화면이 전과 같아요)
+        const realOff = Api.readerOff;
+        Api.readerOff = () => true;
+        render();
+        await settle();
+        ok('서버가 스위치가 꺼져 있다고 알려 줬으면 초안 결과에 받아 둔 글 방향 추천 카드가 없음', S.view === 'draft' && !$('reader-card') && readerCalls === 0);
+        Api.readerOff = realOff;
         // 받아 둔 추천이 없으면: 스위치가 켜져 있을 때 받기 단추만 있고 저절로 부르지 않아요. 표시가 없으면 카드도 없어요 (전과 같아요)
         S.reader = null;
         Api.readerOn = () => true;
@@ -955,14 +962,23 @@
       q('[data-like="path"]').click();
       await settle();
       const liked = JSON.stringify(stepCalls[1]) === JSON.stringify({ action: 'like', stage: 'path' });
+      // 다시 만들기는 그 추천을 받을 때 보낸 키워드로 해요. 다시 연 캠페인에서 가이드에 키워드가 없어도 제품 이름으로 돌아가지 않아요
+      const condsKept = S.doc.conditions;
+      S.doc.conditions = condsKept.filter(c => !['title_keyword', 'keyword_count'].includes(c.type));
+      S.reader = { ...S.reader, result: { ...S.reader.result, search: { words: [{ word: '지어낸 골목 백반', source: 'blogger' }, { word: '지어낸 가이드 낱말', source: 'guide' }], note: null } } };
+      const productKept = S.product;
+      setProduct('지어낸 백반집', false);
       q('[data-redo="click"]').click();
       q('[data-step="click"] [data-reason="plain"]').click();
       await until(() => $('reader-card').textContent.includes('새로 받은 대표 사진 장면'));
+      S.doc.conditions = condsKept;
+      S.product = productKept;
+      const redoWords = !!redoAsked && JSON.stringify(redoAsked.keywords) === '["지어낸 골목 백반"]';
       const r = redoAsked && redoAsked.redo;
       const redone = !!r && redoAsked.version === '0.3' && r.stage === 'click' && r.reason === 'plain' && !('participant' in r)
         && /^[0-9a-f]{16}$/.test(r.card) && r.keep.version === '0.2' && !('text' in r) && S.reader.redos.click === 1
         && q('[data-redo="click"]').textContent === '다시 만들기 (남은 4번)' && $('reader-more').open
-        && JSON.stringify(stepCalls.map(x => x.action)) === '["join","like"]';
+        && JSON.stringify(stepCalls.map(x => x.action)) === '["join","like"]' && redoWords;
       S.reader.redos.click = 5;
       render();
       await settle();
