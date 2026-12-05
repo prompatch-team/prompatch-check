@@ -1,0 +1,106 @@
+{
+  "version": "0.4",
+  "guide_id": "01-visit-food",
+  "platform": null,
+  "campaign_type": "체험",
+  "ai_ban": {
+    "banned": false,
+    "quotes": []
+  },
+  "conditions": [
+    {
+      "id": "c1",
+      "type": "title_keyword",
+      "label": "제목에 '시장 백반 맛집' 포함",
+      "countable": true,
+      "params": {
+        "keywords": [
+          "시장 백반 맛집"
+        ],
+        "pick": "any"
+      },
+      "guide_quote": {
+        "text": "제목 키워드: 시장 백반 맛집",
+        "start": 207,
+        "end": 223
+      }
+    },
+    {
+      "id": "c2",
+      "type": "keyword_count",
+      "label": "본문에 '혼밥 백반' 3회 이상",
+      "countable": true,
+      "params": {
+        "keywords": [
+          "혼밥 백반"
+        ],
+        "min": 3,
+        "pick": "any",
+        "scope": "body"
+      },
+      "guide_quote": {
+        "text": "본문 키워드: 혼밥 백반 (3회 이상)",
+        "start": 226,
+        "end": 247
+      }
+    },
+    {
+      "id": "c3",
+      "type": "photo_count",
+      "label": "사진 12장 이상",
+      "countable": true,
+      "params": {
+        "min": 12
+      },
+      "guide_quote": {
+        "text": "사진 12장 이상, 본문 1,200자 이상",
+        "start": 250,
+        "end": 273
+      }
+    },
+    {
+      "id": "c4",
+      "type": "length",
+      "label": "본문 1,200자 이상",
+      "countable": true,
+      "params": {
+        "min": 1200,
+        "count_spaces": null
+      },
+      "guide_quote": {
+        "text": "사진 12장 이상, 본문 1,200자 이상",
+        "start": 250,
+        "end": 273
+      }
+    },
+    {
+      "id": "c5",
+      "type": "disclosure",
+      "label": "글 맨 위에 공정위 문구",
+      "countable": true,
+      "params": {
+        "phrase": "이 글은 노을빛백반에서 식사를 제공받아 썼어요.",
+        "position": "top"
+      },
+      "guide_quote": {
+        "text": "글 맨 위에 공정위 문구를 넣어 주세요: 이 글은 노을빛백반에서 식사를 제공받아 썼어요.",
+        "start": 276,
+        "end": 325
+      }
+    },
+    {
+      "id": "c6",
+      "type": "map",
+      "label": "지도를 글 하단에 첨부",
+      "countable": true,
+      "params": {
+        "position": "bottom"
+      },
+      "guide_quote": {
+        "text": "지도를 글 하단에 첨부해 주세요.",
+        "start": 328,
+        "end": 346
+      }
+    }
+  ]
+}

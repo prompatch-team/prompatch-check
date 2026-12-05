@@ -1,0 +1,72 @@
+{
+  "version": "0.4",
+  "guide_id": "04-online-class",
+  "platform": null,
+  "campaign_type": "체험",
+  "ai_ban": {
+    "banned": false,
+    "quotes": []
+  },
+  "conditions": [
+    {
+      "id": "c1",
+      "type": "photo_count",
+      "label": "수강 화면 캡처 사진 포함",
+      "countable": false,
+      "params": {
+        "min": 1,
+        "subject": "수강 화면 캡처"
+      },
+      "guide_quote": {
+        "text": "수강 화면을 캡처한 사진과 완성한 그림 사진을 같이 실어 주세요.",
+        "start": 159,
+        "end": 195
+      }
+    },
+    {
+      "id": "c2",
+      "type": "photo_count",
+      "label": "완성한 그림 사진 포함",
+      "countable": false,
+      "params": {
+        "min": 1,
+        "subject": "완성한 그림"
+      },
+      "guide_quote": {
+        "text": "수강 화면을 캡처한 사진과 완성한 그림 사진을 같이 실어 주세요.",
+        "start": 159,
+        "end": 195
+      }
+    },
+    {
+      "id": "c3",
+      "type": "length",
+      "label": "글자 수 800자 이상",
+      "countable": true,
+      "params": {
+        "min": 800,
+        "count_spaces": null
+      },
+      "guide_quote": {
+        "text": "글자 수는 800자 이상이면 돼요.",
+        "start": 198,
+        "end": 217
+      }
+    },
+    {
+      "id": "c4",
+      "type": "disclosure",
+      "label": "제공받은 글 표시 문장을 글 첫 부분에",
+      "countable": true,
+      "params": {
+        "phrase": null,
+        "position": "top"
+      },
+      "guide_quote": {
+        "text": "제공받아 작성한 글이라는 문장을 글 첫 부분에 넣어 주세요.",
+        "start": 220,
+        "end": 253
+      }
+    }
+  ]
+}

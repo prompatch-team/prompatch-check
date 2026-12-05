@@ -1,0 +1,106 @@
+{
+  "version": "0.4",
+  "guide_id": "03-cafe-locked",
+  "platform": null,
+  "campaign_type": "체험",
+  "ai_ban": {
+    "banned": false,
+    "quotes": []
+  },
+  "conditions": [
+    {
+      "id": "c1",
+      "type": "title_keyword",
+      "label": "제목에 동네 이름과 솔방울 베이커리 카페",
+      "countable": true,
+      "params": {
+        "keywords": [
+          "솔방울 베이커리 카페"
+        ],
+        "pick": "any"
+      },
+      "guide_quote": {
+        "text": "제목 형식: [동네 이름] 솔방울 베이커리 카페 + 자유 문구",
+        "start": 110,
+        "end": 144
+      }
+    },
+    {
+      "id": "c2",
+      "type": "judgment",
+      "label": "대표 사진은 무화과 깜빠뉴 단면",
+      "countable": false,
+      "params": {
+        "question": "대표 사진이 무화과 깜빠뉴 단면인가",
+        "about": "photo"
+      },
+      "guide_quote": {
+        "text": "대표 사진은 무화과 깜빠뉴 단면으로 해 주세요.",
+        "start": 147,
+        "end": 173
+      }
+    },
+    {
+      "id": "c3",
+      "type": "judgment",
+      "label": "글 순서: 외관, 메뉴판, 빵, 음료, 테라스",
+      "countable": false,
+      "params": {
+        "question": "글이 외관, 메뉴판, 빵, 음료, 테라스 순서로 쓰였는가"
+      },
+      "guide_quote": {
+        "text": "글 순서: 외관 → 메뉴판 → 빵 → 음료 → 테라스",
+        "start": 176,
+        "end": 205
+      }
+    },
+    {
+      "id": "c4",
+      "type": "keyword_count",
+      "label": "본문에 베이커리 카페를 1번 이상",
+      "countable": true,
+      "params": {
+        "keywords": [
+          "베이커리 카페"
+        ],
+        "min": 1,
+        "pick": "any",
+        "scope": "body"
+      },
+      "guide_quote": {
+        "text": "본문 키워드: 베이커리 카페",
+        "start": 208,
+        "end": 223
+      }
+    },
+    {
+      "id": "c5",
+      "type": "photo_count",
+      "label": "사진 15장 이상",
+      "countable": true,
+      "params": {
+        "min": 15
+      },
+      "guide_quote": {
+        "text": "사진 15장 이상",
+        "start": 226,
+        "end": 235
+      }
+    },
+    {
+      "id": "c6",
+      "type": "required_phrase",
+      "label": "체험단 배너를 글 최상단에",
+      "countable": true,
+      "params": {
+        "phrase": "체험단 배너",
+        "scope": "body"
+      },
+      "guide_quote": {
+        "text": "체험단 배너를 글 최상단에 넣어 주세요.",
+        "start": 238,
+        "end": 260
+      }
+    }
+  ]
+}
