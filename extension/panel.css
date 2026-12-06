@@ -67,9 +67,8 @@ main { padding-top: var(--s-3); }
 .page .paper-input { min-height: 9rem; font-size: var(--t-sm); }
 
 /* 점검하기 줄 */
-/* 점검하기는 패널 아래에 붙어 있어요 (2026-12-06): 가이드가 길어도 단추가 늘 보여요 */
-html:has(body[data-view="input"]) { scroll-padding-bottom: 80px; }      /* 초점이 붙어 있는 단추 밑에 가리지 않게 */
-.page .go { position: sticky; bottom: 0; z-index: 2; margin: var(--s-3) 0 0; padding: var(--s-2) 0; background: var(--c-surface); box-shadow: 0 -8px 8px -8px rgba(27, 35, 51, .12); }
+/* 점검하기는 붙이지 않아요 (2026-12-06 카티 결정: 붙이면 낮은 패널에서 "내 글" 안내 줄을 가려요. 아래로 밀리는 것은 괜찮아요) */
+.page .go { margin: var(--s-3) 0 var(--s-2); }
 .page .check-help { margin: 0 0 var(--s-3); }
 .page > #draft-open { margin-bottom: var(--s-3); }
 .page .go .primary { width: 100%; min-height: 52px; }

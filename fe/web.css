@@ -216,7 +216,7 @@ dialog.get-ext .onboard-steps { margin: 0; }
   .side-ext { margin-top: 0; }
   .pair { grid-template-columns: minmax(0, 1fr); }
   .w-card { padding: var(--s-4); }
-  .work .lead { display: none; }                 /* 좁은 화면: 이름표가 같은 말을 해요 */
+  .work .lead { display: none; }                 /* 좁은 화면: 칸 이름("내 글 (있으면)")이 같은 말을 해요 */
   .w-area .paper-input { min-height: 104px; }
   .w-card:nth-child(2) .w-area .paper-input { min-height: 88px; }
   .w-card .vault-save .title-input { min-width: 0; }      /* 이름 칸과 저장 단추를 한 줄에 */

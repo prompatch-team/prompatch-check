@@ -338,9 +338,9 @@
     await settle();
     ok('"취소"를 누르면 창만 닫히고 적은 가이드가 그대로이며 아무것도 하지 않고 "점검하기"로 초점이 돌아옴', S.view === 'input' && $('guide').value === '지어낸 가이드 한 줄'
       && document.activeElement === $('check') && !q('dialog.modal'));
-    // 칸 이름 옆 이름표: 가이드는 "꼭 넣어요", 내 글은 "없어도 돼요". 칸의 설명으로도 읽혀요. 점검하기 옆에는 누르면 무엇이 뜨는지 한 줄
-    ok('가이드 칸에는 "꼭 넣어요", 내 글 칸에는 "없어도 돼요" 이름표가 있고 점검하기 옆에 고른다는 한 줄이 있음',
-      $('guide-help').textContent === '꼭 넣어요' && $('draft-help').textContent === '없어도 돼요' && $('guide').getAttribute('aria-describedby').includes('guide-help')
+    // 이름표는 없어요 (2026-12-06 카티 결정). 내 글 칸 이름에 "(있으면)"이 붙고, 점검하기 옆에는 누르면 무엇이 뜨는지 한 줄
+    ok('칸 이름 옆 이름표는 없고 내 글 칸 이름은 "내 글 (있으면)"이며 점검하기 옆에 고른다는 한 줄이 있음',
+      !q('.tag.need') && !$('guide-help') && $('draft-label').textContent === '내 글 (있으면)' && $('guide').getAttribute('aria-describedby') === 'guide-err'
       && $('check').getAttribute('aria-describedby') === 'check-help' && $('check-help').textContent === '누르면 점검과 초안 만들기 중에 골라요.');
     type($('guide'), '');
     q('[data-campaign="cselftest1"] .vault-name').click();
@@ -647,9 +647,11 @@
         await toInput();
         openSaved(PromPatchVault.get(S.campaign));
         await settle();
-        const again = !!$('draft-open') && !$('draft-memo');
-        $('draft-open').click();
+        const stays = S.view === 'input' && !!$('draft-open') && !$('draft-memo');       // 눌러 연 것이 아니면 처음 화면 그대로
+        // 만든 초안이 있는 캠페인을 보관함에서 눌러 다시 열면 초안 화면으로 바로 가요 (2026-12-06). 맨 위에 "입력으로 돌아가기"가 있어요
+        q('#vault .vault-name[aria-pressed="true"]').click();
         await settle();
+        const again = stays && S.view === 'draft' && !$('draft-open') && $('back-input').textContent === '입력으로 돌아가기' && document.activeElement === $('draft-page-title');
         const shown = S.view === 'draft' && $('draft-text').textContent.includes(me) && $('draft-memo-text').value === '라떼 고소했음' && all('#draft-text mark.example').length === 1;
         $('draft-memo-go').click();
         const reasked = await until(() => !!$('product-ok')) && calls === 1;

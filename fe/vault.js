@@ -205,7 +205,7 @@ const PromPatchVault = (() => {
   // 인덱스 탭: 마감 차례로 색 넷을 돌려 써요 (t0~t3). 누르면 그 캠페인을 열어요
   function row(c, picked, i) {
     return h('li', { class: `row vault-row t${i % 4}${picked ? ' on' : ''}`, 'data-campaign': c.id },
-      button(c.name, 'link vault-name', () => openSaved(c), { 'aria-pressed': String(picked) }),
+      button(c.name, 'link vault-name', () => openSaved(c, true), { 'aria-pressed': String(picked) }),
       h('span', { class: 'tab-dday', 'aria-hidden': 'true', text: Calendar.dday(c.deadline) || 'D-?' }),
       h('span', { class: 'line', text: [c.deadline ? `${Calendar.say(c.deadline)} 마감` : '마감일 모름', ...mainLabels(c.doc)].join(' · ') }));
   }
