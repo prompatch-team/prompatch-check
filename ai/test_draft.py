@@ -89,6 +89,21 @@ class Request(unittest.TestCase):
         self.assertIn("<fix>", both)
         self.assertNotIn(draft.MEMO_REWRITE, both)
 
+    def test_memo_rewrite_keeps_an_untouched_example_marked_unless_the_memo_says_all_of_it(self):
+        """2026-12-06 실제 AI에서 본 일 (지어낸 글): 메모의 한 낱말("편했음")로, AI가 손대지 않은 예시 문장의 표시가 떨어졌어요."""
+        first = {"title": "제목", "blocks": [block("text", part("생각보다 쓰기 편했어요.", "example"), part("향은 은은했어요.", "example"))]}
+        previous = draft.fill_fixed(draft.tidy(first, DOC, None), DOC)
+        back = {"title": "제목", "blocks": [block("text", part("생각보다 쓰기 편했어요.", "memo"), part("서랍에 두기 편했어요.", "memo"))]}
+        marks = lambda memo: {draft.unmark(p["text"]): p["example"] for b in self.make_with(back, previous, memo)["blocks"] for p in b.get("parts") or []}
+        got = marks("스틱이라 서랍에 두기 편했음")
+        self.assertTrue(got["생각보다 쓰기 편했어요."])            # 손대지 않은 예시는 그대로 [예시]
+        self.assertFalse(got["서랍에 두기 편했어요."])             # 메모로 바꿔 쓴 문장은 표시 없이
+        self.assertFalse(marks("생각보다 쓰기 편했음")["생각보다 쓰기 편했어요."])      # 메모가 그 예시와 같은 말이면 표시를 떼요
+
+    def make_with(self, data, previous, memo):
+        with mock.patch.object(draft, "call_llm", lambda request: (data, None)):
+            return draft.make(DOC, None, None, previous, None, memo)
+
     def test_fixing_sends_the_last_draft_without_marks_and_what_to_fix(self):
         previous = draft.fill_fixed(draft.tidy({"title": "제목", "blocks": [block("text", part("분위기가 아늑했어요.", "example"))]}, DOC, CARD), DOC)
         self.assertTrue(previous["blocks"][1]["text"].startswith(EX))

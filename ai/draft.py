@@ -467,8 +467,10 @@ def call_llm(request: dict) -> tuple[dict, dict | None]:
     return client.call(request)
 
 
-def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = None, product: str | None = None) -> dict:
-    """AI가 준 초안을 코드로 확인해요. [예시] 표시를 코드가 정하고(AI 말을 믿지 않아요), 효능을 단정하는 문장은 빼요."""
+def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = None, product: str | None = None,
+         old_examples: frozenset[str] = frozenset()) -> dict:
+    """AI가 준 초안을 코드로 확인해요. [예시] 표시를 코드가 정하고(AI 말을 믿지 않아요), 효능을 단정하는 문장은 빼요.
+    old_examples: 메모로 다듬을 때, 지난 초안에서 [예시]였던 문장들 (표시 뺀 글자)."""
     guide_text = json.dumps(brief(conditions), ensure_ascii=False)
     # 가이드 값에 있는 숫자만 아는 숫자예요 (항목 번호 "c2"의 2나 말투 카드의 숫자는 글에 쓸 숫자가 아니에요)
     known_numbers = set(NUMBER.findall(json.dumps([c["params"] for c in brief(conditions)], ensure_ascii=False)))
@@ -477,7 +479,8 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
                     if isinstance(v, str) and v.strip()} | ({product.strip()} if product and product.strip() else set()), key=len, reverse=True)
     style_lines = [s for s in ((card or {}).get("opening"), (card or {}).get("closing")) if s]
     memo_text = " ".join((memo or "").split())
-    memo_keys = {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", memo_text)} - MEMO_STOP
+    memo_all = {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", memo_text)}
+    memo_keys = memo_all - MEMO_STOP
     memo_numbers = set(NUMBER.findall(memo_text))
     # 지역 이름은 가이드 항목(가이드 문장 포함), 메모, 말투 카드 인사·마무리에 있는 것만 아는 이름이에요
     known_places = " ".join([json.dumps(conditions.get("conditions") or [], ensure_ascii=False), memo_text, *style_lines, product or ""])
@@ -517,6 +520,10 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         if any(n not in known_numbers and n not in memo_numbers for n in NUMBER.findall(sentence)):
             return False
         words = re.findall(r"[가-힣A-Za-z0-9]{2,}", rest)
+        # 다듬은 뒤에도 글자 그대로 남은 지난 예시 문장은 낱말이 모두 메모에 있을 때만 메모의 말이에요 (2026-12-06 실제 AI에서 본 일:
+        # 메모의 "두기 편했음" 한 낱말로, 손대지 않은 예시 "생각보다 쓰기 편했어요"의 표시가 떨어졌어요)
+        if sentence in old_examples and any(w[:2] not in memo_all for w in words):
+            return False
         # 평가 낱말은 메모에 있어야 해요. 메모 낱말 안에 든 것("불편했어요"의 "편했")은 메모의 말이에요
         if any(w in word and w not in memo_text for word in words if word[:2] not in memo_keys for w in CLAIMS):
             return False
@@ -1323,7 +1330,8 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader))
     # ponytail: 마지막 호출의 토큰 수와 모델만 기억해요 (ai/extract.py와 같아요). 동시에 여러 요청이 오면 섞일 수 있어요.
     last_usage, last_model = usage, name
-    draft = fill_fixed(tidy(data, conditions, card, memo, product), conditions, card, memo, product)
+    old = frozenset(unmark(p["text"]) for b in (previous or {}).get("blocks") or [] for p in b.get("parts") or [] if p.get("example"))
+    draft = fill_fixed(tidy(data, conditions, card, memo, product, old), conditions, card, memo, product)
     draft["model"] = name
     return draft
 
