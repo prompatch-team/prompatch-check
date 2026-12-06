@@ -57,8 +57,31 @@ def is_question(title: str) -> bool:
     return "?" in title or "？" in title
 
 
-def titles_of(data: dict, most: int = TITLES_MAX) -> list[str]:
-    """AI가 쓴 추천 제목들: title이 첫째, more_titles가 그다음 (모두 세 개까지). 옛 답에는 title 하나뿐이에요."""
+TITLES_ASKED = 4                         # AI에는 넷을 받아요 (2026-12-06 밤 카티 결정): 보통 제목 셋과 질문형 하나. 화면에는 셋을 골라 보여 줘요
+# 질문형이 가이드의 사실을 물었는지 볼 때 세지 않는 낱말: 어느 가이드에나 있는 말이에요
+# ponytail: 낱말 목록이에요 (우리 기준). 가이드에 있는 낱말이 하나라도 있으면 통과라서, 사실을 묻지 않아도 넘어가는 물음이 있어요. 보이면 낱말을 늘려요
+GENERIC = {"후기", "리뷰", "방문", "방문기", "체험", "체험단", "제품", "사용", "사진", "추천", "솔직", "느낌", "이야기", "정리", "기록", "블로그", "포스팅", "작성", "소개", "정보",
+           "보니", "어떤", "어떻게", "무엇", "정말", "진짜", "과연", "얼마나", "직접", "실제", "실제로", "내용", "장점", "특징", "이유", "매력"}
+
+
+def vague_question(title: str, ctx: common.Ctx) -> bool:
+    """두루뭉술한 질문형 (2026-12-06 밤 카티 결정): 물음인데 숫자도 없고, 가이드에 있는 낱말(제목에 꼭 넣을 키워드와 제품 이름 말고)도 없어요."""
+    if not is_question(title):
+        return False
+    # 키워드와 제품 이름은 사실이 아니에요: 메인 키워드뿐 아니라 가이드의 다른 키워드와 그 안의 낱말("아침 선식"의 "선식")도 세지 않아요
+    keys = [w for c in ctx.conditions.get("conditions") or [] if c.get("type") in ("title_keyword", "keyword_count")
+            for w in (c.get("params") or {}).get("keywords") or [] if isinstance(w, str)]
+    names = [ctx.product, *keys, *(w for g in title_musts(ctx) for w in g)]
+    rest = title
+    for name in sorted(filter(None, names), key=len, reverse=True):
+        rest = rest.replace(name, " ")
+    skip = GENERIC | {w for name in names for w in draft.title_words(name or "")}
+    guide = common.squeeze(ctx.guide)
+    return not (re.search(r"\d", rest) or any(w not in skip and w in guide for w in draft.title_words(rest)))
+
+
+def titles_of(data: dict, most: int = TITLES_ASKED) -> list[str]:
+    """AI가 쓴 추천 제목들: title이 첫째, more_titles가 그다음 (모두 네 개까지). 옛 답에는 title 하나뿐이에요."""
     more = data.get("more_titles")
     return [t for t in [data.get("title"), *(more if isinstance(more, list) else [])] if isinstance(t, str) and t.strip()][:most]
 
@@ -128,19 +151,21 @@ def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
     """추천 제목 [{text, marks}] (세 개까지). 걸린 제목은 빼요. 제품 사실의 숫자(값·용량)와 지어낸 지역 이름은 빈칸으로, 기간·횟수는 고칠 자리로 둬요.
     반복 낱말은 지우지 않아요 (2026-12-06 밤 카티 결정: 지워서 어색해지는 것보다 반복이 나아요). 두 번까지는 그대로 두고, 세 번 넘으면 그 제목을 빼요 (too_many)."""
     out: list[dict] = []
+    vague: list[dict] = []      # 두루뭉술한 질문형: 빼 두었다가 셋을 못 채울 때만 받은 대로 써요
     for raw in titles_of(data, RECEIVED_MAX):
         text = draft.blank_facts(draft.blank_regions(common.cut(raw, 180), ctx.known), ctx.known)
         if (not text or common.bad_words(text, ctx) or common.who_guess(text, ctx) or too_many(text) or title_problem(text, data, ctx)
                 or draft.title_banned(text, ctx.conditions)      # 가이드의 금지어 (고른 제목이 초안 제목이 돼서 같이 봐요)
-                or any(common.squeeze(text) == common.squeeze(t["text"]) for t in out)):
+                or any(common.squeeze(text) == common.squeeze(t["text"]) for t in out + vague)):
             continue
-        out.append({"text": text, "marks": title_marks(text, data, ctx)})
+        (vague if vague_question(text, ctx) else out).append({"text": text, "marks": title_marks(text, data, ctx)})
     # 질문형은 하나만 남겨 맨 뒤(셋째)에 둬요 (2026-12-06 밤 카티 결정. 실제 AI가 질문형을 둘 쓰거나 첫째에 쓰기도 해요).
     # 나머지 자리는 보통 제목으로 채우고, 보통 제목이 모자랄 때만 받은 질문형을 그대로 더 써요. 고르지 않았을 때의 제목(첫째)은 보통 제목이에요
     asks = [t for t in out if is_question(t["text"])]
     plain = [t for t in out if not is_question(t["text"])]
     picked = plain[:TITLES_MAX - 1 if asks else TITLES_MAX]
-    return picked + asks[1:][:TITLES_MAX - 1 - len(picked)] + asks[:1] if asks else picked
+    spare = (asks[1:] + vague)[:TITLES_MAX - len(picked) - len(asks[:1])]
+    return picked + spare + asks[:1]
 
 
 # 블로거가 고르거나 고친 제목을 다시 볼 때의 화면 말 (이름, 상태, 설명). 상태는 고칠 것(missing) 또는 직접 볼 것(hold)이에요
@@ -212,6 +237,8 @@ def check_title_and_cover(data: dict, ctx: common.Ctx) -> list[str]:
 def check_keyword(data: dict, ctx: common.Ctx) -> list[str]:
     """추천 제목마다: 메인 키워드가 없을 때, 가이드에 없는 서브 키워드를 넣었을 때, 몸이 바뀐다는 말이 있을 때 (2026-12-06 밤 카티 결정)."""
     if ctx.locked["title"]:
+        return []
+    if len(recommended(data, ctx)) >= TITLES_MAX:      # 넷을 받아 셋을 채웠으면 걸린 하나 때문에 다시 부르지 않아요 (걸린 제목은 빠져요)
         return []
     return list(dict.fromkeys(p for p in (title_problem(t, data, ctx) for t in titles_of(data)) if p))
 

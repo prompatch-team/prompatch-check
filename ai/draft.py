@@ -1428,8 +1428,6 @@ def title_problem(title: str, conditions: dict, text: str) -> str | None:
         return "efficacy"
     if BAIT.search(title):
         return "bait"
-    if title_repeats(draft, names):
-        return "repeat"
     for c in (conditions.get("conditions") or []):
         if c.get("type") == "title_keyword" and c.get("countable") is not False:
             words = [w for w in (c.get("params") or {}).get("keywords") or [] if isinstance(w, str) and w.strip()]
@@ -1500,4 +1498,7 @@ def suggest_title(conditions: dict, req: dict, model: str | None = None) -> dict
     title = blank_regions(title, json.dumps(conditions.get("conditions") or [], ensure_ascii=False) + text + product, once=True)
     why = title_problem(title, conditions, text + ("\n" + product if product else ""))      # 확인한 제품 이름은 내 글에 없어도 돼요
     title = (EXAMPLE_MARK if BLANK_MARK in title else "") + title
-    return {"version": "0.1", "title": None if why else title, "frame": frame, "model": name, **({"note": TITLE_FAIL, "why": why} if why else {})}
+    # 반복 낱말은 지우지도 막지도 않아요 (2026-12-06 밤 카티 결정. 초안 제목과 같은 방식): 제목은 그대로 주고 note에 "직접 볼 것" 한 줄을 실어요
+    look = [] if why else title_repeats({"title": title}, names)
+    return {"version": "0.2", "title": None if why else title, "frame": frame, "model": name,
+            **({"note": TITLE_FAIL, "why": why} if why else {"note": look[0]["note"]} if look else {})}
