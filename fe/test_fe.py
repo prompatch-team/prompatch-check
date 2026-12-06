@@ -1083,9 +1083,13 @@ class DraftBox(unittest.TestCase):
         made = {"title": "[예시] 지어낸 제목", "blocks": [{"kind": "text", "text": "[예시] 지어낸 문장이에요.", "parts": []}]}      # 서버가 돌려준 AI 초안 모양
         expr = ("(() => { const made = " + json.dumps(made, ensure_ascii=False) + ";"
                 " const cases = " + json.dumps(cases, ensure_ascii=False) + ";"
-                " return { text: Draft.textOf(made), ban: cases.map(c => Draft.banned(c)), why: cases.map(c => Draft.banReason(c)), request: Draft.requestOf(null),"
-                " lines: [Draft.progressLine({ items: 9, kept: 7, examples: 3, chars_short: 1240, photos: 12 }),"
-                " Draft.progressLine({ items: 4, kept: 4, examples: 0, chars_short: 0, photos: 0 })],"
+                " const hold = n => Array.from({ length: n }, () => ({ status: 'hold', label: '지어낸 항목', note: '직접 봐 주세요' }));"
+                " const p9 = { status: 'missing', rule_id: 'p9', label: 'x', note: 'x' }, miss = { status: 'missing', label: 'y', note: 'y' };"
+                " const say = list => list.map(t => `${t.key}:${t.do}:${t.what}`);"
+                " const todos = [say(Draft.todo({ items: 9, kept: 7, examples: 3, chars_short: 1240, photos: 12 }, [p9, miss, miss, ...hold(2)])),"
+                " say(Draft.todo({ items: 0, kept: 0, examples: 21, chars_short: 0, photos: 10 }, [p9, ...hold(10)])),"
+                " say(Draft.todo({ items: 4, kept: 4, examples: 0, chars_short: 0, photos: 0 }, []))];"
+                " return { todos, text: Draft.textOf(made), ban: cases.map(c => Draft.banned(c)), why: cases.map(c => Draft.banReason(c)), request: Draft.requestOf(null),"
                 " mark: Draft.AI_MARK, copied: Draft.AI_COPIED, left: Draft.examplesLeft(3) }; })()")
         cls.got = run_js(("draft.js",), expr)
 
@@ -1123,8 +1127,9 @@ class DraftBox(unittest.TestCase):
         shown = read("draft.js")
         self.assertNotIn("aiTextOf", shown)                                                    # 표시 줄을 끼워 넣던 코드는 없어요
         self.assertIn("tools.copy(textOf(d), btn, '복사했어요');", shown)                      # 초안 글 그대로 복사해요
+        self.assertIn("const [topCopy, ...topSaid] = d ? copier('-top') : [];", shown)        # 복사 단추는 초안 위에도 있어요 (2026-12-06)
         self.assertIn("said.textContent = AI_COPIED;", shown)                                  # 복사하면 안내를 띄워요
-        self.assertIn("h('p', { class: 'banner', id: 'draft-ai-mark', text: AI_MARK }),", shown)      # 화면의 표시는 그대로
+        self.assertIn("d ? h('p', { class: 'ai-mark', id: 'draft-ai-mark', text: AI_MARK }) : null),", shown)      # 화면의 표시는 그대로 (2026-12-06: 초안 제목 옆)
         code = read("draft.js")
         self.assertIn("이 기능은 생성형 AI(Claude)로 초안을 만들어요.", code)                 # 처음 누를 때 먼저 알리는 문구
         for words in ("생성형 AI(Anthropic의 Claude)", "가이드 항목 읽기", "AI로 확인하기", "AI 말투 초안", "AI로 만든 초안이에요"):
@@ -1180,17 +1185,24 @@ class DraftBox(unittest.TestCase):
     def test_check_result_is_shown_with_the_ai_draft(self):
         """초안을 점검기로 본 결과(초안 결과의 left)를 초안 아래에 같이 보여 줘요. 고칠 것과 직접 볼 것만, 쉬운 말로."""
         code = read("draft.js")
-        self.assertIn("`초안을 점검한 결과 · 고칠 것 ${n('missing')} · 직접 볼 것 ${n('hold')}`", code)
+        self.assertIn("`초안을 점검한 결과 · 고칠 것 ${miss.length} · 직접 볼 것 ${look.length}`", code)
         self.assertIn("basisGroup('principle', x) === 'ours' ? h('span', { class: 'hint', text: ' · 참고 (우리 기준)' })", code)     # 결과 화면과 같은 묶음 이름표
         self.assertIn("x.status === 'missing' ? '고칠 것' : '직접 볼 것'", code)
         self.assertIn("const checked = made && Array.isArray(d.left) ?", code)
-        shown = code[code.index("const checked ="):code.index("const out =")]
-        self.assertNotIn("innerHTML", shown)
+        # 직접 볼 것은 접어 두고 같은 말은 묶어요 (2026-12-06). 묶는 코드는 점검 결과 화면과 같은 것이에요
+        self.assertIn("sameNote(look.map(r => ({ r }))).map(same)", code)
+        self.assertIn("function sameNote(entries) {", read("results.js"))
+        self.assertNotIn("function sameNote", read("app.js"))
+        self.assertNotIn("innerHTML", code)
 
-    def test_progress_line_and_draft_request(self):
-        """"가이드 점검 통과" 표시 대신 한 줄: 가이드 항목 N개 중 M개 반영 · 남은 일 (2026-11-29 카티 결정)."""
-        self.assertEqual(self.got["lines"], ["가이드 항목 9개 중 7개 반영 · 남은 일: 예시 문장 3곳 바꾸기, 글 1,240자 더, 사진 올린 뒤 다시 점검",
-                                             "가이드 항목 4개 중 4개 반영 · 남은 일: 없음"])
+    def test_todo_and_draft_request(self):
+        """"가이드 점검 통과" 표시 대신 남은 일을 칸으로 보여 줘요 (2026-12-06 카티 결정. 전에는 "가이드 항목 N개 중 M개 반영 · 남은 일" 한 줄).
+        0인 것은 빼요. 고칠 것은 남은 예시(p9)를 빼고 세고, 모자란 글자 수는 같은 칸에 붙여요. 가이드 항목이 모두 직접 볼 것이어도 "0개 중 0개"가 나오지 않아요."""
+        self.assertEqual(self.got["todos"], [
+            ["fix:가이드에 맞게 고치기:고칠 것 2개 · 글 1,240자 더", "examples:내 경험으로 바꾸기:예시 문장 3곳", "photos:사진 넣기:사진 자리 12곳", "look:직접 확인하기:직접 볼 것 2개"],
+            ["examples:내 경험으로 바꾸기:예시 문장 21곳", "photos:사진 넣기:사진 자리 10곳", "look:직접 확인하기:직접 볼 것 10개"],
+            ["none:할 일:남은 일 없음"]])
+        self.assertNotIn("개 반영", read("draft.js").split("function todo(")[1])
         self.assertNotIn("통과", read("draft.js"))
         self.assertEqual(self.got["left"], "예시 문장이 3곳 남아 있어요. 내 경험으로 바꿔 주세요.")      # 복사할 때 (서버의 p9와 같은 말)
         request = self.got["request"]

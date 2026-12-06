@@ -531,8 +531,10 @@ async function draftAndPrint(request) {
   }
   return d;
 }
+// retry (2026-12-06): 초안을 못 만들었을 때 "다시 만들기". 확인 창은 이 캠페인에서 아직 안 본 것만 떠요 (서버가 금지로 새로 알려 준 캠페인의 경고 등)
 const draftTools = () => ({ copy: copyText, draft: draftAndPrint, event: name => Api.event(name), product: productNow,
-  reader: readerForDraft, redraw: () => { if (S.view === 'draft') render(); } });
+  reader: readerForDraft, redraw: () => { if (S.view === 'draft') render(); },
+  retry: async () => { if (await confirmAi(AI_NOTICE_SEEN)) await Draft.make(VOICE && VOICE.get(), draftTools()); } });
 // 확인 창 묶음 (Draft.confirm): 초안·추천 제목·글 방향 추천이 같이 써요
 const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow, setProduct }, notice);
 // "초안 만들기" (2026-12-05): 이 가이드를 아직 읽지 않았으면 보관함에 저장하는 것과 같이 가이드를 읽어 넣은 뒤에(AI를 한 번 불러요) 확인 창을 띄워요.
@@ -1234,13 +1236,6 @@ function grouped(entries, section) {           // entries: [{ kind, r, n }]
         h('span', { class: 'label', text: `${name} ${list.length}개` }), h('strong', { class: 'say', text: say }))),
       h('ol', { class: 'sub-cards' }, list.map(e => card(e.kind, e.r, { n: e.n, cls: 'sub-card', fold: true }))));
   });
-}
-// 같은 말인지: 앞 문장에서 괄호 속·숫자·띄어쓰기·문장 부호를 빼고 비교해요 (거의 같은 말도 묶어요). 차례는 처음 나온 대로
-const noteKey = r => (splitNote(r.note).head[0] || r.label).replace(/\([^)]*\)/g, '').replace(/[\d\s.,·:!?"'“”‘’]/g, '');
-function sameNote(entries) {
-  const lists = new Map();
-  for (const e of entries) { const k = noteKey(e.r); if (!lists.has(k)) lists.set(k, []); lists.get(k).push(e); }
-  return [...lists.values()];
 }
 
 function viewResult() {
