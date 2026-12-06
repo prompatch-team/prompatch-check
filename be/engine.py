@@ -1142,6 +1142,9 @@ TOP_BODY_HINT = "글자 크기나 색으로 본문과 구분되는지 확인해 
 TOP_TITLE_HINT = "제목이 길면 잘려서 문구가 안 보일 수 있어요. 제목 길이를 확인해 주세요"
 BANNER_HINT_NOTE = "협찬 표시가 있어요(맨 위 배너). 배너 글자가 또렷하게 보이는지 확인해 주세요. 그림 속 글자는 자동으로 확인하기 어려워요"
 BANNER_UNSEEN = "협찬 문구를 못 찾았어요. 배너 그림을 넣었다면 괜찮아요"
+# 글 맨 위 협찬 배지 (#41): 붙여넣기 서식에도 글자 복사에도 들어오지 않아요. 확장이 읽는 편집 화면에 있는지도 확인하지 않았어요.
+# 배지만으로 협찬 표시가 되는지는 근거 문서에 없어서, 결과는 그대로 두고 못 본다는 것만 알려요 (체크 칸은 두지 않아요. 2026-12-05 규칙)
+BADGE_UNSEEN = "글 맨 위 협찬 배지는 자동으로 보지 못해요"
 
 
 def banner_guess_note(d: Draft) -> str:
@@ -1221,6 +1224,8 @@ def rule_disclosure(c, p, d):
     if not phrase and own_words(c) and MAYBE_SAID.search(" ".join(x for x in (d.title, d.text) if x)):
         return result(c, "hold", OWN_WORDS_NOTE)
     note = "가이드가 정한 협찬 문구를 넣어 주세요" if phrase else f"협찬 문구를 넣어 주세요{by_list}"
+    if alone:
+        note += f". {BADGE_UNSEEN}"
     if phrase and any(is_top(d, s) for s in disclosure_hits(d, [], use_terms=True)):
         note += ". 첫 부분에 협찬 표현은 있지만 가이드 문구와 같지 않아요"
     return result(c, "missing", note)
@@ -1355,7 +1360,7 @@ def p1(conds, d):
     if d.title is None:
         return principle("p1", label, "hold", f"본문에서 협찬 표시를 못 찾았어요. {TITLE_UNKNOWN}")
     return principle("p1", label, "missing",
-                     f"협찬 표시를 넣어 주세요. {PATTERN_NOTE}. 협찬 표현 목록은 우리 기준이에요")
+                     f"협찬 표시를 넣어 주세요. {PATTERN_NOTE}. 협찬 표현 목록은 우리 기준이에요. {BADGE_UNSEEN}")
 
 
 def unclear_top(conds, d) -> tuple[list[dict], str | None]:

@@ -485,6 +485,11 @@ class BannerDisclosure(unittest.TestCase):
     def test_no_banner_and_no_words_is_missing(self):
         self.assertEqual(self.p1(banner_top=False, banner_count=0)["status"], "missing")
         self.assertEqual(self.p1()["status"], "missing")              # 서식인데 값이 없으면 배너 없음으로 봐요
+        # #41: 글 맨 위 협찬 배지는 붙여넣기에 안 들어와요. 결과는 그대로이고 못 본다는 것만 알려요 (가이드가 문구를 정했으면 붙이지 않아요)
+        self.assertIn(engine.BADGE_UNSEEN, self.p1()["note"])
+        plain, named = cond("disclosure", {"phrase": None, "position": "top"}), cond("disclosure", {"phrase": "제공받은 글", "position": "top"})
+        self.assertIn(engine.BADGE_UNSEEN, run(plain, req(self.TEXT, title="교재 후기"))["results"][0]["note"])
+        self.assertNotIn(engine.BADGE_UNSEEN, run(named, req(self.TEXT, title="교재 후기"))["results"][0]["note"])
 
     def test_text_only_paste_cannot_see_the_banner(self):
         p = self.p1(input_mode="text", counts_source="user", banner_top=None)
