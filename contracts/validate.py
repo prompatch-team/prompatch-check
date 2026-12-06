@@ -18,7 +18,7 @@ from jsonschema import Draft202012Validator
 
 HERE = Path(__file__).parent
 KINDS = ("conditions", "check-request", "check-result", "photo-request", "photo-result", "draft-request", "draft-result", "title-request", "title-result",
-         "reader-request", "reader-result")
+         "reader-request", "reader-result", "title-check-request", "title-check-result")
 
 
 def check(kind: str, path: Path) -> int:

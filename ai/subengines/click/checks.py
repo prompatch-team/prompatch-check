@@ -17,6 +17,14 @@ COVER_LOCK = re.compile(r"대표\s*(?:사진|이미지)|썸네일|첫\s*(?:번�
 PREVIEW_LINES = 2                         # 검색 결과 미리보기에 보이는 줄 수 (우리 기준)
 SPONSOR_FULL = "협찬 문구가 미리보기 두 줄을 다 차지해요"
 REPEAT_MAX = 2                           # 추천 제목에 같은 낱말은 두 번까지 (우리 기준)
+TITLES_MAX = 3                           # 추천 제목은 세 개를 보여 주고 블로거가 하나 골라요 (2026-12-06 밤 카티 결정)
+# 제목에 쓰지 않는 말 (2026-12-06 밤 카티 결정): 체중 감소, 몸의 기능이 바뀐다는 말, 약과 견주는 말.
+# 병·치료·피부 재생 같은 말은 공통 검사(common.bad_words: 효능, 병)가 이미 봐요. 여기는 거기에 없는 것만 더해요
+# ponytail: 낱말 무늬예요 (우리 기준). 돌려 말한 것("옷이 헐렁해졌어요")은 놓쳐요. 놓치는 것이 보이면 낱말을 늘려요
+BODY_CHANGE = re.compile(r"몸무게|감량|뱃살|다이어트|군살|콜레스테롤|개선|키\s*성장|(?:기능|수치|시력|기억력|체력)\s*(?:이|가)?\s*(?:좋아|향상|강화|올라|내려|돌아)"
+                         r"|약\s*(?:보다|대신|처럼|만큼|없이|못지)|병원\s*(?:대신|안\s*가)")
+# 고칠 자리로 표시하는 기간·횟수·숫자 (가이드·키워드·제품 이름에 없는 것만). 한글로 쓴 수는 흔한 것만 봐요
+COUNTED = re.compile(r"\d[\d,.]*\s?(?:개월|주일|시간|[가-힣%])?|(?:한|두|세|네|몇|반)\s?(?:달|번|주|해|차례|통|병)|일주일|이틀|사흘|보름|며칠|매일")
 
 
 def ai_lines(data: dict, ctx: common.Ctx) -> list[str]:
@@ -42,6 +50,115 @@ def too_many(title: str) -> str | None:
     return next((w for w in dict.fromkeys(draft.title_words(title)) if flat.count(w) > REPEAT_MAX), None)
 
 
+def titles_of(data: dict) -> list[str]:
+    """AI가 쓴 추천 제목들: title이 첫째, more_titles가 그다음 (모두 세 개까지). 옛 답에는 title 하나뿐이에요."""
+    more = data.get("more_titles")
+    return [t for t in [data.get("title"), *(more if isinstance(more, list) else [])] if isinstance(t, str) and t.strip()][:TITLES_MAX]
+
+
+def title_musts(ctx: common.Ctx) -> list[list[str]]:
+    """제목에 꼭 넣을 키워드 묶음 (묶음마다 하나는 있어야 해요). 가이드가 제목에 넣으라고 한 키워드는 가이드대로예요:
+    하나를 고르라고 했으면 그 가운데 하나, 아니면 모두. 그런 항목이 없으면 메인 키워드 하나예요: 가이드의 첫 키워드 항목
+    (하나를 고르라고 했으면 그 가운데 아무거나, 아니면 첫 키워드), 가이드에 없으면 블로거가 적은 첫 키워드."""
+    conds = [(c.get("type"), c.get("params") or {}) for c in ctx.conditions.get("conditions") or []]
+    words = lambda p: [w for w in p.get("keywords") or [] if isinstance(w, str) and w.strip()]
+    one = lambda p: p.get("pick") in ("any", "sum")
+    groups: list[list[str]] = []
+    for kind, p in conds:
+        if words(p) and (kind == "title_keyword" or (kind == "keyword_count" and p.get("scope") in draft.TITLE_SCOPES)):
+            groups += [words(p)] if one(p) else [[w] for w in words(p)]
+    if not groups:
+        first = next((p for kind, p in conds if kind == "keyword_count" and words(p)), None)
+        if first:
+            groups = [words(first) if one(first) else words(first)[:1]]
+        elif ctx.words:
+            groups = [[ctx.words[0]["word"]]]
+    return groups
+
+
+def title_problem(text: str, data: dict, ctx: common.Ctx) -> str | None:
+    """추천 제목 하나가 걸린 규칙 (AI에 그대로 줄 까닭. 없으면 None): 메인 키워드, 가이드에 없는 서브 키워드, 몸이 바뀐다는 말."""
+    flat = common.squeeze(text)
+    gone = next((g[0] for g in title_musts(ctx) if not any(common.squeeze(w) in flat for w in g)), None)
+    if gone:
+        return f"title마다 메인 키워드 '{gone}'{common.josa(gone, '을를')} 글자 그대로 넣어 주세요"
+    known = common.squeeze(ctx.known)
+    new = next((k for k in data.get("sub_keywords") or [] if isinstance(k, str) and k.strip() and common.squeeze(k) in flat and common.squeeze(k) not in known), None)
+    if new:
+        return f"title에 넣은 서브 키워드 '{common.cut(new, 30)}'{common.josa(common.cut(new, 30), '은는')} 가이드에 없어요: 가이드에 있는 말만 서브 키워드로 써 주세요"
+    if BODY_CHANGE.search(ctx.without_names(text)):
+        return f"{common.FACT}title에 몸이 바뀐다는 말이나 약과 견주는 말이 있어요: 빼고 다시 써 주세요"
+    return None
+
+
+def title_marks(text: str, data: dict, ctx: common.Ctx) -> list[dict]:
+    """제목에서 블로거가 고칠 자리 [{start, end}] (end는 포함하지 않아요): 가이드에 없는 기간·횟수·숫자와, AI가 지어냈다고 적은 말(guesses).
+    둘 다 없는데 경험·평가 말이 있으면 제목 전체예요 (초안 제목의 [예시]와 같은 생각)."""
+    masked = text
+    for name in sorted([ctx.product, *(w["word"] for w in ctx.words)], key=len, reverse=True):      # 제품 이름·키워드 안의 숫자는 가이드가 정한 말이에요
+        if name:
+            masked = masked.replace(name, "\0" * len(name))
+    known = common.squeeze(ctx.known)
+    spans = [(m.start(), m.end() - (len(m.group()) - len(m.group().rstrip()))) for m in COUNTED.finditer(masked) if common.squeeze(m.group()) not in known]
+    for g in data.get("guesses") or []:
+        at = text.find(g.strip()) if isinstance(g, str) and g.strip() and common.squeeze(g) not in known else -1
+        if at >= 0:
+            spans.append((at, at + len(g.strip())))
+    if not spans and common.is_example(ctx.without_names(text)):
+        spans = [(0, len(text))]
+    out: list[list[int]] = []
+    for a, b in sorted(spans):                         # 겹치거나 맞닿은 자리는 하나로
+        if out and a <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return [{"start": a, "end": b} for a, b in out]
+
+
+def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
+    """추천 제목 [{text, marks}] (세 개까지). 걸린 제목은 빼요. 제품 사실의 숫자(값·용량)와 지어낸 지역 이름은 빈칸으로, 기간·횟수는 고칠 자리로 둬요."""
+    out: list[dict] = []
+    for raw in titles_of(data):
+        text = tidy_title(draft.blank_facts(draft.blank_regions(common.cut(raw, 180), ctx.known), ctx.known), ctx)
+        if (not text or common.bad_words(text, ctx) or common.who_guess(text, ctx) or too_many(text) or title_problem(text, data, ctx)
+                or draft.title_banned(text, ctx.conditions)      # 가이드의 금지어 (고른 제목이 초안 제목이 돼서 같이 봐요)
+                or any(common.squeeze(text) == common.squeeze(t["text"]) for t in out)):
+            continue
+        out.append({"text": text, "marks": title_marks(text, data, ctx)})
+    return out
+
+
+# 블로거가 고르거나 고친 제목을 다시 볼 때의 화면 말 (이름, 상태, 설명). 상태는 고칠 것(missing) 또는 직접 볼 것(hold)이에요
+RECHECK_SAY = {
+    "denial": ("제목의 대가를 받지 않았다는 말", "missing", "협찬 글 제목에 쓰면 안 되는 말이 있어요. 빼 주세요."),
+    "efficacy": ("제목의 효능을 단정하는 말", "missing", "제목에 효능을 단정하는 말이 있어요. 빼 주세요."),
+    "disease": ("제목의 병이나 치료를 말하는 표현", "missing", "제목에 병이나 치료를 말하는 표현이 있어요. 빼 주세요."),
+    "body": ("제목의 몸이 바뀐다는 말", "missing", "제목에 몸이 바뀐다는 말이나 약과 견주는 말이 있어요. 빼 주세요."),
+    "bait": ("제목의 과장해 보이는 말", "hold", "제목에 과장해 보일 수 있는 말이 있어요. 이 기준은 우리 기준이에요."),
+    "benefit": ("제목의 가이드에 없는 혜택", "hold", "제목에 가이드에 없는 혜택 말이 있어요. 맞는지 봐 주세요."),
+}
+
+
+def recheck(title: str, ctx: common.Ctx) -> list[dict]:
+    """고르거나 고친 제목 하나를 코드로 다시 봐요 (2026-12-06 밤 카티 결정. AI를 부르지 않아요): 메인 키워드, 막는 말, 가이드의 금지어.
+    돌려주는 것은 [{code, label, status, note}]이고 걸린 것이 없으면 빈 목록이에요."""
+    out, flat = [], common.squeeze(title)
+    # 가이드가 제목에 넣으라고 한 키워드인지 (title_musts와 같은 눈으로 봐요). 아니면 메인 키워드는 우리 기준이라 직접 볼 것이에요
+    by_guide = any((c.get("params") or {}).get("keywords") and (c.get("type") == "title_keyword" or (c.get("type") == "keyword_count"
+                   and (c.get("params") or {}).get("scope") in draft.TITLE_SCOPES)) for c in ctx.conditions.get("conditions") or [])
+    for group in title_musts(ctx):
+        if not any(common.squeeze(w) in flat for w in group):
+            out.append({"code": "keyword", "label": "제목 키워드", "status": "missing" if by_guide else "hold",
+                        "note": f"제목에 '{group[0]}'{common.josa(group[0], '이가')} 없어요. 넣어 주세요." + ("" if by_guide else " 이 기준은 우리 기준이에요.")})
+    for code in (common.bad_words(title, ctx), "body" if BODY_CHANGE.search(ctx.without_names(title)) else None):
+        if code in RECHECK_SAY:
+            label, status, note = RECHECK_SAY[code]
+            out.append({"code": code, "label": label, "status": status, "note": note})
+    out += [{"code": "banned", "label": common.cut("제목의 " + r["label"], 80), "status": "missing", "note": common.cut(r["note"], 300)}
+            for r in draft.title_banned_rows(title, ctx.conditions)]
+    return out
+
+
 def tidy_title(text: str, ctx: common.Ctx) -> str:
     """초안 제목처럼 뒤에 또 나온 낱말을 지워요. 첫 키워드와 제품 이름은 쪼개지 않아요."""
     names = [n for n in ((ctx.words[0]["word"] if ctx.words else ""), ctx.product) if n]
@@ -65,7 +182,7 @@ def preview(data: dict, ctx: common.Ctx) -> dict:
 def check_who(data: dict, ctx: common.Ctx) -> list[str]:
     """제목과 미리보기 줄에 든 가이드에 없는 나이·성별 말."""
     out = []
-    for where, text in [("title", "" if ctx.locked["title"] else data.get("title") or ""), *(("first_lines", x) for x in ai_lines(data, ctx))]:
+    for where, text in [*(("title", t) for t in ([] if ctx.locked["title"] else titles_of(data))), *(("first_lines", x) for x in ai_lines(data, ctx))]:
         if common.who_guess(text, ctx):
             out.append(f"{common.FACT}{where}에 가이드에 없는 나이·성별 말이 있어요: 빼 주세요")
     return out
@@ -74,8 +191,7 @@ def check_who(data: dict, ctx: common.Ctx) -> list[str]:
 def check_title_and_cover(data: dict, ctx: common.Ctx) -> list[str]:
     """제목의 낱말 반복, 대표 사진의 얼굴·피부·전후 장면."""
     out = []
-    title = data.get("title") or ""
-    word = None if ctx.locked["title"] else too_many(title)
+    word = None if ctx.locked["title"] else next((w for w in map(too_many, titles_of(data)) if w), None)
     if word:
         out.append(f"title에 '{word}'{common.josa(word, '이가')} 세 번 넘게 나와요: 두 번까지만 써 주세요")
     scene = None if ctx.locked["cover"] else draft.PRIVATE_SCENE.search(data.get("cover_photo") or "")
@@ -85,17 +201,19 @@ def check_title_and_cover(data: dict, ctx: common.Ctx) -> list[str]:
 
 
 def check_keyword(data: dict, ctx: common.Ctx) -> list[str]:
-    """제목에 키워드가 하나도 없을 때."""
-    out = []
-    title = data.get("title") or ""
-    if not ctx.locked["title"] and ctx.words and title and not any(common.squeeze(w["word"]) in common.squeeze(title) for w in ctx.words):
-        out.append(f"title에 키워드가 없어요. '{ctx.words[0]['word']}'를 그대로 넣어 주세요")
-    return out
+    """추천 제목마다: 메인 키워드가 없을 때, 가이드에 없는 서브 키워드를 넣었을 때, 몸이 바뀐다는 말이 있을 때 (2026-12-06 밤 카티 결정)."""
+    if ctx.locked["title"]:
+        return []
+    return list(dict.fromkeys(p for p in (title_problem(t, data, ctx) for t in titles_of(data)) if p))
 
 
 def build(data: dict, ctx: common.Ctx) -> dict:
     """AI 답 → 결과의 click. 제목과 대표 사진은 common.slot이, 미리보기는 preview가 만들어요."""
-    click = {"title": common.slot(data.get("title") or "", ctx, ctx.locked["title"], title=True),
+    # 추천 제목 셋 (2026-12-06 밤): title은 그 가운데 첫째예요 (옛 화면과 초안 요청이 읽는 칸). 고칠 자리가 있으면 [예시]로 시작해요
+    titles = [] if ctx.locked["title"] else recommended(data, ctx)
+    first = ({"text": (common.EXAMPLE if titles[0]["marks"] else "") + titles[0]["text"], "locked": False, "source": "guess", "note": None} if titles
+             else common.slot("", ctx, ctx.locked["title"], title=True))
+    click = {"title": first, "titles": titles,
              "first_lines": preview(data, ctx),
              "cover_photo": common.slot("" if draft.PRIVATE_SCENE.search(data.get("cover_photo") or "") else data.get("cover_photo") or "",
                                         ctx, ctx.locked["cover"], mark=False)}

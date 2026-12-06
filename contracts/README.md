@@ -249,12 +249,19 @@ AI 말투 초안을 만들 때 화면과 서버가 주고받아요 (`POST /api/d
 - 제목 결과(`title-result`): `title`(제목 하나, 코드 검사에 걸리면 `null`), `frame`(AI 없이 만든 틀), `model`, `note`(`null`일 때 "직접 써 주세요" 한 줄).
 - 받은 제목은 초안 제목과 같은 규칙을 코드가 다시 봐요: 대가를 받지 않았다는 말, 효능 단정, 미끼 말, 같은 낱말 반복, 가이드 제목 키워드, 내 글에 없는 말, 가이드의 금지어·쓰면 안 되는 표기.
 
-## 독자 엔진 (연결 ⑥, 결과 0.2, 2026-12-04 첫 판, 2026-12-05 PromReader)
+## 제목 다시 점검 (연결 ⑦, 0.1, 2026-12-06 밤)
+
+추천 제목의 둘째·셋째를 고르거나 제목 칸에서 직접 고쳤을 때 보내요 (`POST /api/title-check`). AI를 부르지 않고 코드로만 봐요. 서버는 저장하지 않고, 기록에는 걸린 개수만 남겨요. 점검과 같은 IP 한도를 써요.
+
+- 요청(`title-check-request`): `version` `"0.1"`, `title`(고르거나 고친 제목), `guide_text`·`product_name`·`keywords`(없어도 돼요).
+- 결과(`title-check-result`): `items`(걸린 것만. `code`, `label`, `status`, `note`). 메인 키워드(가이드의 제목 키워드), 막는 말(대가를 받지 않았다는 말, 효능·병, 몸이 바뀐다는 말, 과장, 가이드에 없는 혜택), 가이드의 금지어·쓰면 안 되는 표기를 봐요. 걸린 것이 없으면 비어 있어요.
+
+## 독자 엔진 (연결 ⑥, 결과 0.3, 2026-12-04 첫 판, 2026-12-05 PromReader, 2026-12-06 추천 제목 셋)
 
 가이드에서 읽을 사람·고를 이유·클릭과 끝까지 읽기 추천을 받아요 (`POST /api/reader`). 기본은 켜져 있고, 서버 스위치 `PROMPATCH_READER=0`이면 꺼져요(없는 주소처럼 404). 기획은 `docs/plan/2026-12-04-reader-engine-v0.md`예요.
 
 - 요청(`reader-request`): `version` `"0.1"`, `"0.2"` 또는 `"0.3"`, `guide_text`(가이드 글, AI로 가요), `product_name`(없어도 돼요), `keywords`(블로거가 적은 검색어, 없어도 돼요), `ban_ack`(없어도 돼요. 추천 제목과 같은 규칙), `redo`(0.3, 없어도 돼요. 단계별 확인 시험에서 한 단계만 다시 받을 때: 단계, 까닭 코드, 카드 값, 지금 추천). 조건 목록(0.4)을 함께 보내요.
-- 결과(`reader-result`): `readers`, `reasons`(앞이 고른 것), `search`(검색 고리, 코드가 채워요), `promreader`(PromReader와 글 꼴 조립, 아래), `click`(제목, 미리보기 첫 두 줄 `first_lines`, 대표 사진 장면), `read_to_end`(글 차례), `hypothesis`(가설 한 문장, 고리 넷, 등급), `to_check`(가서 확인할 것), `failed`(못 넘은 기준 한 줄), `model`.
+- 결과(`reader-result`): `readers`, `reasons`(앞이 고른 것), `search`(검색 고리, 코드가 채워요), `promreader`(PromReader와 글 꼴 조립, 아래), `click`(제목, 추천 제목 셋 `titles`와 제목마다 고칠 자리 `marks`, 미리보기 첫 두 줄 `first_lines`, 대표 사진 장면), `read_to_end`(글 차례), `hypothesis`(가설 한 문장, 고리 넷, 등급), `to_check`(가서 확인할 것), `failed`(못 넘은 기준 한 줄), `model`.
 - 모든 값에 `source`(`guide`, `memo`, `blogger`, `guess`)가 있어요. `guide`는 코드가 인용(`quote`)이 가이드 글에 있는지 확인한 것뿐이에요.
 - 검색어는 AI가 만들지 않아요: 가이드의 제목·본문 키워드 항목과 `keywords`만 써요. 없으면 `search.note`로 적어 달라고 해요.
 - 가이드가 정한 자리(제목, 첫 문단, 대표 사진, 글 차례)는 `locked`이고 `text`가 `null`이에요 (`first_lines`는 `lines`가 빈 목록).

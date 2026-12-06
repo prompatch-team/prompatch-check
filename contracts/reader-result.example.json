@@ -1,5 +1,5 @@
 {
-  "version": "0.2",
+  "version": "0.3",
   "readers": [
     {
       "who": "근처 직장인",
@@ -257,6 +257,25 @@
       "source": "guess",
       "note": null
     },
+    "titles": [
+      {
+        "text": "시장 백반 맛집에서 반찬 여섯 가지 점심",
+        "marks": []
+      },
+      {
+        "text": "시장 백반 맛집, 두 번 가 보고 고른 점심 자리",
+        "marks": [
+          {
+            "start": 10,
+            "end": 13
+          }
+        ]
+      },
+      {
+        "text": "점심시간이 짧은 직장인의 시장 백반 맛집",
+        "marks": []
+      }
+    ],
     "first_lines": {
       "lines": [
         {

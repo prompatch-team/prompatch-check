@@ -1,0 +1,11 @@
+{
+  "version": "0.1",
+  "items": [
+    {
+      "code": "keyword",
+      "label": "제목 키워드",
+      "status": "missing",
+      "note": "제목에 '시장 백반 맛집'이 없어요. 넣어 주세요."
+    }
+  ]
+}

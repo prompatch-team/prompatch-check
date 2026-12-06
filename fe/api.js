@@ -105,6 +105,13 @@ const Api = (() => {
       return post('title', { conditions: doc, request }, 30000);
     },
 
+    // 제목 다시 점검 (2026-12-06 밤): 추천 제목의 둘째·셋째를 고르거나 제목을 직접 고쳤을 때, 그 제목 하나를 코드로만 다시 봐요.
+    // AI로 가지 않고 서버에 남지 않아요. 예시 모드에서는 보지 않아요 (null)
+    async titleCheck(doc, request) {
+      if (!live) return null;
+      return post('title-check', { conditions: doc, request }, 20000);
+    },
+
     // 글 방향 추천 (독자 엔진 첫 판, #155): 서버의 스위치가 켜졌을 때만 카드가 생기고, 블로거가 누를 때만 불러요.
     // 가이드 글과 확인한 제품 이름, 적은 키워드가 AI 서비스로 가요. 저장하지 않아요. 예시 모드에는 AI가 없어요
     readerOn: () => readerOn,

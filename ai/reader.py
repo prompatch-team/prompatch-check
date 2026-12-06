@@ -1,6 +1,6 @@
 """독자 엔진 첫 판 (2026-12-04): 가이드에서 읽을 사람·고를 이유·클릭과 끝까지 읽기 추천을 받아 가설 한 문장으로 묶어요.
 
-reader-request 0.1 + 조건 목록 → reader-result 0.2. 기획은 docs/plan/2026-12-04-reader-engine-v0.md예요.
+reader-request 0.1 + 조건 목록 → reader-result 0.3. 기획은 docs/plan/2026-12-04-reader-engine-v0.md예요.
 PromReader(독자 유형)와 글 꼴 조립은 ai/promreader.py예요 (2026-12-05). 같은 AI 답에서 글 꼴과 찾는 때의 근거만 더 받아요.
 서브 엔진 다섯(읽을 사람·고를 이유·들어오는 길·클릭·끝까지 읽기)의 지시 조각과 그 단계만 쓰는 검사는 ai/subengines/예요 (2026-12-05에 나눔).
 여기는 겉 엔진과 둘 넘게 같이 쓰는 검사예요. 전에 여기 있던 이름(reader.too_many 같은 것)은 그대로 쓸 수 있어요.
@@ -40,7 +40,7 @@ from .subengines.path.checks import NO_WORDS, search_words  # noqa: F401
 
 DEFAULT_MODEL = "claude-haiku-5-5"      # 셀 수 없는 판단은 작은 모델부터 (CLAUDE.md). .env의 PROMPATCH_READER_MODEL로 바꿔요
 MODEL_ENV = "PROMPATCH_READER_MODEL"
-VERSION = "0.2"
+VERSION = "0.3"
 BLANK = draft.BLANK_MARK
 EXAMPLE = draft.EXAMPLE_MARK
 QUOTE_MIN = 6                           # 이보다 짧은 인용은 가이드 문장으로 보지 않아요 (우리 기준)
@@ -55,7 +55,7 @@ _FIELDS = {
 }
 AI_SCHEMA = {
     "type": "object", "additionalProperties": False,
-    "required": ["meet", "readers", "reasons", "title", "first_lines", "cover_photo", "order",
+    "required": ["meet", "readers", "reasons", "title", "more_titles", "sub_keywords", "guesses", "first_lines", "cover_photo", "order",
                  "problem_ok", "problem_why", "versus_ok", "versus_why", "to_check", "shape", "shape_quote", "time", "time_quote"],
 }
 AI_SCHEMA["properties"] = {k: _FIELDS[k] for k in AI_SCHEMA["required"]}
@@ -228,6 +228,7 @@ def texts(data: dict, ctx: Ctx) -> list[tuple[str, str]]:
            for k in ("who", "situation", "when", "wants", "alternative")]
     out += [("reasons", r.get("text") or "") for r in data.get("reasons") or [] if isinstance(r, dict)]
     out += [(k, data.get(k) or "") for k, lock in SLOT_LOCK.items() if not ctx.locked[lock]]
+    out += [("more_titles", t) for t in click_checks.titles_of(data)[1:] if not ctx.locked["title"]]      # 추천 제목 둘째·셋째 (2026-12-06 밤)
     out += [("first_lines", x) for x in ai_lines(data, ctx)]
     if not ctx.locked["order"]:
         out += [("order", f"{o.get('part') or ''} {o.get('why') or ''}") for o in data.get("order") or [] if isinstance(o, dict)]

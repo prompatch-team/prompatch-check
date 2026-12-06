@@ -430,6 +430,63 @@ const readerFit = x => x.grade === 'holds' ? '잘 맞아요' : x.grade === 'none
   : x.links && x.links.search === 'unknown' ? '키워드를 더 적으면 좋아요' : '고를 이유를 가이드에서 더 찾아보면 좋아요';
 const READER_FROM = { guide: '가이드', memo: '내 메모', blogger: '내가 적음', guess: '짐작' };
 const READER_SLOTS = [['title', '제목'], ['first_lines', '미리보기 첫 두 줄'], ['cover_photo', '대표 사진']];
+// 추천 제목 셋 (2026-12-06 밤 카티 결정): 하나를 고르고 제목 칸에서 바로 고쳐요. 고르지 않으면 첫째예요.
+// 고칠 자리(가이드에 없는 기간·횟수·숫자, 지어낸 느낌 말)는 예시 문장과 같은 노랑으로 표시하고 "실제와 다르면 고쳐 주세요"를 붙여요.
+// 고칠 자리는 글귀로 들고 다녀요: 제목을 고쳐서 그 글귀가 없어지면 표시도 없어져요
+const TITLE_FIX = '실제와 다르면 고쳐 주세요.';
+const bareTitle = t => String(t || '').replace(/^\[예시\]\s*/, '');
+const titleMarks = (text, marks) => [...new Set(marks || [])].filter(p => p && text.includes(p));
+// 독자 엔진 결과의 추천 제목 → [{ text, marks: [글귀] }]. 가이드가 제목을 정했거나 옛 추천(0.2)이면 비어 있어요
+const titlesOf = r => { const c = r && r.click; return c && c.title && !c.title.locked && Array.isArray(c.titles)
+  ? c.titles.map(t => ({ text: t.text, marks: (t.marks || []).map(m => t.text.slice(m.start, m.end)) })) : []; };
+function markedText(text, marks) {
+  const spans = titleMarks(text, marks).map(p => [text.indexOf(p), p.length]).sort((a, b) => a[0] - b[0]);
+  const out = [];
+  let at = 0;
+  for (const [i, n] of spans) {
+    if (i < at) continue;
+    if (i > at) out.push(text.slice(at, i));
+    out.push(h('mark', { class: 'example', text: text.slice(i, i + n) }));
+    at = i + n;
+  }
+  if (at < text.length) out.push(text.slice(at));
+  return out;
+}
+// id: 칸 이름의 앞머리, titles: 고를 제목들(없으면 제목 칸만), now: { text, marks } 지금 제목,
+// at: { change(text, marks, picked) 고르거나 고쳤을 때, copy(text, button, done) }
+function titlePicker(id, titles, now, at) {
+  let marks = now.marks || [];
+  const input = h('input', { type: 'text', id: `${id}-text`, class: 'title-input', autocomplete: 'off', maxlength: '100', 'aria-describedby': `${id}-fix` });
+  input.value = now.text;
+  const fix = h('p', { class: 'hint title-fix', id: `${id}-fix` });
+  const say = () => {
+    const left = titleMarks(input.value, marks);
+    fix.replaceChildren(...left.flatMap(p => [h('mark', { class: 'example', text: p }), ' ']), left.length ? TITLE_FIX : '');
+    fix.hidden = !left.length;
+  };
+  say();
+  input.addEventListener('input', say);
+  input.addEventListener('change', () => at.change(input.value.trim(), titleMarks(input.value, marks), false));
+  const picks = titles.length ? h('fieldset', { class: 'title-picks', id: `${id}-picks` },
+    h('legend', { text: `추천 제목 ${titles.length}개 · 하나를 골라요` }),
+    titles.map((t, i) => {
+      const radio = h('input', { type: 'radio', name: `${id}-pick`, id: `${id}-pick-${i}`, checked: t.text === now.text });
+      radio.addEventListener('change', () => {
+        input.value = t.text;
+        marks = t.marks;
+        say();
+        at.change(t.text, t.marks, true);
+        const again = document.getElementById(radio.id);      // 화면을 다시 그렸으면 고른 칸으로 초점을 되돌려요
+        if (again && again !== radio) again.focus();
+      });
+      return h('label', { for: radio.id }, radio, h('span', {}, markedText(t.text, t.marks)));
+    })) : null;
+  return h('div', { class: 'title-pick', id: `${id}-pick` },
+    h('div', { class: 'title-line' }, input, button('제목 복사', 'quiet', e => at.copy(input.value.trim(), e.currentTarget, '복사했어요'), { id: `${id}-copy` })),
+    fix, picks);
+}
+// 점검 결과의 추천 카드에서 고르거나 고친 제목 (그 추천 결과에만 붙여 둬요. 저장하지 않아요)
+const TITLE_NOW = new WeakMap();
 // PromReader(독자 유형, 2026-12-05): 유형 이름과 축 이름은 서버가 보내요 (이름표는 서버 한 곳). 옛 추천(0.1)에는 없어서 그 줄 없이 그려요
 const PROMREADER = 'PromReader(독자 유형)';
 // 결과 칸 맨 위 (2026-12-05 카티 결정): 네 글자와 쉬운 이름, 네 축의 이름으로 만든 한 줄. 누르면 축마다 까닭 한 줄씩 펼쳐요.
@@ -550,6 +607,12 @@ function readerResult(r, copy, steps = null, open = false, named = false, places
     if (!s) return null;                                     // 옛 추천(0.1)에는 미리보기 첫 두 줄이 없어요
     if (key === 'first_lines') return previewRow(s, name);
     if (s.locked) return h('li', { 'data-slot': key }, rec(key), h('strong', { text: `${name}: ` }), s.note || '가이드대로 써요.');
+    // 추천 제목 셋 (2026-12-06 밤): 점검 결과에서는 여기서 고르고 고쳐서 복사해요. 초안 결과에서는 초안의 제목 칸이 그 일을 해서 첫째만 보여 줘요
+    const picks = key === 'title' && !open ? titlesOf(r) : [];
+    if (picks.length) {
+      return h('li', { 'data-slot': key }, rec(key), h('label', { for: 'reader-title-text' }, h('strong', { text: `${name}` })), ' ', readerFrom(s.source),
+        titlePicker('reader-title', picks, TITLE_NOW.get(r.click) || picks[0], { copy, change: (text, marks) => TITLE_NOW.set(r.click, { text, marks }) }));
+    }
     if (!s.text) return null;
     const text = s.text.startsWith('[예시]') ? h('mark', { class: 'example', text: s.text }) : s.text;
     return h('li', { 'data-slot': key }, rec(key), h('strong', { text: `${name}: ` }), text, ' ', readerFrom(s.source),

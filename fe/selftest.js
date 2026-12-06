@@ -598,6 +598,56 @@
         && $('draft-memo-go').textContent === '메모로 다듬기' && $('draft-memo-sent').textContent === '누를 때만 이 초안과 메모가 AI 서비스(Anthropic)로 가요.'
         && $('draft-memo-text').value === '' && !$('draft-shape') && !q('#draft-out #experience'));
       {
+        // 초안의 제목 칸 (2026-12-06 밤 카티 결정): 추천 제목 셋에서 하나 고르면 초안 제목이 되고, 칸에서 바로 고칠 수 있어요.
+        // 고칠 자리(가이드에 없는 횟수)는 노랗게 표시하고 "실제와 다르면 고쳐 주세요"를 붙여요. 고치면 표시가 없어져요
+        const before = $('draft-title-text').value, alone = !$('draft-title-picks') && $('draft-title-fix').hidden;
+        const slot = text => ({ text, locked: false, source: 'guess', note: null });
+        const keptReader = S.reader;
+        S.reader = { guide: readerGuide(), result: { version: '0.1', model: 'claude-haiku-5-5', readers: [{ who: '근처 직장인', situation: '점심시간이 짧은', source: 'guide' }],
+          reasons: [{ text: '매일 새로 무친 반찬', source: 'guide' }], search: { words: [], note: null },
+          click: { title: slot('[예시] 지어낸 백반, 두 번 가 본 점심'), cover_photo: slot('반찬이 놓인 한 상'),
+            titles: [{ text: '지어낸 백반, 두 번 가 본 점심', marks: [{ start: 8, end: 11 }] }, { text: '점심이 짧은 날의 지어낸 백반', marks: [] }] },
+          read_to_end: { order: [{ part: '반찬 소개', why: '고를 이유예요' }], locked: false, note: null },
+          hypothesis: { sentence: '지어낸 문장이에요.', links: {}, grade: 'tentative' }, to_check: [], failed: null } };
+        render();
+        const radios = all('#draft-title-picks input[type="radio"]');
+        radios[0].checked = true;
+        radios[0].dispatchEvent(new Event('change'));
+        const picked = $('draft-title-text').value === '지어낸 백반, 두 번 가 본 점심' && $('draft-title-fix').textContent === '두 번 실제와 다르면 고쳐 주세요.'
+          && q('#draft-title-picks mark.example').textContent === '두 번' && $('draft-places-title').textContent.startsWith('바꿀 곳 1문단과 제목')
+          && document.activeElement === $('draft-title-pick-0') && $('draft-title-pick-0').checked;
+        const box = $('draft-title-text');
+        box.value = '지어낸 백반, 세 번 가 본 점심';
+        box.dispatchEvent(new Event('input'));
+        const fixed = $('draft-title-fix').hidden;
+        box.value = before;
+        box.dispatchEvent(new Event('input'));
+        box.dispatchEvent(new Event('change'));
+        S.reader = keptReader;
+        render();
+        ok('초안의 제목 칸: 추천 제목에서 하나 고르면 초안 제목이 되고 고칠 자리가 노랗게 보임. 칸에서 고치면 표시가 없어짐. 추천 제목이 없으면 제목 칸만',
+          !!before && alone && radios.length === 2 && picked && fixed && $('draft-title-text').value === before && !$('draft-title-picks')
+          && $('draft-places-title').textContent === '바꿀 곳 1문단 · 예시 문장 2곳' && $('draft-title-copy').textContent === '제목 복사');
+      }
+      {
+        // 제목 다시 점검 (2026-12-06 밤 카티 결정): 제목을 고치면 제목 쪽만 서버의 코드로 다시 봐요 (여기서는 가짜 답). 걸린 것은 "고칠 것"에 붙고, 고치면 없어져요
+        const realCheck = Api.titleCheck, before = $('draft-title-text').value, asked = [];
+        const miss = { code: 'keyword', label: '제목 키워드', status: 'missing', note: "제목에 '지어낸 백반'이 없어요. 넣어 주세요." };
+        Api.titleCheck = async (doc, request) => { asked.push(request); return { version: '0.1', items: request.title.includes('백반') ? [] : [miss] }; };
+        const type = async text => { const box = $('draft-title-text'); box.focus(); box.value = text; box.dispatchEvent(new Event('change')); await settle(); };
+        const fixes = () => all('#draft-fix li').map(li => li.textContent);
+        const was = fixes().length;
+        await type('점심이 짧은 날 다녀온 곳');
+        const flagged = fixes().length === was + 1 && fixes().some(t => t === `고칠 것 · 제목 키워드${miss.note}`)
+          && $('draft-fix-title').textContent === `고칠 것 ${was + 1}개` && document.activeElement === $('draft-title-text') && $('draft-title-text').value === '점심이 짧은 날 다녀온 곳';
+        await type('점심이 짧은 날의 백반');
+        const cleared = fixes().length === was && !fixes().some(t => t.includes('제목 키워드'));
+        await type(before);
+        Api.titleCheck = realCheck;
+        ok('제목 다시 점검: 제목을 고치면 제목 쪽만 다시 보고 걸린 것이 "고칠 것"에 붙음. 고치면 없어짐. 제목만 보내고 쓰던 칸의 초점은 그대로',
+          flagged && cleared && asked.length === 3 && asked.every(r => r.version === '0.1' && !('text' in r) && !('blocks' in r)) && $('draft-title-text').value === before);
+      }
+      {
         // 번호표로 오가기: 글의 노란 번호표를 누르면 오른쪽 "바꿀 곳"의 같은 번호로, 거기서 누르면 다시 그 문단으로 가요
         q('#draft-text button.n.ex').click();
         const toList = document.activeElement === q('#draft-places button.n.ex') && q('#draft-places li').classList.contains('flash');
@@ -993,6 +1043,26 @@
         want.includes('title') && want.includes('first_lines') && inText.join() === want.join() && inCard.join() === want.join()
         && $('ms-title').firstElementChild.textContent === '가' && $('ms-body').firstElementChild.textContent === '나'
         && toCard && document.activeElement === q('#manuscript button.n.rec[data-rec="title"]') && document.activeElement.classList.contains('flash'));
+      $('reader-more').open = true;
+    }
+    // 추천 제목 셋 (2026-12-06 밤 카티 결정): 점검 결과에서는 추천 카드에서 하나 고르고 제목 칸에서 고쳐서 복사해요. 고르지 않으면 첫째예요
+    {
+      const keptClick = fake.click;
+      fake.click = { ...keptClick, title: slot('[예시] 지어낸 백반, 두 번 가 본 점심'),
+        titles: [{ text: '지어낸 백반, 두 번 가 본 점심', marks: [{ start: 8, end: 11 }] }, { text: '점심이 짧은 날의 지어낸 백반', marks: [] }, { text: '지어낸 백반에서 고른 반찬', marks: [] }] };
+      render();
+      await until(() => !!$('reader-title-text'));
+      const box = $('reader-title-text'), radios = all('#reader-title-picks input[type="radio"]');
+      const first = radios.length === 3 && radios[0].checked && box.value === '지어낸 백반, 두 번 가 본 점심'
+        && q('#reader-title-picks mark.example').textContent === '두 번' && $('reader-title-fix').textContent === '두 번 실제와 다르면 고쳐 주세요.';
+      radios[1].checked = true;
+      radios[1].dispatchEvent(new Event('change'));
+      const picked = box.value === '점심이 짧은 날의 지어낸 백반' && $('reader-title-fix').hidden;
+      ok('추천 제목 셋: 추천 카드에 세 개가 보이고 첫째가 골라져 있음. 고칠 자리는 노랗게, 다른 제목을 고르면 제목 칸이 바뀜',
+        first && picked && $('reader-title-copy').textContent === '제목 복사');
+      fake.click = keptClick;
+      render();
+      await until(() => !!$('reader-more'));
       $('reader-more').open = true;
     }
     // 글 방향 추천에 보내는 키워드 (2026-12-06 밤: 키워드 칸은 단추와 같이 없앴어요): 가이드에 키워드가 있으면 보내지 않아요.

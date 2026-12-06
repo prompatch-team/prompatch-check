@@ -297,7 +297,7 @@ class Tidy(unittest.TestCase):
         self.assertEqual(draft_eval.invented("라떼 고소했음 [예시] 조명이 은은해서 차분했어요.", ["분위기·인테리어 묘사"], "라떼 고소했음"), [])
 
     def test_efficacy_claims_are_never_written_even_as_examples(self):
-        """2026-12-02 카티 결정: 화장품·건강 제품의 효능을 단정하는 말은 예시로도 쓰지 않아요. 코드가 그런 문장을 빼요. 맛은 예시로 써도 돼요. 가이드에 없는 값은 빈칸이에요 (2026-12-07)."""
+        """2026-12-02 카티 결정: 화장품·건강 제품의 효능을 단정하는 말은 예시로도 쓰지 않아요. 코드가 그런 문장을 빼요. 맛은 예시로 써도 돼요. 가이드에 없는 값은 빈칸이에요 (2026-12-06 밤)."""
         doc = {"conditions": [cond("k", "keyword_count", keywords=["진정 크림"], min=1, pick="any", scope="body")]}
         got = self.run_tidy([block("text", part("피부 진정에 효과가 있었어요.", "example"), part("미백과 주름 개선이 느껴졌어요.", "example"),
                                    part("트러블이 사라졌어요.", "example"), part("진정 크림을 아침에 발랐어요.", "example"),
@@ -376,8 +376,25 @@ class Tidy(unittest.TestCase):
         self.assertFalse([label for label in left if "키워드" in label or "태그" in label or "문구" in label], left)
         self.assertEqual(len(draft.fill_fixed(filled, doc)["blocks"]), len(filled["blocks"]))      # 다시 불러도 더 넣지 않아요
 
+    def test_the_picked_recommended_title_becomes_the_draft_title(self):
+        """블로거가 고른 추천 제목(요청의 reader.title)이 초안 제목이에요 (2026-12-06 밤 카티 결정). 초안 제목의 코드 검사는 그대로 거치고,
+        가이드가 제목을 정했거나 지난 초안을 다듬을 때는 쓰지 않아요."""
+        answer = {"title": "AI가 쓴 제목", "blocks": [block("text", part("자리가 넓었어요.", "example"))]}
+        reader = {"who": "근처 직장인", "situation": "점심시간이 짧은", "reasons": [], "title": "하늘계단 카페, 2주 다녀 본 창가 자리"}
+
+        def title(doc, told=None):
+            with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(answer)), None)):
+                return draft.make(doc, None, None, None, None, None, None, told)["title"]
+
+        self.assertEqual(draft.unmark(title(DOC, reader)), "하늘계단 카페, 2주 다녀 본 창가 자리")
+        self.assertEqual(draft.unmark(title(DOC)), "AI가 쓴 제목")                    # 추천이 없으면 전과 같아요
+        self.assertNotIn("내돈내산", title(DOC, {**reader, "title": "하늘계단 카페 내돈내산 후기"}))   # 초안 제목의 코드 검사를 그대로 거쳐요
+        fixed = json.loads(json.dumps(DOC))
+        fixed["conditions"].append(cond("c99", "required_phrase", phrase="가을 신메뉴", scope="title"))
+        self.assertNotIn("2주 다녀 본", title(fixed, reader))                        # 가이드가 제목을 정했으면 가이드가 먼저예요
+
     def test_made_up_product_numbers_become_blanks(self):
-        """가이드·메모에 없는 값·용량의 숫자는 코드가 ○○로 바꿔요 (2026-12-07 카티 결정). 아는 숫자와 겪은 일의 숫자(시간, 기간)는 그대로예요."""
+        """가이드·메모에 없는 값·용량의 숫자는 코드가 ○○로 바꿔요 (2026-12-06 밤 카티 결정). 아는 숫자와 겪은 일의 숫자(시간, 기간)는 그대로예요."""
         self.assertEqual(draft.blank_facts("라떼(6,500원)를 시켰고 5분쯤 뒤에 나왔어요.", ""), "라떼(○○원)를 시켰고 5분쯤 뒤에 나왔어요.")
         self.assertEqual(draft.blank_facts("50ml 한 통을 2주 썼어요.", "용량 50 ml"), "50ml 한 통을 2주 썼어요.")
         self.assertEqual(draft.blank_facts("한 포에 30g, 120kcal이고 3정도 먹었어요.", ""), "한 포에 ○○g, ○○kcal이고 3정도 먹었어요.")

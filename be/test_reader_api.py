@@ -96,5 +96,25 @@ class Switch(unittest.TestCase):
                 self.assertEqual(server.reader_on(), on, value)
 
 
+@needs_server
+class TitleCheckApi(ServerCase):
+    """제목 다시 점검 (2026-12-06 밤 카티 결정): 고르거나 고친 제목 하나를 코드로만 다시 봐요. AI를 부르지 않고 제목을 기록에 남기지 않아요."""
+
+    def test_a_changed_title_is_checked_by_code_without_ai_and_nothing_is_logged(self):
+        def no_ai(*a, **k):
+            raise AssertionError("제목 다시 점검은 AI를 부르지 않아요")
+        ask = lambda title, **more: self.post("/api/title-check", {"conditions": DOC, "request": {"version": "0.1", "title": title, **more}})
+        with mock.patch.object(ai_reader, "call_llm", no_ai), mock.patch.object(ai_client, "call", no_ai, create=True), captured() as logs:
+            fine = ask("시장 백반 맛집에서 반찬 여섯 가지 점심")
+            lost = ask(SECRET + " 내돈내산 점심", guide_text=REQUEST["guide_text"], product_name="노을빛백반")
+        self.assertEqual((fine.status_code, fine.json()), (200, {"version": "0.1", "items": []}))
+        self.assertEqual([(x["code"], x["status"]) for x in lost.json()["items"]], [("keyword", "missing"), ("denial", "missing")])
+        self.assertEqual([(e["event"], e["items"]) for e in logs.events if e["event"] == "title_check"], [("title_check", 0), ("title_check", 2)])
+        for secret in (SECRET, "노을빛백반", "내돈내산"):                               # 제목·이름은 기록에 남지 않아요
+            self.assertNotIn(secret, "\n".join(logs.output))
+        self.assertEqual(ask("").status_code, 422)                                       # 빈 제목과 주소 칸 같은 모르는 칸은 받지 않아요
+        self.assertEqual(ask("점심", url="x").status_code, 422)
+
+
 if __name__ == "__main__":
     unittest.main()

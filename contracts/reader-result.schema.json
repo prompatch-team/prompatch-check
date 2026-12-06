@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "독자 엔진 결과 (연결 ⑥, 0.2)",
-  "description": "서버 → 화면. 추천 카드에만 보여 줘요. 점검 결과(고칠 것)에 섞지 않아요. 클릭 수·방문 수를 약속하지 않아요 (2026-12-04, 첫 판. 0.2: PromReader와 글 꼴 조립, 2026-12-05)",
+  "title": "독자 엔진 결과 (연결 ⑥, 0.3)",
+  "description": "서버 → 화면. 추천 카드에만 보여 줘요. 점검 결과(고칠 것)에 섞지 않아요. 클릭 수·방문 수를 약속하지 않아요 (2026-12-04, 첫 판. 0.2: PromReader와 글 꼴 조립, 2026-12-05. 0.3: 추천 제목 셋 click.titles, 2026-12-06)",
   "type": "object",
   "required": ["version", "readers", "reasons", "promreader", "search", "click", "read_to_end", "hypothesis", "to_check", "failed", "model"],
   "additionalProperties": false,
@@ -20,7 +20,7 @@
     "link": {"enum": ["ok", "broken", "unknown"]}
   },
   "properties": {
-    "version": {"const": "0.2"},
+    "version": {"enum": ["0.2", "0.3"], "description": "서버는 0.3으로 내요. 기기에 둔 0.2 추천(click.titles 없음)도 단계 다시 만들기의 keep으로 받아요"},
     "readers": {
       "type": "array", "maxItems": 3, "description": "읽을 사람 후보. 앞이 고른 것이에요. 가이드가 정해 준 사람이 있으면 맨 앞",
       "items": {"type": "object", "required": ["who", "situation", "when", "wants", "alternative", "source", "quote"], "additionalProperties": false,
@@ -47,6 +47,22 @@
       "type": "object", "required": ["title", "first_lines", "cover_photo"], "additionalProperties": false,
       "properties": {
         "title": {"$ref": "#/$defs/slot"}, "cover_photo": {"$ref": "#/$defs/slot"},
+        "titles": {
+          "type": "array", "maxItems": 3,
+          "description": "추천 제목 (0.3, 2026-12-06 밤 카티 결정). 세 개까지이고 블로거가 하나 골라요. 고르지 않으면 첫째예요 (title.text가 그 첫째예요). 코드 검사에 걸린 제목은 빠져서 셋보다 적을 수 있어요. 가이드가 제목을 정했으면 비어 있어요",
+          "items": {
+            "type": "object", "required": ["text", "marks"], "additionalProperties": false,
+            "properties": {
+              "text": {"type": "string", "minLength": 1, "maxLength": 200, "description": "제목. \"[예시]\" 표시는 붙이지 않아요. 고칠 자리는 marks로 알려요"},
+              "marks": {
+                "type": "array", "maxItems": 20,
+                "description": "블로거가 고칠 자리: 가이드에 없는 기간·횟수·숫자와 지어낸 느낌 말. 화면이 표시하고 \"실제와 다르면 고쳐 주세요\"를 붙여요. 위치는 text의 글자 위치이고 end는 포함하지 않아요",
+                "items": {"type": "object", "required": ["start", "end"], "additionalProperties": false,
+                          "properties": {"start": {"type": "integer", "minimum": 0}, "end": {"type": "integer", "minimum": 1}}}
+              }
+            }
+          }
+        },
         "first_lines": {
           "type": "object", "required": ["lines", "locked", "note"], "additionalProperties": false,
           "description": "검색 결과 미리보기에 보이는 첫 두 줄 (0.2, 2026-12-05). 협찬 줄은 코드가 맨 위에 넣어요(가이드 문구 그대로, 없거나 분명하지 않으면 고정 문구). AI는 남은 줄만 써요. 가이드가 첫 문단을 정했으면 잠겨요",
