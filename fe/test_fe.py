@@ -1605,6 +1605,7 @@ class WebShell(unittest.TestCase):
         self.assertIn("{ id: 'choose-draft', label: '초안 만들기', why: '가이드에 맞춘 초안을 AI로 만들어요.' }] });", pick)
         self.assertIn("const picked = await modal({ id: 'choose', title: '무엇을 할까요?', opener: 'check', cancelId: 'choose-cancel', choices: [", pick)
         self.assertNotIn("viewChoose", app)                                              # 고르는 화면은 없어요
+        self.assertIn("if (from !== 'input') show('input');", app)                        # 결과 화면에서 초안을 만들 때: 가이드를 읽는 안내는 처음 화면에
         self.assertNotIn("choose-page", app + css + read("style.css"))
         self.assertIn("S.chooseWhy = SOURCE ? await readPost() : S.draft.trim() ? '' : '내 글이 없어서 점검은 할 수 없어요. 글을 넣으면 켜져요.';", pick)
         self.assertIn("const view = { input: viewInput, busy: viewBusy, result: viewResult, draft: viewDraft }[S.view];", app)

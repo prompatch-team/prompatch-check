@@ -325,7 +325,7 @@ function viewInput() {
   guide.addEventListener('input', () => {              // 새 가이드는 형식을 다시 알아봐요. 보관함에서 고른 가이드를 고치면 새 캠페인이에요
     S.guide = guide.value;
     S.formPick = null;
-    if (S.campaign) { S.campaign = null; $('vault').replaceWith(WEBUI ? WEBUI.shelf() : VAULT.view(null)); $('vault-picked').replaceWith(VAULT.saveRow(null)); }
+    if (S.campaign) { S.campaign = null; $('vault').replaceWith(WEBUI ? WEBUI.shelfView() : VAULT.view(null)); $('vault-picked').replaceWith(VAULT.saveRow(null)); }
     if ($('draft-open') && !draftReady()) { S.draftStale = true; $('draft-open').replaceWith(staleLine()); }
   });
 
@@ -545,10 +545,13 @@ const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow,
 // 만든 초안은 초안 결과 화면에 보여요 (2026-12-05). 초안은 쌓인 말투 카드를 합친 한 장으로 써요
 async function makeDraft() {
   if (typeof Draft !== 'object' || !VAULT) return;
+  const from = S.view;                                // 입력 화면의 고르는 창, 또는 점검 결과의 "이 가이드로 초안 만들기"
   if (!draftReady()) {
     let read = false;
-    await VAULT.save(() => { read = true; });         // 가이드를 읽는 동안의 안내와 못 읽은 까닭은 처음 화면의 보관함 칸에 보여요
+    if (from !== 'input') show('input');              // 가이드를 읽는 동안의 안내와 못 읽은 까닭은 처음 화면의 보관함 칸에 보여요
+    await VAULT.save(() => { read = true; });
     if (!read) return;
+    if (from !== 'input') show(from);
   }
   if (!await confirmAi(AI_NOTICE_SEEN)) return;
   await stackVoice();

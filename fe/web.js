@@ -253,7 +253,8 @@ const PromPatchWeb = (() => {
   }
 
   return {
-    tabs, shelf, icon,
+    tabs, icon,
+    shelfView: shelf,          // 보관함 칸을 다시 그릴 때 (아래의 shelf(open)은 열림 값이라 이름을 갈랐어요. 전에는 같은 이름이라 칸 자리에 "true" 글자가 들어갔어요)
     tab: () => tab,
     shelf(open) { if (typeof open === 'boolean') shelfOpen = open; return shelfOpen; },      // app.js가 저장소에서 읽은 값을 넘겨요
     // 처음 화면 (app.js의 viewInput이 불러요)

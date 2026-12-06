@@ -1591,7 +1591,7 @@
     await settle();
     ok('초안 결과 화면의 "입력으로 돌아가기"는 적은 가이드와 글을 그대로 두고, 처음 화면의 "만든 초안 보기"로 다시 열 수 있음', keptFields && reopened);
     type($('guide'), S.guide + '\n지어낸 한 줄');
-    ok('가이드를 고치면 "만든 초안 보기" 대신 "가이드가 바뀌었어요" 한 줄이 보임', !$('draft-open') && $('draft-stale').textContent === '가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.');
+    ok('가이드를 고치면 "만든 초안 보기" 대신 "가이드가 바뀌었어요" 한 줄이 보이고 보관함 칸은 그대로 있음', !$('draft-open') && $('vault').tagName === 'SECTION' && $('draft-stale').textContent === '가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.');
     render();
     ok('화면을 다시 그려도 그 한 줄이 남음', !$('draft-open') && !!$('draft-stale'));
     $('clear-fields').click();
