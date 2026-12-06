@@ -6,7 +6,7 @@ AI API를 부르지 않아요. AI 자리에 가짜 응답을 넣어요. 가이�
 import unittest
 
 from ai import reader
-from ai.subengines.click import checks
+from ai.subengines.click import checks, prompt
 from ai.test_reader import GUIDE, Fake, answer, conds, run
 
 
@@ -30,7 +30,7 @@ class Click(unittest.TestCase):
 
     def test_three_titles_each_with_the_main_keyword_and_the_first_one_is_the_default(self):
         """추천 제목은 셋이고 첫째가 기본이에요 (2026-12-06 밤 카티 결정). 메인 키워드가 빠진 제목은 까닭을 붙여 다시 부르고, 그래도 빠지면 그 제목만 빼요."""
-        more = ["점심시간이 짧은 직장인의 시장 백반 맛집", "반찬이 매일 바뀌는 시장 백반 맛집"]
+        more = ["점심시간이 짧은 직장인의 시장 백반 맛집", "시장 백반 맛집, 반찬은 매일 바뀔까요?"]
         out = run(Fake(answer(more_titles=more)))["click"]
         self.assertEqual([t["text"] for t in out["titles"]], ["시장 백반 맛집에서 반찬 여섯 가지 점심", *more])
         self.assertEqual(out["title"]["text"], out["titles"][0]["text"])
@@ -39,7 +39,7 @@ class Click(unittest.TestCase):
         left = run(fake)["click"]["titles"]
         self.assertIn("title마다 메인 키워드 '시장 백반 맛집'을 글자 그대로 넣어 주세요", fake.calls[1]["messages"][0]["content"])
         self.assertEqual([t["text"] for t in left], ["시장 백반 맛집에서 반찬 여섯 가지 점심", more[1]])
-        same = run(Fake(answer(more_titles=["시장 백반 맛집에서 반찬 여섯 가지 점심", more[0], more[1], "시장 백반 맛집 넷째 제목"])))["click"]["titles"]
+        same = run(Fake(answer(more_titles=["시장 백반 맛집에서 반찬 여섯 가지 점심", more[1], more[0], "시장 백반 맛집 넷째 제목"])))["click"]["titles"]
         self.assertEqual(len(same), 2)                                                # 같은 제목은 한 번, AI가 더 줘도 앞의 셋만 봐요
         fixed = run(Fake(answer(more_titles=more)), guide=GUIDE + "\n제목 형식: [지역] 가게 이름 후기")["click"]
         self.assertEqual((fixed["titles"], fixed["title"]["locked"]), ([], True))        # 가이드가 제목을 정했으면 추천하지 않아요
@@ -92,6 +92,28 @@ class Click(unittest.TestCase):
         priced = run(Fake(answer(title="시장 백반 맛집, 9,000원 정식 3번 먹어 본 점심")))["click"]["titles"][0]
         self.assertEqual((priced["text"], [priced["text"][m["start"]:m["end"]] for m in priced["marks"]]),
                          ("시장 백반 맛집, ○○원 정식 3번 먹어 본 점심", ["3번"]))            # 값은 제품 사실이라 빈칸, 횟수는 고칠 자리
+
+    def test_one_of_the_three_titles_is_a_question_and_a_missing_one_is_only_asked_again(self):
+        """추천 제목 셋 가운데 하나는 질문·의문형이에요 (2026-12-06 밤 카티 결정): 가이드에 있는 사실을 물음으로 바꿔요.
+        없으면 까닭을 붙여 한 번 다시 부르고, 그래도 없으면 받은 제목을 그대로 써요 (못 넘은 기준으로 적지 않아요)."""
+        self.assertIn("more_titles의 마지막 제목은 질문형이야", prompt.RULE)
+        plain = ["점심시간이 짧은 직장인의 시장 백반 맛집", "반찬이 매일 바뀌는 시장 백반 맛집"]
+        asked = [plain[0], "시장 백반 맛집, 반찬 여섯 가지가 매일 바뀔까요?"]
+        fake = Fake(answer(more_titles=plain), answer(more_titles=asked))
+        out = run(fake)
+        self.assertIn("more_titles의 마지막 title은 질문형으로 써 주세요", fake.calls[1]["messages"][0]["content"])
+        self.assertEqual(([t["text"] for t in out["click"]["titles"]][-1], out["failed"]), (asked[1], None))
+        still = Fake(answer(more_titles=plain), answer(more_titles=plain))
+        out = run(still)
+        self.assertEqual((len(still.calls), len(out["click"]["titles"]), out["failed"], out["hypothesis"]["links"]["facts"]), (2, 3, None, "ok"))
+        ctx = reader.Ctx(conds("시장 백반 맛집"), {"guide_text": GUIDE})
+        self.assertEqual(checks.check_question(answer(), ctx), [])                      # 제목 하나뿐인 옛 답은 보지 않아요
+        self.assertEqual(checks.check_question(answer(more_titles=asked), ctx), [])
+        locked = reader.Ctx(conds("시장 백반 맛집"), {"guide_text": GUIDE + "\n제목 형식: [지역] 가게 이름 후기"})
+        self.assertEqual(checks.check_question(answer(more_titles=plain), locked), [])      # 가이드가 제목을 정했으면 묻지 않아요
+        # 질문형도 다른 제목과 같은 검사를 지나요: 메인 키워드가 없으면 빠지고, 가이드에 없는 숫자는 고칠 자리로 표시해요
+        out = run(Fake(answer(more_titles=[plain[0], "시장 백반 맛집, 10분이면 한 상이 나올까요?"])))["click"]["titles"]
+        self.assertEqual([out[-1]["text"][m["start"]:m["end"]] for m in out[-1]["marks"]], ["10분"])
 
     def test_a_picked_or_edited_title_is_checked_again_by_code(self):
         """둘째·셋째를 고르거나 제목을 직접 고치면 제목 쪽만 코드로 다시 봐요 (2026-12-06 밤 카티 결정): 메인 키워드, 막는 말, 가이드의 금지어."""

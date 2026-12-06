@@ -207,6 +207,20 @@ def check_keyword(data: dict, ctx: common.Ctx) -> list[str]:
     return list(dict.fromkeys(p for p in (title_problem(t, data, ctx) for t in titles_of(data)) if p))
 
 
+# 질문·의문형 (2026-12-06 밤 카티 결정): 추천 제목 셋 가운데 하나는 가이드에 있는 사실을 물음으로 바꾼 제목이에요.
+# 없으면 까닭을 붙여 한 번 다시 불러요. 그래도 없으면 받은 제목을 그대로 써요 (못 넘은 기준으로 세지 않아요: common.build가 이 까닭은 빼요).
+# 메인 키워드, 막는 말, 고칠 자리 표시는 다른 추천 제목과 같은 검사를 그대로 지나요
+ASK_QUESTION = "질문형"
+
+
+def check_question(data: dict, ctx: common.Ctx) -> list[str]:
+    """제목을 여럿 받았는데 물음표가 든 제목이 하나도 없을 때. 가이드가 제목을 정했거나 제목이 하나뿐인 답(옛 답)은 보지 않아요."""
+    titles = titles_of(data)
+    if ctx.locked["title"] or len(titles) < 2 or any("?" in t or "？" in t for t in titles):
+        return []
+    return [f"more_titles의 마지막 title은 {ASK_QUESTION}으로 써 주세요: 가이드에 있는 사실 하나를 물음으로 바꾸고 물음표로 끝내요"]
+
+
 def build(data: dict, ctx: common.Ctx) -> dict:
     """AI 답 → 결과의 click. 제목과 대표 사진은 common.slot이, 미리보기는 preview가 만들어요."""
     # 추천 제목 셋 (2026-12-06 밤): title은 그 가운데 첫째예요 (옛 화면과 초안 요청이 읽는 칸). 고칠 자리가 있으면 [예시]로 시작해요

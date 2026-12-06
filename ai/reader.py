@@ -282,6 +282,7 @@ def problems(data: dict, ctx: Ctx) -> list[str]:
             out.append(f"{FACT}quote에 가이드에 없는 문장을 댔어요. 가이드 글자 그대로 옮기거나 빈 문자열로 두세요")
             break
     out += click_checks.check_keyword(data, ctx)
+    out += click_checks.check_question(data, ctx)          # 질문형 제목 (2026-12-06 밤). 다시 부르기만 하고 못 넘은 기준으로 세지는 않아요 (build)
     return list(dict.fromkeys(out))
 
 
@@ -332,6 +333,7 @@ def slot(text: str, ctx: Ctx, lock: str | None, note: str | None = None, mark: b
 
 def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
     """AI 답 → reader-result. 걸린 값은 빼고, 숫자·지역은 비우고, 출처를 달아요. 단계의 조각은 그 서브 엔진이 만들어요."""
+    left = [p for p in left if click_checks.ASK_QUESTION not in p]      # 질문형 제목이 없는 것은 다시 부르기만 해요 (결과의 failed에 적지 않아요)
     readers = icp_checks.build(data, ctx)
     reasons = usp_checks.build(data, ctx)
     click = click_checks.build(data, ctx)
