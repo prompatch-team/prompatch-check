@@ -6,7 +6,8 @@ AI API를 부르지 않아요. AI 자리에 가짜 응답을 넣어요. 가이�
 import unittest
 
 from ai import reader
-from ai.test_reader import Fake, answer, conds, run
+from ai.subengines.click import checks
+from ai.test_reader import GUIDE, Fake, answer, conds, run
 
 
 class Click(unittest.TestCase):
@@ -26,6 +27,71 @@ class Click(unittest.TestCase):
         self.assertFalse(out["click"]["title"]["text"].startswith(reader.EXAMPLE))      # 키워드 속 "추천"은 평가가 아니에요
         out = run(Fake(answer(title="무선 청소기 추천 바람결 B2, 원룸에 제격")), conditions=cleaner, product_name="바람결 B2")
         self.assertTrue(out["click"]["title"]["text"].startswith(reader.EXAMPLE))
+
+    def test_three_titles_each_with_the_main_keyword_and_the_first_one_is_the_default(self):
+        """추천 제목은 셋이고 첫째가 기본이에요 (2026-12-06 밤 카티 결정). 메인 키워드가 빠진 제목은 까닭을 붙여 다시 부르고, 그래도 빠지면 그 제목만 빼요."""
+        more = ["점심시간이 짧은 직장인의 시장 백반 맛집", "반찬이 매일 바뀌는 시장 백반 맛집"]
+        out = run(Fake(answer(more_titles=more)))["click"]
+        self.assertEqual([t["text"] for t in out["titles"]], ["시장 백반 맛집에서 반찬 여섯 가지 점심", *more])
+        self.assertEqual(out["title"]["text"], out["titles"][0]["text"])
+        bad = answer(more_titles=["점심시간이 짧은 직장인의 백반집", more[1]])
+        fake = Fake(bad, bad)
+        left = run(fake)["click"]["titles"]
+        self.assertIn("title마다 메인 키워드 '시장 백반 맛집'을 글자 그대로 넣어 주세요", fake.calls[1]["messages"][0]["content"])
+        self.assertEqual([t["text"] for t in left], ["시장 백반 맛집에서 반찬 여섯 가지 점심", more[1]])
+        same = run(Fake(answer(more_titles=["시장 백반 맛집에서 반찬 여섯 가지 점심", more[0], more[1], "시장 백반 맛집 넷째 제목"])))["click"]["titles"]
+        self.assertEqual(len(same), 2)                                                # 같은 제목은 한 번, AI가 더 줘도 앞의 셋만 봐요
+        fixed = run(Fake(answer(more_titles=more)), guide=GUIDE + "\n제목 형식: [지역] 가게 이름 후기")["click"]
+        self.assertEqual((fixed["titles"], fixed["title"]["locked"]), ([], True))        # 가이드가 제목을 정했으면 추천하지 않아요
+
+    def test_title_keywords_follow_the_guide_and_the_main_keyword_is_enough_otherwise(self):
+        """가이드가 제목 키워드를 정했으면 가이드대로 (하나를 고르라고 했으면 하나, 아니면 모두). 제목 키워드 항목이 없으면 본문 키워드의 첫째가 메인이에요."""
+        ctx = lambda c, **req: reader.Ctx(c, {"guide_text": GUIDE, **req})
+        item = lambda kind, words, **p: {"id": "c1", "type": kind, "label": "키워드", "countable": True, "params": {"keywords": words, **p}}
+        doc = lambda *items: {"version": "0.4", "conditions": list(items)}
+        self.assertEqual(checks.title_musts(ctx(doc(item("title_keyword", ["시장 백반", "혼밥 점심"], pick="any")))), [["시장 백반", "혼밥 점심"]])
+        self.assertEqual(checks.title_musts(ctx(doc(item("title_keyword", ["시장 백반", "혼밥 점심"], pick="each")))), [["시장 백반"], ["혼밥 점심"]])
+        body = doc(item("keyword_count", ["시장 백반", "혼밥 점심"], pick="each", scope="body", min=3))
+        self.assertEqual(checks.title_musts(ctx(body)), [["시장 백반"]])                 # 본문 키워드뿐이면 첫째가 메인이에요
+        self.assertEqual(checks.title_musts(ctx(doc(), keywords=["혼밥 점심"])), [["혼밥 점심"]])   # 가이드에 없으면 블로거가 적은 첫 키워드
+        self.assertEqual(checks.title_musts(ctx(doc())), [])
+        self.assertIsNone(checks.title_problem("혼밥 점심으로 간 곳", {}, ctx(doc(item("title_keyword", ["시장 백반", "혼밥 점심"], pick="any")))))
+        self.assertIn("'시장 백반'", checks.title_problem("혼밥 점심으로 간 곳", {}, ctx(doc(item("title_keyword", ["시장 백반", "혼밥 점심"], pick="each")))))
+
+    def test_a_sub_keyword_that_is_not_in_the_guide_is_sent_back(self):
+        """서브 키워드는 가이드에 있는 말만 (2026-12-06 밤 카티 결정). AI가 서브 키워드라고 적은 말이 가이드에 없으면 다시 부르고, 그래도 있으면 그 제목을 빼요."""
+        made_up = answer(title="시장 백반 맛집, 가성비 한식 뷔페 점심", sub_keywords=["가성비 한식 뷔페"])
+        fake = Fake(made_up, made_up)
+        out = run(fake)["click"]
+        self.assertIn("'가성비 한식 뷔페'는 가이드에 없어요", fake.calls[1]["messages"][0]["content"])
+        self.assertEqual((out["titles"], out["title"]["text"]), ([], None))
+        fine = run(Fake(answer(title="시장 백반 맛집, 반찬 여섯 가지 점심", sub_keywords=["반찬 여섯 가지"])))["click"]["titles"]
+        self.assertEqual(len(fine), 1)                                                # 가이드에 있는 말은 서브 키워드로 써도 돼요
+
+    def test_body_change_words_are_blocked_and_felt_change_is_only_marked(self):
+        """병·치료·체중·재생·몸 기능·약과 견주는 말은 막고, 써 본 느낌과 생활의 변화는 고칠 자리로 표시만 해요 (2026-12-06 밤 카티 결정)."""
+        for bad in ("시장 백반 맛집 한 달 먹고 3kg 감량", "시장 백반 맛집, 약 대신 챙기는 점심", "시장 백반 맛집으로 혈당 수치가 내려간 점심",
+                    "시장 백반 맛집, 피부 재생에 좋은 반찬", "시장 백반 맛집으로 위염 예방", "시장 백반 맛집 먹고 체력이 좋아진 이야기"):
+            asked = Fake(answer(title=bad), answer(title=bad))
+            out = run(asked)["click"]
+            self.assertEqual((out["titles"], len(asked.calls)), ([], 2), bad)
+        felt = answer(title="시장 백반 맛집, 2주 다니고 달라진 점심시간", guesses=["달라진 점심시간"])
+        got = run(Fake(felt))["click"]
+        spots = [got["titles"][0]["text"][m["start"]:m["end"]] for m in got["titles"][0]["marks"]]
+        self.assertEqual(spots, ["2주", "달라진 점심시간"])
+        self.assertTrue(got["title"]["text"].startswith(reader.EXAMPLE))               # 고칠 자리가 있으면 첫 제목은 [예시]로 시작해요
+
+    def test_marks_cover_periods_counts_and_numbers_that_the_guide_does_not_have(self):
+        ctx = reader.Ctx(conds("시장 백반 맛집"), {"guide_text": GUIDE, "product_name": "노을빛백반 2호점"})
+        spots = lambda text, **data: [text[m["start"]:m["end"]] for m in checks.title_marks(text, data, ctx)]
+        self.assertEqual(spots("시장 백반 맛집, 두 번 가 보고 한 달 뒤 또 간 곳"), ["두 번", "한 달"])
+        self.assertEqual(spots("노을빛백반 2호점 시장 백반 맛집 3번째 방문"), ["3번"])      # 제품 이름 속 숫자는 가이드가 정한 말이에요
+        self.assertEqual(spots("시장 백반 맛집에서 반찬 여섯 가지 점심"), [])
+        self.assertEqual(spots("시장 백반 맛집, 든든했던 점심"), ["시장 백반 맛집, 든든했던 점심"])   # 자리를 못 짚은 경험 말은 제목 전체예요
+        self.assertEqual(spots("시장 백반 맛집, 속이 편했던 점심", guesses=["속이 편했던", "없는 말"]), ["속이 편했던"])
+        priced = run(Fake(answer(title="시장 백반 맛집, 9,000원 정식 3번 먹어 본 점심")))["click"]["titles"][0]
+        self.assertEqual((priced["text"], [priced["text"][m["start"]:m["end"]] for m in priced["marks"]]),
+                         ("시장 백반 맛집, ○○원 정식 3번 먹어 본 점심", ["3번"]))            # 값은 제품 사실이라 빈칸, 횟수는 고칠 자리
 
     def test_preview_uses_the_guide_sponsor_words_as_they_are(self):
         """가이드 협찬 문구가 분명하면 그 글자 그대로 한 줄, '체험단'만이면 고정 문구 + 가이드 문구로 두 줄을 다 써요 (초안과 같아요)."""
