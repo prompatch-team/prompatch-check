@@ -930,7 +930,7 @@ function aiReader(held = false) {
   const base = () => { const w = sentWords() || words(); return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) }; };
   return Object.assign(ask, { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, base),
     confirm: () => confirmAi(), words: readerWords, setWords: v => { S.extra.readerWords = v; }, named: () => !!productNow().trim(),
-    places: () => (S.view === 'result' ? recsNow() : null), names: () => Api.readerNames() });
+    places: () => (S.view === 'result' ? recsNow() : null), names: () => Api.readerNames(), open: held });
 }
 // 단계별 확인 시험 (2026-12-05): 시험 기간 이용 열쇠가 있을 때만. 참가 열쇠는 처음 한 번 동의를 묻고, 동의해야 단추가 생겨요.
 // 관리자 열쇠(팀원)는 묻지 않고 단추가 생기고, 다시 만들기 횟수 제한이 없고 기록도 남지 않아요 (서버가 정해요).
@@ -1186,12 +1186,13 @@ function needs() {
     button('다시 확인', 'quiet', apply, { id: 'recheck' }));
 }
 
-function conditionsList() {
+function conditionsList(formLine) {
   const d = S.doc;                                       // 지금 조건 (예시 모드의 결과는 처음 조건으로 미리 계산한 값이라 S.res.doc과 다를 수 있어요)
-  const formName = S.form ? FORMS[S.form] : '일반';
-  return h('details', { class: 'fold', id: 'conds-list' },
+  // 가이드 형식 줄과 바꾸기는 여기에 있어요 (2026-12-06. 전에는 결과 머리). 바꾸기를 누르면 이 칸을 펼친 채로 다시 그려요
+  return h('details', { class: 'fold', id: 'conds-list', open: S.picking },
     h('summary', { text: `가이드 항목 ${d.conditions.length}개` }),
-    h('p', { class: 'hint', text: `${formName} 가이드로 읽었어요. 항목이 아닌 줄은 빼고 다시 확인할 수 있어요.` }),
+    formLine,
+    h('p', { class: 'hint', text: '항목이 아닌 줄은 빼고 다시 확인할 수 있어요.' }),
     h('ol', { class: 'conds' }, d.conditions.map(c => h('li', { class: 'cond', 'data-id': c.id },
       h('span', { class: 'kind', text: c.params.unverified ? '자동 확인 어려움' : TYPE[c.type] || c.type }),
       h('strong', { text: c.params.unverified ? `${c.label}. ${c.params.question}` : c.label }),
@@ -1284,24 +1285,35 @@ function viewResult() {
   pickForm.value = S.form || 'general';
   const copyBtn = button('문구 복사', 'quiet', () => copyText(DISCLOSURE_EXAMPLE, copyBtn, '복사했어요'), { id: 'copy-disclosure' });
   const due = dueNow();
+  // 가이드 형식은 가이드의 칸 이름으로 알아봐요. 묻지 않고, 못 알아보면 일반 가이드로 읽어요
+  const formLine = [
+    h('p', { class: 'form-line', id: 'form-line' }, `${formName} 가이드로 읽었어요 · `,
+      button('바꾸기', 'link', () => { S.picking = !S.picking; render(); }, { id: 'change-form', 'aria-expanded': String(S.picking) })),
+    S.picking ? h('div', { class: 'form-pick' }, pickForm,
+      button('이 형식으로 다시 읽기', 'quiet', () => {
+        S.formPick = pickForm.value;
+        S.readGuide = null;                            // 같은 가이드라도 고른 형식으로 다시 읽어요
+        start();
+      }, { id: 'reread' })) : null];
+  // 낚시성 제목·썸네일과 유행 키워드는 판정하지 않고 안내 한 줄만 (2026-12-02 밤). 직접 볼 것 칸의 마지막 줄이에요 (2026-12-06. 칸이 없으면 그 자리에)
+  const bait = h('p', { class: 'hint', id: 'bait-line', text: '제목·대표 사진이 글 내용과 맞는지 직접 봐 주세요. 글과 상관없는 유행 키워드는 빼 주세요.' });
+  // 확장에서는 글을 네이버 화면에서 고치니까, 누르면 바로 다시 읽어 확인해요
+  const again = async () => {
+    S.error = null;
+    if (!SOURCE) return show('input', 'draft');
+    const why = await readPost();                    // 누른 지금 편집 중인 글을 다시 읽어요
+    return why ? fail(why, 'draft') : start();
+  };
+  const sums = [`고칠 것 ${notes.length}개`, `직접 볼 것 ${lookCount}개`, `잘 지킨 것 ${kept.length}개`];
 
   return [
     h('div', { class: 'result-head' },
       backButton(),
       due && Calendar.dday(due.day) ? h('p', { class: 'dday', id: 'dday' }, h('small', { text: '리뷰 마감까지' }), Calendar.dday(due.day)) : null,
-      h('h1', { id: 'summary', tabindex: '-1', text: `고칠 것 ${notes.length}개 · 직접 볼 것 ${lookCount}개 · 잘 지킨 것 ${kept.length}개` }),
-      // 가이드 형식은 가이드의 칸 이름으로 알아봐요. 묻지 않고, 못 알아보면 일반 가이드로 읽어요
-      h('p', { class: 'form-line', id: 'form-line' }, `${formName} 가이드로 읽었어요 · `,
-        button('바꾸기', 'link', () => { S.picking = !S.picking; render(); }, { id: 'change-form', 'aria-expanded': String(S.picking) })),
+      h('h1', { id: 'summary', tabindex: '-1' }, sums.map((t, i) => [i ? h('span', { class: 'sep', text: ' · ' }) : null, h('span', { class: 'sum', text: t })])),
       pasted && h('p', { class: 'form-line', id: 'paste-line', text: pasted }),
       // 마감일을 읽었을 때만 보여요. 일정 제목에는 캠페인 이름과 "리뷰 마감"만 들어가요
-      due && h('p', { class: 'form-line', id: 'due-line' }, `리뷰 마감 ${Calendar.say(due.day)} · `, Calendar.buttons(due.name, due.day)),
-      S.picking ? h('div', { class: 'form-pick' }, pickForm,
-        button('이 형식으로 다시 읽기', 'quiet', () => {
-          S.formPick = pickForm.value;
-          S.readGuide = null;                            // 같은 가이드라도 고른 형식으로 다시 읽어요
-          start();
-        }, { id: 'reread' })) : null),
+      due && h('p', { class: 'form-line', id: 'due-line' }, `리뷰 마감 ${Calendar.say(due.day)} · `, Calendar.buttons(due.name, due.day))),
     !exact && h('p', { class: 'banner', id: 'mock-banner', text:
       '예시 모드라서 미리 계산해 둔 결과예요. 붙여 넣은 글과 고친 숫자는 서버에 연결하면 반영돼요.' }),
     S.aiState === 'reading' && h('p', { class: 'banner reading', id: 'ai-status', role: 'status',
@@ -1337,16 +1349,16 @@ function viewResult() {
           h('summary', { id: 'look-title', text: `직접 볼 것 ${lookCount}개` }),
           h('p', { class: 'hint', text: '사진 내용처럼 자동으로 세기 어려운 것이에요.' }),
           h('ol', { class: 'notes', id: 'look' }, byBasis(look.map(([kind, r]) => ({ kind, r, n: null })), list => grouped(list, 'look'),
-            unread.length ? unreadCard(unread, doc) : null))) : null,
-        // 낚시성 제목·썸네일과 유행 키워드는 판정하지 않고 안내 한 줄만 (2026-12-02 밤)
-        h('p', { class: 'hint', id: 'bait-line', text: '제목·대표 사진이 글 내용과 맞는지 직접 봐 주세요. 글과 상관없는 유행 키워드는 빼 주세요.' }),
+            unread.length ? unreadCard(unread, doc) : null)), bait) : bait,
         h('section', { class: 'side-group recommend', id: 'recommend', 'aria-labelledby': 'recommend-title' },
           h('h2', { id: 'recommend-title', text: '추천' }),
           adviceGroups(advice, openTip, applySuggest, aiTitle())),
         kept.length ? h('details', { class: 'fold side-fold', id: 'kept-list' },
           h('summary', { text: `잘 지킨 것 ${kept.length}개` }),
           h('ol', { class: 'rows', id: 'kept' }, byBasis(kept.map(([kind, r]) => ({ kind, r })),
-            list => list.map(e => card(e.kind, e.r, { cls: 'row' }))))) : null)),
+            list => list.map(e => card(e.kind, e.r, { cls: 'row' }))))) : null,
+        // 고친 뒤 맨 아래까지 내리지 않아도 되게 오른쪽 칸 끝에도 둬요 (2026-12-06)
+        button(SOURCE ? '다시 확인' : '글 고치고 다시 확인', 'quiet', again, { id: 'edit-side' }))),
     pickBar(),
     h('div', { class: 'lists' },
       looseTips(loose, openTip),
@@ -1357,7 +1369,7 @@ function viewResult() {
         h('p', { class: 'hint', text: '등록 기간처럼 글만 봐서는 알 수 없는 것이에요. 위 개수에는 넣지 않았어요.' }),
         h('ul', { class: 'rows', id: 'outside' }, outside.map(r => h('li', { class: 'row plain' },
           h('strong', { class: 'label', text: r.label }), h('span', { class: 'line', text: r.note }))))) : null,
-      conditionsList(),
+      conditionsList(formLine),
       h('details', { class: 'fold', id: 'disclosure' },
         h('summary', { text: '협찬 문구 예시' }),
         h('p', { class: 'example-text', id: 'disclosure-example', text: DISCLOSURE_EXAMPLE }),
@@ -1365,13 +1377,7 @@ function viewResult() {
         copyBtn),
       keywordLinks(doc)),
     h('div', { class: 'go end' },
-      // 확장에서는 글을 네이버 화면에서 고치니까, 누르면 바로 다시 읽어 확인해요
-      button(SOURCE ? '다시 확인' : '글 고치고 다시 확인', 'primary', async () => {
-        S.error = null;
-        if (!SOURCE) return show('input', 'draft');
-        const why = await readPost();                    // 누른 지금 편집 중인 글을 다시 읽어요
-        return why ? fail(why, 'draft') : start();
-      }, { id: 'edit' }),
+      button(SOURCE ? '다시 확인' : '글 고치고 다시 확인', 'primary', again, { id: 'edit' }),
       // 이 가이드로 초안 만들기 (2026-12-05): 확인 창을 지나면 초안 결과 화면으로 가요
       button('이 가이드로 초안 만들기', 'quiet', makeDraft, { id: 'draft-go-result' }),
       button('새로 확인하기', 'quiet', () => {

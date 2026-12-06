@@ -43,7 +43,7 @@
 | `selftest.js`, `test_fe.py` | 화면 자체 시험과 확인 |
 | `privacy.html`, `404.html` | 개인정보 안내(초안), 없는 주소 화면 |
 | `fonts/` | Pretendard 글꼴(KS X 1001 글자만 담은 판)과 라이선스 `OFL-Pretendard.txt` (SIL OFL 1.1) |
-| `assets/promreader/` | PromReader 캐릭터 그림 16장 (192px PNG, 네 글자 이름). AI 생성 이미지예요 (도구 이름: TODO(카티), `docs/features/reader-engine.md`). 서버(`be/server.py`)와 확장(`extension/make.py`)의 파일 목록에도 있어요 |
+| `assets/promreader/` | PromReader 캐릭터 그림 16장 (192px PNG, 네 글자 이름). AI 생성 이미지예요 (`docs/features/reader-engine.md`). 서버(`be/server.py`)와 확장(`extension/make.py`)의 파일 목록에도 있어요 |
 | `favicon*`, `og-image.png` | `python tools/make_logo.py --png`로 만들어요. 로고 원본은 `docs/brand/` |
 
 ## 지키는 것
