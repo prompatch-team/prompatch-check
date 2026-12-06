@@ -133,7 +133,8 @@ class DeviceStorage(unittest.TestCase):
             self.assertNotIn(word, store, word)
 
     def test_vault_keeps_the_guide_only_and_never_the_post(self):
-        """캠페인 보관함은 store.js만 쓰고, 내 글을 받지도 저장하지도 않아요. 화면 상태(S)를 직접 만지지 않아요."""
+        """캠페인 보관함은 store.js만 쓰고, 내 글을 받지도 저장하지도 않아요. 화면 상태(S)를 직접 만지지 않아요.
+        우리가 만든 초안과 그 아래의 메모는 캠페인에 같이 둬요 (2026-12-06 카티 결정). 보관함 코드에서는 made라고 불러요."""
         code = re.sub(r"//.*", "", read("vault.js"))
         self.assertEqual(re.findall(r"chrome\.[\w.]+", code), [])
         self.assertEqual(sorted(set(re.findall(r"Store\.(\w+)", code))), ["get", "set", "web"])
@@ -1136,8 +1137,8 @@ class DraftBox(unittest.TestCase):
         shown = read("draft.js")
         self.assertNotIn("aiTextOf", shown)                                                    # 표시 줄을 끼워 넣던 코드는 없어요
         self.assertIn("tools.copy(textOf(d), btn, '복사했어요');", shown)                      # 초안 글 그대로 복사해요
-        self.assertIn("const [topCopy, ...topSaid] = d ? copier('-top') : [];", shown)        # 복사 단추는 초안 위에도 있어요 (2026-12-06)
-        self.assertIn("said.textContent = AI_COPIED;", shown)                                  # 복사하면 안내를 띄워요
+        self.assertIn("const [topCopy, ...topSaid] = d ? copier() : [];", shown)        # 복사 단추는 초안 위에 하나예요 (2026-12-06)
+        self.assertIn("copied.textContent = AI_COPIED;", shown)                                  # 복사하면 안내를 띄워요
         self.assertIn("d ? h('p', { class: 'ai-mark', id: 'draft-ai-mark', text: AI_MARK }) : null),", shown)      # 화면의 표시는 그대로 (2026-12-06: 초안 제목 옆)
         code = read("draft.js")
         self.assertIn("이 기능은 생성형 AI(Claude)로 초안을 만들어요.", code)                 # 처음 누를 때 먼저 알리는 문구
@@ -1165,7 +1166,7 @@ class DraftBox(unittest.TestCase):
         self.assertIn("modal({ id: 'ban-warn', title: BAN_WARN, lines: [banReason(doc), BAN_WARN_MORE], opener, ok: { label: '알겠습니다', id: 'ban-warn-ok' } })", chain)
         self.assertLess(chain.index("if (banned(doc)) {"), chain.index("} else if (!banOk) {"))     # 금지 캠페인에는 확인 칸 대신 경고
         self.assertIn("banAck = true;", chain)
-        self.assertIn("banOk = false; banAck = false; nameOk = false; if (all)", code)       # forget(): 캠페인마다 다시 물어요
+        self.assertIn("banOk = false; banAck = false; nameOk = false; },", code)       # forget(): 캠페인마다 다시 물어요
         for kept_nowhere in ("store.js", "vault.js"):
             self.assertNotIn("banAck", read(kept_nowhere))                                # 저장하지 않아요
         self.assertNotIn("뼈대와 점검만 드려요", code)                                    # 이제 막지 않아요
@@ -1361,6 +1362,12 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("items[id] = { ...c, aiPrints: [print, ...(c.aiPrints || [])].slice(0, PRINTS) };", code)      # 캠페인에 두니 같이 지워져요
         self.assertIn("draft: draftAndPrint,", app)
         self.assertIn("await VAULT.addPrint(S.campaign, Style.sketch(", app)
+        # 마지막 초안과 메모 (2026-12-06 카티 결정): 그 캠페인에 같이 둬요. 캠페인을 지우면 같이 지워지고, 그릴 수 없는 모양은 두지도 돌려주지도 않아요
+        self.assertIn("items[id] = { ...c, made: madeOf({ made: { result, memo } }) };", code)
+        self.assertIn("if (!c || !madeOk(result)) return;", code)
+        self.assertIn("...(madeOf(c) ? { made: madeOf(c) } : {}) };", code)                               # 가져오기도 그릴 수 있는 모양만
+        self.assertIn("keep: (draft, memo) => { if (VAULT && S.campaign) VAULT.keepMade(S.campaign, draft, memo).catch(() => {}); },", app)
+        self.assertIn("if (S.campaign === id && typeof Draft === 'object') Draft.forget();", app)
         self.assertIn("NEAR: 0.5,                         // 우리 기준", read("style.js"))
 
     def test_stacked_cards_dedupe_cap_and_merge(self):
@@ -1419,22 +1426,26 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertLess(make.index("if (!await confirmAi(AI_NOTICE_SEEN)) return;"), make.index("await Draft.make("))      # 확인 창과 안내를 지나기 전에는 AI를 부르지 않아요
         self.assertIn("if (notice && !notice.seen()) {", code)
         self.assertIn("가이드 항목과 말투 카드가 AI 서비스(Anthropic)로 가요.", code)
-        self.assertIn("AI 말투 초안을 만들면 가이드 항목과 말투 카드가 AI 서비스(Anthropic)로 전송돼요. 내 글은 보내지 않아요.", code)
-        # 경험 메모 칸 (2026-12-02 저녁): 접혀 있다가 누르면 펼쳐져요. 적었을 때만 메모도 간다고 말해요
-        self.assertIn("const box = h('details', { class: 'fold draft-memo', id: 'draft-memo', open: memoOpen },", code)
-        self.assertIn("let memo = '', memoOpen = false;", code)
-        self.assertIn("'AI 말투 초안을 만들면 가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 전송돼요. 내 글은 보내지 않아요.'", code)
-        self.assertIn("hasMemo() ? '가이드 항목과 말투 카드, 적은 메모가 AI 서비스(Anthropic)로 가요.'", code)
-        self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...reader })", code)      # 확인한 제품 이름도 실어요 (#142)
+        # 경험 메모로 다듬기 (2026-12-06 카티 결정): 메모는 초안 아래에서만 받고, "메모로 다듬기"를 누를 때만 지난 초안과 같이 가요. 처음 만들 때는 보내지 않아요
+        self.assertIn("notice.memo ? '가이드 항목과 말투 카드, 이 초안과 메모가 AI 서비스(Anthropic)로 가요.'", code)
+        self.assertIn("const MEMO_SENT = '누를 때만 이 초안과 메모가 AI 서비스(Anthropic)로 가요.';", code)
+        self.assertIn("requestOf(card, { ...productPart(tools.product()), ...reader })", code)      # 확인한 제품 이름도 실어요 (#142). 메모는 없어요
+        self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()), previous: { title: d0.title, blocks: d0.blocks } })", code)
+        self.assertIn("if (tools.ask && !await tools.ask()) return;", code)                              # 다듬기 전에도 확인 창을 지나요 (금지 경고 등)
+        self.assertIn("ask: () => confirmAi({ ...AI_NOTICE_SEEN, memo: true }),", read("app.js"))
+        for gone in ("더 다듬기", "draft-polish", "polished", "fix: d0.fix", "memoOpen"):
+            self.assertNotIn(gone, code, gone)
+        self.assertEqual(code.count("button('복사', 'quiet',"), 1)                                       # 복사 단추는 초안 위에 하나
+        self.assertNotIn("memoBox", read("app.js") + read("web.js"))                                    # 입력 화면에는 메모 칸이 없어요
         self.assertIn("const reader = readerPart(tools);", code)
         app = read("app.js")                                                  # 받은 글 방향 추천은 추천 제목 요청에도 같은 모양으로 실어요 (#162)
         self.assertIn("...(readerForDraft() ? { reader: readerForDraft() } : {}) });", app)
-        self.assertIn("...(readerOk(c.reader) ? { reader: c.reader } : {}) };", read("vault.js"))      # 가져오기는 그릴 수 있는 모양만
+        self.assertIn("...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}) };", read("vault.js"))      # 가져오기는 그릴 수 있는 모양만
         self.assertIn("(r.version === '0.1' || r.version === '0.2')", read("vault.js"))      # 옛 추천(0.1)은 PromReader 줄 없이 그려요 (2026-12-05)
         self.assertNotRegex(read("results.js"), "'(가설|성립|임시|못 세움|추정)")                     # 안에서 쓰는 이름은 화면 글자에 없어요
-        self.assertIn("forget(all = false) { made = null; error = ''; busy = ''; banOk = false; banAck = false; nameOk = false; if (all) { memo = ''; memoOpen = false; } }", code)      # 가이드를 읽어 보관함에 넣어도 메모는 남아요
-        self.assertIn("if (typeof Draft === 'object') Draft.forget(true);", read("web.js"))      # 칸 비우기는 메모도 비워요
-        self.assertIn("경험 메모를 적었으면 그 메모도", read("privacy.html"))
+        self.assertIn("forget() { made = null; error = ''; busy = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; },", code)      # 다른 캠페인으로 가면 화면의 초안과 메모를 잊어요
+        self.assertIn("if (typeof Draft === 'object') Draft.forget();", read("web.js"))
+        self.assertIn("\"메모로 다듬기\"를 누르면", read("privacy.html"))
         voice = read("voice.js")
         self.assertIn("(협찬 글에는 안 써요)", voice)                              # 내돈내산 같은 제목 습관은 모아도 협찬 글에 안 써요
         self.assertIn("const card = Style.card([body], [String(title || '').trim()]);", voice)
@@ -1445,7 +1456,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("if (d.examples) still.textContent = examplesLeft(d.examples);", code)
         app = read("app.js")
         self.assertIn("const AI_NOTICE_SEEN = { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } };", app)
-        self.assertIn("if (typeof Draft === 'object') Draft.forget();", app)                            # 다른 캠페인을 열면 초안을 잊어요
+        self.assertIn("if (typeof Draft === 'object') { Draft.forget(); Draft.restore(VAULT && VAULT.made(c.id)); }", app)      # 다른 캠페인을 열면 그 캠페인에 둔 초안을 보여 줘요
         self.assertNotIn("PLAN", app)
         api = read("api.js")
         self.assertIn("return post('draft', { conditions: doc, request }, 60000);", api)
@@ -1459,10 +1470,12 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("VOICES_KEY = 'pp.voices'", code)
         self.assertIn("STYLE_KEY = 'pp.style'", code)
         page = read("privacy.html")
-        for line in ("카드를 만들려고 따로 보내는 것은 없어요.", "내 글이 아니면 지워 주세요.", "만든 초안은 저장하지 않아요.",
+        for line in ("카드를 만들려고 따로 보내는 것은 없어요.", "내 글이 아니면 지워 주세요.",
+                     "마지막으로 만든 초안과 그 아래에 적은 경험 메모는 그 캠페인과 같이 이 기기 안에만 둬요.",
+                     "캠페인을 지우면 같이 지워지고, 마감일이 14일 지나 캠페인이 지워질 때도 같이 지워져요. 우리 서버에는 저장하지 않아요.",
                      "다 쓴 뒤 보관함의 캠페인과 말투 카드를 하나씩 지울 수 있어요.", '크롬 확장에서 "파일로 내보내기"를 누르면',
                      "다른 사람의 글 화면에서는 버튼이 꺼져 있어요. 이렇게 읽은 글은 이 기기 밖으로 나가지 않아요.",
-                     "만든 초안에서 뽑은 짧은 지문(글로 되돌릴 수 없는 숫자)만 그 캠페인과 같이 이 기기 안에 두고, 캠페인과 같이 지워요."):
+                     "만든 초안에서 뽑은 짧은 지문(글로 되돌릴 수 없는 숫자)도 그 캠페인과 같이 두고 같이 지워요."):
             self.assertIn(line, page, line)
 
 
@@ -1595,7 +1608,8 @@ class WebShell(unittest.TestCase):
         self.assertIn("const backButton = () => button('입력으로 돌아가기', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' });", app)
         self.assertIn("onclick: choose }, icon('check')", web)
         self.assertIn("button('점검하기', 'primary', choose, { id: 'check' })", app)          # 확장 패널도 같아요
-        self.assertIn("p.memo,\n      p.draftBox,\n      p.voice];", web.replace("\r\n", "\n"))     # 점검하기 아래: 메모, "만든 초안 보기", 쌓인 말투 카드
+        self.assertIn("p.draftBox,\n      p.voice];", web.replace("\r\n", "\n"))     # 점검하기 아래: "만든 초안 보기", 쌓인 말투 카드
+        self.assertNotIn("p.memo", web)                                                # 경험 메모는 초안 아래에서만 받아요 (2026-12-06)
 
     def test_one_dialog_helper(self):
         """2026-12-05 카티 결정: 확인은 모두 가운데 뜨는 같은 창이에요. 브라우저의 <dialog>와 showModal()로, 글은 textContent로만 넣어요.

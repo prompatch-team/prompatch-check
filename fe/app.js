@@ -185,7 +185,8 @@ function campHead() {
 function openSaved(c) {
   Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), gone: new Set(c.gone || []), formPick: null, error: null,
     draftStale: false });
-  if (typeof Draft === 'object') Draft.forget();         // 다른 캠페인의 초안을 보여 주지 않아요
+  // 다른 캠페인의 초안은 보여 주지 않고, 이 캠페인에 둔 마지막 초안과 메모를 다시 보여 줘요 (2026-12-06)
+  if (typeof Draft === 'object') { Draft.forget(); Draft.restore(VAULT && VAULT.made(c.id)); }
   // 생성형 AI 금지 칸(ai_ban)이 없는 옛 저장 캠페인은 화면이 채우지 않아요 (2026-12-04). AI 초안·제목을 청할 때 서버가 가이드 글로 판단해요 (askAi)
   const doc = c.doc;
   Object.assign(S, { original: clone(doc), doc: withEdits(doc), dropped: [], form: shownForm(c.form), readGuide: c.guide,
@@ -196,6 +197,7 @@ function openSaved(c) {
 }
 // 지운 캠페인이 지금 올려 둔 것이면 처음 화면을 비워요
 function forgetSaved(id) {
+  if (S.campaign === id && typeof Draft === 'object') Draft.forget();      // 그 캠페인의 초안과 메모도 화면에서 지워요
   if (S.campaign === id) Object.assign(S, { guide: '', campaign: null, doc: null, original: null, readGuide: null, res: null, last: null,
     changed: null, judged: null, edits: {}, gone: new Set(), aiState: 'idle', aiMsg: '', draftStale: false, reader: null });
   show('input', 'page-title');
@@ -355,16 +357,15 @@ function viewInput() {
     h('p', { class: 'sheet-help', id: `${id}-help`, text: help }),
     input, after);
 
-  // 점검하기 아래: 경험 메모(초안에만 써요, 접힘), "만든 초안 보기", 쌓인 말투 카드(접힘). 웹의 새 틀과 아래의 다이어리 화면이 같은 것을 써요.
+  // 점검하기 아래: "만든 초안 보기", 쌓인 말투 카드(접힘). 웹의 새 틀과 아래의 다이어리 화면이 같은 것을 써요. 경험 메모는 초안 아래에서만 받아요 (2026-12-06).
   // 초안은 초안 결과 화면에 있어요 (2026-12-05). 여기는 그 화면으로 가는 단추만 둬요. 가이드를 고쳤으면 그 자리에 "가이드가 바뀌었어요" 한 줄을 둬요
-  const memo = typeof Draft === 'object' ? Draft.memoBox() : null;
   const draftBox = typeof Draft === 'object' && VAULT && draftReady() && Draft.has()
     ? button('만든 초안 보기', 'quiet', () => show('draft', 'draft-page-title'), { id: 'draft-open' })
     : (S.draftStale && S.guide.trim() ? staleLine() : null);
   // 웹: 새 틀이 자리를 잡아요 (같은 칸과 조각을 넘겨요). 아래는 확장 패널의 화면이에요
   // 보관함 칸을 열고 닫으면 이 브라우저에 기억해요 (저장이 안 되면 기억하지 않고, 다음에는 열린 채로 시작해요)
   const keepShelf = open => { if (typeof Store === 'object') Store.set({ [SHELF_KEY]: open }).catch(() => {}); };
-  if (WEBUI) return WEBUI.input({ guide, draft, read, draftErr, title, onboard: onboard(), memo, voice: VOICE && VOICE.view(), draftBox,
+  if (WEBUI) return WEBUI.input({ guide, draft, read, draftErr, title, onboard: onboard(), voice: VOICE && VOICE.view(), draftBox,
     ext: getExtension(), keepShelf });
 
   // 다이어리 화면: 왼쪽은 캠페인 인덱스 탭(보관함), 오른쪽은 종이 한 장 (2026-11-29 시안 나)
@@ -386,8 +387,7 @@ function viewInput() {
         : sheet('draft', '내 글 (있으면)', '블로그 에디터에서 쓴 글이에요. 없어도 초안은 만들 수 있어요', [titleField, draft], read, draftErr)),
     h('div', { class: 'go' },
       button('점검하기', 'primary', choose, { id: 'check' })),
-    // 경험 메모, "만든 초안 보기", 쌓인 말투 카드는 점검하기 아래에 둬요
-    memo,
+    // "만든 초안 보기", 쌓인 말투 카드는 점검하기 아래에 둬요
     draftBox,
     VOICE && VOICE.view(),
     // 사용 가이드를 가려서 다시 보기 단추도 가려요 (12/5 카티 결정)
@@ -523,7 +523,8 @@ async function stackVoice() {
 const draftReady = () => !!S.doc && (!!S.campaign || (!!S.readGuide && S.readGuide === currentGuide()));
 const staleLine = () => h('p', { class: 'hint draft-stale', id: 'draft-stale', role: 'status', text: '가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.' });
 const AI_NOTICE_SEEN = { seen: () => S.aiNotice, see: async () => { S.aiNotice = true; if (typeof Store === 'object') await Store.set({ [AI_NOTICE_KEY]: true }); } };
-// 만든 초안(다듬은 것도)은 지문만 그 캠페인에 둬요 (2026-12-05). 이 초안을 거의 그대로 점검하면 말투 카드를 쌓지 않아요 (voice.js). 초안 글은 저장하지 않아요
+// 만든 초안(다듬은 것도)의 지문을 그 캠페인에 둬요 (2026-12-05). 이 초안을 거의 그대로 점검하면 말투 카드를 쌓지 않아요 (voice.js).
+// 마지막 초안과 메모도 그 캠페인에 둬요 (2026-12-06. draftTools의 keep). 우리 서버에는 저장하지 않아요
 async function draftAndPrint(request) {
   const d = await askAi(Api.draft, request);
   if (VAULT && S.campaign && d && typeof Style === 'object') {
@@ -534,6 +535,9 @@ async function draftAndPrint(request) {
 // retry (2026-12-06): 초안을 못 만들었을 때 "다시 만들기". 확인 창은 이 캠페인에서 아직 안 본 것만 떠요 (서버가 금지로 새로 알려 준 캠페인의 경고 등)
 const draftTools = () => ({ copy: copyText, draft: draftAndPrint, event: name => Api.event(name), product: productNow,
   reader: readerForDraft, redraw: () => { if (S.view === 'draft') render(); },
+  // keep: 저장이 안 돼도 화면의 초안은 그대로예요. ask: 메모로 다듬기 전의 확인 창 (이 초안과 메모도 간다고 알려요)
+  keep: (draft, memo) => { if (VAULT && S.campaign) VAULT.keepMade(S.campaign, draft, memo).catch(() => {}); },
+  ask: () => confirmAi({ ...AI_NOTICE_SEEN, memo: true }),
   retry: async () => { if (await confirmAi(AI_NOTICE_SEEN)) await Draft.make(VOICE && VOICE.get(), draftTools()); } });
 // 확인 창 묶음 (Draft.confirm): 초안·추천 제목·글 방향 추천이 같이 써요
 const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow, setProduct }, notice);

@@ -3,7 +3,8 @@
 // 지키는 선 (extension/README.md):
 // - 저장하는 것: 캠페인 이름, 가이드 글, 가이드에서 읽은 항목, 마감일, 지난 결과의 항목별 상태(잘 지킴·고칠 것·직접 볼 것), 확인한 제품 이름(#142),
 //   받은 글 방향 추천(#162. 독자 엔진을 켰을 때만. 캠페인과 같이 지워지고 내보내져요),
-//   우리가 만든 초안의 지문(2026-12-05. Style.sketch의 숫자 모음뿐이고 글로 되돌릴 수 없어요. 그 글로 말투 카드를 쌓지 않으려고요).
+//   우리가 만든 초안의 지문(2026-12-05. Style.sketch의 숫자 모음뿐이고 글로 되돌릴 수 없어요. 그 글로 말투 카드를 쌓지 않으려고요),
+//   마지막으로 만든 초안 하나와 그 아래에 적은 경험 메모(2026-12-06 카티 결정. 다른 화면에 갔다 와도, 캠페인을 다시 열어도 보이게요. 캠페인과 같이 지워지고 내보내져요).
 // - 저장하지 않는 것: 내 글(제목·본문). 이 파일은 내 글을 받지도 않아요.
 // - 우리 서버에는 저장하지 않아요. 서버는 지금처럼 요청 때만 받아요.
 // - 마감일이 지나고 KEEP_AFTER_DEADLINE일 뒤에 스스로 지워요. 캠페인마다 지우기 버튼이 있어요.
@@ -86,7 +87,7 @@ const PromPatchVault = (() => {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    fileNote = '파일로 내보냈어요. 가이드가 들어 있으니 다른 사람에게 보내지 마세요.';
+    fileNote = '파일로 내보냈어요. 가이드와 만든 초안, 메모가 들어 있어요. 다른 사람에게 보내지 마세요.';
     render();
   }
   // 글 방향 추천(#162)은 화면이 그릴 수 있는 모양일 때만 가져와요
@@ -101,7 +102,7 @@ const PromPatchVault = (() => {
       guide: c.guide, doc: c.doc, form: typeof c.form === 'string' ? c.form : null, full: !!c.full,
       edits: c.edits && typeof c.edits === 'object' ? c.edits : {}, gone: Array.isArray(c.gone) ? c.gone.filter(g => typeof g === 'string') : [],
       last: c.last && typeof c.last === 'object' ? c.last : null, ...(typeof c.product === 'string' ? { product: c.product.slice(0, 60) } : {}),
-      ...(readerOk(c.reader) ? { reader: c.reader } : {}) };
+      ...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}) };
   }
   // 가져오기: 같은 캠페인은 파일의 것으로 바꾸고, 지울 날이 지난 것은 바로 지워요
   async function importFile(file) {
@@ -161,6 +162,23 @@ const PromPatchVault = (() => {
     await save();
   }
 
+  // 마지막으로 만든 초안과 경험 메모를 그 캠페인에 둬요 (2026-12-06 카티 결정). 기기 안에만 있고 캠페인과 같이 지워져요 (지우기, 마감 뒤 자동 삭제, 모두 지우기)
+  // 화면이 그릴 수 있는 모양일 때만 두고 돌려줘요. 모양이 다르면(옛 판, 손댄 파일) 말없이 버려요
+  const MEMO_MAX = 1000;              // 초안 요청의 memo 한도와 같아요
+  const said = list => list == null || (Array.isArray(list) && list.every(x => x && typeof x.label === 'string' && typeof x.note === 'string'));
+  const madeOk = d => !!d && typeof d.title === 'string' && Number.isInteger(d.examples) && !!d.progress && typeof d.progress === 'object'
+    && Array.isArray(d.blocks) && d.blocks.length > 0 && d.blocks.every(b => b && typeof b.kind === 'string' && typeof b.text === 'string'
+      && Array.isArray(b.parts) && b.parts.every(p => p && typeof p.text === 'string' && (p.from == null || Array.isArray(p.from))))
+    && said(d.left) && said(d.advice) && (d.advice || []).every(a => a.suggest == null || (typeof a.suggest.text === 'string' && typeof a.suggest.field === 'string'));
+  const madeOf = c => (c && c.made && madeOk(c.made.result)
+    ? { result: c.made.result, memo: typeof c.made.memo === 'string' ? Array.from(c.made.memo).slice(0, MEMO_MAX).join('') : '' } : null);
+  async function keepMade(id, result, memo) {
+    const c = items[id];
+    if (!c || !madeOk(result)) return;
+    items[id] = { ...c, made: madeOf({ made: { result, memo } }) };
+    await save();
+  }
+
   async function remove(id) {
     delete items[id];
     await save();
@@ -192,11 +210,12 @@ const PromPatchVault = (() => {
 
   // 가이드를 어디에 얼마나 두는지 한 줄 (보관함 아래에 늘 보여 줘요)
   const keepNote = () => (Store.web
-    ? `가이드는 이 브라우저 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요. 공용 컴퓨터라면 다 쓰고 지워 주세요.`
-    : `가이드는 이 컴퓨터의 확장 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요.`);
+    ? `가이드와 만든 초안은 이 브라우저 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요. 공용 컴퓨터라면 다 쓰고 지워 주세요.`
+    : `가이드와 만든 초안은 이 컴퓨터의 확장 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요.`);
 
   return {
-    load, keep, wipe, tools, keepNote, addPrint,
+    load, keep, wipe, tools, keepNote, addPrint, keepMade,
+    made: id => madeOf(items[id]),      // 그 캠페인에 둔 마지막 초안과 메모 { result, memo } (없거나 모양이 다르면 null)
     prints: () => Object.values(items).flatMap(c => c.aiPrints || []),      // 모든 캠페인의 초안 지문 (voice.js가 비교해요)
     save: put,                // 가이드를 읽어 넣고 그 캠페인을 열어요 (넣은 뒤 할 일을 줄 수 있어요)
     all: list,                // 넣어 둔 캠페인 (마감 빠른 차례). 웹의 새 화면(web.js)이 목록을 그릴 때 써요
