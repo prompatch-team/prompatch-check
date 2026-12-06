@@ -100,6 +100,31 @@ class Request(unittest.TestCase):
         self.assertFalse(got["서랍에 두기 편했어요."])             # 메모로 바꿔 쓴 문장은 표시 없이
         self.assertFalse(marks("생각보다 쓰기 편했음")["생각보다 쓰기 편했어요."])      # 메모가 그 예시와 같은 말이면 표시를 떼요
 
+    def test_memo_rewrite_keeps_the_title_and_refuses_a_draft_with_fewer_paragraphs(self):
+        """2026-12-06 밤 카티 결정: 다듬을 때 제목은 그대로, 문단 수도 줄이지 않아요. 지시문에 적고 코드로도 봐요."""
+        for said in ("새 문장을 하나 넣어", "이미 들어 있는 메모의 경험은 다시 넣지 마", "지어내지 마", "제목과 문단 수"):
+            self.assertIn(said, draft.MEMO_REWRITE)
+        first = {"title": "하늘계단 다녀온 이야기", "blocks": [block("text", part("자리는 넉넉한 편이었어요.", "example")), block("photo", part("앉은 자리", "example")),
+                                                           block("text", part("음료는 무난했어요.", "example"))]}
+        previous = draft.fill_fixed(draft.tidy(first, DOC, None), DOC)
+        # 제목을 바꿔 돌려줘도 지난 제목 그대로예요. 메모로 넣은 새 문장은 표시 없이 들어가요
+        back = {"title": "라떼가 고소했던 하늘계단 방문 후기", "blocks": [block("text", part("자리는 넉넉한 편이었어요.", "example"), part("라떼가 고소했어요.", "memo")),
+                                                                  block("photo", part("앉은 자리", "example")), block("text", part("음료는 무난했어요.", "example"))]}
+        made = self.make_with(back, previous, "라떼가 고소했음")
+        self.assertEqual(made["title"], previous["title"])
+        self.assertIn(("라떼가 고소했어요.", False), [(draft.unmark(p["text"]), p["example"]) for b in made["blocks"] for p in b.get("parts") or []])
+        self.assertEqual(made["examples"], sum(p["example"] for b in made["blocks"] for p in b.get("parts") or []) + made["title"].startswith(EX))
+        # 문단을 합쳐 돌려주거나 사진 자리를 빼면 그 초안은 쓰지 않아요
+        merged = {"title": first["title"], "blocks": [block("text", part("자리는 넉넉한 편이었어요.", "example"), part("음료는 무난했어요.", "example")), block("photo", part("앉은 자리", "example"))]}
+        no_photo = {"title": first["title"], "blocks": [b for b in back["blocks"] if b["kind"] != "photo"]}
+        for bad in (merged, no_photo):
+            with self.assertRaises(draft.client.AIError) as caught:
+                self.make_with(bad, previous, "라떼가 고소했음")
+            self.assertEqual(caught.exception.code, draft.MEMO_SHRUNK)
+        # 처음 만들 때(지난 초안 없음)는 보지 않아요
+        with mock.patch.object(draft, "call_llm", lambda request: (merged, None)):
+            self.assertEqual(draft.make(DOC, None)["version"], draft.VERSION)
+
     def make_with(self, data, previous, memo):
         with mock.patch.object(draft, "call_llm", lambda request: (data, None)):
             return draft.make(DOC, None, None, previous, None, memo)

@@ -422,11 +422,22 @@ def reader_part(reader, rule: str, keys: tuple) -> str | None:
     return f"{rule}{extra}\n<reader>\n{as_data(json.dumps(picked, ensure_ascii=False))}\n</reader>"
 
 
-# 메모로 다듬기 (2026-12-06 카티 결정): 지난 초안의 예시 문장을 블로거가 적은 메모의 경험으로 바꿔 달라고 해요.
-# 요청 글에만 붙여요 (지시문은 그대로). 메모와 맞는 문장인지는 전처럼 코드가 메모와 대조해서 정하고, 못 채운 자리는 [예시]로 남아요
-MEMO_REWRITE = ("<previous>는 지난 초안이야. 새로 쓰지 말고 이 초안을 다듬어. from이 \"example\"인 문장 가운데 <memo>에 맞는 경험이 있는 것만 "
-                "그 경험으로 바꿔 써. <memo>에 없는 경험은 지어내지 마: 맞는 메모가 없는 문장은 글자 그대로 둬. "
-                "나머지 문장과 문단 차례, 소제목, 사진 자리도 그대로 둬.")
+# 메모로 다듬기 (2026-12-06 카티 결정): 지난 초안에 블로거가 적은 메모의 경험을 넣어 달라고 해요. 요청 글에만 붙여요 (지시문은 그대로).
+# 메모에 있는 경험만 써요. 내용이 가까운 예시 문장은 그 경험으로 바꾸고, 가까운 문장이 없으면 어울리는 문단에 새 문장을 넣어요
+# (2026-12-06 밤 카티 결정. 실제 AI로 불러 보니 가까운 예시 문장이 없으면 메모가 하나도 안 들어갔어요).
+# 메모와 맞는 문장인지는 전처럼 코드가 메모와 대조해서 정하고, 제목과 문단 수는 코드가 한 번 더 봐요 (make)
+MEMO_REWRITE = ("<previous>는 지난 초안이야. 새로 쓰지 말고 이 초안을 다듬어. <memo>의 경험은 하나도 빠뜨리지 말고 넣어: "
+                "from이 \"example\"인 문장 가운데 내용이 가까운 것이 있으면 그 문장을 그 경험으로 바꿔 쓰고, "
+                "가까운 문장이 없으면 어울리는 문단에 그 경험으로 새 문장을 하나 넣어. 메모의 경험 하나에 문장 하나야. "
+                "<previous>에 이미 들어 있는 메모의 경험은 다시 넣지 마. <memo>에 없는 경험은 지어내지 마: 바꾸지 않은 문장은 글자 그대로 둬. "
+                "제목과 문단 수, 문단 차례, 소제목, 사진 자리도 그대로 둬: 문단을 합치거나 빼지 마.")
+MEMO_SHRUNK = "MEMO_SHRUNK"      # 다듬은 초안의 문단이나 사진 자리가 줄었을 때의 까닭 코드 (그 초안은 쓰지 않아요)
+
+
+def kept_shape(new: dict, previous: dict) -> bool:
+    """메모로 다듬은 초안이 지난 초안보다 문단·사진 자리가 줄지 않았는지. 코드가 넣은 것(협찬 문구, 키워드 예시 문단 등)은 빼고 세요."""
+    n = lambda draft, kind: sum(1 for b in draft.get("blocks") or [] if b.get("kind") == kind and not b.get("fixed"))
+    return all(n(new, kind) >= n(previous, kind) for kind in ("text", "photo"))
 
 
 def build_request(conditions: dict, card: dict | None, fix: list[dict] | None = None,
@@ -1331,7 +1342,16 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     # ponytail: 마지막 호출의 토큰 수와 모델만 기억해요 (ai/extract.py와 같아요). 동시에 여러 요청이 오면 섞일 수 있어요.
     last_usage, last_model = usage, name
     old = frozenset(unmark(p["text"]) for b in (previous or {}).get("blocks") or [] for p in b.get("parts") or [] if p.get("example"))
-    draft = fill_fixed(tidy(data, conditions, card, memo, product, old), conditions, card, memo, product)
+    tidied = tidy(data, conditions, card, memo, product, old)
+    # 메모로 다듬을 때는 제목과 문단 수를 코드가 지켜요 (2026-12-06 밤 카티 결정. 지시문만으로는 다섯 번에 두 번 제목이 바뀌고 한 번 문단이 줄었어요)
+    rewriting = bool(previous and not fix and (memo or "").strip())
+    if rewriting and not kept_shape(tidied, previous):
+        # ponytail: 다시 부르지 않고 지난 초안을 그대로 두게 해요. 자주 줄면 까닭을 붙여 한 번 더 부르는 것을 봐요
+        raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 문단이나 사진 자리가 줄었어요")
+    draft = fill_fixed(tidied, conditions, card, memo, product)
+    if rewriting and isinstance(previous.get("title"), str) and previous["title"].strip():
+        draft["title"] = previous["title"]             # 제목은 지난 초안 그대로 (표시도 그대로)
+        count(draft)
     draft["model"] = name
     return draft
 
