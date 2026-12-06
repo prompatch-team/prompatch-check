@@ -921,6 +921,7 @@ function aiReader(held = false) {
     const w = words();
     const got = await askAi(Api.reader, { version: '0.1', ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) });
     S.reader = { guide, result: got };
+    if (S.view === 'result') redrawSheet();                 // 내 글에 추천의 글자표(가·나·다)를 붙여요
     if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
     return got;
   };
@@ -928,7 +929,8 @@ function aiReader(held = false) {
   const sentWords = () => (S.reader && S.reader.guide === guide ? ((S.reader.result.search || {}).words || []).filter(x => x.source === 'blogger').map(x => x.word) : null);
   const base = () => { const w = sentWords() || words(); return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) }; };
   return Object.assign(ask, { open: held, copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, base),
-    confirm: () => confirmAi(), words: readerWords, setWords: v => { S.extra.readerWords = v; }, named: () => !!productNow().trim() });
+    confirm: () => confirmAi(), words: readerWords, setWords: v => { S.extra.readerWords = v; }, named: () => !!productNow().trim(),
+    places: () => (S.view === 'result' ? recsNow() : null) });
 }
 // 단계별 확인 시험 (2026-12-05): 시험 기간 이용 열쇠가 있을 때만. 참가 열쇠는 처음 한 번 동의를 묻고, 동의해야 단추가 생겨요.
 // 관리자 열쇠(팀원)는 묻지 않고 단추가 생기고, 다시 만들기 횟수 제한이 없고 기록도 남지 않아요 (서버가 정해요).
@@ -1057,17 +1059,37 @@ function shownTips() {
 }
 const openTips = () => (S.tipsOpen ? shownTips() : []);      // 펼쳐 둔 동안만 원고에 표시해요
 
+// 추천(제목·미리보기 첫 두 줄·대표 사진)을 내 글의 자리와 잇는 글자표: 지금 가이드로 받은 추천이 있을 때만 (2026-12-06)
+const recsNow = () => (Api.readerOn() && S.reader && S.reader.guide === readerGuide() && S.res ? recPlaces(S.res.request, S.reader.result) : null);
+
 // 원고 종이만 다시 그려요 (항목을 골랐을 때, 팁을 펼치거나 접었을 때)
 function redrawSheet() {
   const picked = S.selected && allItems().inside.find(([kind, r]) => keyOf(kind, r) === S.selected);
   const sheet = $('manuscript');
-  if (sheet) sheet.replaceWith(proofSheet(S.res.request, fixNotes(), picked && picked[1], openTips()));
+  if (sheet) sheet.replaceWith(proofSheet(S.res.request, fixNotes(), picked && picked[1], openTips(), recsNow()));
 }
 
 function pick(key) {
   S.selected = key;
   redrawSheet();
+  if ($('pick-bar')) $('pick-bar').replaceWith(pickBar());
   markPicked(key);
+}
+
+// 좁은 화면의 아래 띠 (2026-12-06): 글과 목록이 위아래라서, 고른 항목 한 줄과 앞·뒤, 목록으로 돌아가기를 화면 아래에 붙여 둬요.
+// 넓은 화면에서는 보이지 않아요 (style.css). 앞·뒤는 번호가 있는 고칠 것만 차례로 돌아요
+function pickBar() {
+  const cur = S.selected && allItems().inside.find(([kind, r]) => keyOf(kind, r) === S.selected);
+  const bar = h('div', { class: 'pick-bar', id: 'pick-bar', role: 'group', 'aria-label': '고른 항목', hidden: !cur || !cur[1].draft_spans.length });
+  if (bar.hidden) return bar;
+  const notes = fixNotes().filter(x => x.n), at = notes.findIndex(x => keyOf(x.kind, x.r) === S.selected);
+  const step = (d, label, name) => (at < 0 ? null : button(label, 'quiet', () => pick(keyOf(notes[at + d].kind, notes[at + d].r)),
+    { 'aria-label': name, 'data-step': String(d), disabled: !notes[at + d] }));
+  bar.append(...tidy(step(-1, '‹', '앞 고칠 것'),
+    h('span', { class: 'pick-bar-text' }, h('strong', { text: at < 0 ? STATUS[cur[1].status] : `고칠 것 ${at + 1} / ${notes.length}` }), ` · 글에서 ${cur[1].draft_spans.length}곳`),
+    step(1, '›', '뒤 고칠 것'),
+    button('목록', 'quiet', () => showCard(document.querySelector('#side [data-key].on')), { id: 'pick-bar-list' })));
+  return bar;
 }
 
 // 고칠 곳 메모: 원고 전체에 대한 것(위치 없음)을 먼저, 그다음 원고에 나오는 차례대로 번호를 매겨요
@@ -1302,7 +1324,7 @@ function viewResult() {
     S.photo.state === 'done' && S.photo.cut ? h('p', { class: 'banner', id: 'photo-cut', role: 'status', text: `앞의 사진 ${S.photo.cut}장만 확인했어요.` }) : null,
     needs(),
     h('div', { class: 'proof' },
-      proofSheet(request, notes, picked && picked[1], openTips()),
+      proofSheet(request, notes, picked && picked[1], openTips(), recsNow()),
       // 오른쪽 칸 (2026-12-05): ⓪ PromReader(글 방향 추천) ① 고칠 것 ② 직접 볼 것(한 줄로 접힘) ③ 추천(검색 조언) ④ 잘 지킨 것(접힘). PC에서는 긴 글을 내려도 따라와요(sticky).
       // 직접 볼 것이 검색 조언보다 위예요: 가이드 항목이라 블로거가 꼭 확인해야 하고, 조언은 해도 되고 안 해도 되는 것이라서요
       h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },
@@ -1325,6 +1347,7 @@ function viewResult() {
           h('summary', { text: `잘 지킨 것 ${kept.length}개` }),
           h('ol', { class: 'rows', id: 'kept' }, byBasis(kept.map(([kind, r]) => ({ kind, r })),
             list => list.map(e => card(e.kind, e.r, { cls: 'row' }))))) : null)),
+    pickBar(),
     h('div', { class: 'lists' },
       looseTips(loose, openTip),
       keywordView(shownResult().keyword_view, S.extra.mine, value => { S.extra.mine = value; S.extra.mineSet = true; check({ quiet: true }); },
