@@ -230,7 +230,7 @@ HARNESS = r"""
   const page = html => new DOMParser().parseFromString(html, 'text/html');
   const grabbed = { editor: !!grabEditor(page(DATA.title + DATA.body)), viewer: grabEditor(page(DATA.viewer)), other: grabEditor(page('<p>글</p>')) };
   Panel.read = async () => Panel.clean(grabEditor(page(DATA.title + DATA.body)));
-  const before = { draftBox: !!$('draft'), titleBox: !!$('post-title'), lead: document.querySelector('.lead').textContent, getExt: !!$('get-ext') };
+  const before = { draftBox: !!$('draft'), titleBox: !!$('post-title'), lead: $('check-help').textContent, getExt: !!$('get-ext') };
   // 기다릴 때는 타이머 대신 서버의 /api/health를 불러요. 시험 브라우저는 가상 시간으로 돌아서 타이머는 바로 지나가 버리는데,
   // 확장 저장소와 서버 응답은 진짜 시간이 걸려요. 요청을 기다리는 동안에는 가상 시간이 멈춰요
   const tick = () => fetch(PROMPATCH_SERVER + '/api/health', { cache: 'no-store' }).then(() => {}, () => {});
@@ -423,7 +423,7 @@ class InBrowser(unittest.TestCase):
         # 처음 화면: 글을 붙여 넣는 칸과 제목 칸이 없고, 누르면 읽는다고 알려요
         self.assertEqual((got["before"]["draftBox"], got["before"]["titleBox"]), (False, False))
         self.assertFalse(got["before"]["getExt"])                # 확장 패널 안에는 "확장 프로그램 받기"가 없어요 (웹 화면에만)
-        self.assertIn('"점검하기"를 누르면', got["before"]["lead"])
+        self.assertEqual(got["before"]["lead"], "누르면 점검과 초안 만들기 중에 골라요.")      # 2026-12-06: 긴 안내 대신 단추 아래 한 줄
         # 결과까지 갔고(서버 요청이 확장에서 그대로 돼요), 가이드의 나머지도 읽었어요
         self.assertEqual((got["view"], got["ai"], got["error"]), ("result", "done", None))
         self.assertRegex(got["summary"], r"^고칠 것 \d+개 · 직접 볼 것 \d+개 · 잘 지킨 것 \d+개")
@@ -552,8 +552,8 @@ PHOTO_HARNESS = r"""
   await PromPatchVault.load();
   render();
   out.onboardPhoto = $('onboard-photo') ? $('onboard-photo').textContent : null;
-  // 점검하기 → 고르는 화면(편집 중인 글을 읽은 뒤) → "가이드 지켰는지 점검하기" → 동의 창 (2026-12-04, 고르기는 2026-12-05에 다음 화면으로)
-  // 고르는 화면에서 동의 창을 취소하면 그 화면에 남아요. "입력으로 돌아가기"로 처음 화면에 돌아가요 (적은 가이드는 그대로)
+  // 점검하기 → 고르는 창(편집 중인 글을 읽은 뒤) → "가이드 지켰는지 점검하기" → 동의 창 (2026-12-04, 고르기는 2026-12-06부터 입력 화면 위의 창)
+  // 동의 창을 취소하면 입력 화면에 남아요 (적은 가이드는 그대로)
   const toInput = () => { if (S.view !== 'input' && $('back-input')) $('back-input').click(); };
   const consent = async () => { toInput(); $('check').click(); await until(() => $('choose-check'), '고르는 창'); $('choose-check').click(); await until(() => $('use-ai'), '동의 창'); };
   $('guide').value = DATA.guide; $('guide').dispatchEvent(new Event('input'));      // 가이드가 있어야 고르는 창이 떠요
@@ -811,7 +811,7 @@ class InBrowserPhotos(unittest.TestCase):
         self.assertTrue(got["wrapped"])
         # 확장에서는 동의 창의 스위치에 사진이 간다고 적혀 있어요. 사용 가이드(첫 사용 안내)는 가렸어요 (12/5 카티 결정)
         self.assertIn("켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요. 사진 속 협찬 표시도 함께 확인해요.", got["switchText"])
-        self.assertEqual(got["cancelView"], "choose")                         # 동의 창을 취소하면 고르는 화면에 남아요 (2026-12-05)
+        self.assertEqual(got["cancelView"], "input")                          # 동의 창을 취소하면 입력 화면에 남아요 (2026-12-06: 고르기는 창이에요)
         self.assertIsNone(got["onboardPhoto"])
         calls = lambda a, b: asked[a["server"]["photos"]:b["server"]["photos"]]      # 두 단계 사이에 AI에 물은 것
         stages = lambda a, b: [c["stage"] for c in calls(a, b)]

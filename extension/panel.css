@@ -38,6 +38,10 @@ main { padding-top: var(--s-3); }
 
 /* 보관함: 한 줄로 넘겨 보는 캠페인 카드 (색 탭 대신). 고른 캠페인은 옅은 초록 */
 .vault { padding: var(--s-3); margin-bottom: var(--s-3); }
+.vault .rows, .vault .vault-files, .vault .sheet-help { margin-top: var(--s-1); }      /* 2026-12-06: 빈 보관함이 처음 화면을 밀어내지 않게 줄 사이를 좁혀요 */
+.page .intro h1 { font-size: var(--t-lg); }
+.page .desk { gap: var(--s-4); margin-top: var(--s-3); }
+.page .vault-save .title-input { flex: 1; min-width: 0; }      /* 이름 칸과 넣기 단추를 한 줄에 */
 .vault .sheet-label { font-size: var(--t-md); color: var(--c-text); }
 .vault-row, .vault-row.t0, .vault-row.t1, .vault-row.t2, .vault-row.t3 {
   --tab: var(--c-surface); --tab-ink: var(--c-text);
@@ -60,10 +64,14 @@ main { padding-top: var(--s-3); }
 .page .paper-input:focus, .page input.title-input:focus, .page .memo-input:focus {
   border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-wash); outline: none;
 }
-.page .paper-input { min-height: 14rem; font-size: var(--t-sm); }
+.page .paper-input { min-height: 9rem; font-size: var(--t-sm); }
 
 /* 점검하기 줄 */
-.page .go { margin-bottom: var(--s-4); }
+/* 점검하기는 패널 아래에 붙어 있어요 (2026-12-06): 가이드가 길어도 단추가 늘 보여요 */
+html:has(body[data-view="input"]) { scroll-padding-bottom: 80px; }      /* 초점이 붙어 있는 단추 밑에 가리지 않게 */
+.page .go { position: sticky; bottom: 0; z-index: 2; margin: var(--s-3) 0 0; padding: var(--s-2) 0; background: var(--c-surface); box-shadow: 0 -8px 8px -8px rgba(27, 35, 51, .12); }
+.page .check-help { margin: 0 0 var(--s-3); }
+.page > #draft-open { margin-bottom: var(--s-3); }
 .page .go .primary { width: 100%; min-height: 52px; }
 .page .use-ai { color: var(--c-text-2); }
 
