@@ -678,6 +678,8 @@ async def api_draft(request: Request):
                                 req.get("reader") if reader_on() else None)      # 받은 글 방향 추천 (#155). 스위치가 꺼져 있으면 보내지 않아요. 기록에 남기지 않아요
     except ai_client.AIError as why:
         log_event("ai_error", route="draft", code=why.code, ai_ms=ms(started))
+        if why.code == ai_draft.MEMO_SHRUNK:              # 다듬은 초안의 문단·사진 자리가 줄었어요. 화면은 지난 초안을 그대로 둬요 (2026-12-06)
+            raise Problem(502, "다듬은 초안에서 문단이 줄어서 쓰지 않았어요. 다시 눌러 주세요.") from None
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
     # 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검해요. 가이드 글 전체는 받지 않아서, 항목에 딸린 가이드 문장으로 봐요 (AI로 더 보내는 것은 없어요)
     result = engine.check(conditions, ai_draft.to_request(made, conditions=conditions))

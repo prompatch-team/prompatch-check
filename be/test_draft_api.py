@@ -129,6 +129,16 @@ class DraftApi(ServerCase):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertIn(label, [f["label"] for f in r.json()["fix"]])
 
+    def test_memo_rewrite_with_fewer_paragraphs_is_refused_with_a_plain_line(self):
+        """2026-12-06 밤 카티 결정: 다듬은 초안의 문단이 줄면 쓰지 않아요. 화면은 지난 초안을 그대로 두고 한 줄로 알려요."""
+        first = self.draft().json()
+        more = {"kind": "text", "text": "자리는 넉넉했어요.", "parts": [{"text": "자리는 넉넉했어요.", "from": ["example"], "example": True}]}
+        previous = {"title": first["title"], "blocks": [*first["blocks"], more]}      # AI 답(answer)보다 문단이 하나 많은 지난 초안
+        with captured() as logs:
+            r = self.draft(memo="창가 자리가 조용했음", previous=previous)
+        self.assertEqual((r.status_code, r.json()["error"]), (502, "다듬은 초안에서 문단이 줄어서 쓰지 않았어요. 다시 눌러 주세요."), r.text)
+        self.assertEqual([e["code"] for e in logs.events if e["event"] == "ai_error"], [ai_draft.MEMO_SHRUNK])
+
     def test_memo_rewrite_sends_the_last_draft_with_the_memo(self):
         """메모로 다듬기 (2026-12-06 카티 결정): fix 없이 지난 초안과 메모가 오면 AI에 지난 초안을 같이 보내요. AI는 한 번이고, 메모와 지난 초안은 기록에 남지 않아요."""
         first = self.draft().json()
