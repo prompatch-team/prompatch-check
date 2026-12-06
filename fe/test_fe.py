@@ -1089,7 +1089,15 @@ class DraftBox(unittest.TestCase):
                 " const todos = [say(Draft.todo({ items: 9, kept: 7, examples: 3, chars_short: 1240, photos: 12 }, [p9, miss, miss, ...hold(2)])),"
                 " say(Draft.todo({ items: 0, kept: 0, examples: 21, chars_short: 0, photos: 10 }, [p9, ...hold(10)])),"
                 " say(Draft.todo({ items: 4, kept: 4, examples: 0, chars_short: 0, photos: 0 }, []))];"
-                " return { todos, text: Draft.textOf(made), ban: cases.map(c => Draft.banned(c)), why: cases.map(c => Draft.banReason(c)), request: Draft.requestOf(null),"
+                " const mixed = { title: '[예시] 지어낸 제목', blocks: [{ kind: 'text', text: 'a', fixed: true, parts: [{ text: 'a', from: ['guide'], example: false }] },"
+                " { kind: 'text', text: 'b c', parts: [{ text: 'b', from: ['style'], example: false }, { text: '[예시] c', from: ['example'], example: true }] },"
+                " { kind: 'photo', text: '[사진 1: 입구]', parts: [] }, { kind: 'text', text: '가는 길', parts: [{ text: '가는 길', from: ['head'], example: false }] },"
+                " { kind: 'text', text: 'd e', parts: [{ text: '[예시] d', from: ['example'], example: true }, { text: '[예시] e', from: ['example'], example: true }] },"
+                " { kind: 'text', text: 'f', parts: [{ text: 'f', from: ['memo'], example: false }] }] };"
+                " const where = Draft.places(mixed).map(p => `${p.n}:${p.name}:${p.examples}`);"
+                " const says = [Draft.placeSay(Draft.places(mixed)), Draft.placeSay(Draft.places({ ...mixed, title: '제목' })), Draft.placeSay(Draft.places({ title: '[예시] 제목', blocks: [] })), Draft.placeSay([])];"
+                " const tile = say(Draft.todo({ items: 2, kept: 2, examples: 4, chars_short: 0, photos: 0 }, [p9], says[0]));"
+                " return { where, says, tile, todos, text: Draft.textOf(made), ban: cases.map(c => Draft.banned(c)), why: cases.map(c => Draft.banReason(c)), request: Draft.requestOf(null),"
                 " mark: Draft.AI_MARK, copied: Draft.AI_COPIED, left: Draft.examplesLeft(3) }; })()")
         cls.got = run_js(("draft.js",), expr)
 
@@ -1185,7 +1193,9 @@ class DraftBox(unittest.TestCase):
     def test_check_result_is_shown_with_the_ai_draft(self):
         """초안을 점검기로 본 결과(초안 결과의 left)를 초안 아래에 같이 보여 줘요. 고칠 것과 직접 볼 것만, 쉬운 말로."""
         code = read("draft.js")
-        self.assertIn("`초안을 점검한 결과 · 고칠 것 ${miss.length} · 직접 볼 것 ${look.length}`", code)
+        # 남은 [예시](p9)는 초안 결과에서 고칠 것이 아니라 바꿀 곳이에요 (2026-12-06 카티 결정). 상태 값은 그대로이고 화면에서만 따로 보여 줘요
+        self.assertIn("const miss = of('missing').filter(x => x.rule_id !== 'p9'), look = of('hold');", code)
+        self.assertIn("`바꿀 곳 ${placeSay(where)} · 예시 문장 ${d.examples}곳`", code)
         self.assertIn("basisGroup('principle', x) === 'ours' ? h('span', { class: 'hint', text: ' · 참고 (우리 기준)' })", code)     # 결과 화면과 같은 묶음 이름표
         self.assertIn("x.status === 'missing' ? '고칠 것' : '직접 볼 것'", code)
         self.assertIn("const checked = made && Array.isArray(d.left) ?", code)
@@ -1194,6 +1204,13 @@ class DraftBox(unittest.TestCase):
         self.assertIn("function sameNote(entries) {", read("results.js"))
         self.assertNotIn("function sameNote", read("app.js"))
         self.assertNotIn("innerHTML", code)
+
+    def test_places_count_paragraphs_not_sentences(self):
+        """바꿀 곳 (2026-12-06 카티 결정): 예시 문장이 든 문단마다 하나로 세요 (예시인 제목도 하나). 이름은 바로 위 소제목이에요.
+        인사만 있는 문단, 메모와 맞는 문장만 있는 문단, 코드가 넣은 줄, 사진 자리는 바꿀 곳이 아니에요."""
+        self.assertEqual(self.got["where"], ["1:제목:1", "2:첫머리:1", "3:가는 길:2"])
+        self.assertEqual(self.got["says"], ["2문단과 제목", "2문단", "제목", ""])
+        self.assertEqual(self.got["tile"], ["examples:내 경험으로 바꾸기:바꿀 곳 2문단과 제목 · 예시 4곳"])
 
     def test_todo_and_draft_request(self):
         """"가이드 점검 통과" 표시 대신 남은 일을 칸으로 보여 줘요 (2026-12-06 카티 결정. 전에는 "가이드 항목 N개 중 M개 반영 · 남은 일" 한 줄).

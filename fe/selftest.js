@@ -477,7 +477,7 @@
         ok('가이드만 넣고 만든 초안도 결과 오른쪽 맨 위에 받아 둔 글 방향 추천(읽을 사람·고를 이유·들어오는 길·첫 화면·글 차례)이 보이고 AI를 다시 부르지 않음 (스위치 표시가 없어도)',
           S.chooseWhy.includes('내 글이 없어서') && S.view === 'draft' && $('side').firstElementChild === $('reader-card')
           && parts.every(id => $('side').contains($(id))) && !$('reader-ask') && readerCalls === 0 && !!sent && !!sent.reader && !!$('draft-reader')
-          && $('reader-more').open);                     // 초안 결과에서는 "자세히"를 펼친 채로 그려요 (점검 결과는 접힌 채)
+          && !$('reader-more').open);                    // 2026-12-06: 초안 결과에서도 "자세히"를 접어 둬요 (전에는 펼친 채)
         // 서버 답이 스위치가 꺼져 있다고 했으면 초안 결과에도 받아 둔 카드를 보이지 않아요 (점검 결과와 같아요. 스위치가 꺼지면 화면이 전과 같아요)
         const realOff = Api.readerOff;
         Api.readerOff = () => true;
@@ -504,7 +504,7 @@
           Api.health = async () => {};                   // 못 닿음: 모르는 채로 둬요
           await askSwitch();
           await settle();
-          const failKept = !!$('reader-hypo') && $('reader-more').open && readerCalls === 0;
+          const failKept = !!$('reader-hypo') && !$('reader-more').open && readerCalls === 0;
           Api.health = async () => { said = 'off'; };
           await askSwitch();
           await settle();
@@ -552,25 +552,39 @@
           { label: '가게 사진', status: 'hold', note: '사진을 봐야 알 수 있어요. 사진을 보고 직접 확인해 주세요' }] });
       await pickDraft();
       const items = () => all('#draft-fix > li').map(li => li.textContent), looks = () => all('#draft-look .draft-left > li').map(li => li.textContent);
-      ok('AI 초안 화면 (2026-12-05: 초안 결과 화면): 왼쪽 초안에 "AI로 만든 초안이에요", 할 일 칸(고칠 것·예시 문장·직접 볼 것, 0인 사진 자리는 없음), 노란 [예시] 둘, 더 다듬기. 오른쪽에 초안을 점검한 결과(맨 앞 고칠 것은 남은 예시 문장). 경험 확인 목록 없음',
+      ok('AI 초안 화면 (2026-12-05: 초안 결과 화면): 왼쪽 초안에 "AI로 만든 초안이에요", 할 일 칸(고칠 것·바꿀 곳·직접 볼 것, 0인 사진 자리는 없음), 노란 [예시] 둘, 더 다듬기. 오른쪽에 초안을 점검한 결과(남은 예시 문장은 고칠 것이 아니라 바꿀 곳). 경험 확인 목록 없음',
         await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.'
         && S.view === 'draft' && !$('check') && q('.draft-proof > .draft-main').contains($('draft-box')) && $('side').contains($('draft-check'))
         && !$('draft-box').contains($('draft-check')) && $('back-input').textContent === '입력으로 돌아가기' && $('to-side').textContent === '결과로 바로 가기'
         && all('#draft-progress li').map(li => li.dataset.todo).join() === 'fix,examples,look'
-        && all('#draft-progress li strong').map(s => s.textContent).join('|') === '고칠 것 1개 · 글 120자 더|예시 문장 2곳|직접 볼 것 4개'
+        && all('#draft-progress li strong').map(s => s.textContent).join('|') === '고칠 것 1개 · 글 120자 더|바꿀 곳 1문단 · 예시 2곳|직접 볼 것 4개'
         && q('#draft-progress li small').textContent === '할 일 1 · 가이드에 맞게 고치기' && !$('draft-out').textContent.includes('개 반영')
         && $('draft-box-title').parentElement.contains($('draft-ai-mark')) && $('draft-title').parentElement.contains($('draft-copy-top'))      // AI 표시는 제목 옆, 복사는 초안 위에도
         && all('#draft-text mark.example').map(m => m.textContent).join('|') === `${a}|${b}`
         && !!kw && all('#draft-text mark.example strong.keyword').map(s => s.textContent).join('|') === kw && !!$('draft-keyword-keep')      // [예시] 안의 키워드는 굵게, 남겨 달라는 안내
         && $('draft-text').textContent.includes('주차가 불편했어요.') && !all('#draft-text mark').some(m => m.textContent.includes('주차'))      // 메모에서 온 문장은 표시 없이
-        && $('draft-check-title').textContent === '초안을 점검한 결과 · 고칠 것 2 · 직접 볼 것 4'
-        && items().length === 2 && items()[0].startsWith('고칠 것 · 예시 문장이 남아 있음') && !items()[0].includes('우리 기준')
+        // 바꿀 곳 (2026-12-06 카티 결정): 남은 [예시]는 초안 결과에서 "고칠 것"이 아니라 "바꿀 곳"이고 문단으로 세요. 번호표와 띠는 문단마다 하나예요
+        && $('draft-check-title').textContent === '초안을 점검한 결과' && $('draft-fix-title').textContent === '고칠 것 1개'
+        && items().length === 1 && items()[0].startsWith('고칠 것 · 사진 10장 이상') && !$('draft-check').textContent.includes('예시 문장이 남아 있음')
+        && $('draft-places-title').textContent === '바꿀 곳 1문단 · 예시 문장 2곳' && all('#draft-places li').length === 1
+        && q('#draft-places li').textContent === '1 첫머리 · 예시 2곳' && all('#draft-text .draft-block.place').length === 1
+        && all('#draft-text button.n.ex').length === 1 && q('#draft-text .draft-block.place').contains(q('#draft-text button.n.ex'))
+        && all('#draft-text .draft-block.fixed .keep').length === 1 && !$('draft-photos')
+        && $('side').firstElementChild === $('draft-check')                    // 오른쪽 칸 맨 위는 초안을 점검한 결과예요
         // 직접 볼 것은 한 줄로 접혀 있고, 같은 말을 하는 둘은 한 칸으로 묶여 그 말이 한 번만 나와요 (2026-12-06)
         && !$('draft-look').open && $('draft-look').querySelector('summary').textContent === '직접 볼 것 4개' && looks().length === 3
         && looks()[1].startsWith('직접 볼 것 · 같은 키워드 반복 없음 · 참고 (우리 기준)')
         && q('#draft-look li.same-note strong').textContent === '직접 볼 것 2개' && all('#draft-look .same-labels li').map(li => li.textContent).join('|') === '음식 사진|가게 사진'
         && $('draft-look').textContent.split('사진을 봐야 알 수 있어요').length === 2
         && !!$('draft-polish') && !$('draft-shape') && !q('#draft-out #experience'));
+      {
+        // 번호표로 오가기: 글의 노란 번호표를 누르면 오른쪽 "바꿀 곳"의 같은 번호로, 거기서 누르면 다시 그 문단으로 가요
+        q('#draft-text button.n.ex').click();
+        const toList = document.activeElement === q('#draft-places button.n.ex') && q('#draft-places li').classList.contains('flash');
+        q('#draft-places button.n.ex').click();
+        ok('초안의 바꿀 곳 번호표를 누르면 글과 오른쪽 목록을 오감', toList && document.activeElement === q('#draft-text button.n.ex')
+          && q('#draft-text .draft-block.place').classList.contains('flash') && !q('#draft-places li').classList.contains('flash'));
+      }
       // 초안 지문 (2026-12-05): 만든 초안은 지문(숫자)만 그 캠페인에 두고, 그 초안을 거의 그대로 넣은 글로는 말투 카드를 쌓지 않아요
       const camp = S.campaign && PromPatchVault.get(S.campaign), cards = PromPatchVoice.list().length;
       const posted = ['시험 제목', top, a.replace('[예시] ', ''), b.replace('[예시] ', ''), '주차가 불편했어요.'].join('\n');
@@ -1009,7 +1023,7 @@
       const parts = ['reader-type', 'reader-hypo', 'reader-who', 'reader-why', 'reader-words', 'reader-click', 'reader-order'];
       ok('점검 결과에서 만든 초안: 결과 오른쪽 맨 위에 받아 둔 글 방향 추천이 점검 결과와 같은 카드(PromReader·읽을 사람·고를 이유·들어오는 길·첫 화면·글 차례)로 보이고 AI를 다시 부르지 않음',
         S.view === 'draft' && $('side').firstElementChild === $('reader-card') && parts.every(id => $('side').contains($(id)))
-        && all('#reader-click [data-slot]').length === 3 && !$('reader-ask') && calls.n === before && !!sentDraft && !!sentDraft.reader && $('reader-more').open);
+        && all('#reader-click [data-slot]').length === 3 && !$('reader-ask') && calls.n === before && !!sentDraft && !!sentDraft.reader && !$('reader-more').open);
       Api.draft = realDraft;
       await toInput();
     }
