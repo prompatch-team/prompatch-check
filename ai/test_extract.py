@@ -876,6 +876,23 @@ class FixedForms(unittest.TestCase):
         doc = rule_doc(guide)
         self.assertFalse(any(c["type"] in ("title_keyword", "keyword_count") for c in doc["conditions"]))
 
+    def test_platform_b_keywords_split_by_commas_keep_inner_spaces(self):
+        """#84: 플랫폼 B 키워드 칸에 쉼표가 있으면 쉼표에서만 끊어요. 낱말로 쪼개지 않아요. 지어낸 짧은 가이드예요."""
+        form_b = lambda words: "\n".join(["키워드", words, "- 키워드는 제목 2회, 본문 4회 이상 써 주세요.", "가이드라인",
+                                          "1. 글은 1,200자 이상 써 주세요", "리뷰 시 주의사항", "1. 방문 전 연락해 주세요.", "NOTICE", "1. 안내"])
+        doc = rule_doc(form_b("성수 근처 카페, 솔바람 디저트"))
+        title = next(c for c in doc["conditions"] if c["type"] == "title_keyword")
+        fixed = next(c for c in doc["conditions"] if c["type"] == "keyword_count" and not c["params"].get("free"))
+        self.assertEqual(title["params"]["keywords"], ["성수 근처 카페", "솔바람 디저트"])
+        self.assertEqual(fixed["params"]["keywords"], ["성수 근처 카페", "솔바람 디저트"])
+        # 쉼표가 없으면 지금처럼 낱말로 읽어요 (낱말 하나짜리 키워드를 띄어 나열한 형식)
+        doc = rule_doc(form_b("솔바람찻집 성수카페"))
+        self.assertEqual(next(c for c in doc["conditions"] if c["type"] == "title_keyword")["params"]["keywords"], ["솔바람찻집", "성수카페"])
+        # 낱말 하나짜리 키워드를 쉼표로 나열해도 같아요
+        doc = rule_doc(form_b("솔바람찻집, 성수카페"))
+        self.assertEqual(next(c for c in doc["conditions"] if c["type"] == "title_keyword")["params"]["keywords"], ["솔바람찻집", "성수카페"])
+        self.assertEqual(validate("conditions", doc), [])
+
     def test_delivery_guide_with_a_map_line_is_flagged(self):
         doc = rule_doc(GANGNAM.replace("Blog 방문형", "Blog 배송형"))
         self.assertTrue(any(c["label"] == "가이드 안에서 말이 달라요: 지도" for c in doc["conditions"]))
@@ -902,6 +919,68 @@ class GifCount(unittest.TestCase):
         got = [(c["type"], c["params"]) for c in doc["conditions"]]
         self.assertEqual(got, [("photo_count", {"min": 10}), ("photo_count", {"min": 2, "gif": True}), ("video_count", {"min": 1})])
         self.assertEqual(validate("conditions", doc), [])
+
+    def test_video_or_gif_counts_both(self):
+        """#124: "동영상 또는 움짤"은 둘 중 하나면 돼요. 움짤 조건에 include_video를 달아 동영상 수와 합쳐 세요."""
+        for line in ("동영상 또는 움짤 1개 이상 넣어 주세요.", "움짤 혹은 동영상 1개 이상 첨부해 주세요.", "동영상이나 움짤(GIF) 1개 넣어 주세요."):
+            for kind in ("video_count", "photo_count"):
+                doc = ex.extract(line + "\n", llm=fake([said(kind, line, min=1)]))[0]
+                self.assertEqual([(c["type"], c["params"]) for c in doc["conditions"]],
+                                 [("photo_count", {"min": 1, "gif": True, "include_video": True})], (line, kind))
+        self.assertEqual(validate("conditions", doc), [])
+        put = "동영상 또는 움짤 1개 이상 포함해 주세요."           # 숫자 뒤의 포함은 넣으라는 말이에요
+        doc = ex.extract(put + "\n", llm=fake([said("video_count", put, min=1)]))[0]
+        self.assertEqual(doc["conditions"][0]["params"], {"min": 1, "gif": True, "include_video": True})
+        # 사진 장수 범위("15~20장")는 움짤 조건에 붙지 않아요
+        ranged = "사진 15~20장 넣어 주세요.\n동영상 또는 움짤 1개 이상 넣어 주세요.\n"
+        doc = ex.extract(ranged, llm=fake([said("photo_count", "사진 15~20장 넣어 주세요.", min=15),
+                                           said("video_count", "동영상 또는 움짤 1개 이상 넣어 주세요.", min=1)]))[0]
+        self.assertEqual([c["params"] for c in doc["conditions"]],
+                         [{"min": 15, "max": 20}, {"min": 1, "gif": True, "include_video": True}])
+        both = "동영상, 움짤 각 1개 이상 넣어 주세요."             # 쉼표로 이으면 둘 다예요
+        doc = ex.extract(both + "\n", llm=fake([said("video_count", both, min=1)]))[0]
+        self.assertNotIn("include_video", doc["conditions"][0]["params"])
+
+
+class HashtagCount(unittest.TestCase):
+    """#83: "해시태그 5개 이상"의 숫자를 가이드 문장에서 코드가 읽어요. 지어낸 가이드예요."""
+    LINE = "- 해시태그 5개 이상 넣어 주세요."
+    GUIDE = f"솔바람 찻집 체험단 안내\n- 글자 수 1000자 이상\n{LINE}\n"
+
+    def tags(self, conditions):
+        doc = ex.build(self.GUIDE, {"campaign_type": "체험", "conditions": conditions})[0]
+        self.assertEqual(validate("conditions", doc), [])
+        return [(c["type"], c["params"]) for c in doc["conditions"] if c["type"] != "length"]
+
+    def test_count_is_read_whatever_the_ai_said(self):
+        only = [("hashtag", {"tags": [], "pick": "each", "min": 5})]
+        self.assertEqual(self.tags([said("hashtag", "해시태그 5개 이상", min=5)]), only)           # 태그 없이 개수만
+        self.assertEqual(self.tags([said("hashtag", "해시태그 5개 이상")]), only)                  # AI가 개수를 비워도 문장에서 읽어요
+        self.assertEqual(self.tags([said("judgment", self.LINE, question="해시태그를 5개 넣었는가")]), only)   # 셀 수 없는 조건으로 내도
+        self.assertEqual(self.tags([]), only)                                                     # AI가 놓쳐도
+        line = "- #솔바람찻집 포함 해시태그 5개 이상 넣어 주세요."
+        doc = ex.build(self.GUIDE.replace(self.LINE, line), {"campaign_type": "체험", "conditions": [
+            said("hashtag", line, tags=["#솔바람찻집"], pick="each")]})[0]
+        self.assertEqual([c["params"] for c in doc["conditions"] if c["type"] == "hashtag"],
+                         [{"tags": ["#솔바람찻집"], "pick": "each", "min": 5}])
+
+    def test_count_only_item_has_no_pick_line_for_the_draft(self):
+        from ai import draft
+        only = {"type": "hashtag", "params": {"tags": [], "pick": "each", "min": 5}}
+        self.assertIsNone(draft.how(only))                                   # 고를 태그가 없어서 "모두 써"라고 하지 않아요
+        self.assertEqual(draft.how({"type": "hashtag", "params": {"tags": ["#녹차"], "pick": "each", "min": 5}}), draft.PICK["each"])
+
+    def test_no_count_no_condition(self):
+        for line in ("- #키워드 중 1개를 선택하여 제목 및 #태그에 넣어 주세요.", "- 해시태그 10개 이하로 넣어 주세요.",
+                     "- 해시태그 5개 이상 권장해요.", "- 태그는 자유롭게 넣어 주세요."):
+            doc = ex.build(self.GUIDE.replace(self.LINE, line), {"campaign_type": "체험", "conditions": []})[0]
+            self.assertFalse(any(c["type"] == "hashtag" for c in doc["conditions"]), line)
+        for text, n in (("태그는 최소 3개 넣어 주세요", 3), ("7개 이상의 해시태그", 7), ("해시태그를 꼭 10개 이상", 10)):
+            self.assertEqual(ex.tag_count(text), n, text)
+        # 태그도 개수도 없는 해시태그 조건은 지금처럼 버려요
+        doc, dropped = ex.build(self.GUIDE.replace(self.LINE, "- 태그는 자유롭게 넣어 주세요."), {"campaign_type": "체험", "conditions": [
+            said("hashtag", "태그는 자유롭게 넣어 주세요.")]})
+        self.assertEqual([d["code"] for d in dropped], [ex.SCHEMA_INVALID])
 
 
 class PhotoRange(unittest.TestCase):

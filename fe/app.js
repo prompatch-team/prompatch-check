@@ -977,7 +977,7 @@ function openTip(i) {
 
 // 조건 고치기 (가볍게): 그 조건의 값(횟수·장수·글자 수, 키워드·태그)만 고치거나 조건을 지워요.
 // 고친 값은 조건 표시(sig)로 기억해서, 원고를 다시 점검하거나 가이드의 나머지를 읽어 와도 남아요.
-const EDIT_NUMBERS = { min: { keyword_count: '횟수', photo_count: '장수', video_count: '개수', length: '글자 수', link: '개수' },
+const EDIT_NUMBERS = { min: { keyword_count: '횟수', photo_count: '장수', video_count: '개수', length: '글자 수', link: '개수', hashtag: '태그 수' },
   max: { photo_count: '최대 장수' } };
 const EDIT_LISTS = { keywords: '키워드 (쉼표로 나눠요)', tags: '태그 (쉼표로 나눠요)' };
 
@@ -1120,7 +1120,7 @@ function needs() {
     && byId[c.id] && byId[c.id].status !== 'kept');
   const askTagArea = tagScope && !(S.request.tag_area || []).length;
   const cut = !!(S.info && S.info.tagsCut);           // 발행된 글에서 복사하면 아래 태그가 "+10"처럼 접혀 일부만 와요
-  if (cut || askTagArea || doc.conditions.some(c => c.type === 'hashtag' && byId[c.id] && byId[c.id].status === 'missing')) {
+  if (cut || askTagArea || doc.conditions.some(c => c.type === 'hashtag' && byId[c.id] && byId[c.id].status !== 'kept')) {    // 태그 칸을 몰라 태그 수를 판단 보류할 때도 물어요 (#83)
     out.push(['need-tags', cut || askTagArea ? '블로그 아래 태그 칸의 태그' : '에디터 태그 칸의 태그',
       h('input', { type: 'text', id: 'need-tags', value: S.extra.tags, placeholder: '#태그1, #태그2', autocomplete: 'off' }),
       cut ? '하단 태그는 직접 붙여 넣어 주세요. 발행된 글에서 복사하면 아래 태그가 일부만 따라와요.'

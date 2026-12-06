@@ -319,6 +319,8 @@ PICK = {"any": "하나를 골라 그 하나만 써", "sum": "여러 개를 합�
 def how(c: dict) -> str | None:
     """이 항목을 지키는 법 한 줄 (키워드·태그의 pick을 말로). 없으면 None."""
     p = c.get("params") or {}
+    if c.get("type") == "hashtag" and not p.get("tags"):
+        return None                  # 태그 없이 개수만 정한 항목("해시태그 5개 이상", #83)은 고를 태그가 없어요
     if c.get("type") in ("keyword_count", "title_keyword", "hashtag") and (p.get("pick") or (c.get("type") == "hashtag" and "each")) in PICK:
         return PICK[p.get("pick") or "each"]
     return None

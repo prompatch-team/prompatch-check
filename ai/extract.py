@@ -292,7 +292,8 @@ PARAMS = {
                        **({"strict": False} if rc.get("strict") is False else {})},
     "hashtag": lambda rc: {
         # 해시태그에는 띄어쓰기가 없어요: 키워드 "솔바람 찻집" → "#솔바람찻집"
-        "tags": ["#" + re.sub(r"\s+", "", t.lstrip("#")) for t in _need(_list(rc, "tags"), "태그")],
+        # 태그 없이 개수만 정한 가이드("해시태그 5개 이상")도 있어요. 개수(min)는 make_condition이 가이드 문장에서 읽어요 (#83)
+        "tags": ["#" + re.sub(r"\s+", "", t.lstrip("#")) for t in _list(rc, "tags")],
         "pick": _choice(rc, "pick", ("any", "each"), "each"),
     },
     "exact_phrase": lambda rc: {
@@ -362,6 +363,20 @@ def apply_photo_subject(kept: list[dict]) -> None:
 # 움짤(GIF) 개수 조건: "움짤 2개 이상", "GIF 1장" 처럼 숫자가 움짤에 붙은 문장. "움짤 포함 15장"은 사진 수 조건이에요 (2026-11-29)
 # ponytail: 낱말과 숫자 거리로만 봐요. 다른 말투가 나오면 여기에 더해요
 GIF_COUNT = re.compile(r"(움짤|gif|움직이는\s*(사진|이미지))[^\d\n]{0,6}\d+\s*(개|장)|\d+\s*(개|장)\s*(의\s*)?(움짤|gif)", re.I)
+# "동영상 또는 움짤 1개 이상": 둘 중 하나면 돼요. 동영상 수 + 움짤 수로 봐요 (#124). "동영상, 움짤 각 1개"처럼 쉼표로 이은 말은 둘 다라서 넣지 않아요
+GIF_OR_VIDEO = re.compile(r"(?:동)?영상\s*(?:또는|혹은|이나|/)\s*(?:움짤|gif|움직이는\s*(?:사진|이미지))"
+                          r"|(?:움짤|gif)(?:\s*\([^)\n]{0,10}\))?\s*(?:또는|혹은|이나|/)\s*(?:동)?영상", re.I)
+# 해시태그 개수: "해시태그 5개 이상", "태그는 최소 5개", "5개 이상의 해시태그" (#83). 이하·최대·범위는 읽지 않아요
+# ponytail: 이 세 모양만 봐요. "다섯 개"나 "5~10개"는 지금처럼 판단 보류예요
+TAG_COUNT = (re.compile(r"태그[^\d\n.,#]{0,10}?(?:최소\s*)?(?P<n>\d+)\s*개\s*이상"),
+             re.compile(r"태그[^\d\n.,#]{0,10}?최소\s*(?P<n>\d+)\s*개"),
+             re.compile(r"(?P<n>\d+)\s*개\s*이상의?\s*(?:해시\s*)?태그"))
+
+
+def tag_count(text: str) -> int | None:
+    """가이드 문장이 정한 해시태그 개수. 권장 숫자("5개 이상 권장")는 꼭 지킬 숫자가 아니라서 읽지 않아요."""
+    m = next((m for p in TAG_COUNT for m in p.finditer(text) if not _soft(text, m)), None)
+    return _number(m) if m and 1 <= _number(m) <= MAX_MIN else None
 
 
 def make_condition(guide: str, rc: dict) -> dict:
@@ -381,9 +396,16 @@ def make_condition(guide: str, rc: dict) -> dict:
     params = PARAMS[kind](rc)
     if kind == "judgment" and rc.get("about") == "photo" and PHOTO_WORD.search(quote):
         params["about"] = "photo"
-    if kind in ("photo_count", "video_count") and GIF_COUNT.search(quote) and "포함" not in quote:
-        # GIF는 사진 1장으로 세지만, 움짤 개수 조건은 따로예요. 0.4 형식에는 움짤 수 칸이 없어서 점검은 판단 보류예요
-        kind, params = "photo_count", {"min": params.get("min", 1), "gif": True}
+    # "동영상 또는 움짤 1개 이상 포함해 주세요"의 포함은 넣으라는 말이에요. 숫자 앞의 포함("움짤 포함 10장")만 사진 수로 봐요
+    either = GIF_OR_VIDEO.search(quote) and not re.search(r"포함[^\d\n]{0,10}\d", quote)
+    if kind in ("photo_count", "video_count") and (either or GIF_COUNT.search(quote) and "포함" not in quote):
+        # GIF는 사진 1장으로 세지만, 움짤 개수 조건은 따로예요. 점검 요청의 움짤 수(gif_count)로 봐요
+        kind, params = "photo_count", {"min": params.get("min", 1), "gif": True, **({"include_video": True} if either else {})}
+    if kind == "hashtag":
+        if tag_count(quote):
+            params["min"] = tag_count(quote)
+        elif not params["tags"]:
+            raise Drop(SCHEMA_INVALID, "태그가 비어 있어요")
     for key, default in (("keywords", "any"), ("tags", "each")):
         if len(params.get(key) or []) == 1 and "pick" in params:
             params["pick"] = default          # 하나뿐이면 any와 each가 같은 뜻이라 기본값으로 맞춰요
@@ -1010,10 +1032,15 @@ def _gangnam(guide: str, lines: list) -> list:
         key = keys[i]
         if key == "키워드" and i + 2 < len(lines) and (m := GN_KEYWORD_RULE.fullmatch(lines[i + 2][2])):
             words = lines[i + 1][2].split()
-            # ponytail: 키워드 안에도 띄어쓰기가 있으면("○○ 근처 맛집") 어디서 끊는지 알 수 없어요. 낱말이 겹치거나 한 글자면 AI에 맡겨요
-            if len(set(words)) < len(words) or any(len(w) < 2 for w in words):
+            if "," in lines[i + 1][2]:
+                words = _words(lines[i + 1][2], ",")      # 쉼표가 있으면 쉼표에서만 끊어요. 키워드 안 띄어쓰기는 그대로예요 (#84)
+            # ponytail: 쉼표 없이 키워드 안에도 띄어쓰기가 있으면("○○ 근처 맛집") 어디서 끊는지 알 수 없어요. 낱말이 겹치거나 한 글자면 AI에 맡겨요.
+            # 겹치지 않으면 낱말 하나짜리 키워드를 띄어 나열한 지금 형식과 가를 수 없어서 낱말로 읽어요
+            elif len(set(words)) < len(words) or any(len(w) < 2 for w in words):
                 continue
             words = list(dict.fromkeys(words))
+            if not words:
+                continue
             rule_line, block = lines[i + 2], (start, lines[i + 2][1])
             # 강남맛집 키워드 규칙 (2026-11-27 블로거 확인): 지정 키워드 중 1~2개 + 자율 키워드 1개를 골라, 고른 키워드마다 3회 이상.
             # 제목은 지정 키워드 1개 이상, 횟수는 지정 키워드 중 3회 이상인 것이 1개 이상이면 지킴. 자율 키워드는 블로거가 적어요.
@@ -1137,7 +1164,7 @@ def apply_photo_range(guide: str, kept: list[dict]) -> None:
         lo, hi = int(m["lo"]), int(m["hi"])
         for c in kept:
             p = c["params"]
-            if c["type"] == "photo_count" and c["countable"] and "max" not in p and p.get("min", 0) <= lo:
+            if c["type"] == "photo_count" and c["countable"] and "max" not in p and not p.get("gif") and p.get("min", 0) <= lo:   # 움짤 조건은 사진 장수 범위가 아니에요
                 p.update({"min": lo, "max": hi})
                 if "영상" in text:
                     p["include_video"] = True
@@ -1418,6 +1445,18 @@ def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
             if m and not MAP_LINE.search(ln[2]) and "배너" not in ln[2] and not LINK_NOT.search(ln[2][m.start():]):
                 kept.append(_rule(guide, ln, {"type": "link", "label": "링크 넣기", "min": 1}))
                 break
+    # 해시태그 개수 (#83): AI가 개수를 옮기지 않았으면 코드가 블로그 줄에서 읽어요. 그 줄에서 AI가 낸 셀 수 없는 조건은 같은 조건이라 버려요
+    hit = next(((ln, n) for ln in blog if (n := tag_count(ln[2]))), None)
+    if hit and not any(c["type"] == "hashtag" and "min" in c["params"] for c in kept):
+        ln, n = hit
+        near = lambda c: c["guide_quote"]["start"] < ln[1] and ln[0] < c["guide_quote"]["end"]
+        tagged = next((c for c in kept if c["type"] == "hashtag" and near(c)), None)
+        if tagged:
+            tagged["params"]["min"] = n
+        else:
+            kept.append(_rule(guide, ln, {"type": "hashtag", "label": f"해시태그 {n}개 이상"}))
+        for c in [c for c in kept if c["type"] == "judgment" and c.get("source") != "rule" and not c["params"].get("unverified") and near(c)]:
+            _drop(kept, dropped, c, SAME_LINE_COUNTABLE, "같은 가이드 줄에서 셀 수 있는 조건이 이미 나왔어요")
 
 
 # ── 조용히 버리지 않기 ───────────────────────────────────────────────────

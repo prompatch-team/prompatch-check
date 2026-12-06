@@ -68,11 +68,11 @@
 | `title_keyword` | 제목 키워드 | `{"keywords": ["녹차스틱", "바다숲녹차"], "pick": "any"}` | 코드 |
 | `keyword_count` | 본문 키워드 N회 | `{"keywords": [...], "min": 4, "pick": "any", "scope": "body"}` | 코드 |
 | `length` | 본문 글자 수 | `{"min": 1000, "count_spaces": false}` (`null` = 가이드가 안 정함 → 공백 포함으로 판정, 둘 다 표시) | 코드 |
-| `photo_count` | 사진 수 | `{"min": 15}`. 상한이 있으면 `"max": 30`, 동영상도 장수에 넣는 가이드면 `"include_video": true`. 움짤(GIF) 개수 조건("움짤 2개 이상")은 `{"min": 2, "gif": true}`이고, 점검 요청의 `gif_count`로 판정해요 (2026-12-01. 모르면 `hold`. 사진 수에는 GIF를 1장으로 넣어요). 특정 내용의 사진("책상 위 제품 사진 1장")은 `{"min": 1, "subject": "..."}`이고 `countable: false` | 코드 |
+| `photo_count` | 사진 수 | `{"min": 15}`. 상한이 있으면 `"max": 30`, 동영상도 장수에 넣는 가이드면 `"include_video": true`. 움짤(GIF) 개수 조건("움짤 2개 이상")은 `{"min": 2, "gif": true}`이고, 점검 요청의 `gif_count`로 판정해요 (2026-12-01. 모르면 `hold`. 사진 수에는 GIF를 1장으로 넣어요). "동영상 또는 움짤 1개 이상"처럼 둘 중 하나면 되는 조건은 `{"min": 1, "gif": true, "include_video": true}`이고 동영상 수 + 움짤 수로 판정해요 (2026-12-06, #124. 모르는 수가 결과를 바꿀 수 있으면 `hold`). 특정 내용의 사진("책상 위 제품 사진 1장")은 `{"min": 1, "subject": "..."}`이고 `countable: false` | 코드 |
 | `video_count` | 동영상 수 | `{"min": 1}` | 코드 |
 | `link` | 링크 | `{"min": 1, "url": null}` | 코드 |
 | `map` | 지도 | `{"position": "bottom"}` (`null` = 위치 무관. `"strict": false`면 위치가 다를 때 빠짐 대신 판단 보류 "확인해 주세요", 플랫폼 B) | 코드 |
-| `hashtag` | 해시태그 | `{"tags": ["#바다숲녹차"], "pick": "each"}` (`pick`이 없으면 `each`) | 코드 |
+| `hashtag` | 해시태그 | `{"tags": ["#바다숲녹차"], "pick": "each"}` (`pick`이 없으면 `each`). 개수를 정한 가이드("해시태그 5개 이상")는 `"min": 5`를 더해요. 개수만 정했으면 `tags`가 빈 목록이에요. 글의 태그 수(`hashtags`와 `tag_area`, 같은 태그는 하나)로 판정하고, 태그 칸을 모르면 모자랄 때 `hold` (2026-12-06, #83) | 코드 |
 | `exact_phrase` | 정확한 표기 | `{"allowed": "바다숲 녹차", "forbidden": ["바다숲 녹차 스틱"], "scope": "title"}` | 코드 |
 | `banned_terms` | 금지어 | `{"terms": ["효능", "효과"], "category": null, "scope": "title_and_body"}` (`category`만 있으면 `countable: false`) | 코드 / 판단 보류 |
 | `required_phrase` | 필수 문구 | `{"phrase": "*제품이 아닌 원료에 관한 내용입니다", "scope": "body", "after": "원료 특징 문장"}` (`after`는 판단 보류) | 코드 |
