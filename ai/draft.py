@@ -421,6 +421,9 @@ def reader_part(reader, rule: str, keys: tuple) -> str | None:
     if not isinstance(reader, dict) or not str(reader.get("who") or "").strip():
         return None
     picked = {k: reader.get(k) for k in keys if k in reader or k in ("who", "situation", "reasons", "order")}
+    # 글 차례의 "협찬 표시" 칸은 보내지 않아요 (2026-12-06 밤. 실제 AI로 불러 보니 이 칸을 보고 협찬 문장을 한 줄 더 썼어요). 협찬 줄은 코드가 넣어요
+    if isinstance(picked.get("order"), list):
+        picked["order"] = [x for x in picked["order"] if not SPONSOR_WORDS.search(str(x))]
     extra = (f"\n{CLICK_RULE}" if picked.get("title") or picked.get("first_lines") else "") + (f"\n{PROMREADER_RULE}" if "type" in picked else "")
     return f"{rule}{extra}\n<reader>\n{as_data(json.dumps(picked, ensure_ascii=False))}\n</reader>"
 
@@ -711,9 +714,13 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
     top = lead[0]
     squash = lambda s: re.sub(r"\s+", "", s or "")
     same = {squash(s) for s in lead + ([asked] if asked else [])}
-    for b in blocks:                                  # AI가 본문에 따로 쓴 협찬 문구 줄은 빼요 (말투 카드 인사가 두 줄 사이에 끼지 않게)
-        if b["kind"] == "text" and not b.get("fixed") and any(squash(p["text"]) in same for p in b["parts"]):
-            b["parts"] = [p for p in b["parts"] if squash(p["text"]) not in same]
+    # AI가 본문에 따로 쓴 협찬 문구 줄은 빼요 (말투 카드 인사가 두 줄 사이에 끼지 않게).
+    # 말을 바꿔 쓴 협찬 문장(예시 문장에 "제공받", "협찬" 같은 말)도 빼요 (2026-12-06 밤. 가이드에 없는 받은 것을 지어내서 한 줄 더 쓴 적이 있어요).
+    # 메모와 맞는 문장과 가이드 문장은 그대로 둬요
+    own = lambda p: squash(p["text"]) in same or bool(p.get("example") and clear_disclosure(p["text"]))
+    for b in blocks:
+        if b["kind"] == "text" and not b.get("fixed") and any(own(p) for p in b["parts"]):
+            b["parts"] = [p for p in b["parts"] if not own(p)]
             b["text"] = " ".join(p["text"] for p in b["parts"])
     blocks[:] = [b for b in blocks if b["kind"] != "text" or b["parts"] or b.get("fixed")]
     if not (blocks and blocks[0].get("fixed") and blocks[0]["text"] == "\n".join(lead)):
