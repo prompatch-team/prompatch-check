@@ -8,6 +8,8 @@
 //   이 파일의 view는 만든 초안만 보여 줘요.
 // - 메모가 없거나 모자라면 고쳐 쓸 예시를 [예시]로 표시해 제안하고, 블로거가 자기 경험으로 바꿔 쓰게 해요.
 //   남은 예시 문장은 초안 점검에서 "고칠 것"으로 보여 주고(서버의 p9), 복사할 때도 한 줄 알려요.
+// - 바꿀 곳 (2026-12-06 카티 결정): 초안 결과에서는 남은 [예시]를 "고칠 것"이 아니라 "바꿀 곳"으로 따로 보여 주고 문단으로 세요.
+//   번호표와 왼쪽 띠는 문단마다 하나, 연한 노랑은 예시 문장에만 칠해요. 서버의 상태 값(p9는 빠짐)과 내 글 점검 결과의 "고칠 것"은 그대로예요.
 // - 할 일 (2026-12-06 카티 결정): 초안 위에는 진행 줄 대신 남은 일을 칸으로 보여 줘요 (고칠 것, 예시 문장, 사진 자리, 직접 볼 것. 0인 것은 빼요).
 //   복사 단추는 초안 위와 아래에 있고, 초안을 못 만들었으면 "다시 만들기"로 확인 창을 다시 지나지 않고 한 번 더 해요.
 // - 경험 메모 (없어도 돼요, 2026-12-02 저녁 카티 결정): "내 경험·느낌 메모 (선택)" 칸은 접혀 있다가 누르면 펼쳐져요. 적으면 초안이 그 경험을 살려 쓰고,
@@ -93,17 +95,17 @@ const Draft = (() => {
 
   // 할 일 (2026-12-06 카티 결정. 전에는 "가이드 항목 N개 중 M개 반영 · 남은 일" 한 줄): 초안 결과의 progress와 left로 남은 일만 칸으로 만들어요.
   // 0인 것은 빼요. 고칠 것은 남은 예시(p9)를 뺀 개수이고, 글자 수가 모자라면 같은 칸에 붙여요. 다 됐다는 표시는 쓰지 않아요
-  function todo(p, left = []) {
+  function todo(p, left = [], where = '') {
     const n = status => left.filter(x => x.status === status && x.rule_id !== 'p9').length;
     const short = p.chars_short ? `글 ${p.chars_short.toLocaleString()}자 더` : '';
     const list = [
       n('missing') || short ? { key: 'fix', do: '가이드에 맞게 고치기', what: [n('missing') ? `고칠 것 ${n('missing')}개` : '', short].filter(Boolean).join(' · ') } : null,
-      p.examples ? { key: 'examples', do: '내 경험으로 바꾸기', what: `예시 문장 ${p.examples}곳` } : null,
+      p.examples ? { key: 'examples', do: '내 경험으로 바꾸기', what: where ? `바꿀 곳 ${where} · 예시 ${p.examples}곳` : `예시 문장 ${p.examples}곳` } : null,
       p.photos ? { key: 'photos', do: '사진 넣기', what: `사진 자리 ${p.photos}곳` } : null,
       n('hold') ? { key: 'look', do: '직접 확인하기', what: `직접 볼 것 ${n('hold')}개` } : null].filter(Boolean);
     return list.length ? list : [{ key: 'none', do: '할 일', what: '남은 일 없음' }];
   }
-  const todoStrip = d => h('ol', { class: 'todo', id: 'draft-progress', 'aria-label': '할 일' }, todo(d.progress, d.left || []).map((t, i) =>
+  const todoStrip = d => h('ol', { class: 'todo', id: 'draft-progress', 'aria-label': '할 일' }, todo(d.progress, d.left || [], placeSay(places(d))).map((t, i) =>
     h('li', { 'data-todo': t.key }, h('small', { text: t.key === 'none' ? t.do : `할 일 ${i + 1} · ${t.do}` }), h('strong', { text: t.what }))));
   // 서버에 보낼 초안 요청 (contracts/draft-request 0.6: 메모 없이 말투 카드와, 고치기일 때만 fix·previous)
   const requestOf = (card, more = {}) => ({ version: '0.6', style_card: card || null, ...more });
@@ -118,11 +120,53 @@ const Draft = (() => {
   }
   const keywordInExample = (draft, words) => draft.blocks.some(b => b.parts.some(p => p.example && words.some(w => p.text.includes(w))));
 
-  // 초안 글: 문장을 글자로만 넣어요. 예시 문장은 노란색(mark)으로 ("[예시] " 글자도 그대로 보여요)
+  // 바꿀 곳 (2026-12-06): 예시 문장이 든 문단마다 하나예요. 제목이 예시면 제목도 하나. 이름은 바로 위 소제목이에요
+  const isHead = b => b.kind === 'text' && b.parts.length > 0 && b.parts.every(p => (p.from || []).includes('head'));
+  function places(draft) {
+    const out = [];
+    let head = '첫머리';
+    if (String(draft.title).startsWith(EXAMPLE_MARK)) out.push({ n: 1, name: '제목', examples: 1, title: true });
+    for (const b of draft.blocks) {
+      if (isHead(b)) head = b.text;
+      const k = b.parts.filter(p => p.example).length;
+      if (k) out.push({ n: out.length + 1, name: head, examples: k, block: b });
+    }
+    return out;
+  }
+  // "8문단", "8문단과 제목", "제목"
+  const placeSay = list => { const n = list.filter(p => !p.title).length, t = list.some(p => p.title); return n ? `${n}문단${t ? '과 제목' : ''}` : t ? '제목' : ''; };
+  // 사진 자리: "[사진 1: 설명]" 블록마다 하나 (번호는 차례대로 코드가 세요)
+  const PHOTO_AT = /^\[사진(?: \d+)?(?:: (.*))?\]$/;
+  const photos = draft => draft.blocks.filter(b => b.kind === 'photo').map((b, i) => ({ n: i + 1, what: (PHOTO_AT.exec(b.text.trim()) || [])[1] || '', block: b }));
+  // 번호표: 글과 오른쪽 목록에 같은 번호를 붙여요. 바꿀 곳은 노란 동그라미, 사진 자리는 회색 네모 (results.js의 번호표와 같은 모양 규칙)
+  const BADGE = { ex: '바꿀 곳', photo: '사진 자리' };
+  const badge = (kind, n, to) => h('button', { type: 'button', class: `n ${kind}`, 'data-go': `${kind}:${n}`,
+    'aria-label': `${BADGE[kind]} ${n}번 ${to === 'list' ? '목록에서' : '글에서'} 보기`, text: String(n) });
+  // 번호표를 누르면 같은 번호의 다른 쪽(글 ↔ 오른쪽 목록)으로 가서 한 번 반짝여요 (results.js의 flashAt). 이 화면 안에서만 움직여요
+  function goBadge(e) {
+    const b = e.target.closest('button.n[data-go]');
+    const other = b && [...document.querySelectorAll(`button.n[data-go="${b.dataset.go}"]`)].find(x => x !== b);
+    if (!other) return;
+    for (let d = other.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+    flashAt(other.parentElement, other);
+  }
+
+  // 초안 글: 문장을 글자로만 넣어요. 예시 문장은 노란색(mark)으로 ("[예시] " 글자도 그대로 보여요).
+  // 2026-12-06: 예시가 든 문단에는 번호표와 왼쪽 띠, 소제목은 굵게, 사진·지도·동영상·링크 자리는 칩, 코드가 넣은 줄(협찬 문구·태그)은 회색 "그대로 둬요".
+  // 인사나 메모와 맞는 문장은 예시와 한 문단에 있어도 칠하지 않아요. 복사하는 글(textOf)은 그대로예요
   function body(draft, words = []) {
-    return h('div', { class: 'draft-text', id: 'draft-text' }, draft.blocks.map(b => h('p', { class: `draft-block ${b.kind}` },
-      b.parts.length ? b.parts.map((p, i) => [i ? ' ' : null, p.example ? exampleMark(p.text, words) : p.text])
-        : b.text)));
+    const at = new Map(places(draft).filter(p => p.block).map(p => [p.block, p.n]));
+    const shot = new Map(photos(draft).map(p => [p.block, p]));
+    return h('div', { class: 'draft-text', id: 'draft-text' }, draft.blocks.map(b => {
+      if (b.kind === 'photo') return h('p', { class: 'draft-block photo spot', title: b.text }, badge('photo', shot.get(b).n, 'list'),
+        shot.get(b).what ? `사진 자리 · ${shot.get(b).what}` : '사진 자리');
+      if (b.kind !== 'text') return h('p', { class: `draft-block ${b.kind} spot`, text: b.text });
+      const n = at.get(b), keep = b.fixed && !n;
+      return h('p', { class: `draft-block text${n ? ' place' : ''}${isHead(b) ? ' head' : ''}${keep ? ' fixed' : ''}` },
+        n ? [badge('ex', n, 'list'), ' '] : null,
+        b.parts.length ? b.parts.map((p, i) => [i ? ' ' : null, p.example ? exampleMark(p.text, words) : p.text]) : b.text,
+        keep ? h('small', { class: 'keep', text: '그대로 둬요' }) : null);
+    }));
   }
 
   // 확인 창을 한 번에 하나씩 띄워요 (2026-12-05 카티 결정: 칸이 늘어나는 대신 가운데 뜨는 창으로). 초안·추천 제목·글 방향 추천이 같이 써요.
@@ -210,9 +254,10 @@ const Draft = (() => {
       return [btn, said, still];
     };
     const [topCopy, ...topSaid] = d ? copier('-top') : [];
-    const out = d && h('div', { class: 'draft-out', id: 'draft-out', 'data-kind': made.kind },
+    const titled = d && places(d).find(p => p.title);
+    const out = d && h('div', { class: 'draft-out', id: 'draft-out', 'data-kind': made.kind, onclick: goBadge },
       todoStrip(d),
-      h('div', { class: 'draft-title-row' }, h('p', { class: 'draft-title', id: 'draft-title' }, '제목: ', titleText(d.title)), topCopy),
+      h('div', { class: 'draft-title-row' }, h('p', { class: 'draft-title', id: 'draft-title' }, titled ? [badge('ex', titled.n, 'list'), ' '] : null, '제목: ', titleText(d.title)), topCopy),
       topSaid,
       body(d, keywordsOf(doc)),
       keywordInExample(d, keywordsOf(doc)) ? h('p', { class: 'hint', id: 'draft-keyword-keep', text: KEYWORD_KEEP }) : null,
@@ -220,7 +265,7 @@ const Draft = (() => {
       !made.polished && d.fix.length ? h('div', { class: 'draft-polish' },
         button('더 다듬기', 'quiet', polish, { id: 'draft-polish', disabled: !!busy }),
         h('p', { class: 'hint', text: `가이드와 덜 맞는 곳 ${d.fix.length}가지를 AI가 한 번 더 고쳐요. 누를 때만 초안${hasMemo() ? '과 메모' : ''}가 AI 서비스로 가요.` })) : null,
-      h('p', { class: 'hint', text: '노란색 [예시] 문장은 내 경험으로 바꾸고, 사진 자리 표시는 사진을 넣은 뒤 지워 주세요.' }));
+      h('p', { class: 'hint', text: '노란색 [예시] 문장은 내 경험으로 바꾸고, 복사한 글의 [사진] 표시는 사진을 넣은 뒤 지워 주세요.' }));
     // 못 만들었을 때 (2026-12-06): "다시 만들기"로 입력 화면에 돌아가지 않고 한 번 더 해요. 이미 본 확인 창은 다시 뜨지 않아요 (app.js의 retry)
     const retry = error && !made && !busy && tools.retry ? button('다시 만들기', 'quiet', tools.retry, { id: 'draft-retry' }) : null;
     return h('section', { class: 'draft-box', id: 'draft-box', 'aria-labelledby': 'draft-box-title', tabindex: '-1' },
@@ -252,14 +297,22 @@ const Draft = (() => {
         h('strong', { text: `직접 볼 것 ${list.length}개` }), h('br'), exact ? list[0].r.note : splitNote(list[0].r.note).head[0],
         h('ul', { class: 'same-labels' }, list.map(e => h('li', { 'data-rule': e.r.rule_id || null }, e.r.label, ours(e.r), exact ? null : [h('br'), h('span', { class: 'hint', text: e.r.note })]))));
     };
-    const miss = of('missing'), look = of('hold');
-    const checked = made && Array.isArray(d.left) ? h('section', { class: 'side-group draft-check', id: 'draft-check', 'aria-labelledby': 'draft-check-title' },
-      h('h2', { id: 'draft-check-title', text: `초안을 점검한 결과 · 고칠 것 ${miss.length} · 직접 볼 것 ${look.length}` }),
-      miss.length ? h('ul', { class: 'draft-left', id: 'draft-fix' }, miss.map(item)) : null,
+    // 차례 (2026-12-06): 고칠 것(있을 때만, 빨강) → 바꿀 곳 → 사진 자리 → 직접 볼 것. 남은 [예시](p9)는 고칠 것이 아니라 바꿀 곳에서 문단으로 보여 줘요
+    const miss = of('missing').filter(x => x.rule_id !== 'p9'), look = of('hold');
+    const where = places(d), shots = photos(d);
+    const checked = made && Array.isArray(d.left) ? h('section', { class: 'side-group draft-check', id: 'draft-check', 'aria-labelledby': 'draft-check-title', onclick: goBadge },
+      h('h2', { id: 'draft-check-title', text: '초안을 점검한 결과' }),
+      miss.length ? [h('h3', { class: 'fix-head', id: 'draft-fix-title', text: `고칠 것 ${miss.length}개` }), h('ul', { class: 'draft-left', id: 'draft-fix' }, miss.map(item))] : null,
+      where.length ? [h('h3', { id: 'draft-places-title', text: `바꿀 곳 ${placeSay(where)} · 예시 문장 ${d.examples}곳` }),
+        h('p', { class: 'hint', text: '노란 번호가 붙은 곳이에요. 내 경험으로 바꿔 써 주세요.' }),
+        h('ol', { class: 'place-list', id: 'draft-places' }, where.map(p => h('li', {}, badge('ex', p.n, 'text'), ` ${p.name}${p.title ? '' : ` · 예시 ${p.examples}곳`}`)))] : null,
+      shots.length ? h('details', { class: 'side-group look-fold', id: 'draft-photos' },
+        h('summary', { text: `사진 자리 ${shots.length}곳` }),
+        h('ol', { class: 'place-list' }, shots.map(s => h('li', {}, badge('photo', s.n, 'text'), ` ${s.what || '사진'}`)))) : null,
       look.length ? h('details', { class: 'side-group look-fold', id: 'draft-look' },
         h('summary', { text: `직접 볼 것 ${look.length}개` }),
         h('ul', { class: 'draft-left' }, sameNote(look.map(r => ({ r }))).map(same))) : null,
-      left.length ? null : h('p', { class: 'hint', text: '고칠 것과 직접 볼 것이 없어요.' }),
+      miss.length || where.length || shots.length || look.length ? null : h('p', { class: 'hint', text: '고칠 것과 직접 볼 것이 없어요.' }),
       h('p', { class: 'hint', text: '초안을 그대로 점검한 결과예요. 글을 채운 뒤 "점검하기"로 한 번 더 확인해 주세요.' })) : null;
     // 초안 아래 조언 (2026-12-02 밤): 초안을 점검한 결과의 조언 카드. 제안 제목은 누르면 위 제목과 바꿔요(이 화면 안에서만)
     // "더 많이 눌리게" 카드는 숨겨요 (2026-12-05 카티 결정, 결과 화면과 같아요. 클릭률 서브 엔진으로 옮길 후보). 서버 카드는 그대로예요
@@ -293,7 +346,7 @@ const Draft = (() => {
   }
 
   return { EXAMPLE_MARK, AI_MARK, AI_COPIED, MEMO_MAX, PRODUCT_MAX, guessProduct, productBox, productPart, banned, banReason, BAN_OK, banOk: () => banOk, BAN_WARN,
-    banAck: () => banAck, textOf, todo, requestOf, confirm, make, view, checkView, has: () => !!(made || busy || error), memoBox, sentLine, examplesLeft,
+    banAck: () => banAck, textOf, todo, places, placeSay, requestOf, confirm, make, view, checkView, has: () => !!(made || busy || error), memoBox, sentLine, examplesLeft,
     // forget(): 다른 가이드·캠페인으로 가면 초안과 확인한 것을 잊어요. 적던 메모는 남겨요 (가이드를 읽어 보관함에 넣을 때도 불려서요). all이면 메모도 비워요 ("칸 비우기")
     forget(all = false) { made = null; error = ''; busy = ''; banOk = false; banAck = false; nameOk = false; if (all) { memo = ''; memoOpen = false; } } };
 })();

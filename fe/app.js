@@ -567,9 +567,9 @@ function viewDraft() {
         { id: 'to-side' })),
     h('div', { class: 'proof draft-proof' },
       h('div', { class: 'draft-main' }, Draft.view(S.doc, VOICE && VOICE.get(), tools) || h('p', { class: 'hint', text: '만든 초안이 없어요.' })),
-      h('aside', { class: 'margin side', id: 'side', tabindex: '-1', 'aria-label': '초안 확인 결과' },
-        reader ? readerCard(reader) : null,
-        Draft.checkView(tools))),
+      // 오른쪽 칸 (2026-12-06): 초안을 점검한 결과(고칠 것 → 바꿀 곳 → 사진 자리 → 직접 볼 것)가 맨 위, 글 방향 추천은 그 아래에 접힌 채, 검색 조언이 마지막이에요
+      (([checked, tips]) => h('aside', { class: 'margin side', id: 'side', tabindex: '-1', 'aria-label': '초안 확인 결과' },
+        checked, reader ? readerCard(reader) : null, tips))(Draft.checkView(tools) || [])),
   ];
 }
 
@@ -928,7 +928,7 @@ function aiReader(held = false) {
   // 다시 만들기는 그 추천을 받을 때 보낸 키워드(결과의 블로거 키워드)로 해요. 다시 연 캠페인에는 칸이 없어서 제품 이름으로 돌아가지 않게요
   const sentWords = () => (S.reader && S.reader.guide === guide ? ((S.reader.result.search || {}).words || []).filter(x => x.source === 'blogger').map(x => x.word) : null);
   const base = () => { const w = sentWords() || words(); return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) }; };
-  return Object.assign(ask, { open: held, copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, base),
+  return Object.assign(ask, { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, base),
     confirm: () => confirmAi(), words: readerWords, setWords: v => { S.extra.readerWords = v; }, named: () => !!productNow().trim(),
     places: () => (S.view === 'result' ? recsNow() : null) });
 }

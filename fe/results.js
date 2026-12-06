@@ -495,7 +495,7 @@ function stepConsent(steps, redraw, r) {
     }, { id: 'step-join' }),
     button('참여하지 않아요', 'quiet', async e => { const el = e.currentTarget; await steps.decline(); redraw(r, el); }, { id: 'step-no' }), msg);
 }
-// open: "자세히"를 펼친 채로 그려요 (초안 결과 화면. 2026-12-05 카티 결정). 점검 결과는 접힌 채예요
+// open: "자세히"를 펼친 채로 그려요. 지금은 어느 화면도 쓰지 않아요 (2026-12-06 카티 결정: 초안 결과에서도 접어 둬요. 전에는 초안 결과에서 펼쳤어요)
 // named: 지금 제품 이름이 있는지. 검색어가 비었을 때 "넣고 싶은 키워드를 적어 주세요"는 제품 이름도 없을 때만 보여요 (2026-12-05)
 // places: 내 글과 이을 수 있는 칸 (recPlaces. 점검 결과에서만). 그 칸 앞에 글자표 가·나·다를 붙이고, 누르면 글의 자리로 가요 (2026-12-06)
 function readerResult(r, copy, steps = null, open = false, named = false, places = null) {
