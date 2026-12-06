@@ -154,7 +154,7 @@ html:has(body[data-view="input"]) { scroll-padding-bottom: 96px; }      /* 입�
 .work .draft-box { padding: var(--s-4) var(--s-5); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); scroll-margin-top: var(--s-4); }
 .clear-fields { margin-left: auto; font-size: var(--t-sm); }
 .web-settings[open] + .clear-fields { margin-left: 0; }
-.draft-stale { padding: var(--s-3) var(--s-5); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); }
+.draft-stale { padding: var(--s-2) var(--s-5); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); }
 /* 크롬 확장 설치 창 (2026-12-02): 왼쪽 메뉴의 크롬 확장 카드를 누르면 떠요. 닫혀 있으면 브라우저가 숨겨요 (display를 정하지 않아요) */
 dialog.get-ext { width: min(560px, calc(100vw - 2 * var(--s-4))); margin: auto; padding: var(--s-5); border: 1px solid var(--c-line); border-radius: var(--r-md);
   background: var(--c-surface); color: var(--c-text); box-shadow: 0 8px 32px rgba(27, 35, 51, .18); }
