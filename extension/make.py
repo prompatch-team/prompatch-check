@@ -14,6 +14,7 @@ import json
 import shutil
 import sys
 import zipfile
+from itertools import product
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -28,7 +29,9 @@ LOCAL = ("127.0.0.1", "localhost")
 # fe/에서 그대로 가져오는 파일 (화면과 점검 요청 만들기). mock-data.js(예시 모드)와 selftest.js는 확장에 필요 없어요
 SHARED = ("analyze.js", "api.js", "reader.js", "results.js", "calendar.js", "style.js", "draft.js", "store.js", "vault.js", "voice.js",
           "app.js", "style.css", "favicon-16.png", "favicon-32.png",
-          "fonts/Pretendard-Regular.subset.woff2", "fonts/Pretendard-Bold.subset.woff2", "fonts/OFL-Pretendard.txt")
+          "fonts/Pretendard-Regular.subset.woff2", "fonts/Pretendard-Bold.subset.woff2", "fonts/OFL-Pretendard.txt",
+          # PromReader 캐릭터 그림 16장 (2026-12-06 카티 결정). 확장 안에 담아서 보여 줘요 (바깥에서 불러오지 않아요)
+          *(f"assets/promreader/{''.join(c)}.png" for c in product("QT", "GP", "VM", "JB")))
 OWN = ("background.js", "panel.html", "panel.js", "capture.js", "panel.css", "icon-48.png", "icon-128.png")
 
 
