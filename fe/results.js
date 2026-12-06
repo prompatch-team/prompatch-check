@@ -312,12 +312,14 @@ function tipItem(t, i, onShow, onApply = null, onTitle = null) {
   const rest = all.slice(say.length);
   return h('li', { class: 'tip', 'data-tip': t.tip_id },
     h('span', { class: 'tag tip-tag', text: t.group && t.group !== 'guide' ? '조언' : '팁' }),
-    t.grade ? h('span', { class: 'tag grade-tag', 'data-grade': t.grade, text: GRADE[t.grade] }) : null,
     h('span', { class: 'tip-say', text: say.join('. ') }),
     (t.templates || []).length ? h('ul', { class: 'tip-frames', 'aria-label': '짧은 틀' }, t.templates.map(f => h('li', { text: f }))) : null,
     t.draft_spans.length ? button('자리 보기', 'link', () => onShow(i), { 'data-tip-show': t.tip_id }) : null,
     suggestBox(t, onApply, onTitle),
-    rest.length ? h('details', { class: 'more tip-more' }, h('summary', { text: '자세히' }), h('p', { class: 'note', text: rest.join('. ') })) : null);
+    // 근거 급(A·C)은 "자세히" 안에 달아요 (2026-12-06 카티 결정. 전에는 카드 첫 줄에 있었어요)
+    rest.length || t.grade ? h('details', { class: 'more tip-more' }, h('summary', { text: '자세히' }),
+      rest.length ? h('p', { class: 'note', text: rest.join('. ') }) : null,
+      t.grade ? h('p', { class: 'note grade-line' }, '근거: ', h('span', { class: 'tag grade-tag', 'data-grade': t.grade, text: GRADE[t.grade] })) : null) : null);
 }
 
 // 관련 항목이 없는 팁만 결과 아래에 "더 잘 쓰는 팁"으로 모아요. items: [[팁, 번호]]
@@ -429,15 +431,46 @@ const READER_SLOTS = [['title', '제목'], ['first_lines', '미리보기 첫 두
 const PROMREADER = 'PromReader(독자 유형)';
 // 결과 칸 맨 위 (2026-12-05 카티 결정): 네 글자와 쉬운 이름, 네 축의 이름으로 만든 한 줄. 누르면 축마다 까닭 한 줄씩 펼쳐요.
 // 서버가 설명 한 줄을 따로 주지 않아서 한 줄은 받은 축 이름으로만 만들어요 (새 낱말을 짓지 않아요)
+// 이름 다시 붙이기 (2026-12-06 카티 결정): 이 기기에 저장된 추천은 받을 때의 글자와 이름 그대로예요. 서버가 health 답에 같이 준 이름표(지금 이름)로,
+// 축의 안쪽 값(axis·side)을 보고 네 글자·축 이름·유형 이름을 다시 붙여요. AI를 부르지 않고 저장된 것도 고치지 않아요.
+// 이름표가 없거나(예시 모드, 서버에 못 닿음) 모르는 값이 하나라도 있으면 받은 그대로 둬요. 축마다 까닭 문장(say)은 받을 때의 문장 그대로예요
+// names: 서버가 준 이름표 (app.js가 넘겨요. 이 파일은 서버를 몰라요)
+function renamed(t, names) {
+  if (!t || !names || !names.axes || !Array.isArray(t.axes)) return t;
+  const now = a => { const x = names.axes[a.axis], s = x && x.sides && x.sides[a.side]; return s ? { title: x.title, letter: s.letter, label: s.label } : null; };
+  const found = t.axes.map(now);
+  const order = (names.order || []).map(k => t.axes.findIndex(a => a.axis === k));
+  if (found.some(x => !x) || order.length !== t.axes.length || order.includes(-1)) return t;
+  return { ...t, code: order.map(i => found[i].letter).join(''), name: (names.types || {})[order.map(i => t.axes[i].side).join('.')] || t.name,
+    axes: t.axes.map((a, i) => ({ ...a, title: found[i].title, label: found[i].label })) };
+}
+// 캐릭터 그림 (2026-12-06 카티 결정): 이 서버에 둔 16장뿐이에요. 글자가 16가지 꼴일 때만 주소를 만들어요 (붙여 넣은 글의 그림 주소와 상관없어요).
+// 꾸밈이라 대체 글은 비워요 (이름이 바로 옆에 글자로 있어요). 못 불러오면 그림 자리를 없애고 글자만 보여 줘요
+const READER_CODE = /^[QT][GP][VM][JB]$/;
+function readerFace(code) {
+  if (!READER_CODE.test(String(code))) return null;
+  const face = h('img', { class: 'reader-face', src: `assets/promreader/${code}.png`, alt: '', width: '64', height: '64', decoding: 'async' });
+  face.addEventListener('error', () => face.remove());
+  return face;
+}
 const typeLine = t => {
   const at = k => (t.axes.find(a => a.axis === k) || {}).label;
   return [at('read'), at('time'), at('value')].filter(Boolean).join(' · ') + (at('shape') ? ` · 글 꼴: ${at('shape')}` : '');
 };
-const readerType = t => h('details', { class: 'reader-type-fold', id: 'reader-type-fold' },
-  h('summary', {}, h('span', { class: 'reader-type', id: 'reader-type' }, h('strong', { text: `${PROMREADER}: ` }), `${t.code} ${t.name}`),
-    h('small', { class: 'reader-type-line', id: 'reader-type-line', text: typeLine(t) })),
+// PromReader 띠 (2026-12-06 카티 결정): 처음에는 이 한 줄만 보여요 (캐릭터, "이 글을 읽을 사람", 쉬운 이름, 네 글자, 축 이름 한 줄).
+// 누르면 축 네 줄과 나머지(inner: 읽을 사람, 고를 이유, 자세히)가 펼쳐져요. 전에는 읽을 사람과 고를 이유가 늘 보였어요
+const readerType = (t, inner = []) => h('details', { class: 'reader-type-fold', id: 'reader-type-fold' },
+  h('summary', { class: 'reader-strip' }, readerFace(t.code),
+    h('span', { class: 'reader-strip-text' },
+      h('small', { class: 'reader-kicker', text: '이 글을 읽을 사람' }),
+      h('span', { class: 'reader-type', id: 'reader-type' }, h('strong', { text: t.name }), ' ', h('span', { class: 'tag reader-code', text: t.code })),
+      h('small', { class: 'reader-type-line', id: 'reader-type-line', text: typeLine(t) }))),
+  h('p', { class: 'hint', id: 'reader-label', text: `${PROMREADER} ${t.code}` }),
   h('ul', { class: 'reader-list', id: 'reader-axes' }, t.axes.map(a => h('li', { 'data-axis': a.axis }, h('strong', { text: `${a.title}: ` }), a.label,
-    h('small', { class: 'why', text: ` ${a.say}` }), a.quote ? h('p', { class: 'hint', text: `가이드 문장: ${a.quote}` }) : null))));
+    h('small', { class: 'why', text: ` ${a.say}` }), a.quote ? h('p', { class: 'hint', text: `가이드 문장: ${a.quote}` }) : null))),
+  inner);
+// 카드 맨 위의 작은 이름 "글 방향 추천": 띠가 있으면 띠가 그 일을 해서 빼요 (옛 추천에는 띠가 없어요)
+const readerHead = r => (r && r.promreader ? null : h('p', { class: 'hint', text: '글 방향 추천' }));
 function readerShape(t) {
   const size = t.size;
   const sizeLine = `전체 ${size.chars.toLocaleString()}자쯤${size.chars_from === 'guide' ? ' (가이드보다 조금 넘게)' : ' (우리 기준)'}`
@@ -498,12 +531,13 @@ function stepConsent(steps, redraw, r) {
 // open: "자세히"를 펼친 채로 그려요. 지금은 어느 화면도 쓰지 않아요 (2026-12-06 카티 결정: 초안 결과에서도 접어 둬요. 전에는 초안 결과에서 펼쳤어요)
 // named: 지금 제품 이름이 있는지. 검색어가 비었을 때 "넣고 싶은 키워드를 적어 주세요"는 제품 이름도 없을 때만 보여요 (2026-12-05)
 // places: 내 글과 이을 수 있는 칸 (recPlaces. 점검 결과에서만). 그 칸 앞에 글자표 가·나·다를 붙이고, 누르면 글의 자리로 가요 (2026-12-06)
-function readerResult(r, copy, steps = null, open = false, named = false, places = null) {
+// names: PromReader 이름표 (renamed). 저장된 옛 추천에 지금 이름을 다시 붙여요
+function readerResult(r, copy, steps = null, open = false, named = false, places = null, names = null) {
   const redraw = (got, el) => {                             // 다시 만든 카드를 그 자리에 다시 그리고 "자세히"를 펼쳐 둬요
     const card = el.closest('#reader-card');
-    card.replaceChildren(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(got, copy, steps, open, named, places)));
+    card.replaceChildren(...tidy(readerHead(got), readerResult(got, copy, steps, open, named, places, names)));
     const more = document.getElementById('reader-more');
-    if (more && steps && steps.on()) more.open = true;
+    if (more && steps && steps.on()) for (let d = more; d; d = d.parentElement.closest('details')) d.open = true;
   };
   const bar = stage => stepBar(steps, stage, r, redraw);
   const line = (text, src) => h('li', {}, text, ' ', readerFrom(src));
@@ -531,10 +565,10 @@ function readerResult(r, copy, steps = null, open = false, named = false, places
   };
   const end = r.read_to_end;
   const who = r.readers[0], why = r.reasons[0];
-  const t = r.promreader || null;
-  // 처음에는 두 줄만 보여요: 맞는 정도와 읽을 사람, 고를 이유 하나. AI가 쓴 긴 문장과 나머지는 펼쳐서 봐요 (#162)
-  return [
-    t ? readerType(t) : null,
+  const t = renamed(r.promreader || null, names);
+  // 처음에는 PromReader 띠 한 줄만 보여요 (2026-12-06). 띠를 펼치면 맞는 정도와 읽을 사람, 고를 이유 하나. AI가 쓴 긴 문장과 나머지는 한 번 더 펼쳐서 봐요 (#162).
+  // 띠가 없는 옛 추천은 전처럼 두 줄부터 보여요
+  const rest = [
     stepConsent(steps, redraw, r),
     h('p', { class: 'reader-hypo', id: 'reader-hypo' }, h('small', { class: 'from', text: readerFit(r.hypothesis) }), ' ',
       who && who.who ? `읽을 사람: ${who.who}${who.situation ? ` (${who.situation})` : ''}` : '글 방향을 아직 못 잡았어요.'),
@@ -556,13 +590,15 @@ function readerResult(r, copy, steps = null, open = false, named = false, places
         h('ul', { class: 'reader-list', id: 'reader-check' }, r.to_check.map(t => h('li', { text: t })))] : null)),
     h('p', { class: 'hint', text: '참고용 추천이에요. 가이드가 먼저예요.' }),
   ];
+  return t ? [readerType(t, rest)] : rest;
 }
 function readerCard(onReader) {
   const box = h('div', { class: 'suggest reader-card', id: 'reader-card' });
   const done = onReader.got();
   const named = () => !!(onReader.named && onReader.named());
   const places = () => (onReader.places ? onReader.places() : null);
-  if (done) { box.append(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(done, onReader.copy, onReader.steps, onReader.open, named(), places()))); return box; }
+  const names = () => (onReader.names ? onReader.names() : null);
+  if (done) { box.append(...tidy(readerHead(done), readerResult(done, onReader.copy, onReader.steps, onReader.open, named(), places(), names()))); return box; }
   const hint = h('p', { class: 'hint', id: 'reader-hint', text: '누가 왜 고를지, 어떻게 눌리고 끝까지 읽힐지 추천해요.' });
   // 검색어로 쓸 키워드 칸 (2026-12-05): 가이드에 키워드가 없으면 제품 이름을 미리 채워요. 블로거가 지우거나 더 적을 수 있어요.
   // 받은 값은 블로거가 적은 키워드로만 가요 (AI가 키워드를 만들지 않아요). 이 칸은 점검의 키워드 보기와 따로예요
@@ -584,7 +620,7 @@ function readerCard(onReader) {
     hint.textContent = '추천을 받고 있어요';
     try {
       const got = await onReader();
-      box.replaceChildren(h('p', { class: 'hint', text: '글 방향 추천' }), ...tidy(readerResult(got, onReader.copy, onReader.steps, onReader.open, named(), places())));
+      box.replaceChildren(...tidy(readerHead(got), readerResult(got, onReader.copy, onReader.steps, onReader.open, named(), places(), names())));
     } catch (err) { hint.textContent = err.message || '추천을 받지 못했어요'; btn.disabled = false; }
   }, { id: 'reader-ask' });
   box.append(hint, ...(words ? [h('label', { for: 'reader-keywords', text: '검색어로 쓸 키워드' }), words, from].filter(Boolean) : []), ask,
@@ -614,7 +650,10 @@ function adviceGroups(items, onShow, onApply = null, onTitle = null) {
         h('summary', { text: more.length ? `조언 ${more.length}개 더` : '흔히 권하는 것' }),
         more.length ? h('ul', { class: 'tip-list' }, more.map(([t, i]) => tipItem(t, i, onShow, onApply, onTitle))) : null,
         h('p', { class: 'hint general', text: general })));
-  }), pick.length ? h('ul', { class: 'tip-list', id: 'title-pick' }, pick.map(([t, i]) => tipItem(t, i, onShow, onApply, onTitle))) : null];
+  // 제목 추천 카드도 한 줄로 접어 둬요 (2026-12-06 카티 결정: 추천은 한 줄 요약만 보이게)
+  }), pick.length ? h('details', { class: 'advice', id: 'advice-title' },
+    h('summary', { id: 'advice-title-title', text: `제목 추천 ${pick.length}개` }),
+    h('ul', { class: 'tip-list', id: 'title-pick' }, pick.map(([t, i]) => tipItem(t, i, onShow, onApply, onTitle)))) : null];
 }
 
 // 키워드 보기 (2026-12-02 밤): 가이드 키워드와 내가 적은 키워드가 제목·본문·소제목·태그에 몇 번 있는지. 세기만 해요.

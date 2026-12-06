@@ -930,7 +930,7 @@ function aiReader(held = false) {
   const base = () => { const w = sentWords() || words(); return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) }; };
   return Object.assign(ask, { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, base),
     confirm: () => confirmAi(), words: readerWords, setWords: v => { S.extra.readerWords = v; }, named: () => !!productNow().trim(),
-    places: () => (S.view === 'result' ? recsNow() : null) });
+    places: () => (S.view === 'result' ? recsNow() : null), names: () => Api.readerNames() });
 }
 // 단계별 확인 시험 (2026-12-05): 시험 기간 이용 열쇠가 있을 때만. 참가 열쇠는 처음 한 번 동의를 묻고, 동의해야 단추가 생겨요.
 // 관리자 열쇠(팀원)는 묻지 않고 단추가 생기고, 다시 만들기 횟수 제한이 없고 기록도 남지 않아요 (서버가 정해요).
@@ -966,7 +966,7 @@ function readerForDraft() {
   const r = S.reader && S.reader.guide === readerGuide() ? S.reader.result : null;
   const who = r && r.readers[0];
   if (!who || !who.who) return null;
-  const t = r.promreader;               // PromReader와 글 꼴 (2026-12-05). 옛 추천에는 없어서 싣지 않아요
+  const t = renamed(r.promreader, Api.readerNames());      // PromReader와 글 꼴 (2026-12-05). 옛 추천에는 없어서 싣지 않아요. 이름은 지금 이름표로 다시 붙여요 (2026-12-06)
   return { who: who.who, situation: who.situation, reasons: r.reasons.map(x => x.text).filter(Boolean),
     order: r.read_to_end.locked ? [] : r.read_to_end.order.map(x => x.part).filter(Boolean),
     ...(t ? { type: { code: t.code, name: t.name }, layout: t.layout.map(b => ({ part: b.part, chars: b.chars, photos: b.photos })),

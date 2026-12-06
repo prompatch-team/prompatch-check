@@ -855,7 +855,8 @@
       && q('#reader-click mark.example').textContent === '[예시] 점심이 짧은 날 찾았어요.' && $('reader-words').textContent === '키워드 없이 받았어요.'
       && all('#reader-order li').length === 2 && all('#reader-check li').length === 2 && !q('#notes #reader-card')
       // PromReader (2026-12-05): 첫 줄에 네 글자와 이름, "자세히" 안에 축마다 까닭 한 줄과 글 꼴·찍을 사진. 미리보기 첫 두 줄은 협찬 줄이 맨 위
-      && $('reader-card').querySelector('.reader-type') === $('reader-type') && $('reader-type').textContent === 'PromReader(독자 유형): QGVJ 지어낸 유형 이름'
+      && $('reader-card').querySelector('.reader-type') === $('reader-type') && $('reader-type').textContent === '지어낸 유형 이름 QGVJ'
+      && $('reader-label').textContent === 'PromReader(독자 유형) QGVJ' && q('#reader-type-fold .reader-kicker').textContent === '이 글을 읽을 사람'
       && !$('reader-more').contains($('reader-type')) && all('#reader-axes li').length === 4
       && q('#reader-axes [data-axis="shape"]').textContent.includes('겪어 본 듯이') && q('#reader-axes [data-axis="shape"]').textContent.includes('가이드 문장: 방문 후기로 써 주세요')
       && all('#reader-layout li').length === 3 && q('#reader-layout li:last-child').textContent.includes('가이드대로')
@@ -863,12 +864,41 @@
       && all('#reader-click [data-slot="first_lines"] .reader-line').length === 2
       && q('#reader-click [data-slot="first_lines"] .reader-line').textContent.startsWith('지어낸 백반집에서 식사를 제공받아 썼어요.')
       && !!q('#reader-click [data-copy="first_lines"]');
-    // PromReader 줄 (2026-12-05): 맨 위에 네 글자·쉬운 이름·축 이름 한 줄. 누르면 축마다 까닭 한 줄
+    // PromReader 띠 (2026-12-06 카티 결정): 카드에는 처음에 띠 한 줄만 보여요 (쉬운 이름·네 글자·축 이름 한 줄). 누르면 축마다 까닭 한 줄과 읽을 사람·고를 이유·자세히
     const typed = $('reader-type-line').textContent === '훑어봐요 · 지금 쓸 것 · 실속 · 글 꼴: 겪어 본 듯이' && $('reader-type-fold').contains($('reader-axes'))
-      && $('reader-card').firstElementChild.nextElementSibling === $('reader-type-fold');
+      && $('reader-card').firstElementChild === $('reader-type-fold') && $('reader-card').children.length === 1
+      && $('reader-type-fold').contains($('reader-hypo')) && $('reader-type-fold').contains($('reader-more'));
     // 이 예시 가이드에는 키워드 항목이 있어서 키워드 칸을 채우지 않고 키워드 없이 가요 (전과 같아요)
     ok('글 방향 추천: 꺼져 있으면 카드가 없고, 켜면 결과 칸 맨 위에 생겨 확인 뒤에만 받으며, 처음에는 PromReader 한 줄과 두 줄만·쉬운 말, 잠긴 자리는 가이드대로·[예시]는 노란색',
       off && placed && ready && shown && typed && !!asked && asked.version === '0.1' && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
+    {
+      // 이름 다시 붙이기 (2026-12-06 카티 결정): 저장된 옛 추천(옛 글자·옛 이름)에 서버가 준 지금 이름표로 이름을 다시 붙여요. AI를 부르지 않고 저장된 것도 고치지 않아요
+      const keep = S.reader, realNames = Api.readerNames, askedBefore = asked;
+      const old = JSON.parse(JSON.stringify(fake));
+      const names = { order: fake.promreader.axes.map(a => a.axis), axes: {}, types: { [fake.promreader.axes.map(a => a.side).join('.')]: '서둘러 고르는 사람' } };
+      fake.promreader.axes.forEach((a, i) => { names.axes[a.axis] = { title: a.title, sides: { [a.side]: { letter: 'QGVJ'[i], label: a.label } } }; });
+      Object.assign(old.promreader, { code: 'GHWV', name: '옛 이름' });
+      old.promreader.axes.forEach(a => { a.label = '옛 말'; a.title = '옛 축'; });
+      S.reader = { guide: readerGuide(), result: old };
+      Api.readerNames = () => names;
+      render();
+      await settle();
+      const sent = readerForDraft();
+      const relabeled = $('reader-type').textContent === '서둘러 고르는 사람 QGVJ' && $('reader-type-line').textContent === '훑어봐요 · 지금 쓸 것 · 실속 · 글 꼴: 겪어 본 듯이'
+        && !$('reader-card').textContent.includes('옛 말') && S.reader.result.promreader.code === 'GHWV' && sent.type.code === 'QGVJ' && sent.type.name === '서둘러 고르는 사람';
+      Api.readerNames = () => null;
+      render();
+      await settle();
+      const face = readerFace('QGVJ');
+      ok('저장된 옛 추천은 서버가 준 이름표로 글자와 이름을 다시 붙이고(초안 요청에도), 이름표가 없으면 받은 그대로 보여 주며 AI를 다시 부르지 않음. 그림은 16가지 글자일 때만',
+        relabeled && $('reader-type').textContent === '옛 이름 GHWV' && !q('#reader-card img') && asked === askedBefore
+        && face.tagName === 'IMG' && face.getAttribute('src') === 'assets/promreader/QGVJ.png' && face.alt === '' && readerFace('GHWV') === null && readerFace('../QGVJ') === null);
+      Api.readerNames = realNames;
+      S.reader = keep;
+      render();
+      await settle();
+      $('reader-more').open = true;
+    }
     {
       // 글자표 (2026-12-06): 추천의 제목·미리보기 첫 두 줄·대표 사진을 내 글의 자리와 이어요 (가·나·다). 추천을 받으면 내 글에도 바로 붙어요
       const want = [...recPlaces(S.res.request, fake)];
@@ -1198,7 +1228,7 @@
     marks.length === 5 && marks.every(t => t === '바다숲녹차') && key('condition:c3').classList.contains('on'));
   key('condition:c1').querySelector('.pick').click();
   ok('제목 위치는 제목 줄에서 강조됨', all('#ms-title mark.on').length === 1 && all('#ms-body mark.on').length === 0);
-  ok('사진 자리는 글자로만 표시됨', all('#ms-body .media').some(m => m.textContent === '[사진]') && !q('img'));
+  ok('사진 자리는 글자로만 표시됨', all('#ms-body .media').some(m => m.textContent === '[사진]') && !q('#manuscript img'));
   const kwLinks = all('#keyword-links a[data-keyword]');
   ok('키워드를 누르면 네이버 검색을 새 탭으로 여는 링크만 있음 (접혀 있음)', !$('keyword-links').open && kwLinks.length > 0
     && kwLinks.every(a => a.target === '_blank' && a.rel === 'noopener noreferrer' && a.href === NAVER_SEARCH + encodeURIComponent(a.dataset.keyword)));

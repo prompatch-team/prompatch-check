@@ -6,6 +6,7 @@
 API를 부르지 않아요.
 """
 import html
+import itertools
 import json
 import os
 import re
@@ -1230,6 +1231,45 @@ class DraftBox(unittest.TestCase):
             self.skipTest("jsonschema가 없어요")
         schema = json.loads((ROOT / "contracts" / "draft-request.schema.json").read_text(encoding="utf-8"))
         self.assertEqual(list(Draft202012Validator(schema).iter_errors(request)), [])
+
+    def test_promreader_strip_names_and_faces(self):
+        """PromReader 띠 (2026-12-06 카티 결정): 저장된 옛 추천에는 서버가 준 이름표로 글자·이름을 다시 붙여요 (AI를 부르지 않아요).
+        캐릭터 그림은 이 서버에 둔 16장뿐이고, 글자가 16가지 꼴일 때만 주소를 만들어요."""
+        names = ("{ order: ['read', 'time', 'value', 'shape'], axes: {"
+                 " read: { title: '읽는 법', sides: { skim: { letter: 'Q', label: '훑어봐요' }, full: { letter: 'T', label: '끝까지 읽어요' } } },"
+                 " time: { title: '찾는 때', sides: { now: { letter: 'G', label: '지금 쓸 것' } } },"
+                 " value: { title: '고르는 기준', sides: { worth: { letter: 'V', label: '실속' } } },"
+                 " shape: { title: '글 꼴', sides: { story: { letter: 'J', label: '겪어 본 듯이' } } } },"
+                 " types: { 'skim.now.worth.story': '지금 이름' } }")
+        expr = ("(() => { const names = " + names + ";"
+                " const old = { code: 'GHWV', name: '옛 이름', size: 1, axes: [['read', 'skim'], ['time', 'now'], ['value', 'worth'], ['shape', 'story']]"
+                ".map(([axis, side]) => ({ axis, side, title: '옛 축', label: '옛 말', say: '받을 때의 까닭' })) };"
+                " const got = renamed(old, names), odd = { ...old, axes: old.axes.map((a, i) => (i ? a : { ...a, side: 'unknown' })) };"
+                " return { code: got.code, name: got.name, labels: got.axes.map(a => a.label), says: got.axes.map(a => a.say), kept: [old.code, got.size],"
+                " none: renamed(old, null).code, odd: renamed(odd, names).code, full: renamed({ ...old, axes: old.axes.map((a, i) => (i ? a : { ...a, side: 'full' })) }, names),"
+                " empty: renamed(null, names) }; })()")
+        got = run_js(["analyze.js", "results.js"], expr)
+        self.assertEqual((got["code"], got["name"]), ("QGVJ", "지금 이름"))
+        self.assertEqual(got["labels"], ["훑어봐요", "지금 쓸 것", "실속", "겪어 본 듯이"])
+        self.assertEqual(got["says"], ["받을 때의 까닭"] * 4)                      # 까닭 문장은 받을 때 그대로예요
+        self.assertEqual(got["kept"], ["GHWV", 1])                               # 저장된 것은 고치지 않아요
+        self.assertEqual((got["none"], got["odd"]), ("GHWV", "GHWV"))            # 이름표가 없거나 모르는 값이 있으면 받은 그대로
+        self.assertEqual((got["full"]["code"], got["full"]["name"]), ("TGVJ", "옛 이름"))      # 이름표에 그 유형 이름이 없으면 받은 이름을 둬요
+        self.assertIsNone(got["empty"])
+        code = read("results.js")
+        self.assertIn("const READER_CODE = /^[QT][GP][VM][JB]$/;", code)
+        self.assertIn("src: `assets/promreader/${code}.png`, alt: ''", code)
+        self.assertEqual(code.count("h('img'"), 1)                              # 화면의 그림은 이 캐릭터 하나뿐이에요
+        faces = sorted(p.name for p in (FE / "assets" / "promreader").iterdir())
+        self.assertEqual(faces, sorted("".join(c) + ".png" for c in itertools.product("QT", "GP", "VM", "JB")))
+        for name in faces:                                                     # 글자·위치 같은 덧붙은 정보가 없는 PNG예요
+            data, kinds, at = (FE / "assets" / "promreader" / name).read_bytes(), set(), 8
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n", name)
+            while at < len(data):
+                kinds.add(data[at + 4:at + 8])
+                at += 12 + int.from_bytes(data[at:at + 4], "big")
+            self.assertEqual(kinds, {b"IHDR", b"IDAT", b"IEND"}, name)
+            self.assertLess(len(data), 80_000, name)
 
     def test_number_badges_link_text_and_cards(self):
         """번호표 (2026-12-06 카티 결정): 글 속 번호는 자리마다 붙는 단추이고, 이 화면 안의 글에서만 움직여요.

@@ -16,6 +16,7 @@ const Api = (() => {
   // 독자 엔진 스위치 (#155): 서버가 켜 두었으면 가이드 읽기 답에 표시가 와요. 따로 묻는 요청은 없어요. 예시 모드에서는 늘 꺼져 있어요
   // readerSeen: 가이드 읽기나 점검 답을 한 번이라도 받았는지. 받았는데 표시가 없으면 서버가 꺼 둔 거예요 (모르는 것과 달라요)
   let readerOn = false, readerSeen = false;
+  let readerNames = null;      // PromReader 이름표 (2026-12-06): 서버가 health 답에 같이 줘요. 저장된 추천에 지금 이름을 다시 붙일 때 써요 (results.js의 renamed)
   // 시험 기간 이용 열쇠 (2026-12-05): 머리글로만 보내요 (주소에는 넣지 않아요). 서버가 열쇠를 거절하면 locked를 불러요
   let key = '', locked = null;
 
@@ -107,6 +108,7 @@ const Api = (() => {
     // 글 방향 추천 (독자 엔진 첫 판, #155): 서버의 스위치가 켜졌을 때만 카드가 생기고, 블로거가 누를 때만 불러요.
     // 가이드 글과 확인한 제품 이름, 적은 키워드가 AI 서비스로 가요. 저장하지 않아요. 예시 모드에는 AI가 없어요
     readerOn: () => readerOn,
+    readerNames: () => readerNames,
     readerOff: () => readerSeen && !readerOn,      // 서버 답이 꺼져 있다고 알려 줬을 때만 참 (아직 답이 없으면 거짓)
     // 화면을 처음 열 때 한 번, 독자 엔진 스위치만 물어요 (2026-12-05 카티 결정). 다시 연 캠페인은 가이드를 다시 읽지 않아서 표시가 오지 않거든요.
     // 글도 열쇠도 보내지 않고 AI도 부르지 않아요. 못 닿으면 모르는 채로 두고 알리지 않아요. 예시 모드에서는 묻지 않아요
@@ -116,6 +118,7 @@ const Api = (() => {
         const got = await post('health', null, 15000);
         readerSeen = true;
         if (got.reader === true) readerOn = true;
+        if (got.promreader && typeof got.promreader === 'object') readerNames = got.promreader;
       } catch { /* 모르는 채로 둬요 (전과 같아요) */ }
     },
     async reader(doc, request) {
