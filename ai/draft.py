@@ -1459,12 +1459,19 @@ def title_problem(title: str, conditions: dict, text: str) -> str | None:
     return "banned" if title_banned(title, conditions, text) else None
 
 
-def title_banned(title: str, conditions: dict, text: str = "") -> bool:
-    """가이드의 금지어·쓰면 안 되는 표기가 제목에 있는지. 점검기의 판정을 그대로 써요 (2026-12-02 밤. 독자 엔진의 추천 제목도 같이 봐요, 2026-12-06 밤)."""
+def title_banned_rows(title: str, conditions: dict, text: str = "") -> list[dict]:
+    """가이드의 금지어·쓰면 안 되는 표기가 제목에 걸린 점검 결과 줄들. 점검기의 판정을 그대로 써요 (2026-12-02 밤)."""
     ids = {c.get("id") for c in conditions.get("conditions") or [] if c.get("type") in ("banned_terms", "exact_phrase")}
+    if not ids:
+        return []
     draft = {"title": title, "blocks": [{"kind": "text", "text": text, "parts": [{"text": text, "from": ["example"], "example": False}]}]}
-    return bool(ids) and any(r["condition_id"] in ids and r["status"] == "missing" and any(s.get("field") == "title" for s in r["draft_spans"])
-                             for r in rules.check(conditions, to_request(draft, conditions=conditions))["results"])
+    return [r for r in rules.check(conditions, to_request(draft, conditions=conditions))["results"]
+            if r["condition_id"] in ids and r["status"] == "missing" and any(s.get("field") == "title" for s in r["draft_spans"])]
+
+
+def title_banned(title: str, conditions: dict, text: str = "") -> bool:
+    """가이드의 금지어·쓰면 안 되는 표기가 제목에 있는지 (독자 엔진의 추천 제목도 같이 봐요, 2026-12-06 밤)."""
+    return bool(title_banned_rows(title, conditions, text))
 
 
 def without_guide_terms(title: str, conditions: dict) -> str:

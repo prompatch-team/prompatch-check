@@ -128,6 +128,37 @@ def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
     return out
 
 
+# 블로거가 고르거나 고친 제목을 다시 볼 때의 화면 말 (이름, 상태, 설명). 상태는 고칠 것(missing) 또는 직접 볼 것(hold)이에요
+RECHECK_SAY = {
+    "denial": ("제목의 대가를 받지 않았다는 말", "missing", "협찬 글 제목에 쓰면 안 되는 말이 있어요. 빼 주세요."),
+    "efficacy": ("제목의 효능을 단정하는 말", "missing", "제목에 효능을 단정하는 말이 있어요. 빼 주세요."),
+    "disease": ("제목의 병이나 치료를 말하는 표현", "missing", "제목에 병이나 치료를 말하는 표현이 있어요. 빼 주세요."),
+    "body": ("제목의 몸이 바뀐다는 말", "missing", "제목에 몸이 바뀐다는 말이나 약과 견주는 말이 있어요. 빼 주세요."),
+    "bait": ("제목의 과장해 보이는 말", "hold", "제목에 과장해 보일 수 있는 말이 있어요. 이 기준은 우리 기준이에요."),
+    "benefit": ("제목의 가이드에 없는 혜택", "hold", "제목에 가이드에 없는 혜택 말이 있어요. 맞는지 봐 주세요."),
+}
+
+
+def recheck(title: str, ctx: common.Ctx) -> list[dict]:
+    """고르거나 고친 제목 하나를 코드로 다시 봐요 (2026-12-06 밤 카티 결정. AI를 부르지 않아요): 메인 키워드, 막는 말, 가이드의 금지어.
+    돌려주는 것은 [{code, label, status, note}]이고 걸린 것이 없으면 빈 목록이에요."""
+    out, flat = [], common.squeeze(title)
+    # 가이드가 제목에 넣으라고 한 키워드인지 (title_musts와 같은 눈으로 봐요). 아니면 메인 키워드는 우리 기준이라 직접 볼 것이에요
+    by_guide = any((c.get("params") or {}).get("keywords") and (c.get("type") == "title_keyword" or (c.get("type") == "keyword_count"
+                   and (c.get("params") or {}).get("scope") in draft.TITLE_SCOPES)) for c in ctx.conditions.get("conditions") or [])
+    for group in title_musts(ctx):
+        if not any(common.squeeze(w) in flat for w in group):
+            out.append({"code": "keyword", "label": "제목 키워드", "status": "missing" if by_guide else "hold",
+                        "note": f"제목에 '{group[0]}'{common.josa(group[0], '이가')} 없어요. 넣어 주세요." + ("" if by_guide else " 이 기준은 우리 기준이에요.")})
+    for code in (common.bad_words(title, ctx), "body" if BODY_CHANGE.search(ctx.without_names(title)) else None):
+        if code in RECHECK_SAY:
+            label, status, note = RECHECK_SAY[code]
+            out.append({"code": code, "label": label, "status": status, "note": note})
+    out += [{"code": "banned", "label": common.cut("제목의 " + r["label"], 80), "status": "missing", "note": common.cut(r["note"], 300)}
+            for r in draft.title_banned_rows(title, ctx.conditions)]
+    return out
+
+
 def tidy_title(text: str, ctx: common.Ctx) -> str:
     """초안 제목처럼 뒤에 또 나온 낱말을 지워요. 첫 키워드와 제품 이름은 쪼개지 않아요."""
     names = [n for n in ((ctx.words[0]["word"] if ctx.words else ""), ctx.product) if n]

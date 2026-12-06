@@ -93,6 +93,22 @@ class Click(unittest.TestCase):
         self.assertEqual((priced["text"], [priced["text"][m["start"]:m["end"]] for m in priced["marks"]]),
                          ("시장 백반 맛집, ○○원 정식 3번 먹어 본 점심", ["3번"]))            # 값은 제품 사실이라 빈칸, 횟수는 고칠 자리
 
+    def test_a_picked_or_edited_title_is_checked_again_by_code(self):
+        """둘째·셋째를 고르거나 제목을 직접 고치면 제목 쪽만 코드로 다시 봐요 (2026-12-06 밤 카티 결정): 메인 키워드, 막는 말, 가이드의 금지어."""
+        doc = conds("시장 백반 맛집")
+        doc["conditions"].append({"id": "c7", "type": "banned_terms", "label": "쓰면 안 되는 말", "countable": True, "params": {"terms": ["최고"]},
+                                  "guide_quote": {"text": "최고", "start": 0, "end": 2}})
+        ctx = reader.Ctx(doc, {"guide_text": GUIDE, "product_name": "노을빛백반"})
+        codes = lambda title, c=ctx: [(x["code"], x["status"]) for x in checks.recheck(title, c)]
+        self.assertEqual(codes("시장 백반 맛집에서 반찬 여섯 가지 점심"), [])
+        self.assertEqual(codes("노을빛백반 반찬 여섯 가지 점심"), [("keyword", "missing")])
+        self.assertIn("제목에 '시장 백반 맛집'이 없어요", checks.recheck("노을빛백반 점심", ctx)[0]["note"])
+        self.assertEqual(codes("시장 백반 맛집 내돈내산 후기"), [("denial", "missing")])
+        self.assertEqual(codes("시장 백반 맛집, 혈당 수치가 내려간 점심"), [("efficacy", "missing"), ("body", "missing")])
+        self.assertEqual(codes("시장 백반 맛집 최고 점심"), [("banned", "missing")])
+        loose = reader.Ctx({"version": "0.4", "conditions": []}, {"guide_text": GUIDE, "keywords": ["혼밥 점심"]})
+        self.assertEqual(codes("시장에서 먹은 한 끼", loose), [("keyword", "hold")])              # 가이드가 정하지 않은 메인 키워드는 우리 기준이라 직접 볼 것
+
     def test_preview_uses_the_guide_sponsor_words_as_they_are(self):
         """가이드 협찬 문구가 분명하면 그 글자 그대로 한 줄, '체험단'만이면 고정 문구 + 가이드 문구로 두 줄을 다 써요 (초안과 같아요)."""
         def with_phrase(phrase):
