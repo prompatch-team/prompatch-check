@@ -32,6 +32,8 @@ class Path(unittest.TestCase):
         self.assertIn("검색창에 '혼밥 백반'을 쳐 볼 거예요", tied)                  # 첫 검색어가 아니어도 첫 독자와 이어진 것
         alone = run(Fake(answer(), answer()), conditions=conds("주차 되는 곳"))["hypothesis"]["sentence"]
         self.assertIn("평일 점심 전에 검색해 볼 거예요.", alone)                    # 이어진 검색어가 없으면 검색어 없이 둬요
+        named = run(Fake(answer(), answer()), conditions=conds("주차 되는 곳"), keywords=["노을빛 식당"], product_name="노을빛식당")["hypothesis"]["sentence"]
+        self.assertIn("검색창에 '노을빛 식당'을 쳐 볼 거예요", named)              # 겹침이 없으면 확인한 이름과 같은 검색어 (띄어쓰기 빼고)
 
     def test_a_word_without_region_or_meal_words_keeps_the_card_time(self):
         out = run(Fake(answer()), keywords=["주차 되는 곳"])     # 검색어 하나로 규칙을 다시 쓰면 저장으로 뒤집혔어요

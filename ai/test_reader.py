@@ -95,7 +95,7 @@ class Engine(unittest.TestCase):
         self.assertEqual((len(fake.calls), out["failed"]), (1, None))
         self.assertEqual(out["search"], {"words": [{"word": "노을빛백반", "source": "blogger"}], "note": None})
         self.assertEqual((out["hypothesis"]["grade"], out["hypothesis"]["links"]["search"]), ("holds", "ok"))
-        self.assertIn("검색해 볼 거예요.", out["hypothesis"]["sentence"])     # 가설 문장은 첫 독자와 낱말이 겹치는 검색어만 써요 (2026-12-06, #178)
+        self.assertIn("검색창에 '노을빛백반'을 쳐 볼 거예요", out["hypothesis"]["sentence"])
         self.assertIn("<keywords>\n노을빛백반\n</keywords>", fake.calls[0]["messages"][0]["content"])
 
     def test_bad_words_are_sent_back_once_with_the_reason(self):
