@@ -34,32 +34,41 @@ def build(ctx: common.Ctx) -> dict:
 READER_FIELDS = ("who", "situation", "wants", "quote")     # 대안(alternative)은 그 사람이 대신 고를 것이라 보지 않아요
 
 
+def parts(word: str) -> list[str]:
+    """겹침을 볼 검색어 낱말. 흔한 낱말(글 종류 말, '되는'·'좋은' 같은 꾸밈말)은 빼요."""
+    from ... import draft
+    # ponytail: 끝 글자 '는·은'으로 꾸밈말을 거르는 단순한 막이예요. 이름이 '은'으로 끝나 빠지는 일이 잦으면 낱말 목록으로 바꿔요
+    return [p for p in dict.fromkeys(draft.title_words(word)) if p not in draft.TITLE_FRAME and p[-1] not in "는은"]
+
+
 def ties(result: dict, guide: str) -> list[dict]:
     """검색어마다 이어지는 읽을 사람과 찾는 때 (2026-12-06, #178). 검색어는 result의 search.words 그대로예요 (새로 만들지 않아요).
 
     - 읽을 사람: 검색어 낱말이 그 사람의 누구·상황·궁금한 것·가이드 인용에 가장 많이 나오는 사람이에요. 같으면 앞사람(고른 사람)이에요.
       겹치는 낱말이 없으면 None이에요 (억지로 잇지 않아요). reader_by는 그 사람이 가이드 문장으로 확인됐으면 guide, 아니면 guess예요.
-    - 찾는 때: PromReader의 찾는 때 규칙을 이 검색어 하나에 다시 써요. AI가 가이드 문장으로 뒤집었으면 그 문장을 같이 둬요.
+    - 찾는 때: 카드(PromReader)의 찾는 때를 그대로 써요. 검색어 하나에 규칙을 다시 쓰면 지역·끼니 말이 없는 검색어만 저장으로 뒤집혀요.
+      time_from은 근거예요: guide(AI가 가이드 문장으로 정함, 그 문장을 둬요), word(이 검색어에 지역·끼니 말이 있음), card(카드를 따름).
+      지금 규칙에서는 카드와 다르게 정할 분명한 근거가 없어요: 가이드 문장이 가장 세고, 받아서 쓰는 것·미리 알아보는 업종은 낱말보다 앞서요.
     아직 결과(search)에는 넣지 않아요. 연결 형식에 칸이 없어서예요.
     """
-    from ... import draft, promreader
+    from ... import promreader
     pr = result.get("promreader") or {}
     axis = next((a for a in pr.get("axes") or [] if a.get("axis") == "time"), {})
-    ai = {"time": axis.get("side"), "time_quote": axis.get("quote")} if axis.get("by") == "ai" else {}
     ind = pr.get("industry") or {"kind": promreader.OTHER[0], "meet": "visit"}
+    by_word = ind.get("meet") == "visit" and ind.get("kind") not in promreader.SAVE_KINDS and axis.get("side") == "now"
     readers = result.get("readers") or []
     seen = [common.squeeze(" ".join(r.get(k) or "" for k in READER_FIELDS)) for r in readers]
     out = []
     for w in (result.get("search") or {}).get("words") or []:
-        parts = list(dict.fromkeys(draft.title_words(w["word"])))
-        shared = [[p for p in parts if p in text] for text in seen]
+        shared = [[p for p in parts(w["word"]) if p in text] for text in seen]
         best = max(range(len(readers)), key=lambda i: (len(shared[i]), -i), default=None)
         if best is not None and not shared[best]:
             best = None
         r = readers[best] if best is not None else {}
         by = None if best is None else "guide" if r.get("source") == "guide" and common.in_guide(r.get("quote") or "", guide) else "guess"
-        time = next(a for a in promreader.axes(ind, {}, guide, [w["word"]], "", ai) if a["axis"] == "time")
+        cue = by_word and bool(promreader.rules.REGION.search(w["word"]) or promreader.MEAL.search(w["word"]))
+        time_from = "guide" if axis.get("by") == "ai" else "word" if cue else "card"
         out.append({"word": w["word"], "source": w["source"], "reader": best, "reader_by": by,
                     "shared": shared[best] if best is not None else [],
-                    "time": time["side"], "time_by": time["by"], "time_why": time["say"], "time_quote": time["quote"]})
+                    "time": axis.get("side"), "time_from": time_from, "time_quote": axis.get("quote") if time_from == "guide" else None})
     return out
