@@ -1,6 +1,7 @@
 // 화면. 처음에는 "가이드"(꼭), "내 글"(있으면) 두 칸과 "점검하기" 하나만 보여요 (2026-12-05: 점검·초안·말투 탭을 하나로 합쳤어요).
-// 화면은 차례로 넘어가요 (2026-12-05 카티 결정): 입력 → 할 일 고르기("가이드 지켰는지 점검하기"는 내 글이 있을 때만, "초안 만들기") → 결과.
-// 고른 뒤의 확인은 가운데 뜨는 창으로 하나씩 물어요. 결과와 고르기 화면에는 "입력으로 돌아가기"가 있고, 적은 가이드와 글은 그대로예요.
+// 화면은 입력 → 결과 둘이에요. 할 일("가이드 지켰는지 점검하기"는 내 글이 있을 때만, "초안 만들기")은 입력 화면 위에 뜨는 창에서 골라요
+// (2026-12-06 카티 결정. 전에는 고르는 화면이 따로 있었어요). 고른 뒤의 확인도 같은 모양의 창으로 하나씩 물어요.
+// 결과 화면에는 "입력으로 돌아가기"가 있고, 적은 가이드와 글은 그대로예요.
 // 점검 결과는 원고 위에 빨간 표시와 여백 메모를 단 "교정지"로 보여 줘요.
 //
 // - 원고를 읽어 오는 부분은 reader.js, 결과를 그리는 부분은 results.js예요. 이 파일은 상태와 흐름만 맡아요.
@@ -208,7 +209,7 @@ function render() {
   mode.hidden = !Api.mock;
   mode.textContent = '예시 모드: 지어낸 예시로만 해 볼 수 있어요';
   if (WEBUI) WEBUI.tabs();
-  const view = { input: viewInput, busy: viewBusy, choose: viewChoose, result: viewResult, draft: viewDraft }[S.view];
+  const view = { input: viewInput, busy: viewBusy, result: viewResult, draft: viewDraft }[S.view];
   // 늦게 온 응답(열쇠 확인, 보관함 읽기)으로 다시 그려도 초점을 잃지 않게, 같은 id의 새 칸으로 돌려줘요
   const had = document.activeElement && $('main').contains(document.activeElement) ? document.activeElement.id : '';
   $('main').replaceChildren(...tidy(view()));
@@ -313,6 +314,9 @@ function fieldError(id) {
   return S.error && S.error.where === id ? S.error.text : '';
 }
 
+// 칸 이름 옆 이름표 (2026-12-06): 꼭 넣는 칸과 없어도 되는 칸을 갈라요. 칸의 설명(aria-describedby)으로도 읽혀요
+const needTag = (id, must) => h('span', { class: `tag need${must ? ' must' : ''}`, id, text: must ? '꼭 넣어요' : '없어도 돼요' });
+const CHECK_HELP = '누르면 점검과 초안 만들기 중에 골라요.';
 function viewInput() {
   const guide = h('textarea', { id: 'guide', class: 'paper-input', spellcheck: 'false', 'aria-describedby': 'guide-help guide-err',
     'aria-invalid': fieldError('guide') ? 'true' : null,
@@ -327,7 +331,7 @@ function viewInput() {
 
   const draft = h('textarea', { id: 'draft', class: 'paper-input', spellcheck: 'false', 'aria-describedby': 'draft-help draft-read draft-err',
     'aria-invalid': fieldError('draft') ? 'true' : null,
-    placeholder: '네이버 블로그 에디터에서 본문을 모두 선택(Ctrl+A)해 복사(Ctrl+C)한 뒤, 여기에 붙여 넣으세요(Ctrl+V).' });
+    placeholder: '블로그 에디터에서 본문을 모두 선택(Ctrl+A)해 복사한 뒤 붙여 넣으세요.' });
   draft.value = S.draft;
   const read = h('p', { class: 'read-line', id: 'draft-read', role: 'status', text: readLine() });
   const draftErr = h('p', { class: 'field-err', id: 'draft-err', role: 'alert', text: fieldError('draft') });
@@ -350,11 +354,11 @@ function viewInput() {
   title.addEventListener('input', () => { S.extra.title = title.value; });
   const titleField = h('div', { class: 'title-field' },
     h('label', { class: 'title-label', for: 'post-title', text: '제목' }), title,
-    h('p', { class: 'hint', id: 'post-title-help', text: '글쓰기 화면에서 복사하면 제목이 따라오지 않아요. 적어 주시면 제목도 함께 볼게요.' }));
+    h('p', { class: 'hint', id: 'post-title-help', text: '복사할 때 제목은 안 따라와요. 적으면 같이 봐요.' }));
 
-  const sheet = (id, title, help, input, ...after) => h('section', { class: 'sheet input-sheet', 'aria-labelledby': `${id}-label` },
+  const sheet = (id, title, must, input, ...after) => h('section', { class: 'sheet input-sheet', 'aria-labelledby': `${id}-label` },
     h('label', { class: 'sheet-label', id: `${id}-label`, for: id, text: title }),
-    h('p', { class: 'sheet-help', id: `${id}-help`, text: help }),
+    needTag(`${id}-help`, must),
     input, after);
 
   // 점검하기 아래: "만든 초안 보기", 쌓인 말투 카드(접힘). 웹의 새 틀과 아래의 다이어리 화면이 같은 것을 써요. 경험 메모는 초안 아래에서만 받아요 (2026-12-06).
@@ -372,21 +376,22 @@ function viewInput() {
   const page = [
     h('div', { class: 'intro' },
       h('h1', { id: 'page-title', tabindex: '-1', text: '내기 전에, 가이드와 내 글을 맞춰 봐요' }),
-      h('p', { class: 'lead', text: SOURCE ? '가이드를 넣고 "점검하기"를 누르면 점검과 초안 만들기 중에 골라요.'
-        : '가이드는 꼭, 내 글은 있으면 넣어 주세요. "점검하기"를 누르면 점검과 초안 만들기 중에 골라요.' })),
+      SOURCE ? null : h('p', { class: 'lead', text: '가이드만 넣으면 초안을, 내 글도 넣으면 점검을 받아요.' })),
     S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
     onboard(),
     campHead(),
     h('div', { class: 'desk' },
-      sheet('guide', '가이드', '캠페인 페이지에 있는 가이드 글이에요', guide,
+      sheet('guide', '가이드', true, guide,
         h('p', { class: 'field-err', id: 'guide-err', role: 'alert', text: fieldError('guide') }),
         VAULT && VAULT.saveRow(S.campaign)),
       SOURCE ? h('section', { class: 'sheet input-sheet', 'aria-labelledby': 'draft-label' },
         h('p', { class: 'sheet-label', id: 'draft-label', text: '내 글' }),
         h('p', { class: 'sheet-help', id: 'draft-help', text: '"점검하기"를 누르면 지금 쓰는 글을 읽어요. 누를 때만 읽고, 저장하지 않아요.' }), draftErr)
-        : sheet('draft', '내 글 (있으면)', '블로그 에디터에서 쓴 글이에요. 없어도 초안은 만들 수 있어요', [titleField, draft], read, draftErr)),
+        : sheet('draft', '내 글', false, [titleField, draft], read, draftErr)),
+    // 점검하기는 화면 아래에 붙어 있어요 (가이드가 길어도 늘 보이게). 누르면 할 일을 고르는 창이 떠요
     h('div', { class: 'go' },
-      button('점검하기', 'primary', choose, { id: 'check' })),
+      button('점검하기', 'primary', choose, { id: 'check', 'aria-describedby': 'check-help' })),
+    h('p', { class: 'hint check-help', id: 'check-help', text: CHECK_HELP }),
     // "만든 초안 보기", 쌓인 말투 카드는 점검하기 아래에 둬요
     draftBox,
     VOICE && VOICE.view(),
@@ -467,29 +472,23 @@ async function readPost() {
   return '';
 }
 
-// "점검하기" (2026-12-05 카티 결정): 할 일을 고르는 화면으로 넘어가요. 가이드는 꼭 있어야 하고, 내 글이 없으면 점검은 꺼지고 까닭을 한 줄 보여 줘요.
+// "점검하기": 입력 화면 위에 할 일을 고르는 창이 떠요 (2026-12-06 카티 결정. 전에는 화면을 옮겼어요). 가이드는 꼭 있어야 하고, 내 글이 없으면 점검은 꺼지고 까닭을 한 줄 보여 줘요.
+// 확장에서는 창을 띄우기 전에, 누른 그때 편집 중인 글을 읽어요. 창을 취소하면 아무것도 하지 않고 "점검하기"로 초점이 돌아와요.
 // 고른 뒤의 확인은 창으로 하나씩 물어요: 점검은 세부 항목 점검 동의, 초안은 제품 이름 → 금지 경고 또는 가이드 확인 → 생성형 AI 안내(처음 한 번)
 async function choose() {
   S.error = null;
   if (!S.guide.trim()) return fail('가이드를 붙여 넣어 주세요.', 'guide');
   if (S.guide.replace(/\r\n?/g, '\n').length > MAX_GUIDE) return fail(`가이드가 너무 길어요. ${MAX_GUIDE.toLocaleString()}자까지 점검할 수 있어요.`, 'guide');
   S.chooseWhy = SOURCE ? await readPost() : S.draft.trim() ? '' : '내 글이 없어서 점검은 할 수 없어요. 글을 넣으면 켜져요.';
-  show('choose', S.chooseWhy ? 'choose-draft' : 'choose-check');
+  const why = S.chooseWhy;
+  const picked = await modal({ id: 'choose', title: '무엇을 할까요?', opener: 'check', cancelId: 'choose-cancel', choices: [
+    { id: 'choose-check', label: '가이드 지켰는지 점검하기', off: !!why, why: why || '내 글이 가이드 항목을 지켰는지 봐요.' },
+    { id: 'choose-draft', label: '초안 만들기', why: '가이드에 맞춘 초안을 AI로 만들어요.' }] });
+  if (picked === 'choose-check') return askCheck();
+  if (picked === 'choose-draft') return makeDraft();
 }
-// 결과·고르기·초안 화면 맨 위: 처음 화면으로 돌아가요. 적은 가이드와 글은 그대로예요. 브라우저 뒤로 가기는 쓰지 않아요 (자체 시험이 주소의 #을 써서요)
+// 점검 결과·초안 결과 화면 맨 위: 처음 화면으로 돌아가요. 적은 가이드와 글은 그대로예요. 브라우저 뒤로 가기는 쓰지 않아요 (자체 시험이 주소의 #을 써서요)
 const backButton = () => button('입력으로 돌아가기', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' });
-function viewChoose() {
-  const why = S.chooseWhy || '';
-  const pick = (id, label, off, line, go) => h('div', { class: 'modal-choice-row' },
-    button(label, 'quiet modal-choice', go, { id, disabled: off, 'aria-describedby': `${id}-why` }),
-    h('p', { class: 'hint', id: `${id}-why`, text: line }));
-  return h('section', { class: 'choose-page', id: 'choose-page', 'aria-labelledby': 'choose-title' },
-    backButton(),
-    h('h1', { id: 'choose-title', tabindex: '-1', text: '무엇을 할까요?' }),
-    h('div', { class: 'modal-choices' },
-      pick('choose-check', '가이드 지켰는지 점검하기', !!why, why || '내 글이 가이드 항목을 지켰는지 봐요.', askCheck),
-      pick('choose-draft', '초안 만들기', false, '가이드에 맞춘 초안을 AI로 만들어요.', makeDraft)));
-}
 
 // 세부 항목 점검 동의 (2026-12-04 카티 결정, 창은 2026-12-05): 기본은 켬이고 점검할 때마다 물어요.
 // 이 체크는 내 글을 AI 서비스로 보내는 스위치라, 무엇이 가는지를 체크 옆에 꼭 적어요. 금지 경고와는 상관없어요.
@@ -501,7 +500,7 @@ async function askCheck() {
     // 확장에서는 사진 확인도 이 체크를 따라가요 (새 스위치·새 동의 없이). 그래서 사진도 간다고 여기에 적어요
     const help = PHOTOS ? '켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요. 사진 속 협찬 표시도 함께 확인해요. 결과는 참고용이에요.'
       : '세기 어려운 항목을 AI로 확인해요. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.';
-    const ok = await modal({ id: 'ask-ai', title: '점검하기 전에 골라 주세요', opener: 'choose-check', cancelId: 'check-cancel',
+    const ok = await modal({ id: 'ask-ai', title: '점검하기 전에 골라 주세요', opener: 'check', cancelId: 'check-cancel',
       body: [h('label', { class: 'opt use-ai', for: 'use-ai' }, useAi, h('span', {},
         h('strong', { text: WEBUI ? '세부 항목까지 함께 점검하기' : '세기 어려운 항목도 AI로 확인하기' }), h('br'), help)),
         S.aiOff ? h('p', { class: 'hint ai-off', id: 'ai-off', role: 'status', text: S.aiOff }) : null],
@@ -546,13 +545,10 @@ const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow,
 // 만든 초안은 초안 결과 화면에 보여요 (2026-12-05). 초안은 쌓인 말투 카드를 합친 한 장으로 써요
 async function makeDraft() {
   if (typeof Draft !== 'object' || !VAULT) return;
-  const from = S.view;
   if (!draftReady()) {
     let read = false;
-    show('input');                                      // 가이드를 읽는 동안의 안내와 못 읽은 까닭은 처음 화면의 보관함 칸에 보여요
-    await VAULT.save(() => { read = true; });
+    await VAULT.save(() => { read = true; });         // 가이드를 읽는 동안의 안내와 못 읽은 까닭은 처음 화면의 보관함 칸에 보여요
     if (!read) return;
-    show(from);
   }
   if (!await confirmAi(AI_NOTICE_SEEN)) return;
   await stackVoice();

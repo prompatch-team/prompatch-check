@@ -31,11 +31,11 @@
   const views = [];
   const realShow = window.show;
   window.show = (view, focusId) => { views.push(view); const out = realShow(view, focusId); if (view === 'busy') views.live = $('busy') && $('busy').getAttribute('aria-live'); return out; };
-  // 화면이 입력 → 고르기 → 결과로 넘어가요 (2026-12-05). 처음 화면이 아니면 "입력으로 돌아가기"로 돌아가요 (적은 칸은 그대로)
+  // 화면은 입력 → 결과예요. 할 일은 입력 화면 위의 창에서 골라요 (2026-12-06). 처음 화면이 아니면 "입력으로 돌아가기"로 돌아가요 (적은 칸은 그대로)
   const toInput = async () => { if (S.view !== 'input' && $('back-input')) { $('back-input').click(); await wait(); } };
-  // 서버 모드: 고르는 화면에서 점검을 골라 동의 창(세부 항목 점검)까지 열어요
+  // 서버 모드: 고르는 창에서 점검을 골라 동의 창(세부 항목 점검)까지 열어요
   const openConsent = async () => { views.length = 0; await toInput(); $('check').click(); await until(() => !!$('choose-check')); $('choose-check').click(); await until(() => !!$('use-ai')); };
-  // 고르는 화면에서 "초안 만들기"
+  // 고르는 창에서 "초안 만들기"
   const pickDraft = async () => { await toInput(); $('check').click(); await until(() => !!$('choose-draft')); $('choose-draft').click(); await until(() => S.view === 'draft' || !!q('dialog.modal')); await settle(); };
   const pressCheck = async () => {
     views.length = 0;
@@ -117,10 +117,10 @@
     await openConsent();
     ok('점검하기에서 점검을 고르면 가운데 동의 창이 뜨고, "세부 항목까지 함께 점검하기"가 기본으로 켜져 있음', $('ask-ai').tagName === 'DIALOG' && $('ask-ai').open && $('use-ai').checked && !$('use-ai').disabled
       && $('ask-ai').textContent.includes('세부 항목까지 함께 점검하기') && $('ask-ai').textContent.includes('켜면 내 글이 AI 서비스(Anthropic)로 전송돼요.')
-      && !$('ask-ai').textContent.includes('사진') && S.view === 'choose' && document.activeElement === $('check-go'));
+      && !$('ask-ai').textContent.includes('사진') && S.view === 'input' && !$('choose') && document.activeElement === $('check-go'));
     $('check-cancel').click();
     await settle();
-    ok('"취소"를 누르면 동의 창이 닫히고 점검하지 않으며 고르는 화면의 점검 단추로 초점이 돌아옴', !$('ask-ai') && S.view === 'choose' && document.activeElement === $('choose-check'));
+    ok('"취소"를 누르면 동의 창이 닫히고 점검하지 않으며 입력 화면의 "점검하기"로 초점이 돌아옴', !$('ask-ai') && !q('dialog.modal') && S.view === 'input' && document.activeElement === $('check'));
     await openConsent();
     $('use-ai').click();                                  // 이번에는 끄고 점검해요 (AI를 끈 결과를 먼저 봐요)
     $('check-go').click();
@@ -325,18 +325,23 @@
     ok('탭이 없고, 점검하기 아래에 말투 카드가 접혀 있음. 경험 메모 칸은 입력 화면에 없음 (초안 칸은 만들기 전에는 없음)',
       !q('.panes, .pane-tab') && !!$('check') && !$('draft-memo') && !$('draft-memo-text') && !!$('voice') && !$('voice').open && !$('draft-box')
       && !!($('check').compareDocumentPosition($('voice')) & Node.DOCUMENT_POSITION_FOLLOWING) && !$('voice-agree') && !$('voice-paste'));
-    // 고르는 화면 (2026-12-05: 창이 아니라 다음 화면): 내 글이 없으면 점검은 꺼지고 까닭이 한 줄. "입력으로 돌아가기"를 누르면 적은 가이드가 그대로예요
+    // 고르는 창 (2026-12-06: 화면을 옮기지 않고 입력 화면 위에 떠요): 내 글이 없으면 점검은 꺼지고 까닭이 한 줄. "취소"를 누르면 적은 가이드가 그대로예요
     type($('guide'), '지어낸 가이드 한 줄');
+    $('check').focus();
     $('check').click();
     await wait();
-    ok('점검하기를 누르면 다음 화면에서 "가이드 지켰는지 점검하기"와 "초안 만들기" 중에 고르고, 내 글이 없으면 점검은 꺼지고 까닭이 한 줄 보임 (가이드 칸은 이 화면에 없음)',
-      S.view === 'choose' && !q('dialog.modal') && !$('guide') && all('#choose-page .modal-choice').map(b => b.textContent).join() === '가이드 지켰는지 점검하기,초안 만들기'
+    ok('점검하기를 누르면 화면을 옮기지 않고 입력 화면 위의 창에서 "가이드 지켰는지 점검하기"와 "초안 만들기" 중에 고르고, 내 글이 없으면 점검은 꺼지고 까닭이 한 줄 보임',
+      S.view === 'input' && !!$('guide') && $('choose').tagName === 'DIALOG' && $('choose').open && all('#choose .modal-choice').map(b => b.textContent).join() === '가이드 지켰는지 점검하기,초안 만들기'
       && $('choose-check').disabled && $('choose-check-why').textContent.includes('내 글이 없어서') && !$('choose-draft').disabled
-      && document.activeElement === $('choose-draft') && $('choose-title').textContent === '무엇을 할까요?' && $('back-input').textContent === '입력으로 돌아가기');
-    $('back-input').click();
+      && document.activeElement === $('choose-draft') && $('choose-title').textContent === '무엇을 할까요?' && $('choose-cancel').textContent === '취소');
+    $('choose-cancel').click();
     await settle();
-    ok('"입력으로 돌아가기"를 누르면 처음 화면으로 오고 적은 가이드가 그대로이며 아무것도 하지 않음', S.view === 'input' && $('guide').value === '지어낸 가이드 한 줄'
-      && document.activeElement === $('guide') && !q('dialog.modal'));
+    ok('"취소"를 누르면 창만 닫히고 적은 가이드가 그대로이며 아무것도 하지 않고 "점검하기"로 초점이 돌아옴', S.view === 'input' && $('guide').value === '지어낸 가이드 한 줄'
+      && document.activeElement === $('check') && !q('dialog.modal'));
+    // 칸 이름 옆 이름표: 가이드는 "꼭 넣어요", 내 글은 "없어도 돼요". 칸의 설명으로도 읽혀요. 점검하기 옆에는 누르면 무엇이 뜨는지 한 줄
+    ok('가이드 칸에는 "꼭 넣어요", 내 글 칸에는 "없어도 돼요" 이름표가 있고 점검하기 옆에 고른다는 한 줄이 있음',
+      $('guide-help').textContent === '꼭 넣어요' && $('draft-help').textContent === '없어도 돼요' && $('guide').getAttribute('aria-describedby').includes('guide-help')
+      && $('check').getAttribute('aria-describedby') === 'check-help' && $('check-help').textContent === '누르면 점검과 초안 만들기 중에 골라요.');
     type($('guide'), '');
     q('[data-campaign="cselftest1"] .vault-name').click();
     await settle();
@@ -758,7 +763,7 @@
   type($('guide'), '가'.repeat(20001));
   $('check').click();
   await settle();
-  ok('너무 긴 가이드는 고르는 화면 없이 보내기 전에 알려 줌', $('guide-err').textContent.includes('너무 길어요') && S.view === 'input' && !$('choose-page'));
+  ok('너무 긴 가이드는 고르는 창 없이 보내기 전에 알려 줌', $('guide-err').textContent.includes('너무 길어요') && S.view === 'input' && !$('choose'));
   type($('guide'), '예시가 아닌 가이드');
   type($('draft'), '그냥 쓴 원고예요.');
   await pressCheck();

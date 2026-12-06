@@ -144,9 +144,9 @@ const PromPatchWeb = (() => {
     search.addEventListener('input', () => { find = search.value; redrawList(); });
     return h('section', { class: 'shelf', id: 'vault', 'aria-labelledby': 'vault-label' },
       h('h2', { id: 'vault-label', text: '캠페인 보관함' }),
-      h('p', { class: 'hint', text: '저장한 캠페인을 관리하세요.' }),
-      h('label', { class: 'find' }, icon('search'), search),
-      h('div', { class: 'shelf-bar' }, h('span', { class: 'hint', id: 'vault-count', text: `총 ${VAULT.all().length}개` })),
+      // 찾기 칸과 개수는 저장한 캠페인이 있을 때만 보여요 (2026-12-06: 빈 보관함에는 안내 한 줄만)
+      VAULT.all().length ? [h('label', { class: 'find' }, icon('search'), search),
+        h('div', { class: 'shelf-bar' }, h('span', { class: 'hint', id: 'vault-count', text: `총 ${VAULT.all().length}개` }))] : null,
       h('div', { id: 'shelf-body' }, shelfList()),
       h('p', { class: 'hint shelf-note', text: VAULT.keepNote() }));
   }
@@ -174,8 +174,9 @@ const PromPatchWeb = (() => {
     say();
     return out;
   }
-  const head = (name, id, title, help) => h('div', { class: 'w-head' }, h('span', { class: 'w-ico' }, icon(name)),
-    h('div', {}, h('label', { class: 'w-title', id: `${id}-label`, for: id, text: title }), h('p', { class: 'hint', id: `${id}-help`, text: help })));
+  // 칸 머리: 그림, 이름, 이름표(꼭 넣어요 / 없어도 돼요). 긴 안내는 뺐어요 (칸 안의 흐린 글이 같은 말을 해요. 2026-12-06)
+  const head = (name, id, title, must) => h('div', { class: `w-head${must ? ' must' : ''}` }, h('span', { class: 'w-ico' }, icon(name)),
+    h('label', { class: 'w-title', id: `${id}-label`, for: id, text: title }), needTag(`${id}-help`, must));
 
   // 사진 수: 블로거가 직접 적는 칸 (결과 화면의 "점검에 필요한 것"과 같은 값). 서식째 붙여 넣어서 이미 셌으면 그 수를 보여 줘요.
   // 비워 두면 모르는 것으로 둬요 (0으로 보내지 않아요)
@@ -186,7 +187,7 @@ const PromPatchWeb = (() => {
       const counted = !!S.base && S.draft === S.pasted && S.base.input_mode === 'html' && S.base.photo_count != null;
       input.disabled = counted;
       input.value = counted ? S.base.photo_count : (S.extra.photo ?? '');
-      help.textContent = counted ? '붙여 넣은 글에서 센 수예요.' : '서식째 붙여 넣으면 세어 드려요. 비워 두면 결과 화면에서 물어봐요.';
+      help.textContent = counted ? '붙여 넣은 글에서 센 수예요.' : '비워 두면 결과 화면에서 물어봐요.';
     };
     input.addEventListener('input', () => {
       const n = input.value === '' ? NaN : Math.floor(Number(input.value));
@@ -200,7 +201,7 @@ const PromPatchWeb = (() => {
 
   // 가이드 칸 (꼭 넣어요)
   const guideCard = p => h('section', { class: 'w-card', 'aria-labelledby': 'guide-label' },
-    head('doc', 'guide', '캠페인 가이드', '캠페인 페이지의 가이드를 처음부터 끝까지 붙여 넣으세요.'),
+    head('doc', 'guide', '캠페인 가이드', true),
     h('div', { class: 'w-area' }, p.guide, counter(p.guide, MAX_GUIDE, 'guide-count', v => v.replace(/\r\n?/g, '\n').length)),
     h('p', { class: 'field-err', id: 'guide-err', role: 'alert', text: fieldError('guide') }),
     VAULT.saveRow(S.campaign));
@@ -212,16 +213,16 @@ const PromPatchWeb = (() => {
       h('div', { class: 'pair' },
         guideCard(p),
         h('section', { class: 'w-card', 'aria-labelledby': 'draft-label' },
-          head('pencil', 'draft', '내 글 (있으면)', '블로그 글의 제목과 본문을 붙여 넣으세요. 없어도 초안은 만들 수 있어요.'),
-          h('label', { class: 'w-label', for: 'post-title', text: '제목' }), p.title,
-          h('p', { class: 'hint', id: 'post-title-help', text: '글쓰기 화면에서 복사하면 제목이 안 따라와요. 적어 주시면 제목도 봐요.' }),
-          h('label', { class: 'w-label', for: 'draft', text: '본문' }),
+          head('pencil', 'draft', '내 글', false),
+          h('div', { class: 'w-row' }, h('label', { class: 'w-label', for: 'post-title', text: '제목' }), p.title),
+          h('p', { class: 'hint', id: 'post-title-help', text: '복사할 때 제목은 안 따라와요. 적으면 같이 봐요.' }),
           h('div', { class: 'w-area' }, p.draft, counter(p.draft, MAX_DRAFT, 'draft-count', v => Array.from(v).length)),
           p.read, p.draftErr,
           photoField(p.draft))),
       h('div', { class: 'go web-go' },
-        // 누르면 할 일(점검·초안)을 고르는 화면으로 넘어가요 (app.js의 choose)
-        h('button', { type: 'button', class: 'primary', id: 'check', onclick: choose }, icon('check'), h('span', { text: '점검하기' })),
+        // 누르면 할 일(점검·초안)을 고르는 창이 떠요 (app.js의 choose). 이 줄은 화면 아래에 붙어 있어요
+        h('button', { type: 'button', class: 'primary', id: 'check', 'aria-describedby': 'check-help', onclick: choose }, icon('check'), h('span', { text: '점검하기' })),
+        h('p', { class: 'hint check-help', id: 'check-help', text: CHECK_HELP }),
         button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' })),
       p.draftBox,
       p.voice];
@@ -232,7 +233,7 @@ const PromPatchWeb = (() => {
     return h('div', { class: 'work', id: 'work' },
       h('div', { class: 'intro' },
         h('h1', { id: 'page-title', tabindex: '-1', text: '내 글, 캠페인 가이드에 맞게 작성됐을까요?' }),
-        h('p', { class: 'lead', text: '가이드는 꼭, 내 글은 있으면 넣어 주세요. "점검하기"를 누르면 점검과 초안 만들기 중에 골라요.' })),
+        h('p', { class: 'lead', text: '가이드만 넣으면 초안을, 내 글도 넣으면 점검을 받아요.' })),
       S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
       p.onboard,
       campHead(),

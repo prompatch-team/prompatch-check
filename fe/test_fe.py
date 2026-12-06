@@ -1593,24 +1593,31 @@ class WebShell(unittest.TestCase):
         self.assertIn("button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' })", web)
 
     def test_one_flow_without_tabs(self):
-        """2026-12-05 카티 결정: 점검·초안·말투 탭을 없앴어요. 가이드(꼭)와 내 글(있으면)을 넣고 "점검하기"를 누르면 할 일을 고르는 화면으로 넘어가요.
+        """2026-12-05 카티 결정: 점검·초안·말투 탭을 없앴어요. 가이드(꼭)와 내 글(있으면)을 넣고 "점검하기"를 누르면 할 일을 고르는 창이 입력 화면 위에 떠요 (2026-12-06 카티 결정. 전에는 화면을 옮겼어요).
         내 글이 없으면 점검은 꺼지고 까닭을 한 줄 보여 줘요. 초안은 내 글 없이도 만들 수 있어요.
-        화면은 입력 → 고르기 → 결과(점검 결과 또는 초안 결과)로 넘어가고, 고르기·결과 화면에는 "입력으로 돌아가기"가 있어요 (2026-12-05 카티 결정)."""
+        화면은 입력 → 결과(점검 결과 또는 초안 결과)로 넘어가고, 결과 화면에는 "입력으로 돌아가기"가 있어요."""
         app, web, css = read("app.js"), read("web.js"), read("web.css")
         for gone in ("PANES", "pane-", "draftStart", "draft-start", "openDraftArea", "askFirst", "voice-area"):
             self.assertNotIn(gone, app + web + css, gone)
         pick = app[app.index("async function choose()"):app.index("// 세부 항목 점검 동의")]
         self.assertIn("if (!S.guide.trim()) return fail('가이드를 붙여 넣어 주세요.', 'guide');", pick)
-        self.assertIn("pick('choose-check', '가이드 지켰는지 점검하기', !!why, why || '내 글이 가이드 항목을 지켰는지 봐요.', askCheck),", pick)
-        self.assertIn("pick('choose-draft', '초안 만들기', false, '가이드에 맞춘 초안을 AI로 만들어요.', makeDraft)));", pick)
+        self.assertIn("{ id: 'choose-check', label: '가이드 지켰는지 점검하기', off: !!why, why: why || '내 글이 가이드 항목을 지켰는지 봐요.' },", pick)
+        self.assertIn("{ id: 'choose-draft', label: '초안 만들기', why: '가이드에 맞춘 초안을 AI로 만들어요.' }] });", pick)
+        self.assertIn("const picked = await modal({ id: 'choose', title: '무엇을 할까요?', opener: 'check', cancelId: 'choose-cancel', choices: [", pick)
+        self.assertNotIn("viewChoose", app)                                              # 고르는 화면은 없어요
+        self.assertNotIn("choose-page", app + css + read("style.css"))
         self.assertIn("S.chooseWhy = SOURCE ? await readPost() : S.draft.trim() ? '' : '내 글이 없어서 점검은 할 수 없어요. 글을 넣으면 켜져요.';", pick)
-        self.assertIn("show('choose', S.chooseWhy ? 'choose-draft' : 'choose-check');", pick)
-        self.assertIn("const view = { input: viewInput, busy: viewBusy, choose: viewChoose, result: viewResult, draft: viewDraft }[S.view];", app)
-        # "입력으로 돌아가기": 고르기·점검 결과·초안 결과 화면 셋에 있어요. 적은 칸(S.guide, S.draft)은 비우지 않아요
-        self.assertEqual(app.count("backButton(),"), 3)
+        self.assertIn("const view = { input: viewInput, busy: viewBusy, result: viewResult, draft: viewDraft }[S.view];", app)
+        # "입력으로 돌아가기": 점검 결과·초안 결과 화면 둘에 있어요. 적은 칸(S.guide, S.draft)은 비우지 않아요
+        self.assertEqual(app.count("backButton(),"), 2)
+        # 칸 이름 옆 이름표: 꼭 넣는 칸(가이드)과 없어도 되는 칸(내 글)
+        self.assertIn("text: must ? '꼭 넣어요' : '없어도 돼요' });", app)
+        self.assertIn("head('doc', 'guide', '캠페인 가이드', true),", web)
+        self.assertIn("head('pencil', 'draft', '내 글', false),", web)
+        self.assertIn(".web-go { position: sticky; bottom: var(--s-3);", css)                # 점검하기 줄은 화면 아래에 붙어 있어요
         self.assertIn("const backButton = () => button('입력으로 돌아가기', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' });", app)
         self.assertIn("onclick: choose }, icon('check')", web)
-        self.assertIn("button('점검하기', 'primary', choose, { id: 'check' })", app)          # 확장 패널도 같아요
+        self.assertIn("button('점검하기', 'primary', choose, { id: 'check', 'aria-describedby': 'check-help' })", app)          # 확장 패널도 같아요
         self.assertIn("p.draftBox,\n      p.voice];", web.replace("\r\n", "\n"))     # 점검하기 아래: "만든 초안 보기", 쌓인 말투 카드
         self.assertNotIn("p.memo", web)                                                # 경험 메모는 초안 아래에서만 받아요 (2026-12-06)
 

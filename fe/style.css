@@ -371,6 +371,11 @@ button.n.rec:focus-visible { border-radius: var(--r-sm); }
   display: inline-block; margin: var(--s-2) var(--s-1) 0 0; padding: 0 var(--s-2); font-size: var(--t-xs); line-height: 1.75;
   color: var(--c-text-2); background: var(--c-sunken); border: 1px solid var(--c-line); border-radius: var(--r-sm);
 }
+/* 칸 이름 옆 이름표 (2026-12-06): 꼭 넣는 칸은 짙은 면, 없어도 되는 칸은 선만 */
+.tag.need { margin: 0; font-weight: 700; white-space: nowrap; background: transparent; }
+.tag.need.must { color: var(--c-surface); background: var(--c-brand); border-color: var(--c-brand); }
+.page .input-sheet > .tag.need { grid-column: 2; justify-self: start; align-self: center; }
+.check-help { margin: var(--s-1) 0 0; font-size: var(--t-xs); }
 .tag.changed, .tag.edited { color: var(--c-text); border-color: var(--c-text-2); }
 /* 근거 이름표 가운데 우리가 정한 숫자: 공식 근거와 달라 보이게 점선 */
 .tag.ours { background: transparent; border-style: dashed; border-color: var(--c-text-3); }
@@ -456,12 +461,10 @@ button.n.rec:focus-visible { border-radius: var(--r-sm); }
 .lost p { margin-top: var(--s-3); color: var(--c-text-2); }
 .lost .primary { margin-top: var(--s-5); }
 
-/* ── 고르기 화면과 초안 결과 화면 (2026-12-05: 입력 → 고르기 → 결과로 넘어가요) ── */
+/* ── 초안 결과 화면 (2026-12-05. 할 일 고르기는 2026-12-06부터 입력 화면 위의 창이에요) ── */
 .back-input, .to-side { justify-self: start; }            /* 결과 머리(grid) 안에서 늘어나지 않게 */
 .back-input { margin-bottom: var(--s-3); }
-.choose-page { max-width: 560px; }
-.choose-page h1 { font-size: var(--t-2xl); margin-bottom: var(--s-5); }
-.choose-page h1:focus, .draft-head h1:focus { outline: none; }
+.draft-head h1:focus { outline: none; }
 .to-side { display: none; }                         /* 좁은 화면에서만: 초안이 위, 결과가 아래라서 */
 .draft-main .draft-box { margin-top: 0; }
 /* PromReader 띠 (2026-12-06): 캐릭터, "이 글을 읽을 사람", 쉬운 이름과 네 글자, 축 이름 한 줄. 누르면 펼쳐져요 */

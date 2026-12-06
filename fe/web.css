@@ -104,14 +104,17 @@ body[data-view="input"] main { display: block; }      /* style.css의 다이어�
 .w-card .hint { font-size: var(--t-xs); }
 .w-card .read-line { margin-top: 0; min-height: 0; font-size: var(--t-xs); }
 .w-card .read-line:empty, .w-card .hint:empty { display: none; }
-.w-head { display: flex; align-items: flex-start; gap: var(--s-3); }
-.w-ico { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--c-brand-wash); color: var(--c-brand); }
+.w-head { display: flex; align-items: center; gap: var(--s-2); }
+.w-ico { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--c-sunken); color: var(--c-text-2); }
+.w-head.must .w-ico { background: var(--c-brand); color: var(--c-surface); }      /* 꼭 넣는 칸은 그림도 짙게 */
+.w-row { display: flex; align-items: center; gap: var(--s-3); }
+.w-row .w-label { flex: none; }
 .w-title { display: block; font-size: var(--t-lg); font-weight: 700; line-height: var(--lh-head); }
 .w-label { font-size: var(--t-sm); font-weight: 700; }
 .w-area { position: relative; display: grid; }
-.w-area .paper-input { width: 100%; margin: 0; min-height: 240px; padding: var(--s-3) var(--s-3) var(--s-6); border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); background: var(--c-field); font-size: var(--t-sm); resize: vertical; }
+.w-area .paper-input { width: 100%; margin: 0; min-height: 200px; padding: var(--s-3) var(--s-3) var(--s-6); border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); background: var(--c-field); font-size: var(--t-sm); resize: vertical; }
 .w-area .paper-input:focus { border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-wash); outline: none; }
-.w-card:nth-child(2) .w-area .paper-input { min-height: 168px; }
+.w-card:nth-child(2) .w-area .paper-input { min-height: 132px; }
 .count { position: absolute; right: var(--s-3); bottom: var(--s-2); padding: 0 var(--s-1); border-radius: 4px; background: var(--c-field); font-size: var(--t-xs); color: var(--c-text-3); pointer-events: none; }
 .count.over { color: var(--c-error); font-weight: 700; }
 .w-card .title-input { width: 100%; min-height: 44px; padding: var(--s-2) var(--s-3); border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); background: var(--c-field); font-size: var(--t-sm); }
@@ -120,15 +123,18 @@ body[data-view="input"] main { display: block; }      /* style.css의 다이어�
 .w-card .vault-save .title-input { flex: 1; min-width: 180px; }
 .photo-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-1); padding-top: var(--s-2); border-top: 1px solid var(--c-line); font-size: var(--t-sm); font-weight: 700; color: var(--c-text-2); }
 .photo-field .num-input { width: 88px; min-height: 40px; font-size: var(--t-sm); }
-.photo-field .hint { flex: 1; min-width: 200px; font-weight: 400; }
+.photo-field .hint { flex: 1 1 10em; min-width: 0; font-weight: 400; }
 .work .camp-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); margin: 0; padding: var(--s-3) var(--s-5); border-bottom: 1px solid var(--c-line); }
 .work .onboard { box-shadow: var(--shadow-1); }
 .work .camp-name { font-weight: 700; font-size: var(--t-lg); }
 .work .dday { display: grid; justify-items: end; font-size: var(--t-xl); font-weight: 700; color: var(--c-brand); line-height: 1.1; }
 .work .dday small { font-size: var(--t-xs); font-weight: 400; color: var(--c-text-2); }
 
-.web-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-5); margin: 0; padding: var(--s-3) var(--s-5); }
-.web-go .primary { min-width: 224px; min-height: 60px; font-size: var(--t-lg); }
+/* 점검하기 줄은 화면 아래에 붙어 있어요 (2026-12-06): 칸이 길어져도 단추가 늘 보여요. 초점이 줄 밑에 가리지 않게 스크롤 여백을 둬요 */
+html { scroll-padding-bottom: 96px; }
+.web-go { position: sticky; bottom: var(--s-3); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); margin: 0; padding: var(--s-2) var(--s-4) var(--s-2) var(--s-2); }
+.web-go .primary { min-width: 200px; min-height: 52px; font-size: var(--t-md); }
+.web-go .check-help { flex: 1; min-width: 0; margin: 0; font-size: var(--t-sm); }
 .web-go .use-ai { flex: 1; min-width: 260px; max-width: none; font-size: var(--t-sm); color: var(--c-text-2); }
 .web-go .use-ai strong { color: var(--c-text); font-size: var(--t-md); }
 .web-settings { margin-left: auto; }
@@ -209,9 +215,13 @@ dialog.get-ext .onboard-steps { margin: 0; }
   .side-ext { margin-top: 0; }
   .pair { grid-template-columns: minmax(0, 1fr); }
   .w-card { padding: var(--s-4); }
-  .w-area .paper-input { min-height: 200px; }
-  .web-go { padding: var(--s-4); }
-  .web-go .primary { width: 100%; }
+  .work .lead { display: none; }                 /* 좁은 화면: 이름표가 같은 말을 해요 */
+  .w-area .paper-input { min-height: 104px; }
+  .w-card:nth-child(2) .w-area .paper-input { min-height: 88px; }
+  .w-card .vault-save .title-input { min-width: 0; }      /* 이름 칸과 저장 단추를 한 줄에 */
+  .web-go { bottom: 0; padding: var(--s-2); gap: var(--s-2) var(--s-3); border-radius: var(--r-md) var(--r-md) 0 0; box-shadow: 0 -4px 12px rgba(27, 35, 51, .08); }
+  .web-go .primary { flex: 1; min-width: 0; }
+  .web-go .check-help { display: none; }      /* 좁은 화면: 줄을 낮게. 설명은 단추의 aria-describedby로 읽혀요 */
   .web-settings { margin-left: 0; }
   .work .intro h1, .web-page h1 { font-size: 24px; }
 }
