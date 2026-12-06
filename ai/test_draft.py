@@ -272,8 +272,8 @@ class Tidy(unittest.TestCase):
                          ['제목에 "전포동"이 두 번 나와요. 한 번만 쓰고 읽히는 한 문장으로 고쳐 주세요', '제목에 "카페"가 두 번 나와요. 한 번만 쓰고 읽히는 한 문장으로 고쳐 주세요'])
         self.assertEqual(draft.title_repeats({"title": "[전포동 카페] 하늘계단 라떼 솔직 후기"}), [])
         made = draft.fill_fixed(draft.tidy({"title": "하늘계단 카페 카페 후기", "blocks": [block("text", part("라떼를 마셨어요.", "example"))]}, DOC, CARD), DOC)
-        self.assertEqual(made["title"], "하늘계단 카페 후기")                # 코드가 뒤의 낱말을 지워요 (2026-12-02 밤)
-        stuck = {**made, "title": "하늘계단 카페 카페 후기"}                   # 못 지운 반복은 "더 다듬기"로
+        self.assertEqual(made["title"], "하늘계단 카페 카페 후기")           # 코드가 낱말을 지우지 않아요 (2026-12-06 밤 카티 결정. 전에는 뒤의 낱말을 지웠어요)
+        stuck = made                                                       # 남은 반복은 "직접 볼 것"으로 알려요
         from be import engine
         result = engine.check(DOC, draft.to_request(stuck, conditions=DOC))
         self.assertIn("제목 낱말 반복", [f["label"] for f in draft.fixable(result, stuck, DOC)])
@@ -923,10 +923,11 @@ class TitleHabit(unittest.TestCase):
 
 
 class TitleRepeatSafety(unittest.TestCase):
-    """실제 AI 확인(2026-12-02 밤)에서 본 반복: 코드가 마지막에 뒤의 낱말을 지워요. 정한 말은 그대로. 모두 지어낸 제목이에요."""
+    """실제 AI 확인(2026-12-02 밤)에서 본 반복. 대괄호 안의 겹친 낱말만 빼고, 제목의 낱말은 지우지 않아요
+    (2026-12-06 밤 카티 결정: 지워서 어색해지는 것보다 반복이 나아요. 전에는 뒤의 낱말을 지웠어요). 모두 지어낸 제목이에요."""
 
     def test_bracket_keeps_the_words_that_do_not_repeat(self):
-        """실제 AI 확인: "[부산 카페] 전포동 카페 추천 전포동 카페거리…" → 대괄호는 "[부산]"으로 남기고(습관 그대로), 뒤의 반복은 지워요."""
+        """실제 AI 확인: "[부산 카페] 전포동 카페 추천 전포동 카페거리…" → 대괄호는 "[부산]"으로 남기고(습관 그대로), 뒤의 반복은 그대로 두고 알려요."""
         self.assertEqual(draft.unbracket("[부산 카페] 전포동 카페 추천 카페거리 후기", []), "[부산] 전포동 카페 추천 카페거리 후기")
         doc = {"version": "0.4", "platform": None, "campaign_type": "체험", "conditions": [
             cond("c1", "keyword_count", keywords=["전포동 카페"], min=1, pick="any", scope="body")]}
@@ -934,18 +935,21 @@ class TitleRepeatSafety(unittest.TestCase):
                 "title": {"made_from": 3, "bracket": 1, "emoji": 0, "separators": [], "tails": ["후기"], "bracket_kinds": ["분야", "지역"]}}
         made = draft.fill_fixed(draft.tidy({"title": "[부산 카페] 전포동 카페 추천 전포동 카페거리 창가 자리 넓어서 좋았던 후기",
                                             "blocks": [block("text", part("전포동 카페에 갔어요.", "example"))]}, doc, card), doc, card)
-        self.assertEqual(draft.unmark(made["title"]), "[부산] 전포동 카페 추천 카페거리 창가 자리 넓어서 좋았던 후기")
-        self.assertEqual(draft.title_repeats(made), [])
+        self.assertEqual(draft.unmark(made["title"]), "[부산] 전포동 카페 추천 전포동 카페거리 창가 자리 넓어서 좋았던 후기")
+        self.assertEqual([f["note"][:12] for f in draft.title_repeats(made)], ['제목에 "전포동"이 두'])
 
-    def test_later_word_is_dropped(self):
-        self.assertEqual(draft.dedupe_title("[체험] 전포동 카페 전포동 분위기 좋은 창가 자리 후기"), "[체험] 전포동 카페 분위기 좋은 창가 자리 후기")
-        self.assertEqual(draft.dedupe_title(EX + "[연남동 카페] 연남동 디저트 소금빵 후기"), EX + "[연남동 카페] 디저트 소금빵 후기")
+    def test_a_later_word_is_not_dropped_and_the_sentence_stays_whole(self):
+        """실제 AI 확인(2026-12-06 밤): 키워드 "아침 선식" 뒤의 "아침에"를 지워서 "바쁜 실제로 먹어보니"가 됐어요. 이제 지우지 않아요."""
+        doc = {"version": "0.4", "conditions": [cond("c1", "keyword_count", keywords=["아침 선식"], min=1, pick="any", scope="body")]}
+        title = "아침 선식 새벽곡물, 바쁜 아침에 실제로 먹어보니"
+        made = draft.tidy({"title": title, "blocks": [block("text", part("아침 선식을 먹었어요.", "example"))]}, doc, CARD)
+        self.assertEqual(draft.unmark(made["title"]), title)
+        self.assertFalse(hasattr(draft, "dedupe_title"))
 
     def test_guide_names_are_kept(self):
         names = ["건성 수분크림", "이슬결 수분크림"]
         same = "[건성 수분크림] 이슬결 수분크림 써 본 후기"
-        self.assertEqual(draft.dedupe_title(same, names), same)               # 정한 말끼리 나눈 낱말은 반복이 아니에요
-        self.assertEqual(draft.dedupe_title("이슬결 수분크림 촉촉한 이슬결 수분크림 후기", names), "이슬결 수분크림 촉촉한 후기")   # 두 번 쓴 정한 말은 한 번은 남겨요
+        self.assertEqual(draft.title_repeats({"title": same}, names), [])       # 정한 말끼리 나눈 낱말은 반복이 아니에요
 
     def test_prompt_examples_do_not_reuse_sample_names(self):
         for w in ("이슬결", "전포동", "바다숲", "하늘계단"):

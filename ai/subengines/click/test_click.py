@@ -16,9 +16,10 @@ class Click(unittest.TestCase):
         fake = Fake(answer(title=title), answer(title=title))
         out = run(fake, product_name="노을빛백반")
         self.assertIn("'백반'이 세 번 넘게 나와요", fake.calls[1]["messages"][0]["content"])
-        text = out["click"]["title"]["text"]
-        self.assertEqual(text, reader.EXAMPLE + "시장 백반 맛집 노을빛백반, 혼밥 딱이에요")    # 뒤에 또 나온 낱말을 지우고, 평가 말이라 [예시]
-        self.assertIsNone(reader.too_many(text))
+        # 다시 불러도 세 번 넘으면 그 제목을 빼요. 코드가 낱말을 지워서 고치지 않아요 (2026-12-06 밤 카티 결정: 지워서 어색해지는 것보다 빼는 쪽)
+        self.assertEqual((out["click"]["title"]["text"], out["click"]["titles"]), (None, []))
+        twice = "시장 백반 맛집, 바쁜 점심에 먹어 본 점심 한 상"                             # 두 번은 그대로 둬요 (낱말을 지우면 문장이 깨져요)
+        self.assertEqual(run(Fake(answer(title=twice)))["click"]["titles"][0]["text"], twice)
         self.assertEqual(reader.too_many("백반 백반 백반집"), "백반")
 
     def test_evaluation_words_get_the_example_mark_but_keyword_words_do_not(self):
@@ -40,7 +41,7 @@ class Click(unittest.TestCase):
         self.assertIn("title마다 메인 키워드 '시장 백반 맛집'을 글자 그대로 넣어 주세요", fake.calls[1]["messages"][0]["content"])
         self.assertEqual([t["text"] for t in left], ["시장 백반 맛집에서 반찬 여섯 가지 점심", more[1]])
         same = run(Fake(answer(more_titles=["시장 백반 맛집에서 반찬 여섯 가지 점심", more[1], more[0], "시장 백반 맛집 넷째 제목"])))["click"]["titles"]
-        self.assertEqual(len(same), 2)                                                # 같은 제목은 한 번, AI가 더 줘도 앞의 셋만 봐요
+        self.assertEqual([t["text"] for t in same], ["시장 백반 맛집에서 반찬 여섯 가지 점심", more[0], more[1]])   # 같은 제목은 한 번, 빈 자리는 더 받은 제목으로 채워요 (질문형은 셋째)
         fixed = run(Fake(answer(more_titles=more)), guide=GUIDE + "\n제목 형식: [지역] 가게 이름 후기")["click"]
         self.assertEqual((fixed["titles"], fixed["title"]["locked"]), ([], True))        # 가이드가 제목을 정했으면 추천하지 않아요
 
@@ -127,6 +128,11 @@ class Click(unittest.TestCase):
         # AI가 질문형을 첫째에 써도 코드가 뒤로 보내요: 고르지 않았을 때의 제목은 보통 제목이에요
         first = run(Fake(answer(title=asked[1], more_titles=[plain[0], plain[1]])))["click"]
         self.assertEqual(([t["text"] for t in first["titles"]], first["title"]["text"]), ([plain[0], plain[1], asked[1]], plain[0]))
+        # 질문형이 둘 이상이면 하나만 남겨 셋째에 두고 나머지는 보통 제목으로 채워요. 보통 제목이 모자라면 받은 대로 써요 (2026-12-06 밤 카티 결정)
+        other = "시장 백반 맛집, 점심에 한 상이 금방 나올까요?"
+        texts = lambda **a: [t["text"] for t in run(Fake(answer(**a)))["click"]["titles"]]
+        self.assertEqual(texts(title=asked[1], more_titles=[other, plain[0], plain[1]]), [plain[0], plain[1], asked[1]])
+        self.assertEqual(texts(title=asked[1], more_titles=[plain[0], other]), [plain[0], other, asked[1]])
         # 질문형도 다른 제목과 같은 검사를 지나요: 메인 키워드가 없으면 빠지고, 가이드에 없는 숫자는 고칠 자리로 표시해요
         out = run(Fake(answer(more_titles=[plain[0], "시장 백반 맛집, 10분이면 한 상이 나올까요?"])))["click"]["titles"]
         self.assertEqual([out[-1]["text"][m["start"]:m["end"]] for m in out[-1]["marks"]], ["10분"])

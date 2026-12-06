@@ -33,7 +33,7 @@ from .subengines.usp import checks as usp_checks
 from .subengines.usp import prompt as usp_prompt
 # 서브 엔진으로 옮긴 이름은 여기서도 그대로 써요 (reader.too_many, reader.NO_WORDS처럼)
 from .subengines.click.checks import (COVER_LOCK, FIRST_LOCK, PREVIEW_LINES, REPEAT_MAX, SPONSOR_FULL, TITLE_LOCK,  # noqa: F401
-                                      ai_lines, preview, tidy_title, too_many)
+                                      ai_lines, preview, too_many)
 from .subengines.icp.checks import who_guess  # noqa: F401
 from .subengines.order.checks import DISCLOSURE_PART, ORDER_LOCK  # noqa: F401
 from .subengines.path.checks import NO_WORDS, search_words  # noqa: F401
@@ -326,8 +326,6 @@ def slot(text: str, ctx: Ctx, lock: str | None, note: str | None = None, mark: b
     if lock:
         return {"text": None, "locked": True, "source": "guide", "note": lock}
     text = ctx.blank(cut(text, 180))
-    if title:
-        text = tidy_title(text, ctx)
     if not text or bad_words(text, ctx) or who_guess(text, ctx) or (title and too_many(text)):
         return {"text": None, "locked": False, "source": "guess", "note": "알맞은 추천을 만들지 못했어요. 직접 써 주세요"}
     # 평가·경험 말은 제품 이름과 키워드 밖에서만 봐요 ("무선 청소기 추천" 키워드의 "추천"은 평가가 아니에요)
