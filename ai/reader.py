@@ -395,7 +395,8 @@ def hypo(readers: list[dict], reasons: list[dict], links: dict, meet, ctx: Ctx, 
     sentence = None
     if grade != "none":
         r, u = readers[0], lead_reason(readers, reasons, ctx, shown)
-        word = ctx.words[0]["word"] if ctx.words else None
+        # 첫 독자와 낱말이 겹치는 검색어만 써요. 없으면 검색어 없이 둬요 (2026-12-06, #178)
+        word = next((t["word"] for t in path_checks.ties({"readers": readers, "search": {"words": ctx.words}}, ctx.guide) if t["reader"] == 0), None)
         find = f"검색창에 '{word}'{josa(word, '을를')} 쳐 볼 거예요" if word else "검색해 볼 거예요"
         target = "여기를" if meet == "visit" else "이 제품을"
         # 꾸밈말이 독자와 같은 낱말을 되풀이하면 빼요 ("반려견을 데리고 다니는 반려견과 함께 나들이하는 사람")

@@ -30,7 +30,7 @@ def answer(**more) -> dict:
     """가짜 AI 답: 가이드가 정해 준 독자 하나(인용 있음)와 추정 독자 하나, 가이드에 근거가 있는 고를 이유."""
     base = {
         "meet": "visit",
-        "readers": [{"who": "근처 직장인", "situation": "점심시간이 짧은", "when": "평일 점심 전에", "wants": "빨리 나오는지",
+        "readers": [{"who": "근처 직장인", "situation": "점심시간이 짧은", "when": "평일 점심 전에", "wants": "백반이 빨리 나오는지",
                      "alternative": "근처 다른 백반집", "quote": WHO_LINE},
                     {"who": "시장 구경 온 사람", "situation": "장 보러 나온", "when": "주말 낮에", "wants": "혼자 먹기 편한지",
                      "alternative": "시장 분식집", "quote": ""}],
@@ -95,7 +95,7 @@ class Engine(unittest.TestCase):
         self.assertEqual((len(fake.calls), out["failed"]), (1, None))
         self.assertEqual(out["search"], {"words": [{"word": "노을빛백반", "source": "blogger"}], "note": None})
         self.assertEqual((out["hypothesis"]["grade"], out["hypothesis"]["links"]["search"]), ("holds", "ok"))
-        self.assertIn("검색창에 '노을빛백반'을 쳐 볼 거예요", out["hypothesis"]["sentence"])
+        self.assertIn("검색해 볼 거예요.", out["hypothesis"]["sentence"])     # 가설 문장은 첫 독자와 낱말이 겹치는 검색어만 써요 (2026-12-06, #178)
         self.assertIn("<keywords>\n노을빛백반\n</keywords>", fake.calls[0]["messages"][0]["content"])
 
     def test_bad_words_are_sent_back_once_with_the_reason(self):

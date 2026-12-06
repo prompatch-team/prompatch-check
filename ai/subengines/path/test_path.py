@@ -20,12 +20,18 @@ class Path(unittest.TestCase):
         self.assertEqual(checks.ties(out, GUIDE), [])
 
     def test_ties_link_each_word_to_the_reader_who_shares_its_words(self):
-        out = run(Fake(answer()), keywords=["혼밥 점심", "주차 되는 곳"])
+        out = run(Fake(answer()), keywords=["혼밥 점심", "주차 되는 곳", "시장 구경"])
         tied = checks.ties(out, GUIDE)
         self.assertEqual([(t["word"], t["source"]) for t in tied], [(w["word"], w["source"]) for w in out["search"]["words"]])   # 새 검색어 없음
         self.assertEqual([(t["reader"], t["reader_by"], t["shared"]) for t in tied],
-                         [(1, "guess", ["시장"]), (0, "guide", ["점심"]), (None, None, [])])     # 겹치는 낱말이 없으면 잇지 않아요
-        self.assertEqual([(t["time"], t["time_from"]) for t in tied], [("now", "word"), ("now", "word"), ("now", "card")])
+                         [(0, "guide", ["백반"]), (0, "guide", ["점심"]), (None, None, []), (1, "guess", ["시장", "구경"])])   # 겹치는 낱말이 없으면 잇지 않아요
+        self.assertEqual([(t["time"], t["time_from"]) for t in tied], [("now", "word"), ("now", "word"), ("now", "card"), ("now", "card")])
+
+    def test_the_hypothesis_uses_a_word_tied_to_the_first_reader(self):
+        tied = run(Fake(answer(), answer()), conditions=conds("주차 되는 곳"), keywords=["혼밥 백반"])["hypothesis"]["sentence"]
+        self.assertIn("검색창에 '혼밥 백반'을 쳐 볼 거예요", tied)                  # 첫 검색어가 아니어도 첫 독자와 이어진 것
+        alone = run(Fake(answer(), answer()), conditions=conds("주차 되는 곳"))["hypothesis"]["sentence"]
+        self.assertIn("평일 점심 전에 검색해 볼 거예요.", alone)                    # 이어진 검색어가 없으면 검색어 없이 둬요
 
     def test_a_word_without_region_or_meal_words_keeps_the_card_time(self):
         out = run(Fake(answer()), keywords=["주차 되는 곳"])     # 검색어 하나로 규칙을 다시 쓰면 저장으로 뒤집혔어요
