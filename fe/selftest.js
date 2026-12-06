@@ -630,6 +630,24 @@
           && $('draft-places-title').textContent === '바꿀 곳 1문단 · 예시 문장 2곳' && $('draft-title-copy').textContent === '제목 복사');
       }
       {
+        // 제목 다시 점검 (2026-12-06 밤 카티 결정): 제목을 고치면 제목 쪽만 서버의 코드로 다시 봐요 (여기서는 가짜 답). 걸린 것은 "고칠 것"에 붙고, 고치면 없어져요
+        const realCheck = Api.titleCheck, before = $('draft-title-text').value, asked = [];
+        const miss = { code: 'keyword', label: '제목 키워드', status: 'missing', note: "제목에 '지어낸 백반'이 없어요. 넣어 주세요." };
+        Api.titleCheck = async (doc, request) => { asked.push(request); return { version: '0.1', items: request.title.includes('백반') ? [] : [miss] }; };
+        const type = async text => { const box = $('draft-title-text'); box.focus(); box.value = text; box.dispatchEvent(new Event('change')); await settle(); };
+        const fixes = () => all('#draft-fix li').map(li => li.textContent);
+        const was = fixes().length;
+        await type('점심이 짧은 날 다녀온 곳');
+        const flagged = fixes().length === was + 1 && fixes().some(t => t === `고칠 것 · 제목 키워드${miss.note}`)
+          && $('draft-fix-title').textContent === `고칠 것 ${was + 1}개` && document.activeElement === $('draft-title-text') && $('draft-title-text').value === '점심이 짧은 날 다녀온 곳';
+        await type('점심이 짧은 날의 백반');
+        const cleared = fixes().length === was && !fixes().some(t => t.includes('제목 키워드'));
+        await type(before);
+        Api.titleCheck = realCheck;
+        ok('제목 다시 점검: 제목을 고치면 제목 쪽만 다시 보고 걸린 것이 "고칠 것"에 붙음. 고치면 없어짐. 제목만 보내고 쓰던 칸의 초점은 그대로',
+          flagged && cleared && asked.length === 3 && asked.every(r => r.version === '0.1' && !('text' in r) && !('blocks' in r)) && $('draft-title-text').value === before);
+      }
+      {
         // 번호표로 오가기: 글의 노란 번호표를 누르면 오른쪽 "바꿀 곳"의 같은 번호로, 거기서 누르면 다시 그 문단으로 가요
         q('#draft-text button.n.ex').click();
         const toList = document.activeElement === q('#draft-places button.n.ex') && q('#draft-places li').classList.contains('flash');

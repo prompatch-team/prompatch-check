@@ -110,7 +110,9 @@ const Draft = (() => {
       n('hold') ? { key: 'look', do: '직접 확인하기', what: `직접 볼 것 ${n('hold')}개` } : null].filter(Boolean);
     return list.length ? list : [{ key: 'none', do: '할 일', what: '남은 일 없음' }];
   }
-  const todoStrip = d => h('ol', { class: 'todo', id: 'draft-progress', 'aria-label': '할 일' }, todo(d.progress, d.left || [], placeSay(places(d))).map((t, i) =>
+  // 초안을 점검한 결과와, 고르거나 고친 제목을 다시 본 결과(title_left)를 한 목록으로 봐요
+  const leftOf = d => [...((d && d.left) || []), ...((d && d.title_left) || [])];
+  const todoStrip = d => h('ol', { class: 'todo', id: 'draft-progress', 'aria-label': '할 일' }, todo(d.progress, leftOf(d), placeSay(places(d))).map((t, i) =>
     h('li', { 'data-todo': t.key }, h('small', { text: t.key === 'none' ? t.do : `할 일 ${i + 1} · ${t.do}` }), h('strong', { text: t.what }))));
   // 서버에 보낼 초안 요청 (contracts/draft-request 0.6: 말투 카드와, 메모로 다듬을 때만 memo·previous)
   const requestOf = (card, more = {}) => ({ version: '0.6', style_card: card || null, ...more });
@@ -282,7 +284,8 @@ const Draft = (() => {
       try {
         const got = await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), previous: { title: d0.title, blocks: d0.blocks } }));
         if (mine !== turn) return;
-        made = { ...made, draft: d0.title_marks ? { ...got, title_marks: d0.title_marks } : got };      // 제목은 지난 초안 그대로라 고칠 자리도 그대로예요
+        // 제목은 지난 초안 그대로라 고칠 자리와 제목을 다시 본 결과도 그대로예요
+        made = { ...made, draft: { ...got, ...(d0.title_marks ? { title_marks: d0.title_marks } : {}), ...(d0.title_left ? { title_left: d0.title_left } : {}) } };
         // 메모와 맞는지는 서버의 코드가 지금 메모로만 봐요. 메모에서 지운 경험의 문장은 다시 [예시]가 돼요
         const plain = d => d.blocks.filter(b => b.kind === 'text' && !b.fixed).reduce((n, b) => n + (b.parts || []).filter(p => !p.example).length, 0);
         const added = plain(got) - plain(d0);
@@ -327,6 +330,7 @@ const Draft = (() => {
             made = { ...made, draft: { ...made.draft, title: text, title_marks: marks } };
             tools.keep(made.draft, memo);
             if (picked) redraw();
+            recheckTitle(tools, text);
           } })), topCopy),
       topSaid,
       body(d, keywordsOf(doc)),
@@ -366,12 +370,28 @@ const Draft = (() => {
       d ? memoBox() : null);
   }
 
+  // 제목 다시 점검 (2026-12-06 밤 카티 결정): 추천 제목의 둘째·셋째를 고르거나 제목을 직접 고치면 제목 쪽만 다시 봐요
+  // (메인 키워드, 막는 말, 가이드의 금지어). 서버의 코드가 보고 AI는 부르지 않아요. 걸린 것은 초안의 title_left에 두고 "고칠 것"·"직접 볼 것"에 같이 보여 줘요.
+  // 달라졌을 때만 다시 그려요 (쓰던 칸의 초점은 되돌려요). 못 받았거나 그 사이 제목이 또 바뀌었으면 그대로 둬요
+  async function recheckTitle(tools, text) {
+    if (!tools.checkTitle) return;
+    const items = await tools.checkTitle(text);
+    if (!items || !made || !made.draft || titleNow(made.draft).text !== text) return;
+    if (JSON.stringify(items) === JSON.stringify(made.draft.title_left || [])) return;
+    made = { ...made, draft: { ...made.draft, title_left: items } };
+    tools.keep(made.draft, memo);
+    const at = document.activeElement, id = at && at.id;
+    tools.redraw();
+    const again = id && document.getElementById(id);
+    if (again && again !== at) again.focus();
+  }
+
   // 초안 결과 화면의 오른쪽 (2026-12-05): 초안을 그대로 점검한 결과(초안 결과의 left)와 검색 조언. 새로 서버를 부르지 않아요
   function checkView(tools) {
     if (!made) return null;
     const d = made.draft, redraw = tools.redraw;
     // 초안을 점검기로 본 결과 (초안 결과의 left): 잘 지킨 것이 아닌 항목만 보여 줘요. 다 됐다는 표시는 쓰지 않아요
-    const left = (d && d.left) || [], of = status => left.filter(x => x.status === status);
+    const left = leftOf(d), of = status => left.filter(x => x.status === status);
     // 숫자를 우리가 정한 항목에는 결과 화면과 같은 이름표를 붙여요 (results.js의 묶음 규칙. 개수는 결과 화면처럼 상태로 세요)
     const ours = x => x.rule_id && typeof basisGroup === 'function' && basisGroup('principle', x) === 'ours' ? h('span', { class: 'hint', text: ' · 참고 (우리 기준)' }) : null;
     const item = x => h('li', { 'data-status': x.status, 'data-rule': x.rule_id || null },
@@ -410,7 +430,7 @@ const Draft = (() => {
         h('ul', { class: 'tip-list' }, advice.map(a => h('li', { class: 'tip', 'data-advice': a.kind },
           h('strong', { text: a.label }), ' ', h('span', { class: 'hint', text: a.grade === 'A' ? 'A · 네이버 안내' : 'C · 업계 글' }), h('br'), a.note,
           typeof suggestBox === 'function' ? suggestBox(a, (t, btn) => {
-            if (t.suggest.field === 'title') { made = { ...made, draft: { ...d, title: t.suggest.text, title_marks: [] } }; tools.keep(made.draft, memo); redraw(); }
+            if (t.suggest.field === 'title') { made = { ...made, draft: { ...d, title: t.suggest.text, title_marks: [] } }; tools.keep(made.draft, memo); redraw(); recheckTitle(tools, t.suggest.text); }
             else tools.copy(t.suggest.text, btn, '복사했어요');
           }) : null)))) : null;
     return [checked, tips];

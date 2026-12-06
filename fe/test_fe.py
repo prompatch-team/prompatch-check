@@ -887,7 +887,9 @@ class GuideTextInTheRequest(unittest.TestCase):
         final = app[app.index("function finalRequest()"):app.index("// quiet: 결과 화면을 그대로 두고")]
         self.assertIn("if (!Api.mock && guide.trim() && guide.length <= GUIDE_MAX) req.guide_text = guide;", final)
         # 넣는 곳은 둘이에요: 점검 요청, 그리고 AI 초안·제목을 청할 때 (2026-12-04. 서버가 생성형 AI 금지를 가이드로 다시 판단하는 데만 써요)
-        self.assertEqual(app.count("guide_text"), 2)
+        # 셋째 (2026-12-06 밤 카티 결정): 고르거나 고친 제목을 다시 볼 때. 가이드에 있는 혜택 말인지 코드가 보는 데만 쓰고 AI로 가지 않아요
+        self.assertEqual(app.count("guide_text"), 3)
+        self.assertIn("...(g.trim() && g.length <= GUIDE_MAX ? { guide_text: g } : {})", app[app.index("checkTitle: title =>"):])
         self.assertIn("{ ...asked, guide_text: guide }", app[app.index("async function askAi("):])
         self.assertIn("const GUIDE_MAX = 20000;", app)
         server = (ROOT / "be" / "server.py").read_text(encoding="utf-8")

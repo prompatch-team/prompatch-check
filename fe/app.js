@@ -541,6 +541,12 @@ const draftTools = () => ({ copy: copyText, draft: draftAndPrint, event: name =>
   reader: readerForDraft, redraw: () => { if (S.view === 'draft') render(); },
   // titles: 받은 추천의 제목 셋 (2026-12-06 밤). 초안의 제목 칸에서 하나 골라요. 추천이 없거나 가이드가 제목을 정했으면 비어 있어요
   titles: () => titlesOf(S.reader && S.reader.guide === readerGuide() ? S.reader.result : null),
+  // checkTitle: 고르거나 고친 제목을 코드로만 다시 봐요 (2026-12-06 밤. AI로 가지 않아요). 걸린 것 목록을 주고, 못 받으면 null이에요
+  checkTitle: title => {
+    const g = readerGuide(), w = readerKeywords();
+    return Api.titleCheck(S.doc, { version: '0.1', title: title.slice(0, 100), ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}),
+      ...(g.trim() && g.length <= GUIDE_MAX ? { guide_text: g } : {}) }).then(r => (r && Array.isArray(r.items) ? r.items : null), () => null);
+  },
   // prepare: 초안을 쓰기 전에 독자 엔진을 먼저 돌려요 (2026-12-06 밤. 받아 둔 것이 있으면 바로 지나가요). readerNote: 추천 없이 만든 까닭 한 줄
   prepare: () => autoReader(true), readerNote,
   // keep: 저장이 안 돼도 화면의 초안은 그대로예요. ask: 메모로 다듬기 전의 확인 창 (이 초안과 메모도 간다고 알려요)
