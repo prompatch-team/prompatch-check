@@ -28,8 +28,8 @@ const TYPE = {
   outside_draft: '글 밖에서 확인', judgment: '직접 볼 것',
 };
 const UNIT = { keyword_count: '회', length: '자', photo_count: '장', video_count: '개', link: '개' };
-// readerWords: 글 방향 추천 키워드 칸을 블로거가 고쳤을 때만 글자. mineSet: "키워드 보기"의 다시 세기를 눌렀는지 (누르기 전에만 제품 이름을 채워 둬요)
-const fresh = () => ({ title: '', photo: null, video: null, map: null, tags: '', mine: '', readerWords: null, mineSet: false });
+// mineSet: "키워드 보기"의 다시 세기를 눌렀는지 (누르기 전에만 제품 이름을 채워 둬요)
+const fresh = () => ({ title: '', photo: null, video: null, map: null, tags: '', mine: '', mineSet: false });
 // 크롬 확장(extension/panel.js)에서만 있어요: "점검하기"를 누른 그때, 편집 중인 글을 읽어 오는 함수. 웹에서는 null이라 붙여 넣기로 받아요
 const SOURCE = typeof PromPatchSource === 'function' ? PromPatchSource : null;
 // 캠페인 보관함(vault.js): 가이드와 읽은 항목을 이 기기 안(store.js)에 둬요. 내 글은 넣지 않아요. 웹과 확장 같이 써요
@@ -388,7 +388,7 @@ function viewInput() {
       SOURCE ? h('section', { class: 'sheet input-sheet', 'aria-labelledby': 'draft-label' },
         h('p', { class: 'sheet-label', id: 'draft-label', text: '내 글' }),
         h('p', { class: 'sheet-help', id: 'draft-help', text: '"점검하기"를 누르면 지금 쓰는 글을 읽어요. 누를 때만 읽고, 저장하지 않아요.' }), draftErr)
-        : sheet('draft', '내 글 (있으면)', [titleField, draft], read, draftErr)),
+        : sheet('draft', '내 글', [titleField, draft], read, draftErr)),
     // 누르면 할 일을 고르는 창이 떠요
     h('div', { class: 'go' },
       button('점검하기', 'primary', choose, { id: 'check', 'aria-describedby': 'check-help' })),
@@ -437,6 +437,7 @@ async function start() {
     S.request = base.request || base;
     await check();
     if (S.aiState === 'failed') readRest();           // 지난번에 나머지를 못 읽었으면 다시 읽어요
+    else if (S.aiState === 'done') autoReader();      // 글 방향 추천을 못 받아 둔 가이드면 다시 받아요 (받아 뒀으면 부르지 않아요)
     return;
   }
   S.busy = 'check';
@@ -493,6 +494,7 @@ const backButton = () => button('입력으로 돌아가기', 'link back-input', 
 // 세부 항목 점검 동의 (2026-12-04 카티 결정, 창은 2026-12-05): 기본은 켬이고 점검할 때마다 물어요.
 // 이 체크는 내 글을 AI 서비스로 보내는 스위치라, 무엇이 가는지를 체크 옆에 꼭 적어요. 금지 경고와는 상관없어요.
 // 예시 모드는 AI를 쓸 수 없어서 묻지 않고 바로 점검해요
+const READER_SENDS = '글 방향 추천도 같이 받아요. 가이드와 제품 이름, 적은 키워드가 AI로 가요.';
 async function askCheck() {
   if (!Api.mock) {
     const useAi = h('input', { type: 'checkbox', id: 'use-ai' });
@@ -503,6 +505,8 @@ async function askCheck() {
     const ok = await modal({ id: 'ask-ai', title: '점검하기 전에 골라 주세요', opener: 'check', cancelId: 'check-cancel',
       body: [h('label', { class: 'opt use-ai', for: 'use-ai' }, useAi, h('span', {},
         h('strong', { text: WEBUI ? '세부 항목까지 함께 점검하기' : '세기 어려운 항목도 AI로 확인하기' }), h('br'), help)),
+        // 글 방향 추천은 위의 체크와 상관없이 자동으로 받아요. 무엇이 AI로 가는지 여기서 먼저 알려요 (2026-12-06 밤)
+        Api.readerOn() ? h('p', { class: 'hint', id: 'reader-sends', text: READER_SENDS }) : null,
         S.aiOff ? h('p', { class: 'hint ai-off', id: 'ai-off', role: 'status', text: S.aiOff }) : null],
       ok: { label: '점검 시작', id: 'check-go' } });
     if (!ok) return;
@@ -535,6 +539,8 @@ async function draftAndPrint(request) {
 // retry (2026-12-06): 초안을 못 만들었을 때 "다시 만들기". 확인 창은 이 캠페인에서 아직 안 본 것만 떠요 (서버가 금지로 새로 알려 준 캠페인의 경고 등)
 const draftTools = () => ({ copy: copyText, draft: draftAndPrint, event: name => Api.event(name), product: productNow,
   reader: readerForDraft, redraw: () => { if (S.view === 'draft') render(); },
+  // prepare: 초안을 쓰기 전에 독자 엔진을 먼저 돌려요 (2026-12-06 밤. 받아 둔 것이 있으면 바로 지나가요). readerNote: 추천 없이 만든 까닭 한 줄
+  prepare: () => autoReader(true), readerNote,
   // keep: 저장이 안 돼도 화면의 초안은 그대로예요. ask: 메모로 다듬기 전의 확인 창 (이 초안과 메모도 간다고 알려요)
   keep: (draft, memo) => { if (VAULT && S.campaign) VAULT.keepMade(S.campaign, draft, memo).catch(() => {}); },
   ask: () => confirmAi({ ...AI_NOTICE_SEEN, memo: true }),
@@ -602,6 +608,7 @@ async function readRest(clock = null) {
   S.aiState = 'done';
   if (!S.doc.conditions.length) S.aiMsg = '가이드에서 지킬 항목을 찾지 못했어요. 체험단 가이드가 맞는지 확인해 주세요.';
   await check({ quiet: true });
+  if (S.view === 'result' && S.readGuide === guide) autoReader();      // 가이드를 다 읽은 뒤에 글 방향 추천을 자동으로 받아요 (2026-12-06 밤)
   if (clock) Api.timing({ first_ms: clock.first, full_ms: Math.round(performance.now() - clock.t0), ai: 'done' });
 }
 
@@ -894,47 +901,81 @@ function aiTitle() {
     const req = finalRequest();
     return askAi(Api.title, { version: '0.1', title: req.title || null, text: String(S.res.request.draft_text || '').slice(0, 20000),
       ...(typeof Draft === 'object' ? Draft.productPart(productNow()) : {}), ...(req.title_habit ? { title_habit: req.title_habit } : {}),
-      ...(readerForDraft() ? { reader: readerForDraft() } : {}) });      // 받은 글 방향 추천도 초안과 같은 모양으로 실어요 (#162)
+      ...readerForTitle() });      // 받은 글 방향 추천도 같이 실어요 (#162)
   };
   // 누르면 초안과 같은 확인 창이 하나씩 떠요 (제품 이름 → 금지 경고 또는 가이드 확인). 이 캠페인에서 한 번 지났으면 다시 묻지 않아요
   return typeof Draft === 'object' ? Object.assign(ask, { confirm: () => confirmAi() }) : ask;
 }
 // 글 방향 추천 (독자 엔진 첫 판, #155): 서버의 스위치가 켜졌을 때만(가이드 읽기 답의 표시) 카드가 생겨요. 꺼져 있으면 null이라 화면이 지금과 같아요.
-// 누를 때만 AI를 불러요. 추천 제목과 같은 확인 창(제품 이름, 가이드 확인)과 금지 캠페인 경고를 써요. 적은 키워드("키워드 보기")도 같이 보내요.
+// 단추 없이 자동으로 받아요 (2026-12-06 밤 카티 결정. 아래 autoReader). 금지 캠페인에서는 먼저 경고해요. 적은 키워드("키워드 보기")도 같이 보내요.
 // 받은 결과는 보관함 캠페인과 같이 이 기기 안에 둬요 (#162, 2026-12-04 카티 결정). 가이드가 같으면 다시 부르지 않고, 가이드가 바뀌면 새 캠페인이라 다시 받아요
 const readerGuide = () => S.readGuide || currentGuide();
-// 글 방향 추천의 키워드 칸 (2026-12-05): 블로거가 고치면 그 글자, 아니면 "더 넣고 싶은 키워드"에 적은 것.
-// 가이드에 키워드 항목이 없고 적은 것도 없으면 제품 이름을 미리 채워요. 블로거가 확인한 값이라 블로거 키워드로 가요 (AI가 만들지 않아요)
+// 글 방향 추천에 보내는 키워드: "더 넣고 싶은 키워드"에 적은 것. 키워드 칸은 단추와 같이 없앴어요 (2026-12-06 밤).
+// 가이드에 키워드 항목이 없고 적은 것도 없으면 제품 이름이 가요. 블로거가 확인 창에서 확인한 이름일 때만이에요 (AI가 키워드를 만들지 않아요.
+// 가이드에서 코드가 찾은 어림 이름은 키워드로 보내지 않아요. 점검에서는 확인 창이 없어서요)
 const guideHasWords = () => S.doc.conditions.some(c => ['title_keyword', 'keyword_count'].includes(c.type)
   && ((c.params || {}).keywords || []).some(w => typeof w === 'string' && w.trim()));
 function readerWords() {
-  if (typeof S.extra.readerWords === 'string') return { text: S.extra.readerWords, product: false };
-  const name = !guideHasWords() && !String(S.extra.mine || '').trim() ? productNow().trim() : '';
+  const name = !guideHasWords() && !String(S.extra.mine || '').trim() && Draft.named() ? productNow().trim() : '';
   return name ? { text: name, product: true } : { text: S.extra.mine || '', product: false };
 }
-// held: 초안 결과 화면이에요. 받아 둔 추천은 초안 요청에 실려 가니까, 스위치를 아직 모를 때도 그대로 보여 줘요 (2026-12-05 카티 결정).
-// 스위치 표시는 가이드 읽기·점검 답에만 와서, 다시 연 캠페인으로 점검 없이 초안을 만들면 오지 않아요.
-// 서버 답이 꺼져 있다고 했으면 점검 결과처럼 보이지 않아요. 받기 단추는 켜짐 표시가 있을 때만이에요
+const readerKeywords = () => readerWords().text.split(/[,，]/).map(s => s.trim()).filter(Boolean).slice(0, 10);
+// 독자 엔진 자동 실행 (2026-12-06 밤 카티 결정. 전에는 "글 방향 추천 받기" 단추를 눌러야 받았어요):
+// 점검하면 가이드를 다 읽은 뒤에, 초안은 만들기 바로 전에 한 번 불러요. 이 가이드의 추천을 받아 뒀으면(이 기기의 캠페인) 다시 부르지 않아요.
+// 받는 중에 또 부르면 같은 요청을 기다려요 (두 번 부르지 않아요). 못 받으면 null이고 까닭 한 줄만 남겨요 (S.readerRun). 점검과 초안은 그대로 이어 가요.
+// 못 받은 것은 두지 않아서, 다음에 점검하거나 초안을 만들 때 다시 불러요. 받는 동안 다른 가이드로 갔으면 그 결과는 버려요.
+// AI 금지 캠페인 (2026-12-06 밤 카티 결정): 점검만 할 때는 경고 창 없이 받지 않고 결과 화면에 한 줄로 알려요 (서버가 금지로 새로 알려 줬을 때도).
+// 경고 창은 초안을 만들 때만 떠요 (making). 초안 확인 창에서 이미 알겠다고 했으면 그대로 받아요.
+// 예시 모드와 스위치가 꺼진 서버에서는 부르지 않아요
+const READER_SAY = { busy: '읽을 사람과 글 방향을 찾고 있어요.', failed: '글 방향 추천은 받지 못했어요. 추천 없이 이어 가요.',
+  often: '요청이 많아서 글 방향 추천은 받지 못했어요. 추천 없이 이어 가요.', declined: 'AI 사용을 막는 가이드라서 글 방향 추천은 받지 않았어요.' };
+function autoReader(making = false) {
+  if (!S.doc || typeof Draft !== 'object' || !Api.readerOn()) return Promise.resolve(null);      // 예시 모드에서는 스위치 표시가 오지 않아요
+  const guide = readerGuide();
+  if (S.reader && S.reader.guide === guide) return Promise.resolve(S.reader.result);
+  const last = S.readerRun && S.readerRun.guide === guide ? S.readerRun : null;
+  if (last && last.state === 'busy') return last.promise;
+  if (last && last.state === 'declined' && !Draft.banAck()) return Promise.resolve(null);
+  const run = { guide, state: 'busy', text: READER_SAY.busy };
+  const redraw = () => { if (readerGuide() === guide && ['result', 'draft'].includes(S.view)) render(); };
+  const stop = (state, text) => { Object.assign(run, { state, text }); return null; };
+  const work = async () => {
+    try {
+      const w = readerKeywords();
+      const request = { version: '0.1', ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) };
+      let got = null;
+      for (let i = 0; i < 2 && !got; i++) {
+        if (!(making ? await Draft.warnBan(S.doc) : !Draft.banned(S.doc) || Draft.banAck())) return stop('declined', READER_SAY.declined);
+        try { got = await askAi(Api.reader, request); } catch (why) { if (i || !why.ai_ban || readerGuide() !== guide) throw why; }
+      }
+      if (readerGuide() !== guide) return stop('failed', READER_SAY.failed);
+      S.reader = { guide, result: got };
+      if (S.readerRun === run) S.readerRun = null;
+      if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
+      return got;
+    } catch (why) {
+      return stop('failed', tooOften(why) ? READER_SAY.often : READER_SAY.failed);
+    } finally { redraw(); }
+  };
+  S.readerRun = run;
+  redraw();                                             // 받는 동안의 한 줄을 먼저 보여 줘요
+  run.promise = work();
+  return run.promise;
+}
+// 초안 화면의 한 줄: 추천 없이 만든 까닭 (못 받았거나 금지 가이드라 받지 않았을 때만)
+const readerNote = () => { const r = S.readerRun; return r && r.guide === readerGuide() && r.state !== 'busy' ? r.text : ''; };
+// 추천 카드에 넘기는 것. held: 초안 결과 화면이에요. 받아 둔 추천은 초안 요청에 실려 가니까, 스위치를 아직 모를 때도 그대로 보여 줘요 (2026-12-05 카티 결정).
+// 서버 답이 꺼져 있다고 했으면 점검 결과처럼 보이지 않아요. state: 받는 중이거나 못 받았을 때의 한 줄 (없으면 카드가 없어요)
 function aiReader(held = false) {
   if (!S.doc || typeof Draft !== 'object') return null;
   const guide = readerGuide();
   if (!Api.readerOn() && !(held && !Api.readerOff() && S.reader && S.reader.guide === guide)) return null;
-  // 키워드는 칸에 보이는 값만 가요 (2026-12-05 카티 결정). 누를 때 칸의 값을 먼저 적어 두어서, 비운 칸이면 확인 창의 제품 이름도 가지 않아요
-  const words = () => readerWords().text.split(/[,，]/).map(s => s.trim()).filter(Boolean).slice(0, 10);
-  const ask = async () => {
-    const w = words();
-    const got = await askAi(Api.reader, { version: '0.1', ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) });
-    S.reader = { guide, result: got };
-    if (S.view === 'result') redrawSheet();                 // 내 글에 추천의 글자표(가·나·다)를 붙여요
-    if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
-    return got;
-  };
-  // 다시 만들기는 그 추천을 받을 때 보낸 키워드(결과의 블로거 키워드)로 해요. 다시 연 캠페인에는 칸이 없어서 제품 이름으로 돌아가지 않게요
+  // 다시 만들기는 그 추천을 받을 때 보낸 키워드(결과의 블로거 키워드)로 해요. 다시 연 캠페인에서 제품 이름으로 돌아가지 않게요
   const sentWords = () => (S.reader && S.reader.guide === guide ? ((S.reader.result.search || {}).words || []).filter(x => x.source === 'blogger').map(x => x.word) : null);
-  const base = () => { const w = sentWords() || words(); return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) }; };
-  return Object.assign(ask, { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, base),
-    confirm: () => confirmAi(), words: readerWords, setWords: v => { S.extra.readerWords = v; }, named: () => !!productNow().trim(),
-    places: () => (S.view === 'result' ? recsNow() : null), names: () => Api.readerNames(), open: held });
+  const base = () => { const w = sentWords() || readerKeywords(); return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) }; };
+  return { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, base),
+    state: () => (S.readerRun && S.readerRun.guide === guide ? S.readerRun : null), named: () => !!productNow().trim(),
+    places: () => (S.view === 'result' ? recsNow() : null), names: () => Api.readerNames(), open: held };
 }
 // 단계별 확인 시험 (2026-12-05): 시험 기간 이용 열쇠가 있을 때만. 참가 열쇠는 처음 한 번 동의를 묻고, 동의해야 단추가 생겨요.
 // 관리자 열쇠(팀원)는 묻지 않고 단추가 생기고, 다시 만들기 횟수 제한이 없고 기록도 남지 않아요 (서버가 정해요).
@@ -971,10 +1012,24 @@ function readerForDraft() {
   const who = r && r.readers[0];
   if (!who || !who.who) return null;
   const t = renamed(r.promreader, Api.readerNames());      // PromReader와 글 꼴 (2026-12-05). 옛 추천에는 없어서 싣지 않아요. 이름은 지금 이름표로 다시 붙여요 (2026-12-06)
+  // 추천 제목과 미리보기 첫 두 줄 (2026-12-06 밤 카티 결정: 초안에 처음부터 녹여요). 가이드가 정한 자리(잠긴 것)와 코드가 넣은 협찬 줄은 싣지 않고, 표시([예시])는 떼요
+  const bare = s => String(s || '').replace(/^\[예시\]\s*/, '').trim();
+  const click = r.click || {};
+  const title = click.title && !click.title.locked ? bare(click.title.text) : '';
+  const lines = click.first_lines && !click.first_lines.locked ? click.first_lines.lines.filter(x => x.from === 'guess').map(x => bare(x.text)).filter(Boolean) : [];
   return { who: who.who, situation: who.situation, reasons: r.reasons.map(x => x.text).filter(Boolean),
     order: r.read_to_end.locked ? [] : r.read_to_end.order.map(x => x.part).filter(Boolean),
+    ...(title ? { title } : {}), ...(lines.length ? { first_lines: lines } : {}),
     ...(t ? { type: { code: t.code, name: t.name }, layout: t.layout.map(b => ({ part: b.part, chars: b.chars, photos: b.photos })),
       shots: t.shots.map(s => ({ scene: s.scene, count: s.count })) } : {}) };
+}
+// 제목 요청에 싣는 것: 초안 요청과 같되 추천 제목과 미리보기 줄은 빼요 (title-request의 reader에는 그 칸이 없어서 넣으면 서버가 받지 않아요.
+// 제목에는 읽을 사람·상황·고를 이유만 써요. 2026-12-06 밤)
+function readerForTitle() {
+  const r = readerForDraft();
+  if (!r) return {};
+  const { title, first_lines, ...rest } = r;
+  return { reader: rest };
 }
 // "자리 보기": 팁 자리를 내 글에 연한 색으로 켜고 그 자리로 가요
 function openTip(i) {

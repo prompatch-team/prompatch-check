@@ -607,35 +607,12 @@ function readerCard(onReader) {
   const places = () => (onReader.places ? onReader.places() : null);
   const names = () => (onReader.names ? onReader.names() : null);
   if (done) { box.append(...tidy(readerHead(done), readerResult(done, onReader.copy, onReader.steps, onReader.open, named(), places(), names()))); return box; }
-  const hint = h('p', { class: 'hint', id: 'reader-hint', text: '누가 왜 고를지, 어떻게 눌리고 끝까지 읽힐지 추천해요.' });
-  // 검색어로 쓸 키워드 칸 (2026-12-05): 가이드에 키워드가 없으면 제품 이름을 미리 채워요. 블로거가 지우거나 더 적을 수 있어요.
-  // 받은 값은 블로거가 적은 키워드로만 가요 (AI가 키워드를 만들지 않아요). 이 칸은 점검의 키워드 보기와 따로예요
-  const w = onReader.words ? onReader.words() : null;
-  const fromLine = () => h('p', { class: 'hint', id: 'reader-keywords-from', text: READER_PRODUCT_WORD });
-  const words = w ? h('input', { type: 'text', id: 'reader-keywords', value: w.text, placeholder: '쉼표로 나눠 적어요', autocomplete: 'off' }) : null;
-  const from = w && w.product ? fromLine() : null;
-  if (words) words.addEventListener('input', () => { onReader.setWords(words.value); box.querySelectorAll('#reader-keywords-from').forEach(x => x.remove()); });
-  const ask = button('글 방향 추천 받기', 'quiet', async e => {
-    const btn = e.currentTarget;
-    if (onReader.confirm && !await onReader.confirm()) return;      // 확인 창: 제품 이름 → 금지 경고 또는 가이드 확인 (2026-12-05)
-    // 칸에 보이는 값만 보내요 (2026-12-05). 블로거가 고친 칸(비운 칸도)은 그대로, 고치지 않은 칸은 확인 창에서 적은 제품 이름을 칸에 먼저 채워요
-    if (words) {
-      const now = onReader.words();
-      words.value = now.text;
-      if (now.product && !box.querySelector('#reader-keywords-from')) words.after(fromLine());
-    }
-    btn.disabled = true;
-    hint.textContent = '추천을 받고 있어요';
-    try {
-      const got = await onReader();
-      box.replaceChildren(...tidy(readerHead(got), readerResult(got, onReader.copy, onReader.steps, onReader.open, named(), places(), names())));
-    } catch (err) { hint.textContent = err.message || '추천을 받지 못했어요'; btn.disabled = false; }
-  }, { id: 'reader-ask' });
-  box.append(hint, ...(words ? [h('label', { for: 'reader-keywords', text: '검색어로 쓸 키워드' }), words, from].filter(Boolean) : []), ask,
-    h('p', { class: 'hint', text: '누르면 가이드·제품 이름·적은 키워드를 AI로 보내요. 저장하지 않아요.' }));
+  // 단추 없이 자동으로 받아요 (2026-12-06 밤 카티 결정). 받는 중이거나 못 받았을 때는 한 줄만 보여요. 아직 부르지 않았으면 카드가 없어요
+  const at = onReader.state ? onReader.state() : null;
+  if (!at) return null;
+  box.append(h('p', { class: 'hint', id: 'reader-hint', role: 'status', text: at.text }));
   return box;
 }
-const READER_PRODUCT_WORD = '제품 이름을 키워드로 썼어요. 더 넣고 싶으면 적어 주세요';
 const READER_NO_WORDS = '키워드 없이 받았어요.';      // 제품 이름이 있는데 칸을 비우고 받았을 때 (2026-12-05)
 
 // "더 많이 눌리게" 묶음은 화면에서 숨겨요 (2026-12-05 카티 결정: 클릭률 서브 엔진으로 옮길 후보). 서버 카드와 아래 코드는 그대로 둬요.

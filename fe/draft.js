@@ -181,6 +181,14 @@ const Draft = (() => {
   // 3) notice가 있으면(초안만) 생성형 AI 안내를 처음 한 번. 누른 것은 저장하지 않고 다른 캠페인으로 가면 다시 물어요 (안내를 본 것만 기기에 기억해요)
   // at: { product() 지금 이름, setProduct(이름, 저장할지) }. 모두 지나면 true, 하나라도 취소하면 false
   // notice.memo: 메모로 다듬을 때예요. 이 초안과 메모도 간다고 말해요
+  // 금지 캠페인의 경고만 (2026-12-06 밤): 초안을 쓰기 전 독자 엔진을 돌릴 때도 써요 (서버가 금지로 새로 알려 줬을 때). 금지가 아니거나 이 캠페인에서 이미 알겠다고 했으면 바로 true
+  async function warnBan(doc) {
+    if (!banned(doc) || banAck) return true;
+    const opener = document.activeElement && document.activeElement.id;
+    if (!await modal({ id: 'ban-warn', title: BAN_WARN, lines: [banReason(doc), BAN_WARN_MORE], opener, ok: { label: '알겠습니다', id: 'ban-warn-ok' } })) return false;
+    banAck = true;
+    return true;
+  }
   async function confirm(doc, at, notice = null) {
     const opener = document.activeElement && document.activeElement.id;
     if (!nameOk) {
@@ -191,8 +199,7 @@ const Draft = (() => {
       nameOk = true;
     }
     if (banned(doc)) {
-      if (!banAck && !await modal({ id: 'ban-warn', title: BAN_WARN, lines: [banReason(doc), BAN_WARN_MORE], opener, ok: { label: '알겠습니다', id: 'ban-warn-ok' } })) return false;
-      banAck = true;
+      if (!await warnBan(doc)) return false;
     } else if (!banOk) {
       const box = h('input', { type: 'checkbox', id: 'draft-ban-ok' });
       const ok = await modal({ id: 'ban-ok', title: '가이드를 한 번 봐 주세요', lines: ['AI 사용을 막는 가이드도 있어요.', '우리가 놓칠 수 있어서 직접 봐 주세요.'], opener,
@@ -201,7 +208,7 @@ const Draft = (() => {
       banOk = true;
     }
     if (notice && !notice.seen()) {
-      if (!await modal({ id: 'ai-notice', title: AI_NOTICE, lines: [notice.memo ? '가이드 항목과 말투 카드, 이 초안과 메모가 AI 서비스(Anthropic)로 가요.' : '가이드 항목과 말투 카드가 AI 서비스(Anthropic)로 가요.'],
+      if (!await modal({ id: 'ai-notice', title: AI_NOTICE, lines: [notice.memo ? '가이드 항목과 말투 카드, 이 초안과 메모가 AI 서비스(Anthropic)로 가요.' : '가이드와 제품 이름, 말투 카드가 AI 서비스(Anthropic)로 가요.'],
         opener, ok: { label: '알겠어요', id: 'ai-notice-ok' } })) return false;
       await notice.see();
     }
@@ -210,14 +217,22 @@ const Draft = (() => {
 
   // AI 말투 초안: AI를 한 번 불러요. 확인 창(confirm)을 다 지난 뒤에 app.js가 불러요. 가이드 항목 가운데 셀 수 있는 것은 서버의 코드가 채워요
   // tools: { draft(request) → 초안 결과, event(name), product(), reader() 받은 글 방향 추천, redraw(), keep(초안, 메모) 캠페인에 두기 }
+  const DRAFT_BUSY = '가이드에 맞춰 초안을 쓰고 있어요. 조금 걸려요.';
   const readerPart = tools => { const r = tools.reader && tools.reader(); return r ? { reader: r } : {}; };
   async function make(card, tools) {
     error = '';
     said = null;
-    busy = '가이드에 맞춰 초안을 쓰고 있어요. 조금 걸려요.';
+    busy = tools.prepare ? '읽을 사람과 글 방향을 먼저 잡고 있어요.' : DRAFT_BUSY;
     tools.redraw();
     const mine = turn;
     try {
+      // 독자 엔진을 먼저 돌리고 그 결과를 실어 만들어요 (2026-12-06 밤 카티 결정). 못 받으면 추천 없이 그대로 만들어요 (prepare는 실패를 던지지 않아요)
+      if (tools.prepare) {
+        await tools.prepare();
+        if (mine !== turn) return;
+        busy = DRAFT_BUSY;
+        tools.redraw();
+      }
       const reader = readerPart(tools);                // 받은 글 방향 추천을 같이 보냈는지는 만들 때 적어 둬요 (나중에 받아도 바뀌지 않게)
       const got = await tools.draft(requestOf(card, { ...productPart(tools.product()), ...reader }));
       if (mine !== turn) return;
@@ -328,7 +343,8 @@ const Draft = (() => {
       error && h('p', { class: 'field-err', id: 'draft-fail', role: 'alert', text: error }),
       retry,
       out,
-      (made ? made.sentReader : !!readerPart(tools).reader) ? h('p', { class: 'hint', id: 'draft-reader', text: '받은 글 방향 추천(읽을 사람·고를 이유·글 꼴)도 같이 보냈어요.' }) : null,
+      (made ? made.sentReader : !!readerPart(tools).reader) ? h('p', { class: 'hint', id: 'draft-reader', text: '글 방향 추천(읽을 사람·고를 이유·제목·글 꼴)도 같이 보냈어요.' })
+        : tools.readerNote && tools.readerNote() ? h('p', { class: 'hint', id: 'draft-reader-off', role: 'status', text: tools.readerNote() }) : null,
       d ? memoBox() : null);
   }
 
@@ -383,7 +399,7 @@ const Draft = (() => {
   }
 
   return { EXAMPLE_MARK, AI_MARK, AI_COPIED, MEMO_MAX, PRODUCT_MAX, guessProduct, productBox, productPart, banned, banReason, BAN_OK, banOk: () => banOk, BAN_WARN,
-    banAck: () => banAck, textOf, todo, places, placeSay, requestOf, confirm, make, view, checkView, has: () => !!(made || busy || error), examplesLeft,
+    banAck: () => banAck, textOf, todo, places, placeSay, requestOf, confirm, warnBan, named: () => nameOk, make, view, checkView, has: () => !!(made || busy || error), examplesLeft,
     // forget(): 다른 가이드·캠페인으로 가면 화면의 초안과 메모, 확인한 것을 잊어요. 캠페인에 둔 것은 그대로예요
     forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; },
     // restore(): 캠페인에 둔 마지막 초안과 메모를 다시 보여 줘요 (app.js가 캠페인을 열 때 불러요. 모양은 vault.js가 봐요)

@@ -1163,9 +1163,13 @@ class DraftBox(unittest.TestCase):
         "알겠습니다"를 눌러야 만들어요. 누른 것은 저장하지 않고, 다른 가이드·캠페인으로 가면 다시 물어요. 2026-12-05부터 가운데 뜨는 창이에요."""
         self.assertIn("const BAN_WARN = '이 캠페인은 가이드가 AI 사용을 막고 있어요.';", code)
         chain = self.chain(code)
-        self.assertIn("modal({ id: 'ban-warn', title: BAN_WARN, lines: [banReason(doc), BAN_WARN_MORE], opener, ok: { label: '알겠습니다', id: 'ban-warn-ok' } })", chain)
+        # 경고 창은 warnBan 한 곳이에요 (2026-12-06 밤: 초안을 쓰기 전 독자 엔진을 돌릴 때도 같은 창을 써요)
+        self.assertIn("if (!await warnBan(doc)) return false;", chain)
+        warn = code[code.index("async function warnBan(doc) {"):code.index("async function confirm(doc, at, notice = null) {")]
+        self.assertIn("modal({ id: 'ban-warn', title: BAN_WARN, lines: [banReason(doc), BAN_WARN_MORE], opener, ok: { label: '알겠습니다', id: 'ban-warn-ok' } })", warn)
+        self.assertIn("if (!banned(doc) || banAck) return true;", warn)
         self.assertLess(chain.index("if (banned(doc)) {"), chain.index("} else if (!banOk) {"))     # 금지 캠페인에는 확인 칸 대신 경고
-        self.assertIn("banAck = true;", chain)
+        self.assertIn("banAck = true;", warn)
         self.assertIn("banOk = false; banAck = false; nameOk = false; },", code)       # forget(): 캠페인마다 다시 물어요
         for kept_nowhere in ("store.js", "vault.js"):
             self.assertNotIn("banAck", read(kept_nowhere))                                # 저장하지 않아요
@@ -1173,11 +1177,24 @@ class DraftBox(unittest.TestCase):
         app, results = read("app.js"), read("results.js")
         # 추천 제목·글 방향 추천도 같은 확인 창을 써요. 창을 다 지나야 AI를 불러요
         self.assertIn("const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow, setProduct }, notice);", app)
-        self.assertEqual(app.count("confirm: () => confirmAi()"), 2)
+        self.assertEqual(app.count("confirm: () => confirmAi()"), 1)      # 추천 제목만이에요. 글 방향 추천은 단추 없이 자동으로 받아요 (2026-12-06 밤)
+        auto = app[app.index("function autoReader(making = false) {"):app.index("// 초안 화면의 한 줄: 추천 없이 만든 까닭")]
+        # 부르는 자리는 셋이에요: 가이드를 다 읽은 뒤, 같은 가이드로 다시 점검할 때, 초안을 쓰기 전 (2026-12-06 밤 카티 결정)
+        self.assertIn("  await check({ quiet: true });\n  if (S.view === 'result' && S.readGuide === guide) autoReader();", app.replace("\r\n", "\n"))
+        self.assertIn("else if (S.aiState === 'done') autoReader();", app)
+        self.assertIn("prepare: () => autoReader(true), readerNote,", app)
+        self.assertIn("if (S.reader && S.reader.guide === guide) return Promise.resolve(S.reader.result);", auto)      # 받아 뒀으면 다시 부르지 않아요
+        self.assertIn("if (last && last.state === 'busy') return last.promise;", auto)                                  # 받는 중이면 같은 요청을 기다려요
+        self.assertIn("Api.readerOn() ? h('p', { class: 'hint', id: 'reader-sends', text: READER_SENDS }) : null,", app)   # 무엇이 가는지 먼저 알려요
+        # 금지 캠페인 (2026-12-06 밤 카티 결정): 점검만 할 때는 창 없이 받지 않고 한 줄로 알려요. 경고 창은 초안을 만들 때만 떠요
+        ban = "if (!(making ? await Draft.warnBan(S.doc) : !Draft.banned(S.doc) || Draft.banAck())) return stop('declined', READER_SAY.declined);"
+        self.assertIn(ban, auto)
+        self.assertLess(auto.index(ban), auto.index("askAi(Api.reader, request)"))
+        self.assertNotIn("READER_BAN_MORE", app)
         self.assertIn("if (onTitle.confirm && !await onTitle.confirm()) return;", results)
         self.assertLess(results.index("if (onTitle.confirm && !await onTitle.confirm()) return;"), results.index("const got = await onTitle();"))
-        self.assertIn("if (onReader.confirm && !await onReader.confirm()) return;", results)
-        self.assertLess(results.index("if (onReader.confirm && !await onReader.confirm()) return;"), results.index("const got = await onReader();"))
+        for gone in ("onReader.confirm", "await onReader()", "reader-ask", "reader-keywords"):      # 받기 단추와 키워드 칸은 없어요 (2026-12-06 밤 카티 결정)
+            self.assertNotIn(gone, results + app, gone)
 
     def confirm_step(self, code):
         """2026-12-04 카티 결정: AI 금지로 잡히지 않은 캠페인에서도, 초안·추천 제목을 만들기 전에 블로거가 가이드를 확인했다고 눌러요.
@@ -1427,7 +1444,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         make = read("app.js")[read("app.js").index("async function makeDraft()"):]
         self.assertLess(make.index("if (!await confirmAi(AI_NOTICE_SEEN)) return;"), make.index("await Draft.make("))      # 확인 창과 안내를 지나기 전에는 AI를 부르지 않아요
         self.assertIn("if (notice && !notice.seen()) {", code)
-        self.assertIn("가이드 항목과 말투 카드가 AI 서비스(Anthropic)로 가요.", code)
+        self.assertIn("가이드와 제품 이름, 말투 카드가 AI 서비스(Anthropic)로 가요.", code)      # 독자 엔진이 먼저 돌아서 가이드 글과 제품 이름도 가요 (2026-12-06 밤)
         # 경험 메모로 다듬기 (2026-12-06 카티 결정): 메모는 초안 아래에서만 받고, "메모로 다듬기"를 누를 때만 지난 초안과 같이 가요. 처음 만들 때는 보내지 않아요
         self.assertIn("notice.memo ? '가이드 항목과 말투 카드, 이 초안과 메모가 AI 서비스(Anthropic)로 가요.'", code)
         self.assertIn("const MEMO_SENT = '누를 때만 이 초안과 메모가 AI 서비스(Anthropic)로 가요.';", code)
@@ -1443,7 +1460,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertNotIn("memoBox", read("app.js") + read("web.js"))                                    # 입력 화면에는 메모 칸이 없어요
         self.assertIn("const reader = readerPart(tools);", code)
         app = read("app.js")                                                  # 받은 글 방향 추천은 추천 제목 요청에도 같은 모양으로 실어요 (#162)
-        self.assertIn("...(readerForDraft() ? { reader: readerForDraft() } : {}) });", app)
+        self.assertIn("...readerForTitle() });", app)
         self.assertIn("...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}),", read("vault.js"))      # 가져오기는 그릴 수 있는 모양만
         self.assertIn("c.aiPrints.filter(p => Array.isArray(p) && p.length > 0 && p.length <= 64 && p.every(Number.isInteger)).slice(0, PRINTS)", read("vault.js"))      # 초안 지문은 숫자 모음만
         self.assertIn("(r.version === '0.1' || r.version === '0.2')", read("vault.js"))      # 옛 추천(0.1)은 PromReader 줄 없이 그려요 (2026-12-05)
@@ -1618,7 +1635,8 @@ class WebShell(unittest.TestCase):
             self.assertNotIn("needTag", src)
             self.assertNotIn("tag need", src)
         self.assertIn("head('doc', 'guide', '캠페인 가이드', true),", web)
-        self.assertIn("head('pencil', 'draft', '내 글 (있으면)', false),", web)
+        self.assertIn("head('pencil', 'draft', '내 글', false),", web)                  # 2026-12-06 밤 카티 결정: "(있으면)"은 뺐어요
+        self.assertNotIn("내 글 (있으면)", web + read("app.js"))
         # 만든 초안이 있는 캠페인을 보관함에서 눌러 열면 초안 화면으로 바로 가요. 가이드를 읽어 넣는 길은 처음 화면 그대로
         self.assertIn("if (toDraft && typeof Draft === 'object' && Draft.has()) show('draft', 'draft-page-title');", app)
         self.assertIn("() => openSaved(c, true), {", web)

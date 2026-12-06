@@ -129,6 +129,22 @@ class DraftApi(ServerCase):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertIn(label, [f["label"] for f in r.json()["fix"]])
 
+    def test_reader_title_and_first_lines_go_to_the_ai(self):
+        """2026-12-06 밤: 독자 엔진을 초안 전에 자동으로 돌려서, 추천 제목과 미리보기 첫 두 줄도 초안 요청에 실려 와요. 없으면 요청이 전과 같아요."""
+        reader = {"who": "근처 직장인", "situation": "점심시간이 짧은", "reasons": ["매일 새로 무친 반찬"], "order": ["반찬 소개"]}
+        self.assertEqual(self.draft(reader=reader).status_code, 200)
+        self.assertNotIn(ai_draft.CLICK_RULE, self.calls[-1]["messages"][0]["content"])
+        r = self.draft(reader={**reader, "title": "시장 백반 점심에 다녀온 이야기", "first_lines": ["점심시간이 짧은 날 다녀왔어요."]})
+        self.assertEqual(r.status_code, 200, r.text)
+        body = self.calls[-1]["messages"][0]["content"]
+        self.assertIn(ai_draft.CLICK_RULE, body)
+        self.assertIn('"title": "시장 백반 점심에 다녀온 이야기"', body)
+        self.assertIn('"first_lines": ["점심시간이 짧은 날 다녀왔어요."]', body)
+        self.assertEqual(self.draft(reader={**reader, "first_lines": ["가", "나", "다"]}).status_code, 422)      # 두 줄까지
+        # 제목 요청의 reader에는 이 칸이 없어요. 화면이 빼고 보내요 (fe/app.js의 readerForTitle)
+        title = {"version": "0.1", "title": None, "text": "점심에 다녀왔어요.", "reader": {**reader, "title": "시장 백반 점심에 다녀온 이야기"}}
+        self.assertEqual(self.post("/api/title", {"conditions": DOC, "request": title}).status_code, 422)
+
     def test_memo_rewrite_with_fewer_paragraphs_is_refused_with_a_plain_line(self):
         """2026-12-06 밤 카티 결정: 다듬은 초안의 문단이 줄면 쓰지 않아요. 화면은 지난 초안을 그대로 두고 한 줄로 알려요."""
         first = self.draft().json()

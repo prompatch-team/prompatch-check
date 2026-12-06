@@ -339,8 +339,8 @@
     ok('"취소"를 누르면 창만 닫히고 적은 가이드가 그대로이며 아무것도 하지 않고 "점검하기"로 초점이 돌아옴', S.view === 'input' && $('guide').value === '지어낸 가이드 한 줄'
       && document.activeElement === $('check') && !q('dialog.modal'));
     // 이름표는 없어요 (2026-12-06 카티 결정). 내 글 칸 이름에 "(있으면)"이 붙고, 점검하기 옆에는 누르면 무엇이 뜨는지 한 줄
-    ok('칸 이름 옆 이름표는 없고 내 글 칸 이름은 "내 글 (있으면)"이며 점검하기 옆에 고른다는 한 줄이 있음',
-      !q('.tag.need') && !$('guide-help') && $('draft-label').textContent === '내 글 (있으면)' && $('guide').getAttribute('aria-describedby') === 'guide-err'
+    ok('칸 이름 옆 이름표는 없고 내 글 칸 이름은 "내 글"이며 점검하기 옆에 고른다는 한 줄이 있음',
+      !q('.tag.need') && !$('guide-help') && $('draft-label').textContent === '내 글' && $('guide').getAttribute('aria-describedby') === 'guide-err'
       && $('check').getAttribute('aria-describedby') === 'check-help' && $('check-help').textContent === '누르면 점검과 초안 만들기 중에 골라요.');
     type($('guide'), '');
     q('[data-campaign="cselftest1"] .vault-name').click();
@@ -411,7 +411,7 @@
       await settle();
       ok('가이드 확인 창: 칸을 누르기 전에는 확인 단추가 꺼져 있고, 누르면 켜짐', waited && enabled && Draft.banOk());
       ok('처음 초안을 만들 때는 생성형 AI 안내 창부터 보여 주고, 아직 AI를 부르지 않음',
-        !!$('ai-notice') && $('ai-notice').textContent.includes('생성형 AI(Claude)') && $('ai-notice').textContent.includes('가이드 항목과 말투 카드')
+        !!$('ai-notice') && $('ai-notice').textContent.includes('생성형 AI(Claude)') && $('ai-notice').textContent.includes('가이드와 제품 이름, 말투 카드')
         && !$('draft-busy') && !$('draft-fail') && !localStorage.getItem('pp.aiNotice'));
       $('ai-notice-ok').click();
       ok('"알겠어요"를 누르면 안내를 본 것만 이 기기에 기억하고, 예시 모드에서는 AI 초안을 만들 수 없다고 알려 줌',
@@ -459,7 +459,9 @@
       await until(() => !!$('draft-fail'));
       Api.draft = realDraft;
       ok('받은 글 방향 추천은 초안 요청에 실리고 그렇다고 한 줄 알림 (#155)', !!$('draft-reader') && !!sent
-        && JSON.stringify(sent.reader) === JSON.stringify({ who: '근처 직장인', situation: '점심시간이 짧은', reasons: ['매일 새로 무친 반찬'], order: ['반찬 소개'] }));
+        && JSON.stringify(sent.reader) === JSON.stringify({ who: '근처 직장인', situation: '점심시간이 짧은', reasons: ['매일 새로 무친 반찬'], order: ['반찬 소개'], title: '지어낸 제목' }));      // 추천 제목은 표시([예시])를 떼고 실어요 (2026-12-06 밤)
+      ok('추천 제목 요청에는 추천 제목·미리보기 줄을 싣지 않음 (제목 요청 형식에 없는 칸이라 서버가 받지 않아요)',
+        JSON.stringify(readerForTitle()) === JSON.stringify({ reader: { who: '근처 직장인', situation: '점심시간이 짧은', reasons: ['매일 새로 무친 반찬'], order: ['반찬 소개'] } }));
       // 초안 결과 오른쪽 칸 (2026-12-05 카티 결정): 가이드만 넣고 만든 초안도, 받아 둔 추천을 점검 결과와 같은 카드로 보여 줘요.
       // 다시 연 캠페인으로 점검 없이 초안을 만들면 스위치 표시가 오지 않아요. 그래도 받아 둔 것은 보이고, AI를 다시 부르지 않아요
       {
@@ -497,7 +499,7 @@
           Api.health = async () => { said = 'on'; };
           await askSwitch();
           await settle();
-          const onShown = $('side').firstElementChild === $('reader-card') && !!$('reader-ask') && !$('reader-hypo') && readerCalls === 0;
+          const onShown = !$('reader-card') && !$('reader-ask') && readerCalls === 0;      // 켜져 있어도 그리기만으로는 부르지 않고, 받아 둔 것이 없으면 카드가 없어요 (2026-12-06 밤)
           S.reader = held;
           said = null;
           Api.health = async () => {};                   // 못 닿음: 모르는 채로 둬요
@@ -508,21 +510,37 @@
           await askSwitch();
           await settle();
           const offHidden = !$('reader-card') && readerCalls === 0;
-          ok('처음 열 때 health로 스위치를 물음: 켜져 있으면 다시 연 캠페인 초안 결과에도 받기 단추(AI 호출 없음), 꺼져 있으면 카드 없음, 못 닿으면 전과 같음',
+          ok('처음 열 때 health로 스위치를 물음: 켜져 있어도 받아 둔 추천이 없으면 카드 없이 AI를 부르지 않음(그리기만으로는), 꺼져 있으면 카드 없음, 못 닿으면 전과 같음',
             before && onShown && failKept && offHidden);
           Object.assign(Api, { health: realHealth, readerOn: realOnH, readerOff: realOffH });
         }
-        // 받아 둔 추천이 없으면: 스위치가 켜져 있을 때 받기 단추만 있고 저절로 부르지 않아요. 표시가 없으면 카드도 없어요 (전과 같아요)
+        // 받아 둔 추천이 없으면 (2026-12-06 밤 카티 결정): 초안을 쓰기 전에 독자 엔진을 한 번 불러요. 못 받으면 추천 없이 초안을 이어 가고 한 줄로 알려요.
+        // 스위치 표시가 없으면 부르지 않고 카드도 없어요 (전과 같아요)
         S.reader = null;
+        S.readerRun = null;
         Api.readerOn = () => true;
         await pickDraft();
         await until(() => !!$('draft-fail'));
-        const asking = $('side').firstElementChild === $('reader-card') && !!$('reader-ask') && !$('reader-hypo') && readerCalls === 0;
+        const failedLine = '글 방향 추천은 받지 못했어요. 추천 없이 이어 가요.';
+        const asking = $('side').contains($('reader-card')) && $('reader-hint').textContent === failedLine && !$('reader-ask') && !$('reader-hypo') && readerCalls === 1
+          && !!$('draft-reader-off') && $('draft-reader-off').textContent === failedLine && !$('draft-reader') && !!sent && !sent.reader;
         Api.readerOn = () => false;
         render();
         await settle();
-        ok('받아 둔 추천이 없으면 초안 결과에 "글 방향 추천 받기" 단추만 있고 AI를 저절로 부르지 않음. 스위치 표시가 없으면 카드도 없음',
-          asking && !$('reader-card') && readerCalls === 0 && !sent.reader);
+        ok('독자 엔진이 실패하면 추천 없이 초안을 이어 가고 한 줄로 알림 (받기 단추 없음). 스위치 표시가 없으면 카드도 없음',
+          asking && !$('reader-card') && readerCalls === 1 && !sent.reader);
+        S.readerRun = null;
+        // 엔진이 답하면 그 결과를 실어 초안을 만들고, 같은 가이드로 다시 만들 때는 엔진을 다시 부르지 않아요
+        Api.readerOn = () => true;
+        Api.reader = async () => { readerCalls += 1; return heldReader; };
+        await pickDraft();
+        await until(() => !!$('draft-fail'));
+        const carried = readerCalls === 2 && !!sent && !!sent.reader && sent.reader.who === '근처 직장인' && sent.reader.title === '지어낸 제목' && !!$('draft-reader') && !$('draft-reader-off');
+        sent = null;
+        await pickDraft();
+        await until(() => !!$('draft-fail') && !!sent);
+        ok('초안을 쓰기 전에 독자 엔진을 한 번 불러 그 결과(읽을 사람·추천 제목)를 실어 보내고, 같은 가이드로 다시 만들 때는 다시 부르지 않음',
+          carried && readerCalls === 2 && !!sent && !!sent.reader);
         Api.draft = realDraft;
         Api.readerOn = realOn;
         Api.reader = realReader;
@@ -863,7 +881,7 @@
   }
   {
     // 글 방향 추천 카드 (#155): 스위치가 꺼져 있으면(예시 모드도) 카드도 초안 요청 칸도 없어요.
-    // 켜면 결과 칸 맨 위에 생기고 (2026-12-05), 제품 이름과 가이드 확인을 해야 단추가 켜지고, 누를 때만 받아요 (서버 대신 지어낸 결과)
+    // 켜면 단추 없이 자동으로 한 번 받아서 결과 칸 맨 위에 생겨요 (2026-12-06 밤 카티 결정. 서버 대신 지어낸 결과)
     const off = !$('reader-card') && !Api.readerOn() && readerForDraft() === null;
     const realOn = Api.readerOn, realReader = Api.reader, keptProduct = S.product;
     const slot = (text, locked = false, note = null) => ({ text, locked, source: locked ? 'guide' : 'guess', note });
@@ -886,28 +904,29 @@
       hypothesis: { sentence: '점심시간이 짧은 근처 직장인은 검색해 볼 것이고, 매일 새로 무친 반찬을 보고 여기를 고를 것이다.',
         links: { problem: 'ok', versus: 'ok', search: 'unknown', facts: 'ok' }, grade: 'tentative' },
       to_check: ['가격', '영업시간'], failed: null };
-    let asked = null;
+    let asked = null, readerAsks = 0, release = null;
+    const gate = new Promise(r => { release = r; });
     Api.readerOn = () => true;
-    Api.reader = async (doc, request) => { asked = request; return fake; };
+    Api.reader = async (doc, request) => { readerAsks += 1; asked = request; await gate; return fake; };
     Draft.forget();
-    setProduct('', false);
+    setProduct('지어낸 백반집', false);
+    S.reader = null;
+    S.readerRun = null;
     render();
     await settle();
+    // 단추가 없어요 (2026-12-06 밤 카티 결정). 그리기만으로는 부르지 않고, 점검이 가이드를 다 읽으면 autoReader가 확인 창 없이 한 번 받아요.
+    // 받는 동안에는 결과 칸 맨 위에 한 줄이 보이고, 그동안 또 불러도 같은 요청이에요
+    const placed = !$('reader-card') && !$('reader-ask') && asked === null;
+    const going = autoReader(), same = autoReader();
+    await settle();
     const card = $('reader-card');
-    // 결과 칸 맨 위예요 (2026-12-05 카티 결정). 누르면 초안과 같은 확인 창이 하나씩 떠요: 제품 이름(비우면 확인 단추가 꺼져요) → 가이드 확인
-    // 제품 이름이 비어 있으면 키워드 칸도 비어 있고 한 줄 안내도 없어요
-    const placed = !!card && $('side').firstElementChild === card && !q('#recommend #reader-card') && !$('reader-ask').disabled
-      && $('reader-keywords').value === '' && !$('reader-keywords-from');
-    $('reader-ask').click();
-    await until(() => !!$('product-ok'));
-    const needName = $('product-ok').disabled && asked === null;
-    type($('draft-product'), '지어낸 백반집');
-    $('product-ok').click();
-    await until(() => !!$('ban-ok-go'));
-    $('draft-ban-ok').click();
-    $('ban-ok-go').click();
-    const ready = needName && asked === null;
+    const ready = going === same && !!card && $('side').firstElementChild === card && !q('#recommend #reader-card')
+      && $('reader-hint').textContent === '읽을 사람과 글 방향을 찾고 있어요.' && !$('reader-hypo') && !$('product-ok') && !$('ban-ok-go');
+    release();
+    await going;
+    Api.reader = async (doc, request) => { readerAsks += 1; asked = request; return fake; };
     await until(() => !!$('reader-hypo'));
+    const once = readerAsks === 1 && (await autoReader()) === fake && readerAsks === 1;      // 받아 뒀으면 다시 부르지 않아요
     const folded = !!$('reader-more') && !$('reader-more').open && $('reader-more').contains($('reader-who'))      // 처음에는 한 줄만 (#162)
       && !/가설|성립|임시|못 세움|추정/.test($('reader-card').textContent);                                           // 안에서 쓰는 이름은 화면에 없어요
     $('reader-more').open = true;
@@ -932,8 +951,8 @@
       && $('reader-card').firstElementChild === $('reader-type-fold') && $('reader-card').children.length === 1
       && $('reader-type-fold').contains($('reader-hypo')) && $('reader-type-fold').contains($('reader-more')) && $('reader-type-fold').contains($('reader-note'));
     // 이 예시 가이드에는 키워드 항목이 있어서 키워드 칸을 채우지 않고 키워드 없이 가요 (전과 같아요)
-    ok('글 방향 추천: 꺼져 있으면 카드가 없고, 켜면 결과 칸 맨 위에 생겨 확인 뒤에만 받으며, 처음에는 PromReader 한 줄과 두 줄만·쉬운 말, 잠긴 자리는 가이드대로·[예시]는 노란색',
-      off && placed && ready && shown && typed && !!asked && asked.version === '0.1' && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
+    ok('글 방향 추천: 꺼져 있으면 카드가 없고, 켜면 단추 없이 한 번만 받아 결과 칸 맨 위에 생기며(받는 동안 한 줄), 처음에는 PromReader 한 줄과 두 줄만·쉬운 말, 잠긴 자리는 가이드대로·[예시]는 노란색',
+      off && placed && ready && once && shown && typed && !!asked && asked.version === '0.1' && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
     {
       // 이름 다시 붙이기 (2026-12-06 카티 결정): 저장된 옛 추천(옛 글자·옛 이름)에 서버가 준 지금 이름표로 이름을 다시 붙여요. AI를 부르지 않고 저장된 것도 고치지 않아요
       const keep = S.reader, realNames = Api.readerNames, askedBefore = asked;
@@ -976,40 +995,47 @@
         && toCard && document.activeElement === q('#manuscript button.n.rec[data-rec="title"]') && document.activeElement.classList.contains('flash'));
       $('reader-more').open = true;
     }
-    // 키워드 칸 (2026-12-05): 가이드에 키워드가 없으면 제품 이름을 미리 채우고 한 줄 알려요. 가이드에 키워드가 있으면 채우지 않아요. 지우면 키워드 없이 가요
+    // 글 방향 추천에 보내는 키워드 (2026-12-06 밤: 키워드 칸은 단추와 같이 없앴어요): 가이드에 키워드가 있으면 보내지 않아요.
+    // 없으면 블로거가 확인 창에서 확인한 제품 이름만 키워드로 가요 (코드가 가이드에서 찾은 어림 이름은 키워드로 보내지 않아요). 적은 키워드가 있으면 그것이 가요
     {
       const keep = S.reader, conds = S.doc.conditions;
       const words = c => ['title_keyword', 'keyword_count'].includes(c.type);
-      S.reader = null;
-      S.extra.readerWords = null;
+      const askNow = async () => { asked = null; S.reader = null; S.readerRun = null; await autoReader(); await settle(); };
+      // 금지 가이드 (2026-12-06 밤 카티 결정): 점검만 할 때는 경고 창 없이 받지 않고 한 줄로만 알려요. 경고 창은 초안을 만들 때만 떠요
+      {
+        const banKept = S.doc.ai_ban;
+        S.doc.ai_ban = { banned: true, quotes: [{ text: '- 생성형 AI 이용 불가', start: 0, end: 14 }] };
+        await askNow();
+        ok('AI 금지 캠페인에서 점검만 하면 경고 창 없이 글 방향 추천을 받지 않고 결과 화면에 한 줄로 알림',
+          !Draft.banAck() && asked === null && !$('ban-warn') && !!$('reader-hint')
+          && $('reader-hint').textContent === 'AI 사용을 막는 가이드라서 글 방향 추천은 받지 않았어요.');
+        if (banKept) S.doc.ai_ban = banKept; else delete S.doc.ai_ban;
+      }
       setProduct('지어낸 백반집', false);
-      render();
-      await settle();
-      const guideWords = conds.some(words) && $('reader-keywords').value === '' && !$('reader-keywords-from');      // 이 예시 가이드는 키워드가 있어요
-      S.doc.conditions = conds.filter(c => !words(c));                                                              // 키워드 항목을 잠깐 빼요
-      render();
-      await settle();
-      const filled = $('reader-keywords').value === '지어낸 백반집' && $('reader-keywords-from').textContent === '제품 이름을 키워드로 썼어요. 더 넣고 싶으면 적어 주세요';
-      const askNow = async () => {                       // 누르고 확인 창이 뜨면 지나가요 (이 캠페인에서 이미 지났으면 바로 받아요)
-        asked = null;
-        $('reader-ask').click();
-        for (let i = 0; i < 3 && !asked; i++) {
-          await until(() => !!asked || !!$('product-ok') || !!$('ban-ok-go'));
-          if ($('product-ok')) $('product-ok').click();
-          else if ($('ban-ok-go')) { if (!$('draft-ban-ok').checked) $('draft-ban-ok').click(); $('ban-ok-go').click(); }
-          await settle();
-        }
-      };
-      await askNow();                                    // 칸을 고치지 않고 받으면 확인한 제품 이름이 블로거 키워드로 가요
-      const sentName = !!asked && JSON.stringify(asked.keywords) === '["지어낸 백반집"]';
-      S.reader = null;
-      render();
-      await settle();
-      type($('reader-keywords'), '');
-      const lineGone = !$('reader-keywords-from');
       await askNow();
-      ok('키워드 칸: 가이드에 키워드가 없으면 제품 이름을 채우고 한 줄 알림, 그대로 받으면 그 이름이 키워드로 감, 가이드에 키워드가 있으면 채우지 않음, 블로거가 지우면 키워드 없이 보냄 (점검 요청과 따로)',
-        filled && sentName && guideWords && lineGone && !!asked && !('keywords' in asked) && S.extra.readerWords === '' && S.extra.mine === '');
+      const guideWords = conds.some(words) && !!asked && !('keywords' in asked);                                    // 이 예시 가이드는 키워드가 있어요
+      S.doc.conditions = conds.filter(c => !words(c));                                                              // 키워드 항목을 잠깐 빼요
+      await askNow();
+      const unsure = !Draft.named() && !!asked && asked.product_name === '지어낸 백반집' && !('keywords' in asked);
+      let passed = false;
+      const sure = confirmAi().then(v => { passed = v; });                                                          // 확인 창: 제품 이름 → 가이드 확인
+      for (let i = 0; i < 3 && !passed; i++) {
+        await until(() => passed || !!$('product-ok') || !!$('ban-ok-go'));
+        if ($('product-ok')) $('product-ok').click();
+        else if ($('ban-ok-go')) { if (!$('draft-ban-ok').checked) $('draft-ban-ok').click(); $('ban-ok-go').click(); }
+        await settle();
+      }
+      await sure;
+      await askNow();
+      const sentName = passed && Draft.named() && !!asked && JSON.stringify(asked.keywords) === '["지어낸 백반집"]';
+      S.extra.mine = '적은 키워드';
+      await askNow();
+      const typedWords = !!asked && JSON.stringify(asked.keywords) === '["적은 키워드"]';
+      S.extra.mine = '';
+      render();
+      await settle();
+      ok('글 방향 추천의 키워드: 가이드에 키워드가 있으면 보내지 않고, 없으면 확인한 제품 이름만 키워드로 감 (어림 이름은 안 감), 적은 키워드가 있으면 그것. 키워드 칸은 없음',
+        guideWords && unsure && sentName && typedWords && !$('reader-keywords') && !$('reader-ask'));
       // 키워드 보기 칸 (2026-12-05): 가이드에 키워드가 없으면 제품 이름을 채워 두지만, 다시 세기를 누르기 전에는 점검 요청에 넣지 않아요 (결과가 그대로)
       const kwFilled = $('my-keywords').value === '지어낸 백반집' && $('my-keywords-from').textContent === '제품 이름을 채워 뒀어요. 다시 세기를 누르면 세어요.'
         && !('my_keywords' in finalRequest()) && S.extra.mine === '';
@@ -1026,30 +1052,6 @@
       namedEl.append(...tidy(readerResult(fake, copyText, null, true, true)));
       ok('글 방향 추천의 검색어가 비면: 제품 이름이 없을 때만 넣고 싶은 키워드를 적어 달라고 하고, 있으면 키워드 없이 받았다고만 함',
         noNameEl.querySelector('#reader-words').textContent === noName && namedEl.querySelector('#reader-words').textContent === '키워드 없이 받았어요.');
-      // 칸을 고치지 않았는데 비어 있으면(가이드에서 이름을 못 찾음) 확인 창에서 적은 제품 이름을 칸에 채운 뒤 보내요 (2026-12-05 카티 결정. 칸에 보이는 값만은 그대로)
-      S.reader = null;
-      S.extra.readerWords = null;
-      setProduct('', false);
-      Draft.forget();                                    // 제품 이름 확인 창을 다시 띄워요
-      render();
-      await settle();
-      const emptyField = $('reader-keywords').value === '' && !$('reader-keywords-from');
-      let fieldWhenSent = null;
-      const realAsk = Api.reader;
-      Api.reader = async (doc, request) => { fieldWhenSent = $('reader-keywords') && $('reader-keywords').value; return realAsk(doc, request); };
-      asked = null;
-      $('reader-ask').click();
-      await until(() => !!$('product-ok'));
-      type($('draft-product'), '지어낸 백반집');
-      $('product-ok').click();
-      await until(() => !!asked || !!$('ban-ok-go'));
-      if ($('ban-ok-go')) { if (!$('draft-ban-ok').checked) $('draft-ban-ok').click(); $('ban-ok-go').click(); }
-      await until(() => !!asked);
-      Api.reader = realAsk;
-      ok('키워드 칸을 고치지 않았는데 비어 있으면 확인 창에서 적은 제품 이름을 칸에 채운 뒤 보냄 (칸에 보이는 값만)',
-        emptyField && !!asked && asked.product_name === '지어낸 백반집' && JSON.stringify(asked.keywords) === '["지어낸 백반집"]'
-        && fieldWhenSent === '지어낸 백반집' && S.extra.readerWords === null && S.extra.mine === '');
-      S.extra.readerWords = null;
       S.doc.conditions = conds;
       S.reader = keep;
       render();
@@ -1060,9 +1062,9 @@
     await settle();
     await until(() => !!S.campaign && !!VAULT.get(S.campaign) && !!VAULT.get(S.campaign).reader);
     const saved = VAULT.get(S.campaign);
-    ok('받은 추천은 보관함 캠페인과 같이 이 기기에 두고(다시 그려도 그대로), 초안·제목 요청에는 읽을 사람 한 명·고를 이유·글 차례와 PromReader·글 꼴만 실음 (#162)',
+    ok('받은 추천은 보관함 캠페인과 같이 이 기기에 두고(다시 그려도 그대로), 초안·제목 요청에는 읽을 사람 한 명·고를 이유·글 차례·AI가 쓴 미리보기 줄(잠긴 제목과 협찬 줄은 빼고)과 PromReader·글 꼴만 실음 (#162)',
       !!$('reader-hypo') && JSON.stringify(forDraft) === JSON.stringify({ who: '근처 직장인', situation: '점심시간이 짧은', reasons: ['매일 새로 무친 반찬'], order: ['협찬 표시', '반찬 소개'],
-        type: { code: 'QGVJ', name: '지어낸 유형 이름' },
+        first_lines: ['점심이 짧은 날 찾았어요.'], type: { code: 'QGVJ', name: '지어낸 유형 이름' },
         layout: [{ part: '협찬 문구', chars: 0, photos: 0 }, { part: '총평', chars: 50, photos: 0 }, { part: '대표 사진', chars: 0, photos: 1 }],
         shots: [{ scene: '가이드가 정한 대표 사진', count: 1 }] })
       && saved.reader.readers[0].who === '근처 직장인' && saved.guide === S.readGuide);
@@ -1079,7 +1081,7 @@
     openSaved(other);
     await check();
     await settle();
-    const fresh = !$('reader-hypo') && !!$('reader-ask') && readerForDraft() === null;
+    const fresh = !$('reader-hypo') && !$('reader-card') && readerForDraft() === null;
     // 옛 추천(0.1, PromReader 전)을 둔 캠페인: 다시 부르지 않고 PromReader 줄과 미리보기 첫 두 줄 없이 그리고, 초안 요청에도 그 칸 없이 실어요 (2026-12-05)
     const oldCard = JSON.parse(JSON.stringify(fake));
     oldCard.version = '0.1';
@@ -1126,7 +1128,7 @@
       Api.draft = realDraft;
       await toInput();
     }
-    ok('보관함에서 다시 연 캠페인은 저장한 카드를 다시 부르지 않고 보여 주고, 가이드가 다르면 새로 받으며, 꺼지면 카드가 없음 (#162)',
+    ok('보관함에서 다시 연 캠페인은 저장한 카드를 다시 부르지 않고 보여 주고, 가이드가 다른 캠페인에는 그 카드가 따라가지 않으며, 꺼지면 카드가 없음 (#162)',
       reopened && fresh && hiddenOff);
     ok('옛 추천(0.1)은 PromReader 줄과 미리보기 첫 두 줄 없이 그리고, 초안 요청에도 그 칸이 없음 (2026-12-05)', oldShown);
     {
