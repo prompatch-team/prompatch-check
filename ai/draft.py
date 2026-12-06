@@ -874,7 +874,8 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
     # 말투 카드에 대괄호 습관이 있으면 꼭 써요 (2026-12-02 밤 카티 결정). 빠졌거나 반복 때문에 뺐으면 분야 대괄호를 앞에 둬요
     if ((card or {}).get("title") or {}).get("bracket", 0) >= 0.5 and unmark(draft["title"]).strip() and not LEAD_BRACKET.match(unmark(draft["title"])):
         draft["title"] = with_bracket(draft["title"], conditions, ((card or {}).get("title") or {}).get("bracket_kinds") or [])
-    draft["title"] = dedupe_title(draft["title"], names)
+    # 제목의 반복 낱말은 지우지 않아요 (2026-12-06 밤 카티 결정. 전에는 뒤의 낱말을 지웠는데 "바쁜 아침에 실제로"가 "바쁜 실제로"가 됐어요).
+    # 남은 반복은 title_repeats가 찾아 초안 점검의 "직접 볼 것"으로 알려요
     pad_length(draft, conditions, card, body_end)
     if low and blocks[-1]["text"] != (asked or top):       # 맨 아래: 이 줄 뒤에 글이 있으면 점검기가 맨 아래로 보지 않아서, 마무리 인사보다도 뒤에 둬요
         blocks.append(text_block(asked or top, "guide"))
@@ -960,24 +961,6 @@ def pad_length(draft: dict, conditions: dict, card: dict | None, at) -> None:
         pair, pool = pool[:2], pool[2:]
         parts = [{"text": EXAMPLE_MARK + card_habit(s, card), "from": ["example"], "example": True} for s in pair]
         draft["blocks"].insert(at(), {"kind": "text", "text": " ".join(p["text"] for p in parts), "fixed": True, "parts": parts})
-
-
-def dedupe_title(title: str, names: list[str] | tuple = ()) -> str:
-    """제목에 남은 같은 낱말 반복을 지워요 (2026-12-02 밤 실제 AI 확인: "[체험] 전포동 카페 전포동 분위기…").
-    뒤에 나온 낱말 하나를 지우되, 가이드가 정한 말(names)은 쪼개거나 지우지 않아요. 못 지우면 그대로 두고 "더 다듬기"로 가요."""
-    mark = EXAMPLE_MARK if title.startswith(EXAMPLE_MARK) else ""
-    body = unmark(title)
-    core = lambda tok: (lambda c: JOSA.sub("", c) if len(c) > 2 else c)(re.sub(r"[^0-9A-Za-z가-힣]", "", tok))
-    for _ in range(5):
-        twice = repeated_words(body, names)
-        tokens = body.split(" ")
-        cut_at = next((i for w in twice for i, tok in enumerate(tokens) if core(tok) == w and any(core(t) == w for t in tokens[:i])
-                       and keeps_names(" ".join(tokens[:i] + tokens[i + 1:]), body, names)
-                       and len(repeated_words(" ".join(tokens[:i] + tokens[i + 1:]), names)) < len(twice)), None)
-        if cut_at is None:
-            break
-        body = " ".join((tokens[:cut_at] + tokens[cut_at + 1:])).strip(" ,|·")
-    return mark + body
 
 
 def merge_keyword(title: str, keyword: str) -> str | None:
@@ -1512,7 +1495,7 @@ def suggest_title(conditions: dict, req: dict, model: str | None = None) -> dict
         data, usage = call_llm(request(name))
     last_usage, last_model = usage, name
     names = sorted({*title_names(conditions), *([product] if product else [])}, key=len, reverse=True)
-    title = dedupe_title(" ".join(str((data or {}).get("title") or "").split()), names)
+    title = " ".join(str((data or {}).get("title") or "").split())      # 반복 낱말은 지우지 않아요 (2026-12-06 밤). 반복이 있으면 아래 검사에 걸려 제목을 주지 않아요
     # 가이드 항목과 내 글에 없는 지역 이름은 초안처럼 빈칸으로 바꾸고, 빈칸이 든 제목에는 [예시]를 붙여요 (2026-12-03 카티 결정)
     title = blank_regions(title, json.dumps(conditions.get("conditions") or [], ensure_ascii=False) + text + product, once=True)
     why = title_problem(title, conditions, text + ("\n" + product if product else ""))      # 확인한 제품 이름은 내 글에 없어도 돼요

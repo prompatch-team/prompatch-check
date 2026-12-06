@@ -50,10 +50,17 @@ def too_many(title: str) -> str | None:
     return next((w for w in dict.fromkeys(draft.title_words(title)) if flat.count(w) > REPEAT_MAX), None)
 
 
-def titles_of(data: dict) -> list[str]:
+RECEIVED_MAX = 6                         # AI가 더 줘도 여기까지만 봐요 (걸린 제목과 넘치는 질문형을 빼고 셋을 채우려고)
+
+
+def is_question(title: str) -> bool:
+    return "?" in title or "？" in title
+
+
+def titles_of(data: dict, most: int = TITLES_MAX) -> list[str]:
     """AI가 쓴 추천 제목들: title이 첫째, more_titles가 그다음 (모두 세 개까지). 옛 답에는 title 하나뿐이에요."""
     more = data.get("more_titles")
-    return [t for t in [data.get("title"), *(more if isinstance(more, list) else [])] if isinstance(t, str) and t.strip()][:TITLES_MAX]
+    return [t for t in [data.get("title"), *(more if isinstance(more, list) else [])] if isinstance(t, str) and t.strip()][:most]
 
 
 def title_musts(ctx: common.Ctx) -> list[list[str]]:
@@ -79,9 +86,11 @@ def title_musts(ctx: common.Ctx) -> list[list[str]]:
 def title_problem(text: str, data: dict, ctx: common.Ctx) -> str | None:
     """추천 제목 하나가 걸린 규칙 (AI에 그대로 줄 까닭. 없으면 None): 메인 키워드, 가이드에 없는 서브 키워드, 몸이 바뀐다는 말."""
     flat = common.squeeze(text)
-    gone = next((g[0] for g in title_musts(ctx) if not any(common.squeeze(w) in flat for w in g)), None)
+    gone = next((g for g in title_musts(ctx) if not any(common.squeeze(w) in flat for w in g)), None)
+    if gone and len(gone) > 1:      # 여럿 가운데 하나: 고를 수 있는 것을 모두 알려 줘요 (제품 이름과 비슷한 키워드를 제품 이름으로 바꿔 쓰는 일이 있어요)
+        return "title마다 " + ", ".join(f"'{w}'" for w in gone) + " 가운데 하나를 글자 그대로 넣어 주세요 (비슷한 말이나 제품 이름으로 바꿔 쓰지 마세요)"
     if gone:
-        return f"title마다 메인 키워드 '{gone}'{common.josa(gone, '을를')} 글자 그대로 넣어 주세요"
+        return f"title마다 메인 키워드 '{gone[0]}'{common.josa(gone[0], '을를')} 글자 그대로 넣어 주세요"
     known = common.squeeze(ctx.known)
     new = next((k for k in data.get("sub_keywords") or [] if isinstance(k, str) and k.strip() and common.squeeze(k) in flat and common.squeeze(k) not in known), None)
     if new:
@@ -116,16 +125,22 @@ def title_marks(text: str, data: dict, ctx: common.Ctx) -> list[dict]:
 
 
 def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
-    """추천 제목 [{text, marks}] (세 개까지). 걸린 제목은 빼요. 제품 사실의 숫자(값·용량)와 지어낸 지역 이름은 빈칸으로, 기간·횟수는 고칠 자리로 둬요."""
+    """추천 제목 [{text, marks}] (세 개까지). 걸린 제목은 빼요. 제품 사실의 숫자(값·용량)와 지어낸 지역 이름은 빈칸으로, 기간·횟수는 고칠 자리로 둬요.
+    반복 낱말은 지우지 않아요 (2026-12-06 밤 카티 결정: 지워서 어색해지는 것보다 반복이 나아요). 두 번까지는 그대로 두고, 세 번 넘으면 그 제목을 빼요 (too_many)."""
     out: list[dict] = []
-    for raw in titles_of(data):
-        text = tidy_title(draft.blank_facts(draft.blank_regions(common.cut(raw, 180), ctx.known), ctx.known), ctx)
+    for raw in titles_of(data, RECEIVED_MAX):
+        text = draft.blank_facts(draft.blank_regions(common.cut(raw, 180), ctx.known), ctx.known)
         if (not text or common.bad_words(text, ctx) or common.who_guess(text, ctx) or too_many(text) or title_problem(text, data, ctx)
                 or draft.title_banned(text, ctx.conditions)      # 가이드의 금지어 (고른 제목이 초안 제목이 돼서 같이 봐요)
                 or any(common.squeeze(text) == common.squeeze(t["text"]) for t in out)):
             continue
         out.append({"text": text, "marks": title_marks(text, data, ctx)})
-    return out
+    # 질문형은 하나만 남겨 맨 뒤(셋째)에 둬요 (2026-12-06 밤 카티 결정. 실제 AI가 질문형을 둘 쓰거나 첫째에 쓰기도 해요).
+    # 나머지 자리는 보통 제목으로 채우고, 보통 제목이 모자랄 때만 받은 질문형을 그대로 더 써요. 고르지 않았을 때의 제목(첫째)은 보통 제목이에요
+    asks = [t for t in out if is_question(t["text"])]
+    plain = [t for t in out if not is_question(t["text"])]
+    picked = plain[:TITLES_MAX - 1 if asks else TITLES_MAX]
+    return picked + asks[1:][:TITLES_MAX - 1 - len(picked)] + asks[:1] if asks else picked
 
 
 # 블로거가 고르거나 고친 제목을 다시 볼 때의 화면 말 (이름, 상태, 설명). 상태는 고칠 것(missing) 또는 직접 볼 것(hold)이에요
@@ -157,12 +172,6 @@ def recheck(title: str, ctx: common.Ctx) -> list[dict]:
     out += [{"code": "banned", "label": common.cut("제목의 " + r["label"], 80), "status": "missing", "note": common.cut(r["note"], 300)}
             for r in draft.title_banned_rows(title, ctx.conditions)]
     return out
-
-
-def tidy_title(text: str, ctx: common.Ctx) -> str:
-    """초안 제목처럼 뒤에 또 나온 낱말을 지워요. 첫 키워드와 제품 이름은 쪼개지 않아요."""
-    names = [n for n in ((ctx.words[0]["word"] if ctx.words else ""), ctx.product) if n]
-    return draft.dedupe_title(text, names)
 
 
 def preview(data: dict, ctx: common.Ctx) -> dict:
@@ -205,6 +214,20 @@ def check_keyword(data: dict, ctx: common.Ctx) -> list[str]:
     if ctx.locked["title"]:
         return []
     return list(dict.fromkeys(p for p in (title_problem(t, data, ctx) for t in titles_of(data)) if p))
+
+
+# 질문·의문형 (2026-12-06 밤 카티 결정): 추천 제목 셋 가운데 하나는 가이드에 있는 사실을 물음으로 바꾼 제목이에요.
+# 없으면 까닭을 붙여 한 번 다시 불러요. 그래도 없으면 받은 제목을 그대로 써요 (못 넘은 기준으로 세지 않아요: common.build가 이 까닭은 빼요).
+# 메인 키워드, 막는 말, 고칠 자리 표시는 다른 추천 제목과 같은 검사를 그대로 지나요
+ASK_QUESTION = "질문형"
+
+
+def check_question(data: dict, ctx: common.Ctx) -> list[str]:
+    """제목을 여럿 받았는데 물음표가 든 제목이 하나도 없을 때. 가이드가 제목을 정했거나 제목이 하나뿐인 답(옛 답)은 보지 않아요."""
+    titles = titles_of(data)
+    if ctx.locked["title"] or len(titles) < 2 or any(is_question(t) for t in titles):
+        return []
+    return [f"more_titles의 마지막 title은 {ASK_QUESTION}으로 써 주세요: 가이드에 있는 사실 하나를 물음으로 바꾸고 물음표로 끝내요"]
 
 
 def build(data: dict, ctx: common.Ctx) -> dict:
