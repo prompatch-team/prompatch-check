@@ -645,6 +645,7 @@ async def api_draft(request: Request):
     """AI 말투 초안. 가이드 항목 + 초안 요청(draft-request 0.5) → 초안 결과(draft-result 0.5).
 
     - 만들기와 고치기는 따로 불러요 (요청에 fix와 previous가 있으면 고치기). 한 요청에 AI는 한 번이에요 (거절하면 작은 모델로 한 번 더).
+    - 메모로 다듬기 (2026-12-06 카티 결정): fix 없이 previous와 memo가 오면 지난 초안의 예시 문장을 메모의 경험으로 바꿔요. 한도는 만들기와 같이 써요.
     - 가이드가 생성형 AI를 막으면 만들지 않아요 (judged_ban). 화면도 버튼을 꺼 두지만 서버가 가이드 글로 다시 판단해서 막아요.
     - 받은 말투 카드·메모와 만든 초안은 저장하지 않아요. 메모는 없어도 돼요 (2026-12-02 저녁). 기록에는 메모 글자 수만 남겨요. 기록에는 숫자와 모델 이름만 남겨요.
     - 만든 초안은 코드로 점검해서(엔진) "가이드 항목 N개 중 M개 반영"에 쓸 숫자를 붙여요.
@@ -665,13 +666,14 @@ async def api_draft(request: Request):
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 AI 초안을 만들 수 없어요.")       # 저장된 응답 모드에는 AI가 없어요
     fixing = bool(req.get("fix") and req.get("previous"))
+    rewriting = bool(not fixing and req.get("previous") and (req.get("memo") or "").strip())      # 메모로 다듬기
     if not allow("draft", request, me):
         log_event("limited", route="draft")
         raise Problem(429, f"초안을 너무 자주 만들었어요. {DRAFT_RETRY}.")
     started = time.perf_counter()
     try:
         made = await _in_thread(ai_draft.make, conditions, req.get("style_card"),
-                                req.get("fix") if fixing else None, req.get("previous") if fixing else None, None, req.get("memo"),
+                                req.get("fix") if fixing else None, req.get("previous") if fixing or rewriting else None, None, req.get("memo"),
                                 req.get("product_name"),         # 블로거가 확인한 제품 이름 (#142). 기록에 남기지 않아요
                                 req.get("reader") if reader_on() else None)      # 받은 글 방향 추천 (#155). 스위치가 꺼져 있으면 보내지 않아요. 기록에 남기지 않아요
     except ai_client.AIError as why:
@@ -685,7 +687,7 @@ async def api_draft(request: Request):
     made["advice"] = ai_draft.advice(result)       # 조언 카드 (업계 조언. 판정이 아니에요. 2026-12-02 밤)
     cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
     # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 조건 뽑기 모델의 값으로 계산해요)
-    log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing,
+    log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing, rewriting=rewriting,
               blocks=len(made["blocks"]), examples=made["examples"], memo_chars=len(req.get("memo") or ""),      # 메모는 글자 수만 (글은 남기지 않아요)
               items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]), left=len(made["left"]))
     require_shape("draft-result", made, "초안 결과")

@@ -129,6 +129,29 @@ class DraftApi(ServerCase):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertIn(label, [f["label"] for f in r.json()["fix"]])
 
+    def test_memo_rewrite_sends_the_last_draft_with_the_memo(self):
+        """메모로 다듬기 (2026-12-06 카티 결정): fix 없이 지난 초안과 메모가 오면 AI에 지난 초안을 같이 보내요. AI는 한 번이고, 메모와 지난 초안은 기록에 남지 않아요."""
+        first = self.draft().json()
+        previous = {"title": first["title"], "blocks": first["blocks"]}
+        with captured() as logs:
+            r = self.draft(memo="아무도몰라야하는메모 창가 자리가 조용했음", previous=previous)
+        self.assertEqual((r.status_code, len(self.calls)), (200, 2), r.text)
+        body = self.calls[-1]["messages"][0]["content"]
+        self.assertIn("<previous>", body)
+        self.assertIn(ai_draft.MEMO_REWRITE, body)
+        self.assertNotIn("<fix>", body)
+        event = [e for e in logs.events if e["event"] == "draft"][-1]
+        self.assertEqual((event["rewriting"], event["fixing"], event["memo_chars"]), (True, False, len("아무도몰라야하는메모 창가 자리가 조용했음")))
+        self.assertNotIn("아무도몰라야하는메모", "\n".join(logs.output))
+        self.assertNotIn("라떼를 마셨어요", "\n".join(logs.output))
+        self.assertIn("examples", r.json())                                          # 못 채운 자리는 전처럼 [예시]로 세요
+        # 메모가 빈칸뿐이고 지난 초안만 오면 새로 만드는 요청이에요 (지난 초안을 AI로 보내지 않아요)
+        self.draft(previous=previous, memo="  ")
+        self.assertNotIn("<previous>", self.calls[-1]["messages"][0]["content"])
+        # 지난 초안이 너무 길면 메모로 다듬기도 막아요
+        huge = {"title": "제목", "blocks": [{"kind": "text", "parts": [{"text": "가" * 600, "from": ["example"]}] * 30}]}       # 18,000자
+        self.assertEqual(self.draft(memo="메모", previous=huge).status_code, 413)
+
     def test_fixing_is_a_separate_request_and_happens_once(self):
         first = self.draft().json()
         r = self.draft(fix=first["fix"], previous={"title": first["title"], "blocks": first["blocks"]})
