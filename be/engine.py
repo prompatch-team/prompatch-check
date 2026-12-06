@@ -870,11 +870,28 @@ def rule_length(c, p, d):
 GIF_HOLD = "움짤(GIF) 수를 몰라서 아직 못 봤어요. 내 글의 움짤 수를 직접 확인해 주세요"
 
 
+def gif_or_video(c, need: int, gifs, video):
+    """동영상 수 + 움짤 수. 아는 수만으로 넘으면 지킴, 모르는 수가 결과를 바꿀 수 있으면 판단 보류예요."""
+    known = lambda v: isinstance(v, int) and not isinstance(v, bool)
+    total = (gifs if known(gifs) else 0) + (video if known(video) else 0)
+    parts = [f"{name} {n}개" for name, n in (("동영상", video), ("움짤", gifs)) if known(n)]
+    told = f"{', '.join(parts)}를 합쳐 셌어요" if len(parts) == 2 else f"{parts[0]}를 셌어요" if parts else ""
+    if total >= need:
+        return result(c, "kept", f"동영상과 움짤이 {total}개예요 (가이드 {need}개 이상). {told}", (), need, total, "개")
+    if len(parts) < 2:
+        what = "움짤" if not known(gifs) else "동영상"
+        return result(c, "hold", f"{what} 수를 몰라서 아직 못 봤어요. 내 글의 {what} 수를 직접 확인해 주세요", (), need, None, "개")
+    return result(c, "missing", f"동영상이나 움짤을 {need - total}개 더 넣어 주세요 {now(total, need, '개')}. {told}",
+                  (), need, total, "개")
+
+
 def count_rule(key: str, name: str, unit: str):
     def rule(c, p, d):
         need = number(p["min"])
         if key == "photo_count" and p.get("gif") is True:     # 움짤 개수 조건 (사진 수에는 GIF를 1장으로 넣어요, 2026-11-29)
             gifs = d.req.get("gif_count")                     # 화면이 서식에서 센 움짤 수 (2026-12-01). 모르면 직접 볼 것
+            if p.get("include_video") is True:                # "동영상 또는 움짤 1개 이상": 둘을 합쳐 세요 (#124)
+                return gif_or_video(c, need, None if d.text_mode else gifs, d.req.get("video_count"))
             if not isinstance(gifs, int) or isinstance(gifs, bool) or d.text_mode:
                 return result(c, "hold", GIF_HOLD, (), need, None, "개")
             if gifs >= need:
@@ -961,8 +978,9 @@ def rule_link(c, p, d):
 
 
 def rule_hashtag(c, p, d):
-    tags = [t if t.startswith("#") else "#" + t for t in strs(p["tags"])]
-    need = len(tags) if p.get("pick", "each") == "each" else 1
+    least = p.get("min")             # "해시태그 5개 이상": 태그 목록 없이 개수만 정하기도 해요 (#83)
+    tags = [t if t.startswith("#") else "#" + t for t in strs(p.get("tags") or [], allow_empty=least is not None)]
+    need = (len(tags) if p.get("pick", "each") == "each" else 1) if tags else 0
     have = {(h if h.startswith("#") else "#" + h).lower() for h in d.req.get("hashtags") or []}
     found = [t for t in tags if t.lower() in have]
     spans = []
@@ -971,6 +989,8 @@ def rule_hashtag(c, p, d):
             after = d.text[s + len(t):s + len(t) + 1]
             if not WORD_CHAR.match(after) and after != "_":
                 spans.append(body_span(s, s + len(t)))
+    if len(found) >= need and least is not None:
+        return tag_total(c, number(least), d, spans, f"{', '.join(found)} 태그가 있어요. " if found else "")
     if len(found) >= need:
         return result(c, "kept", f"{', '.join(found)} 태그가 있어요", spans, need, len(found), "개")
     if need == 1:
@@ -978,6 +998,21 @@ def rule_hashtag(c, p, d):
     else:
         note = f"{', '.join(t for t in tags if t not in found)} 태그를 넣어 주세요. 본문과 적어 주신 태그에서 찾았어요"
     return result(c, "missing", note, spans, need, len(found), "개")
+
+
+def tag_total(c, least: int, d, spans, head: str):
+    """글의 태그 수 (본문 #태그 + 아래 태그 칸, 같은 태그는 하나). 태그 칸을 모르면 모자랄 때 판단 보류예요."""
+    total = len({h.lstrip("#").lower() for h in d.req.get("hashtags") or [] if isinstance(h, str)}
+                | {t.replace(" ", "").lower() for t in d.tag_area})
+    if total >= least:
+        return result(c, "kept", f"{head}태그 {total}개예요 (가이드 {least}개 이상)", spans, least, total, "개")
+    note = f"{head}태그를 {least - total}개 더 넣어 주세요 {now(total, least, '개')}"
+    if d.hidden_tags:
+        return result(c, "hold", f"{note}. 접힌 태그 {d.hidden_tags}개는 세지 못했어요. 아래 태그 칸을 펼쳐 확인해 주세요",
+                      spans, least, total, "개")
+    if not d.tag_area:               # 글쓰기 화면 복사에는 태그 칸이 따라오지 않아요
+        return result(c, "hold", f"{note}. {TAG_AREA_ASK}", spans, least, total, "개")
+    return result(c, "missing", note, spans, least, total, "개")
 
 
 def rule_exact_phrase(c, p, d):

@@ -2028,6 +2028,52 @@ class BannerGuessAndGifCount(unittest.TestCase):
         plain = one("photo_count", {"min": 5}, req(self.BODY, gif_count=2, **base))
         self.assertEqual((plain["status"], plain["actual"]), ("kept", 5))
 
+    def test_video_or_gif_counts_both(self):
+        """#124: "동영상 또는 움짤 1개 이상"은 동영상 수 + 움짤 수로 봐요. 모르는 수가 결과를 바꿀 수 있을 때만 판단 보류예요."""
+        either = {"min": 1, "gif": True, "include_video": True}
+        status = lambda **kw: one("photo_count", either, req(self.BODY, photo_count=5, **kw))["status"]
+        self.assertEqual(status(video_count=0, gif_count=1), "kept")          # 움짤만
+        self.assertEqual(status(video_count=1, gif_count=0), "kept")          # 동영상만
+        self.assertEqual(status(video_count=0, gif_count=0), "missing")       # 둘 다 없음
+        self.assertEqual(status(video_count=1), "kept")                       # 움짤 수를 몰라도 동영상만으로 넘어요
+        self.assertEqual(status(video_count=0), "hold")                       # 움짤 수를 몰라요
+        self.assertEqual(status(video_count=None, gif_count=0), "hold")       # 동영상 수를 몰라요
+        text = one("photo_count", either, req(self.BODY, input_mode="text", counts_source="user", video_count=0, gif_count=1))
+        self.assertEqual(text["status"], "hold")                              # 글만이면 움짤을 못 봐요
+        two = one("photo_count", dict(either, min=2), req(self.BODY, photo_count=5, video_count=1, gif_count=0))
+        self.assertEqual((two["status"], two["actual"]), ("missing", 1))
+        self.assertIn("동영상이나 움짤을 1개 더 넣어 주세요 (지금 1개 · 가이드 2개 이상)", two["note"])
+
+
+class HashtagCount(unittest.TestCase):
+    """#83: "해시태그 5개 이상"은 본문 #태그와 아래 태그 칸을 합친 태그 수로 봐요. 모두 지어낸 글이에요."""
+    FOUR = ["#솔바람찻집", "#성수카페", "#녹차", "#디저트"]
+    BODY = "솔바람 찻집에 다녀왔어요.\n\n" + " ".join(FOUR)
+
+    def test_count_only(self):
+        five = {"min": 5}
+        short = one("hashtag", five, req(self.BODY, hashtags=self.FOUR, tag_area=self.FOUR))
+        self.assertEqual((short["status"], short["actual"], short["expected"]), ("missing", 4, 5))
+        self.assertIn("태그를 1개 더 넣어 주세요 (지금 4개 · 가이드 5개 이상)", short["note"])
+        more = self.FOUR + ["#찻집"]
+        self.assertEqual(one("hashtag", five, req(self.BODY, hashtags=more, tag_area=more))["status"], "kept")
+        # 본문과 태그 칸에 같은 태그가 있으면 하나로 세요
+        self.assertEqual(one("hashtag", five, req(self.BODY, hashtags=self.FOUR, tag_area=["녹차", "#찻집"]))["status"], "kept")
+        # 태그 칸을 모르면(글쓰기 화면 복사) 모자랄 때 판단 보류예요. 넘으면 지킴이에요
+        unknown = one("hashtag", five, req(self.BODY, hashtags=self.FOUR))
+        self.assertEqual(unknown["status"], "hold")
+        self.assertIn("태그를 적어 주시면", unknown["note"])
+        self.assertEqual(one("hashtag", {"min": 3}, req(self.BODY, hashtags=self.FOUR))["status"], "kept")
+
+    def test_tags_and_count(self):
+        both = {"tags": ["#솔바람찻집"], "pick": "each", "min": 5}
+        r = one("hashtag", both, req(self.BODY, hashtags=self.FOUR, tag_area=self.FOUR))
+        self.assertEqual(r["status"], "missing")
+        self.assertIn("#솔바람찻집 태그가 있어요. 태그를 1개 더", r["note"])
+        none = one("hashtag", dict(both, tags=["#달빛정원"]), req(self.BODY, hashtags=self.FOUR + ["#찻집"], tag_area=self.FOUR))
+        self.assertEqual(none["status"], "missing")                          # 정한 태그가 없으면 개수가 넘어도 빠짐
+        self.assertIn("고를 태그: #달빛정원", none["note"])
+
 
 class Advice(unittest.TestCase):
     """조언(검색에 잘 뜨게 · 더 많이 눌리게)과 키워드 보기, 키워드 나열 같은 제목(p10). 2026-12-02 밤 카티 결정. 모두 지어낸 글이에요."""
