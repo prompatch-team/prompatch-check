@@ -1361,11 +1361,13 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         code, app = read("vault.js"), read("app.js")
         self.assertIn("items[id] = { ...c, aiPrints: [print, ...(c.aiPrints || [])].slice(0, PRINTS) };", code)      # 캠페인에 두니 같이 지워져요
         self.assertIn("draft: draftAndPrint,", app)
-        self.assertIn("await VAULT.addPrint(S.campaign, Style.sketch(", app)
+        self.assertIn("await VAULT.addPrint(id, Style.sketch(", app)
         # 마지막 초안과 메모 (2026-12-06 카티 결정): 그 캠페인에 같이 둬요. 캠페인을 지우면 같이 지워지고, 그릴 수 없는 모양은 두지도 돌려주지도 않아요
         self.assertIn("items[id] = { ...c, made: madeOf({ made: { result, memo } }) };", code)
         self.assertIn("if (!c || !madeOk(result)) return;", code)
-        self.assertIn("...(madeOf(c) ? { made: madeOf(c) } : {}) };", code)                               # 가져오기도 그릴 수 있는 모양만
+        self.assertIn("...(madeOf(c) ? { made: madeOf(c) } : {}),", code)                                 # 가져오기도 그릴 수 있는 모양만
+        self.assertIn("if (mine !== turn) return;", read("draft.js"))                                    # 늦게 온 초안은 다른 캠페인에 두지 않아요
+        self.assertIn("const id = S.campaign;", app)
         self.assertIn("keep: (draft, memo) => { if (VAULT && S.campaign) VAULT.keepMade(S.campaign, draft, memo).catch(() => {}); },", app)
         self.assertIn("if (S.campaign === id && typeof Draft === 'object') Draft.forget();", app)
         self.assertIn("NEAR: 0.5,                         // 우리 기준", read("style.js"))
@@ -1440,10 +1442,11 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("const reader = readerPart(tools);", code)
         app = read("app.js")                                                  # 받은 글 방향 추천은 추천 제목 요청에도 같은 모양으로 실어요 (#162)
         self.assertIn("...(readerForDraft() ? { reader: readerForDraft() } : {}) });", app)
-        self.assertIn("...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}) };", read("vault.js"))      # 가져오기는 그릴 수 있는 모양만
+        self.assertIn("...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}),", read("vault.js"))      # 가져오기는 그릴 수 있는 모양만
+        self.assertIn("c.aiPrints.filter(p => Array.isArray(p) && p.length > 0 && p.length <= 64 && p.every(Number.isInteger)).slice(0, PRINTS)", read("vault.js"))      # 초안 지문은 숫자 모음만
         self.assertIn("(r.version === '0.1' || r.version === '0.2')", read("vault.js"))      # 옛 추천(0.1)은 PromReader 줄 없이 그려요 (2026-12-05)
         self.assertNotRegex(read("results.js"), "'(가설|성립|임시|못 세움|추정)")                     # 안에서 쓰는 이름은 화면 글자에 없어요
-        self.assertIn("forget() { made = null; error = ''; busy = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; },", code)      # 다른 캠페인으로 가면 화면의 초안과 메모를 잊어요
+        self.assertIn("forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; },", code)      # 다른 캠페인으로 가면 화면의 초안과 메모를 잊어요
         self.assertIn("if (typeof Draft === 'object') Draft.forget();", read("web.js"))
         self.assertIn("\"메모로 다듬기\"를 누르면", read("privacy.html"))
         voice = read("voice.js")

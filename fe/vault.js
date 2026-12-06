@@ -102,7 +102,9 @@ const PromPatchVault = (() => {
       guide: c.guide, doc: c.doc, form: typeof c.form === 'string' ? c.form : null, full: !!c.full,
       edits: c.edits && typeof c.edits === 'object' ? c.edits : {}, gone: Array.isArray(c.gone) ? c.gone.filter(g => typeof g === 'string') : [],
       last: c.last && typeof c.last === 'object' ? c.last : null, ...(typeof c.product === 'string' ? { product: c.product.slice(0, 60) } : {}),
-      ...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}) };
+      ...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}),
+      // 초안 지문도 같이 가져와요 (가져온 초안을 거의 그대로 올린 글로 말투 카드를 쌓지 않게요). 숫자 모음만 받아요
+      ...(Array.isArray(c.aiPrints) ? { aiPrints: c.aiPrints.filter(p => Array.isArray(p) && p.length > 0 && p.length <= 64 && p.every(Number.isInteger)).slice(0, PRINTS) } : {}) };
   }
   // 가져오기: 같은 캠페인은 파일의 것으로 바꾸고, 지울 날이 지난 것은 바로 지워요
   async function importFile(file) {

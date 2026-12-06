@@ -526,9 +526,10 @@ const AI_NOTICE_SEEN = { seen: () => S.aiNotice, see: async () => { S.aiNotice =
 // 만든 초안(다듬은 것도)의 지문을 그 캠페인에 둬요 (2026-12-05). 이 초안을 거의 그대로 점검하면 말투 카드를 쌓지 않아요 (voice.js).
 // 마지막 초안과 메모도 그 캠페인에 둬요 (2026-12-06. draftTools의 keep). 우리 서버에는 저장하지 않아요
 async function draftAndPrint(request) {
+  const id = S.campaign;                                  // 부른 때의 캠페인에 둬요 (받는 동안 다른 캠페인을 열어도 섞이지 않게)
   const d = await askAi(Api.draft, request);
-  if (VAULT && S.campaign && d && typeof Style === 'object') {
-    await VAULT.addPrint(S.campaign, Style.sketch([d.title || '', ...(d.blocks || []).map(b => b.text || '')].join('\n'))).catch(() => {});
+  if (VAULT && id && d && typeof Style === 'object') {
+    await VAULT.addPrint(id, Style.sketch([d.title || '', ...(d.blocks || []).map(b => b.text || '')].join('\n'))).catch(() => {});
   }
   return d;
 }

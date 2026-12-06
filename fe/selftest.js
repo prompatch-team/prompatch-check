@@ -627,6 +627,18 @@
         // 마지막 초안과 메모는 그 캠페인에 남아요 (이 기기 안에만). 보관함에서 캠페인을 다시 열면 그대로 보이고,
         // 다시 연 캠페인에서 다듬으려면 확인 창(제품 이름, 가이드 확인)을 다시 지나요
         const kept = PromPatchVault.made(S.campaign);
+        // 받는 동안 다른 가이드·캠페인으로 가면(화면이 초안을 잊으면) 늦게 온 초안은 버려요. 화면에도, 캠페인에도 두지 않아요
+        const counting = Api.draft;
+        let late = null;
+        Api.draft = () => new Promise(r => { late = r; });
+        $('draft-memo-go').click();
+        const busyName = await until(() => !!late) && $('draft-memo-go').textContent === '다듬고 있어요' && $('draft-memo-go').getAttribute('aria-disabled') === 'true';
+        Draft.forget();
+        late({ ...kept.result, title: '늦게 온 제목' });
+        await settle();
+        ok('다듬는 동안 단추는 "다듬고 있어요". 그새 화면이 초안을 잊으면 늦게 온 초안은 버리고 캠페인에 둔 것도 그대로',
+          busyName && !Draft.has() && PromPatchVault.made(S.campaign).result.title === '시험 제목');
+        Api.draft = counting;
         await toInput();
         openSaved(PromPatchVault.get(S.campaign));
         await settle();

@@ -41,6 +41,8 @@ const Draft = (() => {
   let made = null, busy = '', error = '';
   let memo = '';                       // 초안 아래에 적은 경험 메모
   let said = null;                     // "메모로 다듬기" 옆에 띄울 한 줄 { text, bad }
+  let turn = 0;                        // forget()마다 하나씩 올라요. AI를 부른 뒤 달라져 있으면 그새 다른 가이드·캠페인으로 간 것이라 받은 초안을 버려요
+  const REFINING = '메모로 초안을 다듬고 있어요. 조금 걸려요.';
   // 가이드 확인 칸 (2026-12-04 카티 결정): AI 금지로 잡히지 않은 캠페인에서도, AI 초안·추천 제목을 만들기 전에 블로거가 가이드를 봤다고 눌러요.
   // 우리 판단이 금지를 놓칠 수 있어서예요. 이 캠페인을 보는 동안만 기억하고 저장하지 않아요 (다른 가이드·캠페인으로 가면 다시 눌러요)
   let banOk = false;
@@ -214,12 +216,16 @@ const Draft = (() => {
     said = null;
     busy = '가이드에 맞춰 초안을 쓰고 있어요. 조금 걸려요.';
     tools.redraw();
+    const mine = turn;
     try {
       const reader = readerPart(tools);                // 받은 글 방향 추천을 같이 보냈는지는 만들 때 적어 둬요 (나중에 받아도 바뀌지 않게)
-      made = { kind: 'ai', draft: await tools.draft(requestOf(card, { ...productPart(tools.product()), ...reader })), sentReader: !!reader.reader };
+      const got = await tools.draft(requestOf(card, { ...productPart(tools.product()), ...reader }));
+      if (mine !== turn) return;
+      made = { kind: 'ai', draft: got, sentReader: !!reader.reader };
       tools.event('draft_make');
       tools.keep(made.draft, memo);
     } catch (why) {
+      if (mine !== turn) return;
       error = why.message;
     }
     busy = '';
@@ -247,15 +253,20 @@ const Draft = (() => {
       }
       if (tools.ask && !await tools.ask()) return;
       said = null;
-      busy = '메모로 초안을 다듬고 있어요. 조금 걸려요.';
+      busy = REFINING;
       redraw();
+      const mine = turn;
       try {
         const got = await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), previous: { title: d0.title, blocks: d0.blocks } }));
+        if (mine !== turn) return;
         made = { ...made, draft: got };
+        // 메모와 맞는지는 서버의 코드가 지금 메모로만 봐요. 메모에서 지운 경험의 문장은 다시 [예시]가 돼요
         said = { text: got.examples < d0.examples ? `예시 문장이 ${d0.examples}곳에서 ${got.examples}곳으로 줄었어요.`
-          : `예시 문장이 ${got.examples}곳 남아 있어요. 메모를 더 적으면 더 바꿀 수 있어요.` };
+          : got.examples > d0.examples ? `예시 문장이 ${d0.examples}곳에서 ${got.examples}곳으로 늘었어요. 메모에서 뺀 경험은 [예시]로 돌아가요.`
+            : `예시 문장이 ${got.examples}곳 남아 있어요. 메모를 더 적으면 더 바꿀 수 있어요.` };
         tools.keep(got, memo);
       } catch (why) {
+        if (mine !== turn) return;
         said = { text: why.message, bad: true };
       }
       busy = '';
@@ -297,7 +308,7 @@ const Draft = (() => {
         h('p', { class: 'hint', id: 'draft-memo-help', text: MEMO_HELP }),
         area,
         h('div', { class: 'draft-memo-go' },
-          button(busy ? '다듬고 있어요' : '메모로 다듬기', 'primary', refine, { id: 'draft-memo-go', 'aria-disabled': off ? 'true' : null, 'aria-describedby': 'draft-memo-sent' }),
+          button(busy === REFINING ? '다듬고 있어요' : '메모로 다듬기', 'primary', refine, { id: 'draft-memo-go', 'aria-disabled': off ? 'true' : null, 'aria-describedby': 'draft-memo-sent' }),
           h('p', { class: 'hint', id: 'draft-memo-sent', text: d.examples ? MEMO_SENT : MEMO_NONE })),
         h('p', { class: said && said.bad ? 'field-err' : 'hint copied', id: 'draft-memo-said', role: said && said.bad ? 'alert' : 'status', text: said ? said.text : '' }));
     };
@@ -370,7 +381,7 @@ const Draft = (() => {
   return { EXAMPLE_MARK, AI_MARK, AI_COPIED, MEMO_MAX, PRODUCT_MAX, guessProduct, productBox, productPart, banned, banReason, BAN_OK, banOk: () => banOk, BAN_WARN,
     banAck: () => banAck, textOf, todo, places, placeSay, requestOf, confirm, make, view, checkView, has: () => !!(made || busy || error), examplesLeft,
     // forget(): 다른 가이드·캠페인으로 가면 화면의 초안과 메모, 확인한 것을 잊어요. 캠페인에 둔 것은 그대로예요
-    forget() { made = null; error = ''; busy = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; },
+    forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; },
     // restore(): 캠페인에 둔 마지막 초안과 메모를 다시 보여 줘요 (app.js가 캠페인을 열 때 불러요. 모양은 vault.js가 봐요)
     restore(saved) { if (saved && saved.result) { made = { kind: 'ai', draft: saved.result, sentReader: false }; memo = saved.memo || ''; } } };
 })();
