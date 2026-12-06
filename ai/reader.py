@@ -114,7 +114,10 @@ GUIDE_RULE = re.compile(r"(?:사진|이미지|동영상|움짤|글자)\s*\d|\d+\
                         r"|글자\s*수|분량|키워드|해시태그|태그|지도|링크|문구|협찬|배너|소제목|마감|기한|제출|업로드|발행|포스팅|원고"
                         r"|동영상|움짤|캡처|촬영|제공\s*받|사진\s*(?:준비|찍|넣|첨부)|(?:준비|넣기|첨부)$")
 # 가설 문장의 "때" 칸에 붙은 "검색할 때"는 뒤의 "검색창에 … 쳐 볼 거예요"와 겹쳐서 떼요
-WHEN_SEARCH = re.compile(r"\s*(?:검색할|검색해\s*볼|찾아볼|찾을|알아볼)\s*때$")
+# "주말 청소 전에 찾아봐요"처럼 끝낸 것도 떼요 (그대로 두면 "찾아봐요 검색창에"로 깨져요, 2026-12-06 실제 AI)
+WHEN_SEARCH = re.compile(r"\s*(?:(?:검색할|검색해\s*볼|찾아볼|찾을|알아볼)\s*때|(?:검색해|찾아|알아)\s*봐요|찾아요|검색해요)$")
+# 뗀 뒤 남은 말이 때로 끝날 때만 떼요 ("주문 전 제형을 미리 찾아볼 때"를 떼면 "제형을 미리 검색창에"로 깨져요, 2026-12-06)
+TIME_END = re.compile(r"(?:에|때|전|후|중|날|쯤|마다|무렵|동안)$")
 # 가설 문장의 고를 이유가 "~옴"처럼 끝나면 "~온다는 점"으로 받아요 ("~옴 때문에"는 어색해요)
 NOUN_END = {"있음": "있다는 점", "없음": "없다는 점", "옴": "온다는 점", "함": "한다는 점", "됨": "된다는 점", "짐": "진다는 점",
             "줌": "준다는 점", "둠": "둔다는 점", "씀": "쓴다는 점", "봄": "본다는 점", "감": "간다는 점", "임": "이라는 점"}
@@ -338,7 +341,7 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
              "versus": "ok" if reasons and readers and data.get("versus_ok") is True else "broken",
              "search": "ok" if ctx.words else "unknown",
              "facts": "broken" if any(p.startswith(FACT) for p in left) else "ok"}
-    hypothesis = hypo(readers, reasons, links, data.get("meet"), ctx)
+    hypothesis = hypo(readers, reasons, links, data.get("meet"), ctx, click_checks.preview_text(click))
 
     to_check = [ctx.blank(cut(t, 80)) for t in data.get("to_check") or []
                 if isinstance(t, str) and t.strip() and not bad_words(t, ctx) and not GUIDE_RULE.search(t)]
@@ -348,7 +351,7 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
         to_check.append(BLANK_CHECK)
     # PromReader (2026-12-05): 인용은 가이드에 있는 것만 넘겨요. 없으면 글 꼴은 업종 참고값, 찾는 때는 기본값이에요
     quote = lambda k: cut(data.get(k), 300) if isinstance(data.get(k), str) and in_guide(data[k], ctx.guide) else None
-    typed = typed_for(ctx, data.get("meet"), reasons, click,
+    typed = typed_for(ctx, data.get("meet"), readers, reasons, click,
                       {"shape": data.get("shape"), "shape_quote": quote("shape_quote"), "time": data.get("time"), "time_quote": quote("time_quote")})
     return {"version": VERSION, "readers": readers, "reasons": reasons, "promreader": typed,
             "search": path_checks.build(ctx),
@@ -358,29 +361,47 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
             "failed": say(left[0]) if left else None, "model": model}
 
 
-def typed_for(ctx: Ctx, meet, reasons: list[dict], click: dict, ai: dict) -> dict:
+def typed_for(ctx: Ctx, meet, readers: list[dict], reasons: list[dict], click: dict, ai: dict) -> dict:
     cover = click["cover_photo"]["text"] if not click["cover_photo"]["locked"] else None
     return promreader.decide(ctx.conditions, ctx.guide, ctx.product, [w["word"] for w in ctx.words], ctx.locked, meet,
-                             reasons[0]["text"] if reasons else "", cover or "", ai)
+                             (lead_reason(readers, reasons, ctx, click_checks.preview_text(click)) or {}).get("text") or "", cover or "", ai)
 
 
-def hypo(readers: list[dict], reasons: list[dict], links: dict, meet, ctx: Ctx) -> dict:
+def stems(text: str, ctx: Ctx) -> set[str]:
+    """내용 낱말의 앞 두 글자. 키워드·제품 이름 안의 낱말은 빼요 (고를 이유가 아니라 정해진 말이에요)."""
+    fixed = {w[:2] for w in draft.title_words(" ".join([ctx.product, *(w["word"] for w in ctx.words)]))}
+    return {w[:2] for w in draft.title_words(text)} - draft.MEMO_STOP - fixed
+
+
+def lead_reason(readers: list[dict], reasons: list[dict], ctx: Ctx, shown: str = "") -> dict | None:
+    """가설 문장과 PromReader가 쓰는 고를 이유 (2026-12-06): 첫 독자와 겹치는 낱말이 가장 많은 것. 같으면 미리보기 AI 줄(shown)과 더 겹치는 것, 그래도 같으면 앞의 것.
+    첫 독자는 반려견 이야기인데 이유는 빵인 가설, 미리보기와 다른 이유를 대는 가설이 나와서 바꿨어요. 결과의 reasons 차례는 그대로예요.
+    ponytail: 낱말이 겹치는지만 봐요 (우리 기준). 돌려 말한 것은 못 이어서 첫째로 둬요"""
+    if not reasons:
+        return None
+    mine = stems(" ".join(readers[0].get(k) or "" for k in ("who", "situation", "wants", "alternative")), ctx) if readers else set()
+    seen = stems(shown, ctx)
+    return max(reasons, key=lambda u: (len(mine & stems(u["text"], ctx)), len(seen & stems(u["text"], ctx))))
+
+
+def hypo(readers: list[dict], reasons: list[dict], links: dict, meet, ctx: Ctx, shown: str = "") -> dict:
     """고리 넷으로 등급을 정하고, 성립하면 가설 문장 하나를 코드 틀로 만들어요."""
     if "broken" in links.values():
         grade = "none"
-    elif links["search"] == "ok" and reasons[0]["source"] in ("guide", "memo", "blogger"):
+    elif links["search"] == "ok" and lead_reason(readers, reasons, ctx, shown)["source"] in ("guide", "memo", "blogger"):
         grade = "holds"
     else:
         grade = "tentative"
     sentence = None
     if grade != "none":
-        r, u = readers[0], reasons[0]
+        r, u = readers[0], lead_reason(readers, reasons, ctx, shown)
         word = ctx.words[0]["word"] if ctx.words else None
         find = f"검색창에 '{word}'{josa(word, '을를')} 쳐 볼 거예요" if word else "검색해 볼 거예요"
         target = "여기를" if meet == "visit" else "이 제품을"
         # 꾸밈말이 독자와 같은 낱말을 되풀이하면 빼요 ("반려견을 데리고 다니는 반려견과 함께 나들이하는 사람")
         lead = "" if set(draft.title_words(r["situation"])) & set(draft.title_words(r["who"])) else f"{r['situation']} "
-        when = WHEN_SEARCH.sub("", r["when"]) or r["when"]
+        when = WHEN_SEARCH.sub("", r["when"])
+        when = when if TIME_END.search(when) else r["when"]
         sentence = (f"{lead}{r['who']}{josa(r['who'], '은는')} {when} {find}. "
                     f"{r['alternative']} 대신 {as_reason(u['text'])} 때문에 {target} 고를 거예요.")
         if len(sentence) > 300 or not haeyo(sentence):      # 자르면 끝말이 깨져요. 너무 길면 문장 없이 줘요
@@ -474,10 +495,10 @@ def redo(conditions: dict, req: dict, old: dict, stage: str, reason: str, model:
     links["versus"] = "ok" if out["readers"] and out["reasons"] and (data.get("versus_ok") if stage == "why" else links["versus"] == "ok") is True else "broken"
     if left and fresh["hypothesis"]["links"]["facts"] == "broken":
         links["facts"] = "broken"
-    out["hypothesis"] = hypo(out["readers"], out["reasons"], links, meet, ctx)
+    out["hypothesis"] = hypo(out["readers"], out["reasons"], links, meet, ctx, click_checks.preview_text(out["click"]))
     ai = ({"shape": data.get("shape"), "shape_quote": _quote(data, "shape_quote", ctx), "time": data.get("time"),
            "time_quote": _quote(data, "time_quote", ctx)} if stage == "type" else old_ai(old))
-    out["promreader"] = typed_for(ctx, meet, out["reasons"], out["click"], ai)
+    out["promreader"] = typed_for(ctx, meet, out["readers"], out["reasons"], out["click"], ai)
     out["failed"] = fresh["failed"] if left else old.get("failed")
     out["model"] = name
     out["version"] = VERSION

@@ -25,7 +25,15 @@ def ai_lines(data: dict, ctx: common.Ctx) -> list[str]:
         return []
     # AI가 협찬 줄을 따라 쓰거나 바꿔 써도 버려요: 협찬 줄은 코드가 넣은 것 하나뿐이에요 (실제 AI가 자주 그대로 옮겼어요, 2026-12-05)
     lines = [x for x in data.get("first_lines") or [] if isinstance(x, str) and x.strip() and not draft.SPONSOR_WORDS.search(x)]
+    # 줄이 남으면 고를 이유 낱말이 든 줄부터 써요 ("확인해 보세요" 줄을 먼저 쓰고 이유 줄을 버렸어요, 2026-12-06 실제 AI)
+    keys = set().union(*(common.stems(r.get("text") or "", ctx) for r in data.get("reasons") or [] if isinstance(r, dict)))
+    lines.sort(key=lambda x: not common.stems(x, ctx) & keys)
     return lines[: ctx.free_lines]
+
+
+def preview_text(click: dict) -> str:
+    """미리보기에 보이는 AI 줄 (협찬 줄은 빼요). 가설 문장이 같은 이유를 고르는 데 써요."""
+    return " ".join(x["text"] for x in (click.get("first_lines") or {}).get("lines", []) if x["from"] == "guess")   # 미리보기 칸이 없던 옛 결과도 받아요
 
 
 def too_many(title: str) -> str | None:
