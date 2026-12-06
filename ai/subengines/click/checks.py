@@ -79,9 +79,11 @@ def title_musts(ctx: common.Ctx) -> list[list[str]]:
 def title_problem(text: str, data: dict, ctx: common.Ctx) -> str | None:
     """추천 제목 하나가 걸린 규칙 (AI에 그대로 줄 까닭. 없으면 None): 메인 키워드, 가이드에 없는 서브 키워드, 몸이 바뀐다는 말."""
     flat = common.squeeze(text)
-    gone = next((g[0] for g in title_musts(ctx) if not any(common.squeeze(w) in flat for w in g)), None)
+    gone = next((g for g in title_musts(ctx) if not any(common.squeeze(w) in flat for w in g)), None)
+    if gone and len(gone) > 1:      # 여럿 가운데 하나: 고를 수 있는 것을 모두 알려 줘요 (제품 이름과 비슷한 키워드를 제품 이름으로 바꿔 쓰는 일이 있어요)
+        return "title마다 " + ", ".join(f"'{w}'" for w in gone) + " 가운데 하나를 글자 그대로 넣어 주세요 (비슷한 말이나 제품 이름으로 바꿔 쓰지 마세요)"
     if gone:
-        return f"title마다 메인 키워드 '{gone}'{common.josa(gone, '을를')} 글자 그대로 넣어 주세요"
+        return f"title마다 메인 키워드 '{gone[0]}'{common.josa(gone[0], '을를')} 글자 그대로 넣어 주세요"
     known = common.squeeze(ctx.known)
     new = next((k for k in data.get("sub_keywords") or [] if isinstance(k, str) and k.strip() and common.squeeze(k) in flat and common.squeeze(k) not in known), None)
     if new:
@@ -125,7 +127,8 @@ def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
                 or any(common.squeeze(text) == common.squeeze(t["text"]) for t in out)):
             continue
         out.append({"text": text, "marks": title_marks(text, data, ctx)})
-    return out
+    # 질문형은 뒤로 보내요 (2026-12-06 밤 실제 AI 확인: 질문형을 첫째에 쓰기도 해요). 고르지 않았을 때의 제목(첫째)은 보통 제목이에요
+    return sorted(out, key=lambda t: "?" in t["text"] or "？" in t["text"])
 
 
 # 블로거가 고르거나 고친 제목을 다시 볼 때의 화면 말 (이름, 상태, 설명). 상태는 고칠 것(missing) 또는 직접 볼 것(hold)이에요

@@ -58,6 +58,19 @@ class Click(unittest.TestCase):
         self.assertIsNone(checks.title_problem("혼밥 점심으로 간 곳", {}, ctx(doc(item("title_keyword", ["시장 백반", "혼밥 점심"], pick="any")))))
         self.assertIn("'시장 백반'", checks.title_problem("혼밥 점심으로 간 곳", {}, ctx(doc(item("title_keyword", ["시장 백반", "혼밥 점심"], pick="each")))))
 
+    def test_when_the_guide_lets_one_of_several_title_keywords_the_retry_lists_them_all(self):
+        """가이드가 제목 키워드 여럿 가운데 하나를 고르라고 했으면, 다시 부를 때 고를 수 있는 키워드를 모두 알려 줘요 (2026-12-06 밤 실제 AI 확인)."""
+        doc = conds("시장 백반 맛집")
+        doc["conditions"] = [{"id": "c8", "type": "title_keyword", "label": "제목 키워드", "countable": True,
+                              "params": {"keywords": ["시장 백반 맛집", "노을빛 백반"], "pick": "any"}, "guide_quote": {"text": "제목", "start": 0, "end": 2}}]
+        ctx = reader.Ctx(doc, {"guide_text": GUIDE})
+        self.assertEqual(checks.title_problem("솥밥 점심 후기", {}, ctx),
+                         "title마다 '시장 백반 맛집', '노을빛 백반' 가운데 하나를 글자 그대로 넣어 주세요 (비슷한 말이나 제품 이름으로 바꿔 쓰지 마세요)")
+        self.assertIsNone(checks.title_problem("노을빛 백반 점심 후기", {}, ctx))
+        # 처음 부를 때도 제목에 꼭 넣을 키워드를 따로 알려 줘요 (<title_keywords>)
+        self.assertIn("<title_keywords>\n시장 백반 맛집, 노을빛 백반 (이 가운데 하나)\n</title_keywords>", reader.user_message(ctx))
+        self.assertIn("<title_keywords>\n(없음)\n</title_keywords>", reader.user_message(reader.Ctx(doc, {"guide_text": GUIDE + "\n제목 형식: [지역] 가게 이름 후기"})))
+
     def test_a_sub_keyword_that_is_not_in_the_guide_is_sent_back(self):
         """서브 키워드는 가이드에 있는 말만 (2026-12-06 밤 카티 결정). AI가 서브 키워드라고 적은 말이 가이드에 없으면 다시 부르고, 그래도 있으면 그 제목을 빼요."""
         made_up = answer(title="시장 백반 맛집, 가성비 한식 뷔페 점심", sub_keywords=["가성비 한식 뷔페"])
@@ -96,7 +109,7 @@ class Click(unittest.TestCase):
     def test_one_of_the_three_titles_is_a_question_and_a_missing_one_is_only_asked_again(self):
         """추천 제목 셋 가운데 하나는 질문·의문형이에요 (2026-12-06 밤 카티 결정): 가이드에 있는 사실을 물음으로 바꿔요.
         없으면 까닭을 붙여 한 번 다시 부르고, 그래도 없으면 받은 제목을 그대로 써요 (못 넘은 기준으로 적지 않아요)."""
-        self.assertIn("more_titles의 마지막 제목은 질문형이야", prompt.RULE)
+        self.assertIn("more_titles의 마지막 제목만 질문형으로 쓰고", prompt.RULE)
         plain = ["점심시간이 짧은 직장인의 시장 백반 맛집", "반찬이 매일 바뀌는 시장 백반 맛집"]
         asked = [plain[0], "시장 백반 맛집, 반찬 여섯 가지가 매일 바뀔까요?"]
         fake = Fake(answer(more_titles=plain), answer(more_titles=asked))
@@ -111,6 +124,9 @@ class Click(unittest.TestCase):
         self.assertEqual(checks.check_question(answer(more_titles=asked), ctx), [])
         locked = reader.Ctx(conds("시장 백반 맛집"), {"guide_text": GUIDE + "\n제목 형식: [지역] 가게 이름 후기"})
         self.assertEqual(checks.check_question(answer(more_titles=plain), locked), [])      # 가이드가 제목을 정했으면 묻지 않아요
+        # AI가 질문형을 첫째에 써도 코드가 뒤로 보내요: 고르지 않았을 때의 제목은 보통 제목이에요
+        first = run(Fake(answer(title=asked[1], more_titles=[plain[0], plain[1]])))["click"]
+        self.assertEqual(([t["text"] for t in first["titles"]], first["title"]["text"]), ([plain[0], plain[1], asked[1]], plain[0]))
         # 질문형도 다른 제목과 같은 검사를 지나요: 메인 키워드가 없으면 빠지고, 가이드에 없는 숫자는 고칠 자리로 표시해요
         out = run(Fake(answer(more_titles=[plain[0], "시장 백반 맛집, 10분이면 한 상이 나올까요?"])))["click"]["titles"]
         self.assertEqual([out[-1]["text"][m["start"]:m["end"]] for m in out[-1]["marks"]], ["10분"])
