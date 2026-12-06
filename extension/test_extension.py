@@ -182,6 +182,14 @@ class Build(unittest.TestCase):
 
     # 보관함의 선 지키는 시험은 파일과 함께 fe/test_fe.py(DeviceStorage)에 있어요 (웹과 같이 써요)
 
+    def test_promreader_faces_are_packed(self):
+        """PromReader 캐릭터 그림 16장은 확장 안에 담아요 (2026-12-06 카티 결정). 바깥에서 불러오지 않고, 화면 파일처럼 fe/의 것 그대로예요."""
+        faces = sorted(n for n in make.SHARED if n.startswith("assets/"))
+        self.assertEqual(faces, sorted(f"assets/promreader/{p.name}" for p in (ROOT / "fe" / "assets" / "promreader").iterdir()))
+        self.assertEqual(len(faces), 16)
+        for name in faces:
+            self.assertEqual((self.out / name).read_bytes(), (ROOT / "fe" / name).read_bytes(), name)
+
     def test_vault_files_come_from_fe(self):
         """보관함과 저장소 파일은 fe/의 것을 같이 써요. extension/에 사본을 두지 않아요."""
         for name in ("store.js", "vault.js"):

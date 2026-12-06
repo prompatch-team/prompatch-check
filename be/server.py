@@ -29,6 +29,7 @@ from __future__ import annotations
 import base64
 import binascii
 import functools
+import itertools
 import json
 import os
 import tempfile
@@ -54,6 +55,7 @@ if AI_READY:
     from ai import extract as ai_extract
     from ai import judge as ai_judge
     from ai import photos as ai_photos
+    from ai import promreader_names as ai_names
     from ai import reader as ai_reader
 FE = ROOT / "fe"
 # 크롬 확장 폴더(extension/)가 있을 때만 확장 zip을 내려줘요. 없는 서버에서는 그 주소가 404예요
@@ -91,6 +93,8 @@ STATIC = {
     "fonts/Pretendard-Regular.subset.woff2": ("fonts/Pretendard-Regular.subset.woff2", "font/woff2"),
     "fonts/Pretendard-Bold.subset.woff2": ("fonts/Pretendard-Bold.subset.woff2", "font/woff2"),
     "fonts/OFL-Pretendard.txt": ("fonts/OFL-Pretendard.txt", "text/plain; charset=utf-8"),
+    # PromReader 캐릭터 그림 16장 (2026-12-06 카티 결정). 네 글자 이름 그대로예요 (ai/promreader_names.py의 글자와 같은지는 시험이 봐요)
+    **{f"assets/promreader/{''.join(c)}.png": (f"assets/promreader/{''.join(c)}.png", "image/png") for c in itertools.product("QT", "GP", "VM", "JB")},
 }
 
 MAX_BODY = 400_000        # 요청 본문 바이트
@@ -152,6 +156,16 @@ def with_reader(got: dict) -> dict:
     꺼져 있으면 답이 지금과 바이트까지 같아요. 다시 연 캠페인은 가이드를 다시 읽지 않아서, 화면이 처음 열 때 health로 한 번 물어요
     (전에는 따로 묻는 요청을 두지 않았어요. 2026-12-05 카티 결정으로 바꿈. 새 주소를 만들지 않고 AI도 열쇠도 쓰지 않아요)."""
     return {**got, "reader": True} if reader_on() else got
+
+
+def reader_names() -> dict | None:
+    """PromReader 이름표 (2026-12-06 카티 결정): 화면이 이 기기에 저장된 옛 추천에 지금 이름을 다시 붙일 때 써요. AI를 부르지 않아요.
+    축의 안쪽 값(skim, now …)마다 글자와 화면 이름, 유형마다 쉬운 이름이에요. 영어 이름은 싣지 않아요. 이름은 ai/promreader_names.py 한 곳에서 읽어요."""
+    if not AI_READY:
+        return None
+    axes = {axis: {"title": sides["title"], "sides": {side: {"letter": said[0], "label": said[1]} for side, said in sides.items() if side != "title"}}
+            for axis, sides in ai_names.AXES.items()}
+    return {"order": list(ai_names.ORDER), "axes": axes, "types": {".".join(key): name for key, (name, _english) in ai_names.TYPES.items()}}
 AI_BANNED = "이 캠페인은 가이드가 AI 사용을 막고 있어요. 까닭을 보고 다시 눌러 주세요."      # 첫 문장은 fe/draft.js의 경고와 같아요. 경고를 확인하지 않은 요청에 돌려줘요
 AI_BAN_UNKNOWN = "AI 사용 금지 여부를 확인하지 못했어요. 가이드를 다시 읽어 주세요."      # ai_ban 칸도 가이드 글도 안 왔을 때 (통과시키지 않아요)
 # 개수만 세는 화면 일 (서버 기록의 ui). 여기 없는 이름은 받지 않아요
@@ -273,9 +287,11 @@ async def guard(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
-    # 글꼴은 바뀌지 않는 파일이라 브라우저가 오래 들고 있게 해요 (약 540KB를 매번 받지 않게). 나머지는 저장하지 않아요
+    # 글꼴은 바뀌지 않는 파일이라 브라우저가 오래 들고 있게 해요 (약 540KB를 매번 받지 않게). 나머지는 저장하지 않아요.
+    # 캐릭터 그림(/assets/)은 하루만 들고 있게 해요 (2026-12-06. 그림을 바꿀 수 있어서 글꼴처럼 길게 잡지 않아요)
     fixed = request.url.path.startswith("/fonts/") and response.status_code == 200
-    response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if fixed else "no-store"
+    daily = request.url.path.startswith("/assets/") and response.status_code == 200
+    response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if fixed else "public, max-age=86400" if daily else "no-store"
     response.headers["X-Frame-Options"] = "DENY"                               # 다른 사이트가 이 화면을 틀 안에 넣지 못하게
     response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
     return response
@@ -441,7 +457,10 @@ def checked(route: str, conditions: dict, req: dict) -> dict:
 
 @app.get("/api/health")
 def health():
-    return with_reader({"ok": True})
+    # 독자 엔진이 켜져 있을 때만 PromReader 이름표를 같이 줘요 (2026-12-06). 꺼져 있으면 답이 전과 바이트까지 같아요
+    got = with_reader({"ok": True})
+    names = reader_names() if got.get("reader") else None
+    return {**got, "promreader": names} if names else got
 
 
 @app.post("/api/extract")

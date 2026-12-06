@@ -489,8 +489,30 @@ class Privacy(ServerCase):
         self.assertIn("없는 주소예요", page.text)
         self.assertEqual(self.client.get("/api/nothing").json(), {"error": "없는 주소예요."})
         # health는 독자 엔진 스위치가 켜져 있으면 표시만 더해요. 끄면 전과 바이트까지 같아요 (화면이 처음 열 때 한 번 물어요)
+        # 켜져 있으면 PromReader 이름표도 같이 줘요 (2026-12-06 카티 결정): 화면이 저장된 옛 추천에 지금 이름을 다시 붙여요. AI를 부르지 않아요
         with mock.patch.dict("os.environ", {server.READER_ENV: "1"}):
-            self.assertEqual(self.client.get("/api/health").content, b'{"ok":true,"reader":true}')
+            got = self.client.get("/api/health").json()
+            self.assertEqual(sorted(got), ["ok", "promreader", "reader"] if server.AI_READY else ["ok", "reader"])
+            self.assertEqual((got["ok"], got["reader"]), (True, True))
+        if server.AI_READY:
+            from ai import promreader_names as names
+            table = got["promreader"]
+            self.assertEqual(table["order"], list(names.ORDER))
+            self.assertEqual(table["axes"]["read"], {"title": names.AXES["read"]["title"], "sides": {
+                side: {"letter": names.AXES["read"][side][0], "label": names.AXES["read"][side][1]} for side in ("skim", "full")}})
+            self.assertEqual(table["types"], {".".join(key): name for key, (name, _english) in names.TYPES.items()})
+            self.assertEqual(len(table["types"]), 16)
+            for _name, english in names.TYPES.values():                        # 영어 이름은 싣지 않아요
+                self.assertNotIn(english, json.dumps(table, ensure_ascii=False))
+            # 캐릭터 그림 16장: 이름표의 네 글자마다 한 장씩 있고, 하루만 들고 있게 해요 (글꼴처럼 길게 잡지 않아요)
+            codes = sorted("".join(names.AXES[axis][side][0] for axis, side in zip(names.ORDER, key)) for key in names.TYPES)
+            self.assertEqual(sorted(k for k in server.STATIC if k.startswith("assets/")), [f"assets/promreader/{c}.png" for c in codes])
+            for code in codes:
+                face = self.client.get(f"/assets/promreader/{code}.png")
+                self.assertEqual((face.status_code, face.headers["content-type"], face.headers["cache-control"]), (200, "image/png", "public, max-age=86400"), code)
+                self.assertEqual(face.content[:8], b"\x89PNG\r\n\x1a\n", code)
+        self.assertEqual(self.client.get("/assets/promreader/GHWV.png").status_code, 404)      # 옛 글자나 목록 밖 이름은 없어요
+        self.assertEqual(self.client.get("/assets/promreader/GHWV.png").headers["cache-control"], "no-store")
         with mock.patch.dict("os.environ", {server.READER_ENV: "0"}):
             self.assertEqual(self.client.get("/api/health").content, b'{"ok":true}')
 
