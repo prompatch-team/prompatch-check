@@ -91,7 +91,9 @@ const PromPatchWeb = (() => {
     if (matchMedia('(max-width: 860px)').matches) return $('fold-shelf') && $('fold-shelf').click();
     shelfOpen = !shelfOpen;
     if (keep) keep(shelfOpen);
-    show('input');
+    const y = window.scrollY;                       // 누른 뒤에도 화면이 제자리에 있게요 (show는 맨 위로 올려서 쓰지 않아요. 2026-12-06)
+    render();
+    window.scrollTo(0, y);
     const b = $('side-vault');
     if (b) b.focus({ preventScroll: true });
   }
@@ -131,7 +133,7 @@ const PromPatchWeb = (() => {
     const hit = all.filter(c => !q || c.name.toLowerCase().includes(q));
     if (!hit.length) return h('p', { class: 'hint', id: 'vault-none', text: '찾는 캠페인이 없어요.' });
     return h('ul', { class: 'shelf-list', id: 'vault-list' }, hit.map(c => h('li', { class: `shelf-card${c.id === S.campaign ? ' on' : ''}`, 'data-campaign': c.id },
-      button(c.name, 'link vault-name', () => openSaved(c), { 'aria-pressed': String(c.id === S.campaign) }),
+      button(c.name, 'link vault-name', () => openSaved(c, true), { 'aria-pressed': String(c.id === S.campaign) }),
       h('span', { class: 'shelf-day', text: [dotted(c.savedAt), c.deadline ? `마감 ${Calendar.dday(c.deadline)}` : '마감일 모름'].join(' · ') }),
       h('details', { class: 'shelf-more' },
         h('summary', { 'aria-label': `${c.name}: 마감일 고치기, 캘린더, 지우기` }, icon('dots')),
@@ -174,9 +176,9 @@ const PromPatchWeb = (() => {
     say();
     return out;
   }
-  // 칸 머리: 그림, 이름, 이름표(꼭 넣어요 / 없어도 돼요). 긴 안내는 뺐어요 (칸 안의 흐린 글이 같은 말을 해요. 2026-12-06)
+  // 칸 머리: 그림과 이름. 긴 안내는 뺐어요 (칸 안의 흐린 글이 같은 말을 해요). 이름표는 넣었다가 뺐어요 (2026-12-06 카티 결정): 꼭 넣는 칸은 그림만 짙어요
   const head = (name, id, title, must) => h('div', { class: `w-head${must ? ' must' : ''}` }, h('span', { class: 'w-ico' }, icon(name)),
-    h('label', { class: 'w-title', id: `${id}-label`, for: id, text: title }), needTag(`${id}-help`, must));
+    h('label', { class: 'w-title', id: `${id}-label`, for: id, text: title }));
 
   // 사진 수: 블로거가 직접 적는 칸 (결과 화면의 "점검에 필요한 것"과 같은 값). 서식째 붙여 넣어서 이미 셌으면 그 수를 보여 줘요.
   // 비워 두면 모르는 것으로 둬요 (0으로 보내지 않아요)
@@ -199,7 +201,7 @@ const PromPatchWeb = (() => {
     return h('div', { class: 'photo-field' }, icon('image'), h('label', { for: 'post-photos', text: '사진 수' }), input, h('span', { text: '장' }), help);
   }
 
-  // 가이드 칸 (꼭 넣어요)
+  // 가이드 칸 (꼭 넣는 칸)
   const guideCard = p => h('section', { class: 'w-card', 'aria-labelledby': 'guide-label' },
     head('doc', 'guide', '캠페인 가이드', true),
     h('div', { class: 'w-area' }, p.guide, counter(p.guide, MAX_GUIDE, 'guide-count', v => v.replace(/\r\n?/g, '\n').length)),
@@ -213,7 +215,7 @@ const PromPatchWeb = (() => {
       h('div', { class: 'pair' },
         guideCard(p),
         h('section', { class: 'w-card', 'aria-labelledby': 'draft-label' },
-          head('pencil', 'draft', '내 글', false),
+          head('pencil', 'draft', '내 글 (있으면)', false),
           h('div', { class: 'w-row' }, h('label', { class: 'w-label', for: 'post-title', text: '제목' }), p.title),
           h('p', { class: 'hint', id: 'post-title-help', text: '복사할 때 제목은 안 따라와요. 적으면 같이 봐요.' }),
           h('div', { class: 'w-area' }, p.draft, counter(p.draft, MAX_DRAFT, 'draft-count', v => Array.from(v).length)),

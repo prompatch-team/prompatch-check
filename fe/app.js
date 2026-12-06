@@ -183,7 +183,7 @@ function campHead() {
     dday ? h('p', { class: 'dday', id: 'dday' }, h('small', { text: '리뷰 마감까지' }), dday) : null);
 }
 // 보관함의 캠페인을 지금 가이드로 올려요. 가이드를 다시 읽지 않아요 (AI를 다시 부르지 않아요)
-function openSaved(c) {
+function openSaved(c, toDraft) {
   Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), gone: new Set(c.gone || []), formPick: null, error: null,
     draftStale: false });
   // 다른 캠페인의 초안은 보여 주지 않고, 이 캠페인에 둔 마지막 초안과 메모를 다시 보여 줘요 (2026-12-06)
@@ -194,7 +194,10 @@ function openSaved(c) {
     aiState: c.full ? 'done' : 'failed', aiMsg: '', removed: doc.conditions.filter(x => S.gone.has(sig(x))).map(clone),
     last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false, picking: false,
     reader: c.reader ? { guide: c.guide, result: c.reader } : null });      // 받아 둔 글 방향 추천은 AI를 다시 부르지 않고 그대로 보여 줘요 (#162)
-  show('input', 'check');
+  // 만든 초안이 있는 캠페인은 마지막에 보던 초안 화면으로 바로 열어요 (2026-12-06 카티 결정). 그 화면 맨 위의 "입력으로 돌아가기"로 처음 화면에 가요.
+  // 보관함에서 눌러 열 때만이에요 (toDraft). 가이드를 읽어 보관함에 넣는 길(VAULT.save)은 하던 일이 있어서 처음 화면 그대로예요
+  if (toDraft && typeof Draft === 'object' && Draft.has()) show('draft', 'draft-page-title');
+  else show('input', 'check');
 }
 // 지운 캠페인이 지금 올려 둔 것이면 처음 화면을 비워요
 function forgetSaved(id) {
@@ -314,11 +317,9 @@ function fieldError(id) {
   return S.error && S.error.where === id ? S.error.text : '';
 }
 
-// 칸 이름 옆 이름표 (2026-12-06): 꼭 넣는 칸과 없어도 되는 칸을 갈라요. 칸의 설명(aria-describedby)으로도 읽혀요
-const needTag = (id, must) => h('span', { class: `tag need${must ? ' must' : ''}`, id, text: must ? '꼭 넣어요' : '없어도 돼요' });
 const CHECK_HELP = '누르면 점검과 초안 만들기 중에 골라요.';
 function viewInput() {
-  const guide = h('textarea', { id: 'guide', class: 'paper-input', spellcheck: 'false', 'aria-describedby': 'guide-help guide-err',
+  const guide = h('textarea', { id: 'guide', class: 'paper-input', spellcheck: 'false', 'aria-describedby': 'guide-err',
     'aria-invalid': fieldError('guide') ? 'true' : null,
     placeholder: '캠페인 페이지의 가이드를 처음부터 끝까지 복사해서 붙여 넣으세요.' });
   guide.value = S.guide;
@@ -329,7 +330,7 @@ function viewInput() {
     if ($('draft-open') && !draftReady()) { S.draftStale = true; $('draft-open').replaceWith(staleLine()); }
   });
 
-  const draft = h('textarea', { id: 'draft', class: 'paper-input', spellcheck: 'false', 'aria-describedby': 'draft-help draft-read draft-err',
+  const draft = h('textarea', { id: 'draft', class: 'paper-input', spellcheck: 'false', 'aria-describedby': 'draft-read draft-err',
     'aria-invalid': fieldError('draft') ? 'true' : null,
     placeholder: '블로그 에디터에서 본문을 모두 선택(Ctrl+A)해 복사한 뒤 붙여 넣으세요.' });
   draft.value = S.draft;
@@ -356,9 +357,8 @@ function viewInput() {
     h('label', { class: 'title-label', for: 'post-title', text: '제목' }), title,
     h('p', { class: 'hint', id: 'post-title-help', text: '복사할 때 제목은 안 따라와요. 적으면 같이 봐요.' }));
 
-  const sheet = (id, title, must, input, ...after) => h('section', { class: 'sheet input-sheet', 'aria-labelledby': `${id}-label` },
+  const sheet = (id, title, input, ...after) => h('section', { class: 'sheet input-sheet', 'aria-labelledby': `${id}-label` },
     h('label', { class: 'sheet-label', id: `${id}-label`, for: id, text: title }),
-    needTag(`${id}-help`, must),
     input, after);
 
   // 칸 위: "만든 초안 보기". 점검하기 아래: 쌓인 말투 카드(접힘). 웹의 새 틀과 아래의 다이어리 화면이 같은 것을 써요. 경험 메모는 초안 아래에서만 받아요 (2026-12-06).
@@ -382,14 +382,14 @@ function viewInput() {
     campHead(),
     draftBox,                                          // "만든 초안 보기"는 칸 위에 둬요 (2026-12-06: 캠페인을 다시 열면 바로 보이게)
     h('div', { class: 'desk' },
-      sheet('guide', '가이드', true, guide,
+      sheet('guide', '가이드', guide,
         h('p', { class: 'field-err', id: 'guide-err', role: 'alert', text: fieldError('guide') }),
         VAULT && VAULT.saveRow(S.campaign)),
       SOURCE ? h('section', { class: 'sheet input-sheet', 'aria-labelledby': 'draft-label' },
         h('p', { class: 'sheet-label', id: 'draft-label', text: '내 글' }),
         h('p', { class: 'sheet-help', id: 'draft-help', text: '"점검하기"를 누르면 지금 쓰는 글을 읽어요. 누를 때만 읽고, 저장하지 않아요.' }), draftErr)
-        : sheet('draft', '내 글', false, [titleField, draft], read, draftErr)),
-    // 점검하기는 화면 아래에 붙어 있어요 (가이드가 길어도 늘 보이게). 누르면 할 일을 고르는 창이 떠요
+        : sheet('draft', '내 글 (있으면)', [titleField, draft], read, draftErr)),
+    // 누르면 할 일을 고르는 창이 떠요
     h('div', { class: 'go' },
       button('점검하기', 'primary', choose, { id: 'check', 'aria-describedby': 'check-help' })),
     h('p', { class: 'hint check-help', id: 'check-help', text: CHECK_HELP }),

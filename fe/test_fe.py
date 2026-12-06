@@ -1611,10 +1611,22 @@ class WebShell(unittest.TestCase):
         self.assertIn("const view = { input: viewInput, busy: viewBusy, result: viewResult, draft: viewDraft }[S.view];", app)
         # "입력으로 돌아가기": 점검 결과·초안 결과 화면 둘에 있어요. 적은 칸(S.guide, S.draft)은 비우지 않아요
         self.assertEqual(app.count("backButton(),"), 2)
-        # 칸 이름 옆 이름표: 꼭 넣는 칸(가이드)과 없어도 되는 칸(내 글)
-        self.assertIn("text: must ? '꼭 넣어요' : '없어도 돼요' });", app)
+        # 칸 이름 옆 이름표는 뺐어요 (2026-12-06 카티 결정). 없어도 되는 칸은 이름에 "(있으면)"을 붙여요
+        for src in (app, web, css, read("style.css")):
+            self.assertNotIn("needTag", src)
+            self.assertNotIn("tag need", src)
         self.assertIn("head('doc', 'guide', '캠페인 가이드', true),", web)
-        self.assertIn("head('pencil', 'draft', '내 글', false),", web)
+        self.assertIn("head('pencil', 'draft', '내 글 (있으면)', false),", web)
+        # 만든 초안이 있는 캠페인을 보관함에서 눌러 열면 초안 화면으로 바로 가요. 가이드를 읽어 넣는 길은 처음 화면 그대로
+        self.assertIn("if (toDraft && typeof Draft === 'object' && Draft.has()) show('draft', 'draft-page-title');", app)
+        self.assertIn("() => openSaved(c, true), {", web)
+        self.assertIn("    openSaved(items[id]);\n", read("vault.js"))
+        # 캠페인 보관함을 눌러도 화면이 제자리에 있어요
+        self.assertIn("    const y = window.scrollY;", web)
+        self.assertIn("    render();\n    window.scrollTo(0, y);\n", web)
+        # 결과·초안 화면은 스크롤 막대 자리를 늘 비워 둬요 (칸을 펼쳐도 줄 폭이 그대로)
+        self.assertIn('html:has(body[data-view="result"]), html:has(body[data-view="draft"]) { scrollbar-gutter: stable; }', read("style.css"))
+        self.assertIn("overflow-y: auto; scrollbar-gutter: stable;", read("style.css"))
         self.assertIn(".web-go { position: sticky; bottom: var(--s-3);", css)                # 점검하기 줄은 화면 아래에 붙어 있어요
         self.assertIn("const backButton = () => button('입력으로 돌아가기', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' });", app)
         self.assertIn("onclick: choose }, icon('check')", web)
