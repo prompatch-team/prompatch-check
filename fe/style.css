@@ -314,6 +314,16 @@ button.n.rec:focus-visible { border-radius: var(--r-sm); }
 /* 누르면 간 자리가 한 번 반짝여요. 움직임을 줄인 설정이면 테두리만 (아래 prefers-reduced-motion) */
 @keyframes flash { from { outline: 3px solid var(--c-brand); outline-offset: 0; } to { outline: 3px solid transparent; outline-offset: 10px; } }
 .flash, mark.on, .note-card.on, .sub-card.on { animation: flash 900ms ease-out 1; }
+/* 초안을 만드는 동안의 빈 글 모양 (움직임을 줄인 설정이면 가만히 있어요) */
+@keyframes wait { from { opacity: 1; } to { opacity: .45; } }
+.waiting { display: grid; gap: var(--s-3); margin-top: var(--s-4); padding: var(--s-5); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); }
+.waiting span { height: var(--s-3); border-radius: var(--r-sm); background: var(--c-sunken); animation: wait 1.4s ease-in-out infinite alternate; }
+.waiting span:first-child { width: 45%; height: var(--s-4); margin-bottom: var(--s-2); }
+.waiting span:nth-child(3n) { width: 72%; }
+.waiting span:nth-child(4n) { width: 90%; }
+#edit-side { width: 100%; margin-top: var(--s-2); }
+.look-fold > #bait-line { margin-top: var(--s-3); }
+.fold > .form-line { margin-bottom: var(--s-2); }
 /* 좁은 화면의 아래 띠: 고른 항목, 앞·뒤, 목록으로 */
 .pick-bar { display: none; }
 
@@ -614,6 +624,10 @@ button.n.rec:focus-visible { border-radius: var(--r-sm); }
   .camp-name { font-size: var(--t-lg); }
 }
 @media (max-width: 720px) {
+  /* 요약은 칩 세 개로: 줄 가운데에서 꺾이지 않아요 (2026-12-06) */
+  #summary { display: flex; flex-wrap: wrap; gap: var(--s-2); font-size: var(--t-md); letter-spacing: 0; }
+  #summary .sep { display: none; }
+  #summary .sum { white-space: nowrap; padding: var(--s-1) var(--s-3); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); }
   .page .desk { grid-template-columns: 1fr; }
   .page .input-sheet > .sheet-help { grid-column: 1 / -1; text-align: left; }
 }

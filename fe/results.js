@@ -285,6 +285,8 @@ function noteCard(kind, r, { n = null, whole = false, onPick = null, foot = null
     if (jump) jump();
     else if (guide && guide.hidden && r.status === 'missing') guideBtn.click();
   };
+  // 카드에 붙은 팁의 "자세히"는 카드의 "자세히" 안으로 옮겨요 (2026-12-06. 펼친 카드에 "자세히"가 둘이면 헷갈려요)
+  const tipRest = tips ? [...tips.querySelectorAll('.tip-more')].flatMap(d => { d.remove(); return [...d.children].filter(c => c.tagName !== 'SUMMARY'); }) : [];
   const inside = [fold ? h('div', { class: 'card-text card-extra' }, extra) : null,
     jump || guide ? h('div', { class: 'card-actions' },
       jump ? button('글에서 보기', 'link pick', toText, { 'aria-pressed': 'false' }) : null,
@@ -295,6 +297,7 @@ function noteCard(kind, r, { n = null, whole = false, onPick = null, foot = null
       h('summary', { text: '자세히' }),
       numbers && h('p', { class: 'numbers', text: numbers }),
       rest.length ? h('p', { class: 'note', text: rest.join('. ') }) : null,
+      tipRest,
       evidence ? h('p', { class: 'note evidence' }, 'AI가 본 문장: ', h('q', { text: evidence })) : null,
       r.draft_spans.length ? h('p', { class: 'where', text: `글에서 ${r.draft_spans.length}곳` }) : null,
       r.basis ? h('p', { class: 'basis', text: `근거: ${r.basis}` }) : null,
@@ -567,13 +570,17 @@ function readerResult(r, copy, steps = null, open = false, named = false, places
   const who = r.readers[0], why = r.reasons[0];
   const t = renamed(r.promreader || null, names);
   // 처음에는 PromReader 띠 한 줄만 보여요 (2026-12-06). 띠를 펼치면 맞는 정도와 읽을 사람, 고를 이유 하나. AI가 쓴 긴 문장과 나머지는 한 번 더 펼쳐서 봐요 (#162).
-  // 띠가 없는 옛 추천은 전처럼 두 줄부터 보여요
-  const rest = [
-    stepConsent(steps, redraw, r),
+  // 띠가 없는 옛 추천은 전처럼 두 줄부터 보여요.
+  // open(초안 결과 화면, 2026-12-06 카티 결정): 읽을 사람·고를 이유 두 줄만 띠 아래에 펼쳐 두고 나머지는 접어요. 점검 결과에서는 두 줄도 띠 안이에요
+  const two = [
     h('p', { class: 'reader-hypo', id: 'reader-hypo' }, h('small', { class: 'from', text: readerFit(r.hypothesis) }), ' ',
       who && who.who ? `읽을 사람: ${who.who}${who.situation ? ` (${who.situation})` : ''}` : '글 방향을 아직 못 잡았어요.'),
-    why && why.text ? h('p', { class: 'reader-lead', id: 'reader-lead' }, `고를 이유: ${why.text}`) : null,
-    h('details', { class: 'more reader-more', id: 'reader-more', open }, h('summary', { text: '자세히' }), ...tidy(
+    why && why.text ? h('p', { class: 'reader-lead', id: 'reader-lead' }, `고를 이유: ${why.text}`) : null];
+  const out = !!(open && t);
+  const rest = [
+    stepConsent(steps, redraw, r),
+    ...(out ? [] : two),
+    h('details', { class: 'more reader-more', id: 'reader-more' }, h('summary', { text: '자세히' }), ...tidy(
       t ? readerShape(t) : null,
       t ? bar('type') : null,
       r.hypothesis.sentence ? h('p', { class: 'hint', id: 'reader-sentence', text: r.hypothesis.sentence }) : null,
@@ -590,7 +597,7 @@ function readerResult(r, copy, steps = null, open = false, named = false, places
         h('ul', { class: 'reader-list', id: 'reader-check' }, r.to_check.map(t => h('li', { text: t })))] : null)),
     h('p', { class: 'hint', text: '참고용 추천이에요. 가이드가 먼저예요.' }),
   ];
-  return t ? [readerType(t, rest)] : rest;
+  return t ? [readerType(t, rest), ...(out ? two : [])] : rest;
 }
 function readerCard(onReader) {
   const box = h('div', { class: 'suggest reader-card', id: 'reader-card' });

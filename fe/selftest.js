@@ -413,12 +413,13 @@
       {
         // 못 만들었을 때 (2026-12-06): "다시 만들기"를 누르면 이미 본 확인 창 없이 한 번 더 해요
         const realDraft = Api.draft;
-        let again = 0;
-        Api.draft = async () => { again += 1; throw new Error('지어낸 실패'); };
+        let again = 0, lines = false;                  // 만드는 동안에는 빈 글 모양이 보여요 (2026-12-06)
+        Api.draft = async () => { again += 1; lines = !!$('draft-waiting') && $('draft-waiting').getAttribute('aria-hidden') === 'true' && !!$('draft-busy'); throw new Error('지어낸 실패'); };
         const had = !!$('draft-retry') && $('draft-retry').textContent === '다시 만들기' && !$('draft-out');
         $('draft-retry').click();
         ok('초안을 못 만들면 "다시 만들기" 단추가 있고, 누르면 확인 창을 다시 띄우지 않고 한 번 더 만듦',
-          had && await until(() => again === 1 && !!$('draft-fail') && $('draft-fail').textContent === '지어낸 실패') && !q('dialog.modal') && !!$('draft-retry'));
+          had && await until(() => again === 1 && !!$('draft-fail') && $('draft-fail').textContent === '지어낸 실패') && !q('dialog.modal') && !!$('draft-retry')
+          && lines && !$('draft-waiting'));
         Api.draft = realDraft;
       }
       setProduct('시험 제품', true);
@@ -780,12 +781,14 @@
   ok('AI 결과가 오면 이어 붙이고 읽는 중 안내가 사라짐', S.aiState === 'done' && !$('ai-status') && S.doc.conditions.length > firstCount);
   ok('교정지가 보이고 예시 그대로라 안내가 없음', S.view === 'result' && !$('mock-banner'));
   ok('가이드 형식은 묻지 않고 작게 보여 줌 ("리뷰플레이스 가이드로 읽었어요 · 바꾸기")',
-    $('form-line').textContent === '리뷰플레이스 가이드로 읽었어요 · 바꾸기' && !$('form-pick'));
+    $('form-line').textContent === '리뷰플레이스 가이드로 읽었어요 · 바꾸기' && !$('form-pick')
+    && $('conds-list').contains($('form-line')) && !$('conds-list').open && !q('.result-head .form-line:not(#due-line):not(#paste-line)'));      // 2026-12-06: 접힌 가이드 항목 칸 안
   ok('결과 화면에 false, null 같은 글자가 새어 나오지 않음', !stray());
   const fix = S.res.result.results.filter(r => r.status === 'missing' && r.condition_id !== 'c14').length
     + S.res.result.principles.filter(p => p.status === 'missing').length;
   ok('맨 위 한 줄 요약이 "고칠 것 N개 · 직접 볼 것 N개 · 잘 지킨 것 N개"이고 고칠 것 수와 같음',
     $('summary').textContent.startsWith(`고칠 것 ${fix}개 · 직접 볼 것 `) && $('summary').textContent.includes(' · 잘 지킨 것 ')
+    && all('#summary .sum').length === 3 && all('#summary .sep').length === 2
     && all('#notes [data-key]').length === fix);
   {
     // 제목 칸에 적은 제목이 점검 요청에 실려요. 비우면 받은 원고의 제목(없으면 null)
@@ -1054,6 +1057,11 @@
       ok('점검 결과에서 만든 초안: 결과 오른쪽 맨 위에 받아 둔 글 방향 추천이 점검 결과와 같은 카드(PromReader·읽을 사람·고를 이유·들어오는 길·첫 화면·글 차례)로 보이고 AI를 다시 부르지 않음',
         S.view === 'draft' && $('side').firstElementChild === $('reader-card') && parts.every(id => $('side').contains($(id)))
         && all('#reader-click [data-slot]').length === 3 && !$('reader-ask') && calls.n === before && !!sentDraft && !!sentDraft.reader && !$('reader-more').open);
+      // 2026-12-06 카티 결정: 초안 결과에서는 띠 아래에 읽을 사람·고를 이유 두 줄만 펼쳐 두고 나머지는 접어요 (점검 결과에서는 두 줄도 띠 안)
+      ok('초안 결과의 글 방향 추천: 띠는 접힌 채, 읽을 사람·고를 이유 두 줄만 띠 아래에 보이고 나머지는 띠 안에 접혀 있음',
+        !$('reader-type-fold').open && $('reader-type-fold').nextElementSibling === $('reader-hypo') && $('reader-hypo').nextElementSibling === $('reader-lead')
+        && $('reader-lead').nextElementSibling === null && $('reader-hypo').textContent.includes('읽을 사람: ') && $('reader-lead').textContent.startsWith('고를 이유: ')
+        && $('reader-type-fold').contains($('reader-more')) && $('reader-type-fold').contains($('reader-axes')));
       Api.draft = realDraft;
       await toInput();
     }
@@ -1150,7 +1158,8 @@
   {
     const lookN = Number($('summary').textContent.match(/직접 볼 것 (\d+)개/)[1]);
     ok('결과 차례: 고칠 것 → 직접 볼 것(한 줄로 접힘, 개수는 맨 위 요약과 같음) → 추천 → 잘 지킨 것(접힘)',
-      [...$('side').children].map(e => e.id || 'fix').join() === 'fix,look-fold,bait-line,recommend,kept-list' && !q('.bundle')
+      [...$('side').children].map(e => e.id || 'fix').join() === 'fix,look-fold,recommend,kept-list,edit-side' && !q('.bundle')
+      && $('look-fold').lastElementChild === $('bait-line') && $('edit-side').textContent === $('edit').textContent
       && !$('look-fold').open && $('look-title').textContent === `직접 볼 것 ${lookN}개` && $('recommend-title').textContent === '추천'
       && all('#recommend > details.advice').length === 1 && !!$('advice-search') && !$('advice-click') && all('#recommend > details.advice').every(d => !d.open));
     // "더 많이 눌리게" 카드는 숨겨요 (2026-12-05 카티 결정). 코드는 남겨 둬서 묶음 표에는 있어요. 제목 추천(추천 제목 받기)만 따로 보여요
@@ -1283,7 +1292,8 @@
     const before = verdict();
     const tipCard = q('.card-tips .tip') && q('.card-tips .tip').closest('[data-key]');
     ok('팁은 관련 항목 카드 바로 밑에 작게 붙고, 관련 항목이 없는 팁 묶음은 없음', tipN === 1 && all('.card-tips .tip').length === tipN
-      && !!tipCard && tipCard.closest('#notes') && !$('tips') && !q('#manuscript mark.m-tip') && !S.tipsOpen);
+      && !!tipCard && tipCard.closest('#notes') && !$('tips') && !q('#manuscript mark.m-tip') && !S.tipsOpen
+      && !q('.card-tips details') && tipCard.querySelectorAll('details.more').length === 1);      // 2026-12-06: 카드 안의 "자세히"는 하나
     ok('팁은 카드 개수와 고칠 것 개수에 들어가지 않음', !q('.tip[data-key]') && all('#notes [data-key]').length === Number($('summary').textContent.match(/고칠 것 (\d+)개/)[1]));
     q('[data-tip-show]').click();
     await settle();
@@ -1311,7 +1321,8 @@
     ok('팁은 끄는 설정 없이 늘 보임 (2026-12-04)', !$('opt-tips') && !!q('.card-tips') && verdict() === before);
   }
   $('change-form').click();
-  ok('"바꾸기"를 누르면 형식을 고를 수 있음', !!$('form-pick') && $('form-pick').value === 'general');
+  ok('"바꾸기"를 누르면 접힌 가이드 항목 칸이 펼쳐진 채 형식을 고를 수 있고, 초점이 누른 단추에 남음', !!$('form-pick') && $('form-pick').value === 'general'
+    && $('conds-list').open && $('conds-list').contains($('form-pick')) && $('conds-list').contains($('reread')) && document.activeElement === $('change-form'));
   $('form-pick').value = 'gangnam';
   $('reread').click();
   await settle();
@@ -1320,7 +1331,7 @@
   $('kept-list') && ($('kept-list').open = true);
   q('#notes .pick') && q('#notes .pick').click();
   ok('"글에서 보기"를 누르면 그 카드가 표시됨', !!q('#notes .on'));
-  $('edit').click();
+  $('edit-side').click();                                 // 오른쪽 칸 끝의 단추 (2026-12-06). 맨 아래 단추와 같은 일을 해요
   await settle();
   ok('원고 고쳐서 다시 점검: 처음 화면으로 돌아가고 두 칸은 그대로', S.view === 'input' && $('guide').value.length > 0 && $('draft').value.length > 0);
   await run('sample-3');
