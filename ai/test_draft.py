@@ -403,6 +403,11 @@ class Tidy(unittest.TestCase):
         memo = draft.tidy({"title": "제목", "blocks": [block("text", part("라떼는 6,500원이었어요.", "memo"))]}, DOC, None, "라떼 6500원")
         self.assertIn("6,500원", memo["blocks"][0]["text"])                       # 메모에 있는 값은 그대로예요
         self.assertIn("제품·가게의 사실은 지어내지 마", draft.SYSTEM_PROMPT)
+        # 가게와 제품의 모습도 빈칸이에요 (2026-12-06 밤 카티 결정). 가는 데 걸린 시간의 수는 코드가 한 번 더 비워요. 겪은 일의 시간(기다린 시간)은 그대로예요
+        self.assertIn("가게와 제품의 모습도 사실이야", draft.SYSTEM_PROMPT)
+        self.assertEqual(draft.blank_facts("역에서 걸어서 십 분 정도 걸렸어요.", ""), "역에서 걸어서 ○○분 정도 걸렸어요.")
+        self.assertEqual(draft.blank_facts("도보 5분이라 가까웠고 라떼는 5분 만에 나왔어요.", ""), "도보 ○○분이라 가까웠고 라떼는 5분 만에 나왔어요.")
+        self.assertEqual(draft.blank_facts("역에서 걸어서 5분 걸렸어요.", "메모: 역에서 걸어서 5분"), "역에서 걸어서 5분 걸렸어요.")
         self.assertNotIn("가격, 맛", draft.SYSTEM_PROMPT)                            # 가격은 이제 예시로 쓰지 않아요
 
     def test_disclosure_is_put_on_top_by_code(self):
