@@ -49,5 +49,32 @@ class Click(unittest.TestCase):
             self.assertEqual([x["from"] for x in out["lines"]], ["fixed"], bad)       # 효능·낚시·해요체 아님·대가 부정 줄은 빼요
 
 
+    def test_hypothesis_uses_the_reason_that_fits_the_first_reader_and_keeps_the_time_phrase_whole(self):
+        dog = {**answer()["readers"][0], "who": "반려견과 나가는 사람", "situation": "주말에 쉬고 싶은", "alternative": "반려견 동반 가능한 다른 곳",
+               "when": "주문 전 제형을 미리 찾아볼 때"}
+        reasons = [{"text": "매일 새로 무친 반찬", "quote": ""}, {"text": "반려견 동반 테라스", "quote": ""}]
+        out = run(Fake(answer(readers=[dog], reasons=reasons)))
+        sentence = out["hypothesis"]["sentence"]
+        self.assertIn("대신 반려견 동반 테라스 때문에", sentence)                       # 첫 독자와 이어지는 이유를 써요
+        self.assertEqual([r["text"] for r in out["reasons"]], ["매일 새로 무친 반찬", "반려견 동반 테라스"])   # 차례는 그대로예요
+        self.assertIn("미리 찾아볼 때 검색창에", sentence)                              # 떼면 "미리 검색창에"로 깨져서 그대로 둬요
+        self.assertIn("평일 점심 전에 검색창에", run(Fake(answer()))["hypothesis"]["sentence"])
+        ended = {**answer()["readers"][0], "when": "주말 청소 전에 찾아봐요"}
+        self.assertIn("주말 청소 전에 검색창에", run(Fake(answer(readers=[ended])))["hypothesis"]["sentence"])
+        self.assertEqual(run(Fake(answer(reasons=reasons)))["hypothesis"]["sentence"].count("반찬 때문에"), 1)   # 겹치는 말이 없으면 첫째예요
+
+    def test_a_line_with_the_reason_comes_before_a_bare_call_to_look(self):
+        lines = ["궁금하셨다면 아래에서 확인해 보세요.", "반찬 여섯 가지를 매일 새로 무쳐서 나와요."]
+        shown = run(Fake(answer(first_lines=lines)))["click"]["first_lines"]["lines"]   # 협찬 줄 다음 남은 줄은 하나예요
+        self.assertEqual([x["text"] for x in shown if x["from"] == "guess"], ["반찬 여섯 가지를 매일 새로 무쳐서 나와요."])
+
+    def test_measure_counts_on_the_saved_answers(self):
+        from ai.subengines.__main__ import SAMPLES
+        from ai.subengines.click import measure
+        last = measure.measure(SAMPLES / "answers")[-1]
+        self.assertTrue(last.startswith("click 맞물림: 사례 5개"), last)
+        self.assertIn("가설 깨진 말 0개", last)
+
+
 if __name__ == "__main__":
     unittest.main()
