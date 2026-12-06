@@ -114,6 +114,13 @@ class Request(unittest.TestCase):
         self.assertEqual(made["title"], previous["title"])
         self.assertIn(("라떼가 고소했어요.", False), [(draft.unmark(p["text"]), p["example"]) for b in made["blocks"] for p in b.get("parts") or []])
         self.assertEqual(made["examples"], sum(p["example"] for b in made["blocks"] for p in b.get("parts") or []) + made["title"].startswith(EX))
+        # 사진 자리의 장면 말은 AI가 빼고 돌려줘도 지난 초안 그대로예요 (지난 초안의 장면은 글자로만 있어서 AI에 가지 않아요)
+        photo_of = lambda d: [b["text"] for b in d["blocks"] if b["kind"] == "photo" and not b.get("fixed")]
+        self.assertIn("앉은 자리", photo_of(previous)[0])
+        self.assertEqual(draft.bare(previous)["blocks"][1], {"kind": "photo", "parts": []})
+        bare_photo = {"title": back["title"], "blocks": [back["blocks"][0], block("photo"), back["blocks"][2]]}
+        self.assertEqual(photo_of(self.make_with(bare_photo, previous, "라떼가 고소했음")), photo_of(previous))
+        self.assertEqual(photo_of(made), photo_of(previous))
         # 문단을 합쳐 돌려주거나 사진 자리를 빼면 그 초안은 쓰지 않아요
         merged = {"title": first["title"], "blocks": [block("text", part("자리는 넉넉한 편이었어요.", "example"), part("음료는 무난했어요.", "example")), block("photo", part("앉은 자리", "example"))]}
         no_photo = {"title": first["title"], "blocks": [b for b in back["blocks"] if b["kind"] != "photo"]}
