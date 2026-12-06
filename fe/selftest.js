@@ -1001,6 +1001,16 @@
       const keep = S.reader, conds = S.doc.conditions;
       const words = c => ['title_keyword', 'keyword_count'].includes(c.type);
       const askNow = async () => { asked = null; S.reader = null; S.readerRun = null; await autoReader(); await settle(); };
+      // 금지 가이드 (2026-12-06 밤 카티 결정): 점검만 할 때는 경고 창 없이 받지 않고 한 줄로만 알려요. 경고 창은 초안을 만들 때만 떠요
+      {
+        const banKept = S.doc.ai_ban;
+        S.doc.ai_ban = { banned: true, quotes: [{ text: '- 생성형 AI 이용 불가', start: 0, end: 14 }] };
+        await askNow();
+        ok('AI 금지 캠페인에서 점검만 하면 경고 창 없이 글 방향 추천을 받지 않고 결과 화면에 한 줄로 알림',
+          !Draft.banAck() && asked === null && !$('ban-warn') && !!$('reader-hint')
+          && $('reader-hint').textContent === 'AI 사용을 막는 가이드라서 글 방향 추천은 받지 않았어요.');
+        if (banKept) S.doc.ai_ban = banKept; else delete S.doc.ai_ban;
+      }
       setProduct('지어낸 백반집', false);
       await askNow();
       const guideWords = conds.some(words) && !!asked && !('keywords' in asked);                                    // 이 예시 가이드는 키워드가 있어요

@@ -540,7 +540,7 @@ async function draftAndPrint(request) {
 const draftTools = () => ({ copy: copyText, draft: draftAndPrint, event: name => Api.event(name), product: productNow,
   reader: readerForDraft, redraw: () => { if (S.view === 'draft') render(); },
   // prepare: 초안을 쓰기 전에 독자 엔진을 먼저 돌려요 (2026-12-06 밤. 받아 둔 것이 있으면 바로 지나가요). readerNote: 추천 없이 만든 까닭 한 줄
-  prepare: autoReader, readerNote,
+  prepare: () => autoReader(true), readerNote,
   // keep: 저장이 안 돼도 화면의 초안은 그대로예요. ask: 메모로 다듬기 전의 확인 창 (이 초안과 메모도 간다고 알려요)
   keep: (draft, memo) => { if (VAULT && S.campaign) VAULT.keepMade(S.campaign, draft, memo).catch(() => {}); },
   ask: () => confirmAi({ ...AI_NOTICE_SEEN, memo: true }),
@@ -924,12 +924,12 @@ const readerKeywords = () => readerWords().text.split(/[,，]/).map(s => s.trim(
 // 점검하면 가이드를 다 읽은 뒤에, 초안은 만들기 바로 전에 한 번 불러요. 이 가이드의 추천을 받아 뒀으면(이 기기의 캠페인) 다시 부르지 않아요.
 // 받는 중에 또 부르면 같은 요청을 기다려요 (두 번 부르지 않아요). 못 받으면 null이고 까닭 한 줄만 남겨요 (S.readerRun). 점검과 초안은 그대로 이어 가요.
 // 못 받은 것은 두지 않아서, 다음에 점검하거나 초안을 만들 때 다시 불러요. 받는 동안 다른 가이드로 갔으면 그 결과는 버려요.
-// AI 금지 캠페인에서는 먼저 경고해요 (서버가 금지로 새로 알려 줬을 때도). 취소하면 받지 않고, 점검을 다시 해도 또 묻지 않아요.
+// AI 금지 캠페인 (2026-12-06 밤 카티 결정): 점검만 할 때는 경고 창 없이 받지 않고 결과 화면에 한 줄로 알려요 (서버가 금지로 새로 알려 줬을 때도).
+// 경고 창은 초안을 만들 때만 떠요 (making). 초안 확인 창에서 이미 알겠다고 했으면 그대로 받아요.
 // 예시 모드와 스위치가 꺼진 서버에서는 부르지 않아요
 const READER_SAY = { busy: '읽을 사람과 글 방향을 찾고 있어요.', failed: '글 방향 추천은 받지 못했어요. 추천 없이 이어 가요.',
   often: '요청이 많아서 글 방향 추천은 받지 못했어요. 추천 없이 이어 가요.', declined: 'AI 사용을 막는 가이드라서 글 방향 추천은 받지 않았어요.' };
-const READER_BAN_MORE = '글 방향 추천은 AI가 써요. 그래도 받으려면 눌러 주세요.';
-function autoReader() {
+function autoReader(making = false) {
   if (!S.doc || typeof Draft !== 'object' || !Api.readerOn()) return Promise.resolve(null);      // 예시 모드에서는 스위치 표시가 오지 않아요
   const guide = readerGuide();
   if (S.reader && S.reader.guide === guide) return Promise.resolve(S.reader.result);
@@ -945,7 +945,7 @@ function autoReader() {
       const request = { version: '0.1', ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) };
       let got = null;
       for (let i = 0; i < 2 && !got; i++) {
-        if (!await Draft.warnBan(S.doc, READER_BAN_MORE)) return stop('declined', READER_SAY.declined);
+        if (!(making ? await Draft.warnBan(S.doc) : !Draft.banned(S.doc) || Draft.banAck())) return stop('declined', READER_SAY.declined);
         try { got = await askAi(Api.reader, request); } catch (why) { if (i || !why.ai_ban || readerGuide() !== guide) throw why; }
       }
       if (readerGuide() !== guide) return stop('failed', READER_SAY.failed);

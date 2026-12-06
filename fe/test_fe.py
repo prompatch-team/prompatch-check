@@ -1163,10 +1163,10 @@ class DraftBox(unittest.TestCase):
         "알겠습니다"를 눌러야 만들어요. 누른 것은 저장하지 않고, 다른 가이드·캠페인으로 가면 다시 물어요. 2026-12-05부터 가운데 뜨는 창이에요."""
         self.assertIn("const BAN_WARN = '이 캠페인은 가이드가 AI 사용을 막고 있어요.';", code)
         chain = self.chain(code)
-        # 경고 창은 warnBan 한 곳이에요 (2026-12-06 밤: 독자 엔진을 자동으로 돌리기 전에도 같은 창을 써요)
+        # 경고 창은 warnBan 한 곳이에요 (2026-12-06 밤: 초안을 쓰기 전 독자 엔진을 돌릴 때도 같은 창을 써요)
         self.assertIn("if (!await warnBan(doc)) return false;", chain)
-        warn = code[code.index("async function warnBan(doc, more = BAN_WARN_MORE) {"):code.index("async function confirm(doc, at, notice = null) {")]
-        self.assertIn("modal({ id: 'ban-warn', title: BAN_WARN, lines: [banReason(doc), more], opener, ok: { label: '알겠습니다', id: 'ban-warn-ok' } })", warn)
+        warn = code[code.index("async function warnBan(doc) {"):code.index("async function confirm(doc, at, notice = null) {")]
+        self.assertIn("modal({ id: 'ban-warn', title: BAN_WARN, lines: [banReason(doc), BAN_WARN_MORE], opener, ok: { label: '알겠습니다', id: 'ban-warn-ok' } })", warn)
         self.assertIn("if (!banned(doc) || banAck) return true;", warn)
         self.assertLess(chain.index("if (banned(doc)) {"), chain.index("} else if (!banOk) {"))     # 금지 캠페인에는 확인 칸 대신 경고
         self.assertIn("banAck = true;", warn)
@@ -1178,16 +1178,19 @@ class DraftBox(unittest.TestCase):
         # 추천 제목·글 방향 추천도 같은 확인 창을 써요. 창을 다 지나야 AI를 불러요
         self.assertIn("const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow, setProduct }, notice);", app)
         self.assertEqual(app.count("confirm: () => confirmAi()"), 1)      # 추천 제목만이에요. 글 방향 추천은 단추 없이 자동으로 받아요 (2026-12-06 밤)
-        auto = app[app.index("function autoReader() {"):app.index("// 초안 화면의 한 줄: 추천 없이 만든 까닭")]
+        auto = app[app.index("function autoReader(making = false) {"):app.index("// 초안 화면의 한 줄: 추천 없이 만든 까닭")]
         # 부르는 자리는 셋이에요: 가이드를 다 읽은 뒤, 같은 가이드로 다시 점검할 때, 초안을 쓰기 전 (2026-12-06 밤 카티 결정)
         self.assertIn("  await check({ quiet: true });\n  if (S.view === 'result' && S.readGuide === guide) autoReader();", app.replace("\r\n", "\n"))
         self.assertIn("else if (S.aiState === 'done') autoReader();", app)
-        self.assertIn("prepare: autoReader, readerNote,", app)
+        self.assertIn("prepare: () => autoReader(true), readerNote,", app)
         self.assertIn("if (S.reader && S.reader.guide === guide) return Promise.resolve(S.reader.result);", auto)      # 받아 뒀으면 다시 부르지 않아요
         self.assertIn("if (last && last.state === 'busy') return last.promise;", auto)                                  # 받는 중이면 같은 요청을 기다려요
         self.assertIn("Api.readerOn() ? h('p', { class: 'hint', id: 'reader-sends', text: READER_SENDS }) : null,", app)   # 무엇이 가는지 먼저 알려요
-        self.assertIn("if (!await Draft.warnBan(S.doc, READER_BAN_MORE)) return stop('declined', READER_SAY.declined);", auto)      # 금지 캠페인은 먼저 경고해요
-        self.assertLess(auto.index("Draft.warnBan(S.doc, READER_BAN_MORE)"), auto.index("askAi(Api.reader, request)"))
+        # 금지 캠페인 (2026-12-06 밤 카티 결정): 점검만 할 때는 창 없이 받지 않고 한 줄로 알려요. 경고 창은 초안을 만들 때만 떠요
+        ban = "if (!(making ? await Draft.warnBan(S.doc) : !Draft.banned(S.doc) || Draft.banAck())) return stop('declined', READER_SAY.declined);"
+        self.assertIn(ban, auto)
+        self.assertLess(auto.index(ban), auto.index("askAi(Api.reader, request)"))
+        self.assertNotIn("READER_BAN_MORE", app)
         self.assertIn("if (onTitle.confirm && !await onTitle.confirm()) return;", results)
         self.assertLess(results.index("if (onTitle.confirm && !await onTitle.confirm()) return;"), results.index("const got = await onTitle();"))
         for gone in ("onReader.confirm", "await onReader()", "reader-ask", "reader-keywords"):      # 받기 단추와 키워드 칸은 없어요 (2026-12-06 밤 카티 결정)

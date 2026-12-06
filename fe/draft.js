@@ -181,11 +181,11 @@ const Draft = (() => {
   // 3) notice가 있으면(초안만) 생성형 AI 안내를 처음 한 번. 누른 것은 저장하지 않고 다른 캠페인으로 가면 다시 물어요 (안내를 본 것만 기기에 기억해요)
   // at: { product() 지금 이름, setProduct(이름, 저장할지) }. 모두 지나면 true, 하나라도 취소하면 false
   // notice.memo: 메모로 다듬을 때예요. 이 초안과 메모도 간다고 말해요
-  // 금지 캠페인의 경고만 (2026-12-06 밤): 독자 엔진을 자동으로 돌리기 전에도 써요. 금지가 아니거나 이 캠페인에서 이미 알겠다고 했으면 바로 true
-  async function warnBan(doc, more = BAN_WARN_MORE) {
+  // 금지 캠페인의 경고만 (2026-12-06 밤): 초안을 쓰기 전 독자 엔진을 돌릴 때도 써요 (서버가 금지로 새로 알려 줬을 때). 금지가 아니거나 이 캠페인에서 이미 알겠다고 했으면 바로 true
+  async function warnBan(doc) {
     if (!banned(doc) || banAck) return true;
     const opener = document.activeElement && document.activeElement.id;
-    if (!await modal({ id: 'ban-warn', title: BAN_WARN, lines: [banReason(doc), more], opener, ok: { label: '알겠습니다', id: 'ban-warn-ok' } })) return false;
+    if (!await modal({ id: 'ban-warn', title: BAN_WARN, lines: [banReason(doc), BAN_WARN_MORE], opener, ok: { label: '알겠습니다', id: 'ban-warn-ok' } })) return false;
     banAck = true;
     return true;
   }
