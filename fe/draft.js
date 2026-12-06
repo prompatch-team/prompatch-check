@@ -261,9 +261,13 @@ const Draft = (() => {
         if (mine !== turn) return;
         made = { ...made, draft: got };
         // 메모와 맞는지는 서버의 코드가 지금 메모로만 봐요. 메모에서 지운 경험의 문장은 다시 [예시]가 돼요
+        const plain = d => d.blocks.filter(b => b.kind === 'text' && !b.fixed).reduce((n, b) => n + (b.parts || []).filter(p => !p.example).length, 0);
+        const added = plain(got) - plain(d0);
         said = { text: got.examples < d0.examples ? `예시 문장이 ${d0.examples}곳에서 ${got.examples}곳으로 줄었어요.`
           : got.examples > d0.examples ? `예시 문장이 ${d0.examples}곳에서 ${got.examples}곳으로 늘었어요. 메모에서 뺀 경험은 [예시]로 돌아가요.`
-            : `예시 문장이 ${got.examples}곳 남아 있어요. 메모를 더 적으면 더 바꿀 수 있어요.` };
+            // 예시 문장을 바꾸지 않고 새 문장으로 넣었으면 예시 수가 그대로예요 (2026-12-06 밤). 그때는 넣었다고 알려요
+            : added > 0 ? `메모의 경험을 ${added}곳에 넣었어요. 예시 문장은 ${got.examples}곳 남아 있어요.`
+              : `예시 문장이 ${got.examples}곳 남아 있어요. 메모를 더 적으면 더 바꿀 수 있어요.` };
         tools.keep(got, memo);
       } catch (why) {
         if (mine !== turn) return;
