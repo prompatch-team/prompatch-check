@@ -57,6 +57,7 @@ if AI_READY:
     from ai import photos as ai_photos
     from ai import promreader_names as ai_names
     from ai import reader as ai_reader
+    from ai.subengines.click import checks as click_checks
 FE = ROOT / "fe"
 # 크롬 확장 폴더(extension/)가 있을 때만 확장 zip을 내려줘요. 없는 서버에서는 그 주소가 404예요
 EXT_READY = (ROOT / "extension" / "make.py").exists() and (FE / "app.js").exists()
@@ -186,7 +187,7 @@ def _schema(name: str) -> Draft202012Validator:
 
 SCHEMAS = {name: _schema(name) for name in ("conditions", "check-request", "check-result", "photo-request", "photo-result",
                                                  "draft-request", "draft-result", "title-request", "title-result",
-                                                 "reader-request", "reader-result")}
+                                                 "reader-request", "reader-result", "title-check-request", "title-check-result")}
 
 
 class Problem(Exception):
@@ -730,6 +731,29 @@ async def api_title(request: Request):
     made.pop("why", None)
     require_shape("title-result", made, "제목 결과")
     return made
+
+
+@app.post("/api/title-check")
+@quiet
+async def api_title_check(request: Request):
+    """제목 다시 점검 (2026-12-06 밤 카티 결정). 가이드 항목 + 제목 다시 점검 요청(title-check-request 0.1) → 결과(title-check-result 0.1).
+
+    - 블로거가 추천 제목의 둘째·셋째를 고르거나 제목을 직접 고쳤을 때, 그 제목 하나만 코드로 다시 봐요: 메인 키워드, 막는 말, 가이드의 금지어.
+    - AI를 부르지 않아요. 받은 제목과 가이드 글은 저장하지 않고, 기록에는 걸린 개수만 남겨요. 점검과 같은 한도를 써요.
+    """
+    me = await key_of(request)
+    data = await body(request)
+    if not allow("check", request, me):
+        log_event("limited", route="title_check")
+        raise Problem(429, "너무 자주 점검했어요. 조금 뒤에 다시 해 주세요.")
+    conditions, req = data.get("conditions"), data.get("request")
+    require_shape("conditions", conditions, "조건 목록")
+    require_shape("title-check-request", req, "제목 점검 요청")
+    require_small(conditions)
+    out = {"version": "0.1", "items": click_checks.recheck(req["title"], ai_reader.Ctx(conditions, req))}
+    log_event("title_check", items=len(out["items"]))
+    require_shape("title-check-result", out, "제목 점검 결과")
+    return out
 
 
 @app.post("/api/reader")
