@@ -74,19 +74,20 @@ def by_shape(shape: str, ctx: common.Ctx, meet) -> list[dict]:
 
 
 def fit(parts: list[dict], conditions: dict) -> list[dict]:
-    """개수를 상한에 맞추고(더할 가이드 자리 몫은 비워 둬요), 빠진 가이드 자리를 더하고, 글 하단 자리는 맨 끝으로."""
-    places = spots(conditions)
-    n = max(MIN_PARTS - 1, cap(conditions) - sum(not any(re.search(rx, o["part"]) for o in parts) for rx, *_ in places))
-    if len(parts) > n:
-        parts = parts[: n - 1] + parts[-1:]          # 마지막 자리(정리·마무리)는 남겨요
-    tail = []
+    """글 하단 자리는 먼저 떼어 두고, 개수를 상한에 맞추고(가이드 자리 몫은 비워 둬요), 빠진 가이드 자리를 더하고, 글 하단 자리를 맨 끝에 붙여요."""
+    places, parts, tail = spots(conditions), list(parts), []
     for rx, part, why, bottom in places:
-        hit = next((o for o in reversed(parts) if re.search(rx, o["part"])), None)
-        if bottom:
+        if bottom:      # 떼어 두지 않으면 맨 끝의 지도가 "마지막 자리"로 남고 정리 자리가 잘려요
+            hit = next((o for o in reversed(parts) if re.search(rx, o["part"])), None)
             if hit:
                 parts.remove(hit)
             tail.append(hit or {"part": part, "why": why})
-        elif not hit:
+    missing = [(part, why) for rx, part, why, bottom in places if not bottom and not any(re.search(rx, o["part"]) for o in parts)]
+    n = max(MIN_PARTS - 1, cap(conditions) - len(tail) - len(missing))
+    if len(parts) > n:
+        parts = parts[: n - 1] + parts[-1:]          # 마지막 자리(정리·마무리)는 남겨요
+    for rx, part, why, bottom in places:
+        if not bottom and not any(re.search(rx, o["part"]) for o in parts):
             parts.insert(max(0, len(parts) - 1), {"part": part, "why": why})   # 정리 자리 앞에
     return parts + tail
 

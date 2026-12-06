@@ -50,6 +50,12 @@ class Order(unittest.TestCase):
         self.assertEqual(checks.misfits({"shape": "criteria", "meet": "visit", "order": [{"part": "맛"}]}, reader.Ctx(FOOD, {"guide_text": GUIDE})),
                          ["글 꼴과 어긋남", "분량과 안 맞는 개수", "가이드 자리 빠짐: 지도"])
 
+    def test_closing_part_stays_when_the_map_is_already_last(self):
+        """AI가 지도를 맨 끝에 두고 상한을 넘겨도, 지도를 떼어 두고 개수를 맞춰서 정리 자리가 남아요."""
+        names = ["가게 앞", "자리", "대표 메뉴", "반찬", "먹는 장면", "정리", "지도 (글 하단)"]
+        parts = [{"part": n, "why": ""} for n in names]
+        self.assertEqual([o["part"] for o in checks.fit(parts, FOOD)], ["가게 앞", "자리", "대표 메뉴", "정리", "지도 (글 하단)"])
+
     def test_guide_photo_spots_are_added_before_the_last_part(self):
         """가이드가 넣으라고 한 사진 자리가 차례에 없으면 정리 자리 앞에 더해요. 이미 있으면 그대로예요."""
         parts = [{"part": "수강 화면 캡처와 첫 수업", "why": ""}, {"part": "준비물", "why": ""}, {"part": "전체 정리", "why": ""}]
