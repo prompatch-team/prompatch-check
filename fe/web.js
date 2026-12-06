@@ -215,7 +215,7 @@ const PromPatchWeb = (() => {
       h('div', { class: 'pair' },
         guideCard(p),
         h('section', { class: 'w-card', 'aria-labelledby': 'draft-label' },
-          head('pencil', 'draft', '내 글 (있으면)', false),
+          head('pencil', 'draft', '내 글', false),
           h('div', { class: 'w-row' }, h('label', { class: 'w-label', for: 'post-title', text: '제목' }), p.title),
           h('p', { class: 'hint', id: 'post-title-help', text: '복사할 때 제목은 안 따라와요. 적으면 같이 봐요.' }),
           h('div', { class: 'w-area' }, p.draft, counter(p.draft, MAX_DRAFT, 'draft-count', v => Array.from(v).length)),
