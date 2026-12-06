@@ -437,6 +437,22 @@ MEMO_REWRITE = ("<previous>는 지난 초안이야. 새로 쓰지 말고 이 초
 MEMO_SHRUNK = "MEMO_SHRUNK"      # 다듬은 초안의 문단이나 사진 자리가 줄었을 때의 까닭 코드 (그 초안은 쓰지 않아요)
 
 
+PHOTO_SCENE = re.compile(r"^\[사진 \d+: (.+)\]$")
+
+
+def keep_scenes(data: dict, previous: dict) -> None:
+    """메모로 다듬을 때 사진 자리의 장면 말("앉은 자리" 등)은 지난 초안 그대로예요 (2026-12-06 밤. 다듬고 나면 장면 말이 사라졌어요).
+    지난 초안의 사진 자리에는 장면이 글자로만 있어서 AI에 가지 않고, 돌아온 답에도 없어요. 차례대로 맞춰 답에 다시 넣어요.
+    그 뒤는 전과 같은 검사(tidy: 길이, 효능 말, 얼굴 등)를 지나요. AI에 보내는 글은 바꾸지 않아요."""
+    was = [b for b in previous.get("blocks") or [] if isinstance(b, dict) and b.get("kind") == "photo" and not b.get("fixed")]
+    now = [b for b in (data.get("blocks") if isinstance(data.get("blocks"), list) else []) if isinstance(b, dict) and b.get("kind") == "photo"]
+    for new, old in zip(now, was):
+        found = PHOTO_SCENE.match(str(old.get("text") or ""))
+        scene = (found.group(1) if found else "").removeprefix(COVER).removeprefix(" - ").strip()
+        if scene:
+            new["parts"] = [{"text": scene, "from": ["example"]}]
+
+
 def kept_shape(new: dict, previous: dict) -> bool:
     """메모로 다듬은 초안이 지난 초안보다 문단·사진 자리가 줄지 않았는지. 코드가 넣은 것(협찬 문구, 키워드 예시 문단 등)은 빼고 세요."""
     n = lambda draft, kind: sum(1 for b in draft.get("blocks") or [] if b.get("kind") == kind and not b.get("fixed"))
@@ -1345,9 +1361,12 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     # ponytail: 마지막 호출의 토큰 수와 모델만 기억해요 (ai/extract.py와 같아요). 동시에 여러 요청이 오면 섞일 수 있어요.
     last_usage, last_model = usage, name
     old = frozenset(unmark(p["text"]) for b in (previous or {}).get("blocks") or [] for p in b.get("parts") or [] if p.get("example"))
-    tidied = tidy(data, conditions, card, memo, product, old)
-    # 메모로 다듬을 때는 제목과 문단 수를 코드가 지켜요 (2026-12-06 밤 카티 결정. 지시문만으로는 다섯 번에 두 번 제목이 바뀌고 한 번 문단이 줄었어요)
+    # 메모로 다듬을 때는 제목과 문단 수, 사진 자리의 장면 말을 코드가 지켜요 (2026-12-06 밤 카티 결정. 지시문만으로는 제목이 바뀐 적이 있어요.
+    # 실제 AI로 불러 본 사례에서 AI가 문단을 줄인 적은 없었어요: 줄어 보인 것은 글자 수가 차서 코드가 채우던 [예시] 문단이 빠진 것이었어요)
     rewriting = bool(previous and not fix and (memo or "").strip())
+    if rewriting and isinstance(data, dict):
+        keep_scenes(data, previous)
+    tidied = tidy(data, conditions, card, memo, product, old)
     if rewriting and not kept_shape(tidied, previous):
         # ponytail: 다시 부르지 않고 지난 초안을 그대로 두게 해요. 자주 줄면 까닭을 붙여 한 번 더 부르는 것을 봐요
         raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 문단이나 사진 자리가 줄었어요")
