@@ -870,7 +870,7 @@
     // PromReader 띠 (2026-12-06 카티 결정): 카드에는 처음에 띠 한 줄만 보여요 (쉬운 이름·네 글자·축 이름 한 줄). 누르면 축마다 까닭 한 줄과 읽을 사람·고를 이유·자세히
     const typed = $('reader-type-line').textContent === '훑어봐요 · 지금 쓸 것 · 실속 · 글 꼴: 겪어 본 듯이' && $('reader-type-fold').contains($('reader-axes'))
       && $('reader-card').firstElementChild === $('reader-type-fold') && $('reader-card').children.length === 1
-      && $('reader-type-fold').contains($('reader-hypo')) && $('reader-type-fold').contains($('reader-more'));
+      && $('reader-type-fold').contains($('reader-hypo')) && $('reader-type-fold').contains($('reader-more')) && $('reader-type-fold').contains($('reader-note'));
     // 이 예시 가이드에는 키워드 항목이 있어서 키워드 칸을 채우지 않고 키워드 없이 가요 (전과 같아요)
     ok('글 방향 추천: 꺼져 있으면 카드가 없고, 켜면 결과 칸 맨 위에 생겨 확인 뒤에만 받으며, 처음에는 PromReader 한 줄과 두 줄만·쉬운 말, 잠긴 자리는 가이드대로·[예시]는 노란색',
       off && placed && ready && shown && typed && !!asked && asked.version === '0.1' && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
@@ -1060,7 +1060,8 @@
       // 2026-12-06 카티 결정: 초안 결과에서는 띠 아래에 읽을 사람·고를 이유 두 줄만 펼쳐 두고 나머지는 접어요 (점검 결과에서는 두 줄도 띠 안)
       ok('초안 결과의 글 방향 추천: 띠는 접힌 채, 읽을 사람·고를 이유 두 줄만 띠 아래에 보이고 나머지는 띠 안에 접혀 있음',
         !$('reader-type-fold').open && $('reader-type-fold').nextElementSibling === $('reader-hypo') && $('reader-hypo').nextElementSibling === $('reader-lead')
-        && $('reader-lead').nextElementSibling === null && $('reader-hypo').textContent.includes('읽을 사람: ') && $('reader-lead').textContent.startsWith('고를 이유: ')
+        && $('reader-lead').nextElementSibling === $('reader-note') && $('reader-note').nextElementSibling === null && $('reader-note').className === 'hint'
+        && $('reader-note').textContent === '참고용 추천이에요. 가이드가 먼저예요.' && $('reader-hypo').textContent.includes('읽을 사람: ') && $('reader-lead').textContent.startsWith('고를 이유: ')
         && $('reader-type-fold').contains($('reader-more')) && $('reader-type-fold').contains($('reader-axes')));
       Api.draft = realDraft;
       await toInput();

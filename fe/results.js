@@ -571,7 +571,8 @@ function readerResult(r, copy, steps = null, open = false, named = false, places
   const t = renamed(r.promreader || null, names);
   // 처음에는 PromReader 띠 한 줄만 보여요 (2026-12-06). 띠를 펼치면 맞는 정도와 읽을 사람, 고를 이유 하나. AI가 쓴 긴 문장과 나머지는 한 번 더 펼쳐서 봐요 (#162).
   // 띠가 없는 옛 추천은 전처럼 두 줄부터 보여요.
-  // open(초안 결과 화면, 2026-12-06 카티 결정): 읽을 사람·고를 이유 두 줄만 띠 아래에 펼쳐 두고 나머지는 접어요. 점검 결과에서는 두 줄도 띠 안이에요
+  // open(초안 결과 화면, 2026-12-06 카티 결정): 읽을 사람·고를 이유 두 줄과 "참고용 추천" 한 줄만 띠 아래에 펼쳐 두고 나머지는 접어요. 점검 결과에서는 모두 띠 안이에요
+  const note = h('p', { class: 'hint', id: 'reader-note', text: '참고용 추천이에요. 가이드가 먼저예요.' });
   const two = [
     h('p', { class: 'reader-hypo', id: 'reader-hypo' }, h('small', { class: 'from', text: readerFit(r.hypothesis) }), ' ',
       who && who.who ? `읽을 사람: ${who.who}${who.situation ? ` (${who.situation})` : ''}` : '글 방향을 아직 못 잡았어요.'),
@@ -595,9 +596,9 @@ function readerResult(r, copy, steps = null, open = false, named = false, places
         : h('ol', { class: 'reader-list', id: 'reader-order' }, end.order.map(x => h('li', {}, x.part, h('small', { class: 'why', text: ` ${x.why}` })))), bar('order'),
       r.to_check.length ? [h('h3', { text: '가서 확인할 것' }), h('p', { class: 'hint', text: '가이드에 없어서 비워 둔 것이에요.' }),
         h('ul', { class: 'reader-list', id: 'reader-check' }, r.to_check.map(t => h('li', { text: t })))] : null)),
-    h('p', { class: 'hint', text: '참고용 추천이에요. 가이드가 먼저예요.' }),
+    ...(out ? [] : [note]),
   ];
-  return t ? [readerType(t, rest), ...(out ? two : [])] : rest;
+  return t ? [readerType(t, rest), ...(out ? [...two, note] : [])] : rest;
 }
 function readerCard(onReader) {
   const box = h('div', { class: 'suggest reader-card', id: 'reader-card' });

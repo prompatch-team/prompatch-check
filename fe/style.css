@@ -625,7 +625,9 @@ button.n.rec:focus-visible { border-radius: var(--r-sm); }
 }
 @media (max-width: 720px) {
   /* 요약은 칩 세 개로: 줄 가운데에서 꺾이지 않아요 (2026-12-06) */
-  #summary { display: flex; flex-wrap: wrap; gap: var(--s-2); font-size: var(--t-md); letter-spacing: 0; }
+  /* D-day는 첫 줄 오른쪽에만 두고 요약은 그 아래에서 화면 너비를 다 써요: 칩이 한 줄에 다 안 들어가면 두 줄로 감겨요 */
+  .result-head > .dday { grid-row: 1; }
+  #summary { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--s-2); font-size: var(--t-md); letter-spacing: 0; }
   #summary .sep { display: none; }
   #summary .sum { white-space: nowrap; padding: var(--s-1) var(--s-3); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); }
   .page .desk { grid-template-columns: 1fr; }
