@@ -655,10 +655,13 @@ button.n.rec:focus-visible { border-radius: var(--r-sm); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); margin: 0; padding: 0; list-style: none; }
 .chip { padding: 2px var(--s-2); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 999px; font-size: var(--t-sm); overflow-wrap: anywhere; }
 .voice-more > summary { color: var(--c-text-2); min-height: 44px; display: inline-flex; align-items: center; width: max-content; }
-/* 초안의 경험 메모 칸 (접혀 있다가 누르면 펼쳐져요) */
-.draft-memo { margin-top: var(--s-3); width: 100%; }
-.draft-memo > summary { color: var(--c-text-2); min-height: 44px; display: inline-flex; align-items: center; width: max-content; font-weight: 700; }
-.draft-memo .memo-input { width: 100%; min-height: 72px; margin-top: var(--s-1); }
+/* 초안 아래의 경험 메모 칸 (2026-12-06): 초안과 선 하나로 나누고, 단추 옆에 무엇이 가는지 한 줄 */
+.draft-memo { margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--c-line); display: grid; gap: var(--s-2); }
+.draft-memo h3 { font-size: var(--t-md); }
+.draft-memo .memo-input { width: 100%; min-height: 96px; margin: 0; padding: var(--s-3); background: var(--c-surface); border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); }
+.draft-memo .memo-input:focus { border-color: var(--c-brand); }
+.draft-memo-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
+.draft-memo-go .primary[aria-disabled="true"] { opacity: .55; cursor: default; }
 /* 초안 틀 잡기 */
 .draft-box { margin-bottom: var(--s-4); }
 .draft-out { margin-top: var(--s-3); display: grid; gap: var(--s-2); justify-items: start; }

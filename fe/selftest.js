@@ -320,10 +320,11 @@
     $('clear-fields').click();
     ok('"칸 비우기"를 누르면 내 글 칸(제목·본문·사진 수)도 빔 (2026-12-02)', $('draft').value === '' && S.draft === '' && $('post-title').value === ''
       && S.extra.title === '' && $('post-photos').value === '' && S.extra.photo === null && !S.base);
-    // 한 흐름 (2026-12-05 카티 결정): 탭이 없어요. 가이드·내 글·점검하기, 그 아래 경험 메모(접힘)와 쌓인 말투 카드(접힘). 초안은 만들기 전에는 없어요
-    ok('탭이 없고, 점검하기 아래에 경험 메모와 말투 카드가 접혀 있음 (초안 칸은 만들기 전에는 없음)',
-      !q('.panes, .pane-tab') && !!$('check') && !!$('draft-memo') && !$('draft-memo').open && !!$('voice') && !$('voice').open && !$('draft-box')
-      && !!($('check').compareDocumentPosition($('draft-memo')) & Node.DOCUMENT_POSITION_FOLLOWING) && !$('voice-agree') && !$('voice-paste'));
+    // 한 흐름 (2026-12-05 카티 결정): 탭이 없어요. 가이드·내 글·점검하기, 그 아래 쌓인 말투 카드(접힘). 초안은 만들기 전에는 없어요.
+    // 경험 메모 칸은 입력 화면에 없어요 (2026-12-06 카티 결정: 초안 아래에서만 받아요)
+    ok('탭이 없고, 점검하기 아래에 말투 카드가 접혀 있음. 경험 메모 칸은 입력 화면에 없음 (초안 칸은 만들기 전에는 없음)',
+      !q('.panes, .pane-tab') && !!$('check') && !$('draft-memo') && !$('draft-memo-text') && !!$('voice') && !$('voice').open && !$('draft-box')
+      && !!($('check').compareDocumentPosition($('voice')) & Node.DOCUMENT_POSITION_FOLLOWING) && !$('voice-agree') && !$('voice-paste'));
     // 고르는 화면 (2026-12-05: 창이 아니라 다음 화면): 내 글이 없으면 점검은 꺼지고 까닭이 한 줄. "입력으로 돌아가기"를 누르면 적은 가이드가 그대로예요
     type($('guide'), '지어낸 가이드 한 줄');
     $('check').click();
@@ -425,28 +426,20 @@
       setProduct('시험 제품', true);
       await settle();
     }
-    // 경험 메모 칸 (2026-12-02 저녁): 처음엔 접혀 있고, 누르면 펼쳐져요. 적으면 안내 문구가 "적은 메모"까지 말하고, 요청에 메모가 실려요
+    // 처음 초안 요청 (2026-12-06 카티 결정): 메모는 초안 아래에서만 받고 "메모로 다듬기"를 누를 때만 가요. 처음 만들 때는 메모도 지난 초안도 보내지 않아요
     {
-      await toInput();                                    // 초안을 고르면 초안 결과 화면으로 가요. 메모 칸은 처음 화면에 있어요
-      const closedFirst = !!$('draft-memo') && !$('draft-memo').open && !$('draft-ai-help').textContent.includes('메모');
-      q('#draft-memo > summary').click();
-      await wait();
-      const opened = $('draft-memo').open;
-      type($('draft-memo-text'), '라떼 고소했음, 직원 친절');
+      await toInput();
       let sent = null;
       const realDraft = Api.draft;
       Api.draft = async (doc, request) => { sent = request; throw new Error('지어낸 실패'); };
-      const memoLine = $('draft-ai-help').textContent;
       await pickDraft();                                  // 이 캠페인에서 확인 창은 다 지났어요 (다시 묻지 않아요)
       await until(() => !!$('draft-fail'));
       Api.draft = realDraft;
-      ok('경험 메모 칸은 접혀 있다가 누르면 펼쳐지고, 적으면 "적은 메모"도 간다고 알리고 요청에 실림. 한 번 지난 확인 창은 다시 묻지 않음',
-        closedFirst && opened && memoLine.includes('적은 메모가 AI 서비스(Anthropic)로 전송돼요')
-        && !!sent && sent.memo === '라떼 고소했음, 직원 친절' && sent.version === '0.6' && sent.product_name === '시험 제품'      // 확인한 제품 이름도 실려요 (#142)
-        && sent.guide_text === '지어낸 가이드' && !('reader' in sent) && !$('draft-reader') && !q('dialog.modal'));
+      ok('처음 초안 요청에는 메모와 지난 초안이 없고, 못 만든 화면에는 메모 칸이 없음. 한 번 지난 확인 창은 다시 묻지 않음',
+        !!sent && !('memo' in sent) && !('previous' in sent) && !('fix' in sent) && sent.version === '0.6' && sent.product_name === '시험 제품'      // 확인한 제품 이름도 실려요 (#142)
+        && sent.guide_text === '지어낸 가이드' && !('reader' in sent) && !$('draft-reader') && !q('dialog.modal') && !$('draft-memo'));
       await toInput();
-      ok('처음 화면으로 돌아오면 메모 칸이 펼친 채이고 "만든 초안 보기" 단추가 생김', $('draft-memo').open && !!$('draft-open') && !$('draft-box'));
-      type($('draft-memo-text'), '');
+      ok('처음 화면으로 돌아오면 "만든 초안 보기" 단추가 생기고 메모 칸은 없음', !$('draft-memo') && !!$('draft-open') && !$('draft-box'));
       // 글 방향 추천을 받았으면 (#155) 초안 요청에 실리고, 그렇다고 한 줄 알려요. 초안 결과 오른쪽에도 그 카드가 그려져서 계약의 칸을 다 채운 지어낸 추천이에요
       const slot = text => ({ text, locked: false, source: 'guess', note: null });
       const heldReader = { version: '0.1', model: 'claude-haiku-5-5', readers: [{ who: '근처 직장인', situation: '점심시간이 짧은', source: 'guide' }],
@@ -553,14 +546,15 @@
           { label: '가게 사진', status: 'hold', note: '사진을 봐야 알 수 있어요. 사진을 보고 직접 확인해 주세요' }] });
       await pickDraft();
       const items = () => all('#draft-fix > li').map(li => li.textContent), looks = () => all('#draft-look .draft-left > li').map(li => li.textContent);
-      ok('AI 초안 화면 (2026-12-05: 초안 결과 화면): 왼쪽 초안에 "AI로 만든 초안이에요", 할 일 칸(고칠 것·바꿀 곳·직접 볼 것, 0인 사진 자리는 없음), 노란 [예시] 둘, 더 다듬기. 오른쪽에 초안을 점검한 결과(남은 예시 문장은 고칠 것이 아니라 바꿀 곳). 경험 확인 목록 없음',
+      ok('AI 초안 화면 (2026-12-05: 초안 결과 화면): 왼쪽 초안에 "AI로 만든 초안이에요", 할 일 칸(고칠 것·바꿀 곳·직접 볼 것, 0인 사진 자리는 없음), 노란 [예시] 둘, 초안 바로 아래에 메모 칸(더 다듬기 단추는 없음). 오른쪽에 초안을 점검한 결과(남은 예시 문장은 고칠 것이 아니라 바꿀 곳). 경험 확인 목록 없음',
         await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.'
         && S.view === 'draft' && !$('check') && q('.draft-proof > .draft-main').contains($('draft-box')) && $('side').contains($('draft-check'))
         && !$('draft-box').contains($('draft-check')) && $('back-input').textContent === '입력으로 돌아가기' && $('to-side').textContent === '결과로 바로 가기'
         && all('#draft-progress li').map(li => li.dataset.todo).join() === 'fix,examples,look'
         && all('#draft-progress li strong').map(s => s.textContent).join('|') === '고칠 것 1개 · 글 120자 더|바꿀 곳 1문단 · 예시 2곳|직접 볼 것 4개'
         && q('#draft-progress li small').textContent === '할 일 1 · 가이드에 맞게 고치기' && !$('draft-out').textContent.includes('개 반영')
-        && $('draft-box-title').parentElement.contains($('draft-ai-mark')) && $('draft-title').parentElement.contains($('draft-copy-top'))      // AI 표시는 제목 옆, 복사는 초안 위에도
+        && $('draft-box-title').parentElement.contains($('draft-ai-mark')) && $('draft-title').parentElement.contains($('draft-copy'))
+        && all('#draft-box button').filter(x => x.textContent === '복사').length === 1      // AI 표시는 제목 옆, 복사 단추는 초안 위에 하나뿐 (2026-12-06)
         && all('#draft-text mark.example').map(m => m.textContent).join('|') === `${a}|${b}`
         && !!kw && all('#draft-text mark.example strong.keyword').map(s => s.textContent).join('|') === kw && !!$('draft-keyword-keep')      // [예시] 안의 키워드는 굵게, 남겨 달라는 안내
         && $('draft-text').textContent.includes('주차가 불편했어요.') && !all('#draft-text mark').some(m => m.textContent.includes('주차'))      // 메모에서 온 문장은 표시 없이
@@ -577,7 +571,9 @@
         && looks()[1].startsWith('직접 볼 것 · 같은 키워드 반복 없음 · 참고 (우리 기준)')
         && q('#draft-look li.same-note strong').textContent === '직접 볼 것 2개' && all('#draft-look .same-labels li').map(li => li.textContent).join('|') === '음식 사진|가게 사진'
         && $('draft-look').textContent.split('사진을 봐야 알 수 있어요').length === 2
-        && !!$('draft-polish') && !$('draft-shape') && !q('#draft-out #experience'));
+        && !$('draft-polish') && $('draft-out').nextElementSibling === $('draft-memo') && q('#draft-memo label').textContent === '내 경험·느낌 메모'
+        && $('draft-memo-go').textContent === '메모로 다듬기' && $('draft-memo-sent').textContent === '누를 때만 이 초안과 메모가 AI 서비스(Anthropic)로 가요.'
+        && $('draft-memo-text').value === '' && !$('draft-shape') && !q('#draft-out #experience'));
       {
         // 번호표로 오가기: 글의 노란 번호표를 누르면 오른쪽 "바꿀 곳"의 같은 번호로, 거기서 누르면 다시 그 문단으로 가요
         q('#draft-text button.n.ex').click();
@@ -595,16 +591,73 @@
       let copied = '';
       const realClip = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
       try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { copied = t; } } }); } catch { /* 바꿀 수 없는 브라우저 */ }
-      $('draft-copy-top').click();
-      const topSaid = await until(() => $('draft-copied-top').textContent === 'AI로 만든 초안을 복사했어요. 내 경험으로 고쳐 쓴 뒤 올려 주세요.')
-        && $('draft-copied-examples-top').textContent === '예시 문장이 2곳 남아 있어요. 내 경험으로 바꿔 주세요.' && !$('draft-copied').textContent;
-      const topCopied = copied;
       $('draft-copy').click();
-      ok('AI 초안을 복사하면 안내 두 줄(AI로 만든 초안, 남은 예시 문장)이 누른 단추 가까이에 뜨고(위·아래 단추 모두), 복사한 글에는 [예시] 표시가 남고 "AI로 만든" 줄은 없음',
-        topSaid && await until(() => $('draft-copied').textContent === 'AI로 만든 초안을 복사했어요. 내 경험으로 고쳐 쓴 뒤 올려 주세요.')
-        && $('draft-copied-examples').textContent === '예시 문장이 2곳 남아 있어요. 내 경험으로 바꿔 주세요.' && topCopied === copied
+      ok('AI 초안을 복사하면 안내 두 줄(AI로 만든 초안, 남은 예시 문장)이 단추 가까이에 뜨고, 복사한 글에는 [예시] 표시가 남고 "AI로 만든" 줄은 없음',
+        await until(() => $('draft-copied').textContent === 'AI로 만든 초안을 복사했어요. 내 경험으로 고쳐 쓴 뒤 올려 주세요.')
+        && $('draft-copied-examples').textContent === '예시 문장이 2곳 남아 있어요. 내 경험으로 바꿔 주세요.'
         && !!$('draft-ai-mark') && (!copied || (copied.startsWith(top) && copied.includes(a) && !copied.includes('AI로 만든'))));
       if (realClip) Object.defineProperty(navigator, 'clipboard', realClip); else delete navigator.clipboard;
+      // 메모로 다듬기 (2026-12-06 카티 결정): 메모 없이 누르면 메모 칸으로 가고 AI를 부르지 않아요. 적고 누르면 지난 초안과 메모를 한 번 보내고,
+      // 받은 초안으로 왼쪽 글·할 일·오른쪽 바꿀 곳이 바뀌어요. 여기서는 서버 대신 예시 하나가 메모의 경험으로 바뀐 지어낸 초안을 돌려줘요
+      {
+        const first = Api.draft, me = '라떼가 고소했어요.';
+        let calls = 0, sent = null;
+        Api.draft = async (doc, request) => {
+          calls += 1;
+          sent = request;
+          const d = await first();
+          return { ...d, examples: 1, progress: { ...d.progress, examples: 1 },
+            blocks: [d.blocks[0], { kind: 'text', text: `${me} ${b}`, parts: [{ text: me, from: ['memo'], example: false }, d.blocks[1].parts[1]] }, d.blocks[2]] };
+        };
+        $('draft-memo-go').click();
+        await settle();
+        const asked = calls === 0 && $('draft-memo-said').textContent === '메모를 먼저 적어 주세요.' && document.activeElement === $('draft-memo-text');
+        type($('draft-memo-text'), '라떼 고소했음');
+        $('draft-memo-go').focus();
+        $('draft-memo-go').click();
+        await until(() => calls === 1 && !$('draft-busy'));
+        ok('메모 없이 "메모로 다듬기"를 누르면 메모 칸으로 가고 AI를 부르지 않음. 적고 누르면 지난 초안과 메모를 한 번 보내고 초안·할 일·바꿀 곳이 새 초안으로 바뀜',
+          asked && calls === 1 && sent.memo === '라떼 고소했음' && sent.previous.title === '시험 제목' && sent.previous.blocks.length === 3
+          && !('fix' in sent) && !('reader' in sent) && sent.product_name === '시험 제품' && !q('dialog.modal')
+          && all('#draft-text mark.example').length === 1 && $('draft-text').textContent.includes(me)
+          && $('draft-places-title').textContent === '바꿀 곳 1문단 · 예시 문장 1곳'
+          && q('#draft-progress li[data-todo="examples"] strong').textContent === '바꿀 곳 1문단 · 예시 1곳'
+          && $('draft-memo-said').textContent === '예시 문장이 2곳에서 1곳으로 줄었어요.' && $('draft-memo-text').value === '라떼 고소했음'
+          && document.activeElement === $('draft-memo-go'));
+        // 마지막 초안과 메모는 그 캠페인에 남아요 (이 기기 안에만). 보관함에서 캠페인을 다시 열면 그대로 보이고,
+        // 다시 연 캠페인에서 다듬으려면 확인 창(제품 이름, 가이드 확인)을 다시 지나요
+        const kept = PromPatchVault.made(S.campaign);
+        // 받는 동안 다른 가이드·캠페인으로 가면(화면이 초안을 잊으면) 늦게 온 초안은 버려요. 화면에도, 캠페인에도 두지 않아요
+        const counting = Api.draft;
+        let late = null;
+        Api.draft = () => new Promise(r => { late = r; });
+        $('draft-memo-go').click();
+        const busyName = await until(() => !!late) && $('draft-memo-go').textContent === '다듬고 있어요' && $('draft-memo-go').getAttribute('aria-disabled') === 'true';
+        Draft.forget();
+        late({ ...kept.result, title: '늦게 온 제목' });
+        await settle();
+        ok('다듬는 동안 단추는 "다듬고 있어요". 그새 화면이 초안을 잊으면 늦게 온 초안은 버리고 캠페인에 둔 것도 그대로',
+          busyName && !Draft.has() && PromPatchVault.made(S.campaign).result.title === '시험 제목');
+        Api.draft = counting;
+        await toInput();
+        openSaved(PromPatchVault.get(S.campaign));
+        await settle();
+        const again = !!$('draft-open') && !$('draft-memo');
+        $('draft-open').click();
+        await settle();
+        const shown = S.view === 'draft' && $('draft-text').textContent.includes(me) && $('draft-memo-text').value === '라떼 고소했음' && all('#draft-text mark.example').length === 1;
+        $('draft-memo-go').click();
+        const reasked = await until(() => !!$('product-ok')) && calls === 1;
+        $('product-ok').click();
+        await until(() => !!$('ban-ok-go'));
+        $('draft-ban-ok').click();
+        $('ban-ok-go').click();
+        await until(() => calls === 2 && !$('draft-busy'));
+        ok('마지막 초안과 메모는 그 캠페인에 남고, 캠페인을 다시 열면 그대로 보임. 다시 연 캠페인에서 다듬을 때는 확인 창을 다시 지남. 모양이 다른 저장 값은 버림',
+          !!kept && kept.memo === '라떼 고소했음' && kept.result.examples === 1 && kept.result.title === '시험 제목' && again && shown && reasked && calls === 2
+          && PromPatchVault.made('c없는캠페인') === null);
+        Api.draft = first;
+      }
       Api.draft = realDraft;
       S.doc.conditions = S.doc.conditions.filter(c => c.id !== 'c97');
     }

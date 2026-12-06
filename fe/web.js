@@ -76,7 +76,7 @@ const PromPatchWeb = (() => {
   // 보관함에서 캠페인을 지울 때(forgetSaved)는 내 글을 그대로 둬요
   function clearFields() {
     Object.assign(S, { draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, extra: fresh() });
-    if (typeof Draft === 'object') Draft.forget(true);        // 적던 경험 메모도 비워요
+    if (typeof Draft === 'object') Draft.forget();
     forgetSaved(S.campaign);
     $('guide').focus();
   }
@@ -205,7 +205,8 @@ const PromPatchWeb = (() => {
     h('p', { class: 'field-err', id: 'guide-err', role: 'alert', text: fieldError('guide') }),
     VAULT.saveRow(S.campaign));
 
-  // 한 흐름 (2026-12-05 카티 결정: 점검·초안·말투 탭을 없앴어요): 가이드 | 내 글(있으면), 점검하기 줄, 경험 메모(접힘), "만든 초안 보기", 쌓인 말투 카드(접힘)
+  // 한 흐름 (2026-12-05 카티 결정: 점검·초안·말투 탭을 없앴어요): 가이드 | 내 글(있으면), 점검하기 줄, "만든 초안 보기", 쌓인 말투 카드(접힘).
+  // 경험 메모는 초안 아래에서만 받아요 (2026-12-06)
   function flow(p) {
     return [
       h('div', { class: 'pair' },
@@ -222,7 +223,6 @@ const PromPatchWeb = (() => {
         // 누르면 할 일(점검·초안)을 고르는 화면으로 넘어가요 (app.js의 choose)
         h('button', { type: 'button', class: 'primary', id: 'check', onclick: choose }, icon('check'), h('span', { text: '점검하기' })),
         button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' })),
-      p.memo,
       p.draftBox,
       p.voice];
   }
@@ -248,7 +248,7 @@ const PromPatchWeb = (() => {
       h('section', { class: 'w-card' },
         menuOf(VAULT.files()),
         h('p', { class: 'hint', text: VAULT.keepNote() }),
-        h('p', { class: 'hint', text: '내보낸 파일에는 가이드 글이 들어 있어요. 다른 사람에게 보내지 마세요. 파일은 우리 서버로 가지 않아요.' })));
+        h('p', { class: 'hint', text: '내보낸 파일에는 가이드 글과 만든 초안, 메모가 들어 있어요. 다른 사람에게 보내지 마세요. 파일은 우리 서버로 가지 않아요.' })));
   }
 
   return {

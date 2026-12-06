@@ -422,10 +422,18 @@ def reader_part(reader, rule: str, keys: tuple) -> str | None:
     return f"{rule}{extra}\n<reader>\n{as_data(json.dumps(picked, ensure_ascii=False))}\n</reader>"
 
 
+# 메모로 다듬기 (2026-12-06 카티 결정): 지난 초안의 예시 문장을 블로거가 적은 메모의 경험으로 바꿔 달라고 해요.
+# 요청 글에만 붙여요 (지시문은 그대로). 메모와 맞는 문장인지는 전처럼 코드가 메모와 대조해서 정하고, 못 채운 자리는 [예시]로 남아요
+MEMO_REWRITE = ("<previous>는 지난 초안이야. 새로 쓰지 말고 이 초안을 다듬어. from이 \"example\"인 문장 가운데 <memo>에 맞는 경험이 있는 것만 "
+                "그 경험으로 바꿔 써. <memo>에 없는 경험은 지어내지 마: 맞는 메모가 없는 문장은 글자 그대로 둬. "
+                "나머지 문장과 문단 차례, 소제목, 사진 자리도 그대로 둬.")
+
+
 def build_request(conditions: dict, card: dict | None, fix: list[dict] | None = None,
                   previous: dict | None = None, model: str | None = None, memo: str | None = None, product: str | None = None,
                   reader: dict | None = None) -> dict:
     """Messages API에 보낼 값. fix와 previous가 있으면 "고치기"예요: 지난 초안에서 고칠 것만 고쳐 달라고 해요.
+    fix 없이 previous와 memo가 있으면 "메모로 다듬기"예요 (2026-12-06): 지난 초안의 예시 문장을 메모의 경험으로 바꿔 달라고 해요.
     reader: 블로거가 받은 글 방향 추천에서 화면이 고른 것 (#155. 읽을 사람·고를 이유·글 차례). 없으면 지금과 같은 요청이에요."""
     dump = lambda v: as_data(json.dumps(v, ensure_ascii=False))
     parts = [f"<conditions>\n{dump(brief(conditions))}\n</conditions>",
@@ -441,6 +449,8 @@ def build_request(conditions: dict, card: dict | None, fix: list[dict] | None = 
         parts += [f"<previous>\n{dump(bare(previous))}\n</previous>",
                   f"<fix>\n{dump(fix)}\n</fix>",
                   "<previous>의 초안을 코드로 점검했더니 <fix>가 나왔어. <fix>에 적힌 것만 고치고 나머지 문장은 그대로 둬."]
+    elif previous and memo and memo.strip():
+        parts += [f"<previous>\n{dump(bare(previous))}\n</previous>", MEMO_REWRITE]
     name = model_name(model)
     return {
         "model": name,
