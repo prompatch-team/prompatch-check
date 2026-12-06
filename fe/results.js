@@ -121,6 +121,15 @@ function splitNote(note) {
   return { head: parts.slice(0, n), rest: parts.slice(n) };
 }
 
+// 같은 말인지: 앞 문장에서 괄호 속·숫자·띄어쓰기·문장 부호를 빼고 비교해요 (거의 같은 말도 묶어요). 차례는 처음 나온 대로.
+// 점검 결과와 초안 결과의 "직접 볼 것"이 같이 써요 (2026-12-06). entries: [{ r }]
+const noteKey = r => (splitNote(r.note).head[0] || r.label).replace(/\([^)]*\)/g, '').replace(/[\d\s.,·:!?"'“”‘’]/g, '');
+function sameNote(entries) {
+  const lists = new Map();
+  for (const e of entries) { const k = noteKey(e.r); if (!lists.has(k)) lists.set(k, []); lists.get(k).push(e); }
+  return [...lists.values()];
+}
+
 // 글을 코드 포인트로 잘라, 표시(mark)와 메모 번호(sup)와 사진 자리 줄을 글자 노드로 만들어요.
 // layers: [{ spans, cls, n }] — n이 있으면 그 표시의 첫 자리에 메모 번호를 붙여요.
 function paint(text, field, layers) {

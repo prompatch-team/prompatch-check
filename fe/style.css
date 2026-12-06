@@ -592,7 +592,7 @@ sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-heig
 /* ── 말투 카드·초안 틀 (웹과 확장 같이 써요. 2026-12-01에 되살림) ── */
 /* 내 말투 카드 */
 .voice { margin-bottom: var(--s-4); }
-.voice .hint:empty, #draft-copied:empty, #draft-copied-examples:empty { display: none; }
+.voice .hint:empty, .copied:empty { display: none; }
 /* 말투 카드 (2026-12-02, 2026-12-05 쌓이는 목록): 쌓인 카드 목록이 맨 위, 합친 카드는 갈래별 칩으로 */
 .voice-card { margin-top: var(--s-4); padding: var(--s-4); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); display: grid; gap: var(--s-3); }
 .voice-card h3 { font-size: var(--t-md); }
@@ -611,7 +611,18 @@ sup.n { color: var(--c-fix); font-weight: 700; font-size: var(--t-xs); line-heig
 .draft-out { margin-top: var(--s-3); display: grid; gap: var(--s-2); justify-items: start; }
 .draft-title { font-weight: 700; }
 .draft-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
-.draft-progress { font-weight: 700; }
+/* 초안 결과의 머리 (2026-12-06): 할 일 칸, AI 표시, 제목 옆 복사 */
+.draft-box-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.ai-mark { margin: 0; padding: 0 var(--s-2); font-size: var(--t-xs); line-height: 1.75; color: var(--c-text-2); border: 1px solid var(--c-line); border-radius: var(--r-sm); }
+.todo { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s-2); }
+.todo li { padding: var(--s-2) var(--s-3); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); line-height: 1.45; }
+.todo small { display: block; font-size: var(--t-xs); color: var(--c-text-2); }
+.todo strong { font-size: var(--t-md); }
+.todo li[data-todo="fix"] strong { color: var(--c-fix); }
+.draft-title-row { width: 100%; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
+.draft-title-row .quiet { flex: none; }
+.same-labels { margin: var(--s-1) 0 0; padding-left: var(--s-4); font-size: var(--t-sm); }
+.draft-check .look-fold { margin: var(--s-2) 0; }
 .draft-block { margin: 0 0 var(--s-3); }
 .draft-block:last-child { margin-bottom: 0; }
 /* AI 초안의 예시 문장: 노란색 ("[예시] " 글자도 함께 보여요. 2026-12-02) */
