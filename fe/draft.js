@@ -97,7 +97,6 @@ const Draft = (() => {
     return !banned(doc) ? '' : q ? `금지로 본 까닭: "${q.text.trim()}"` : BAN_NO_QUOTE;
   }
   const textOf = draft => draft.blocks.map(b => b.text).join('\n\n');
-  const titleText = t => String(t).startsWith(EXAMPLE_MARK) ? h('mark', { class: 'example', title: EXAMPLE_NOTE, text: t }) : t;
 
   // 할 일 (2026-12-06 카티 결정. 전에는 "가이드 항목 N개 중 M개 반영 · 남은 일" 한 줄): 초안 결과의 progress와 left로 남은 일만 칸으로 만들어요.
   // 0인 것은 빼요. 고칠 것은 남은 예시(p9)를 뺀 개수이고, 글자 수가 모자라면 같은 칸에 붙여요. 다 됐다는 표시는 쓰지 않아요
@@ -128,10 +127,17 @@ const Draft = (() => {
 
   // 바꿀 곳 (2026-12-06): 예시 문장이 든 문단마다 하나예요. 제목이 예시면 제목도 하나. 이름은 바로 위 소제목이에요
   const isHead = b => b.kind === 'text' && b.parts.length > 0 && b.parts.every(p => (p.from || []).includes('head'));
+  // 제목과 그 안의 고칠 자리 (2026-12-06 밤 카티 결정): 고른 추천 제목의 고칠 자리(글귀)는 초안의 title_marks에 둬요.
+  // 없는데 제목이 "[예시]"로 시작하면(서버가 경험·평가 말을 본 제목, 옛 초안) 제목 전체가 고칠 자리예요. 제목 칸에는 표시 글자 없이 보여 줘요
+  function titleNow(draft) {
+    const text = String(draft.title || '').replace(/^\[예시\]\s*/, '');
+    const marks = (draft.title_marks || []).filter(p => p && text.includes(p));
+    return { text, marks: marks.length ? marks : String(draft.title).startsWith(EXAMPLE_MARK) ? [text] : [] };
+  }
   function places(draft) {
     const out = [];
     let head = '첫머리';
-    if (String(draft.title).startsWith(EXAMPLE_MARK)) out.push({ n: 1, name: '제목', examples: 1, title: true });
+    if (titleNow(draft).marks.length) out.push({ n: 1, name: '제목', examples: 1, title: true });
     for (const b of draft.blocks) {
       if (isHead(b)) head = b.text;
       const k = b.parts.filter(p => p.example).length;
@@ -236,7 +242,9 @@ const Draft = (() => {
       const reader = readerPart(tools);                // 받은 글 방향 추천을 같이 보냈는지는 만들 때 적어 둬요 (나중에 받아도 바뀌지 않게)
       const got = await tools.draft(requestOf(card, { ...productPart(tools.product()), ...reader }));
       if (mine !== turn) return;
-      made = { kind: 'ai', draft: got, sentReader: !!reader.reader };
+      // 추천 제목의 첫째가 초안 제목이에요 (서버가 요청의 reader.title을 제목으로 써요). 그 제목의 고칠 자리를 같이 둬요
+      const first = tools.titles && tools.titles()[0];
+      made = { kind: 'ai', draft: first ? { ...got, title_marks: first.marks } : got, sentReader: !!reader.reader };
       tools.event('draft_make');
       tools.keep(made.draft, memo);
     } catch (why) {
@@ -274,7 +282,7 @@ const Draft = (() => {
       try {
         const got = await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), previous: { title: d0.title, blocks: d0.blocks } }));
         if (mine !== turn) return;
-        made = { ...made, draft: got };
+        made = { ...made, draft: d0.title_marks ? { ...got, title_marks: d0.title_marks } : got };      // 제목은 지난 초안 그대로라 고칠 자리도 그대로예요
         // 메모와 맞는지는 서버의 코드가 지금 메모로만 봐요. 메모에서 지운 경험의 문장은 다시 [예시]가 돼요
         const plain = d => d.blocks.filter(b => b.kind === 'text' && !b.fixed).reduce((n, b) => n + (b.parts || []).filter(p => !p.example).length, 0);
         const added = plain(got) - plain(d0);
@@ -283,7 +291,7 @@ const Draft = (() => {
             // 예시 문장을 바꾸지 않고 새 문장으로 넣었으면 예시 수가 그대로예요 (2026-12-06 밤). 그때는 넣었다고 알려요
             : added > 0 ? `메모의 경험을 ${added}곳에 넣었어요. 예시 문장은 ${got.examples}곳 남아 있어요.`
               : `예시 문장이 ${got.examples}곳 남아 있어요. 메모를 더 적으면 더 바꿀 수 있어요.` };
-        tools.keep(got, memo);
+        tools.keep(made.draft, memo);
       } catch (why) {
         if (mine !== turn) return;
         said = { text: why.message, bad: true };
@@ -309,7 +317,17 @@ const Draft = (() => {
     const titled = d && places(d).find(p => p.title);
     const out = d && h('div', { class: 'draft-out', id: 'draft-out', 'data-kind': made.kind, onclick: goBadge },
       todoStrip(d),
-      h('div', { class: 'draft-title-row' }, h('p', { class: 'draft-title', id: 'draft-title' }, titled ? [badge('ex', titled.n, 'list'), ' '] : null, '제목: ', titleText(d.title)), topCopy),
+      // 제목 (2026-12-06 밤 카티 결정): 추천 제목 셋 가운데 하나를 고르고 제목 칸에서 바로 고쳐요. 고른 제목이 초안 제목이고 복사할 제목이에요.
+      // 고르면 다시 그려요 (바꿀 곳 수가 바뀌어요). 칸에서 고칠 때는 초점을 잃지 않게 다시 그리지 않고 그 캠페인에 두기만 해요
+      h('div', { class: 'draft-title-row' }, h('div', { class: 'draft-title', id: 'draft-title' },
+        h('div', { class: 'title-head' }, titled ? badge('ex', titled.n, 'list') : null, h('label', { for: 'draft-title-text', text: '제목' })),
+        typeof titlePicker !== 'function' ? titleNow(d).text
+          : titlePicker('draft-title', tools.titles ? tools.titles() : [], titleNow(d), { copy: tools.copy, change: (text, marks, picked) => {
+            if (!text) return;
+            made = { ...made, draft: { ...made.draft, title: text, title_marks: marks } };
+            tools.keep(made.draft, memo);
+            if (picked) redraw();
+          } })), topCopy),
       topSaid,
       body(d, keywordsOf(doc)),
       keywordInExample(d, keywordsOf(doc)) ? h('p', { class: 'hint', id: 'draft-keyword-keep', text: KEYWORD_KEEP }) : null,
@@ -392,7 +410,7 @@ const Draft = (() => {
         h('ul', { class: 'tip-list' }, advice.map(a => h('li', { class: 'tip', 'data-advice': a.kind },
           h('strong', { text: a.label }), ' ', h('span', { class: 'hint', text: a.grade === 'A' ? 'A · 네이버 안내' : 'C · 업계 글' }), h('br'), a.note,
           typeof suggestBox === 'function' ? suggestBox(a, (t, btn) => {
-            if (t.suggest.field === 'title') { made = { ...made, draft: { ...d, title: t.suggest.text } }; tools.keep(made.draft, memo); redraw(); }
+            if (t.suggest.field === 'title') { made = { ...made, draft: { ...d, title: t.suggest.text, title_marks: [] } }; tools.keep(made.draft, memo); redraw(); }
             else tools.copy(t.suggest.text, btn, '복사했어요');
           }) : null)))) : null;
     return [checked, tips];

@@ -1783,7 +1783,9 @@ class AdviceScreen(unittest.TestCase):
         self.assertIn("const ADVICE_OPEN = 2;", results)
         self.assertIn("summary', { text: more.length ? `조언 ${more.length}개 더` : '흔히 권하는 것' }", results)
         self.assertIn("const ADVICE_LINE = '업계에서 많이 권하는 방법이에요. 효과가 확인된 건 아니에요.';", results)
-        self.assertNotIn("titles", read("draft.js"))                                  # 제목 후보는 걷었어요 (내 습관 그대로 하나)
+        # 조언 카드의 제목 후보는 걷었어요 (내 습관 그대로 하나). 초안의 제목 칸은 받은 추천 제목 셋에서 하나 골라요 (2026-12-06 밤 카티 결정)
+        self.assertNotIn("suggest.titles", read("draft.js"))
+        self.assertIn("titlePicker('draft-title', tools.titles ? tools.titles() : [], titleNow(d),", read("draft.js"))
 
     def test_suggestions_never_touch_the_naver_screen(self):
         app = read("app.js")
