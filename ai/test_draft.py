@@ -69,6 +69,26 @@ class Request(unittest.TestCase):
         with mock.patch.dict("os.environ", {draft.MODEL_ENV: "claude-haiku-5-5"}):
             self.assertEqual(draft.build_request(DOC, None)["model"], "claude-haiku-5-5")
 
+    def test_memo_rewrite_sends_the_last_draft_and_says_which_sentences_are_examples(self):
+        """메모로 다듬기 (2026-12-06 카티 결정): fix 없이 지난 초안과 메모를 보내요. 예시 문장은 from으로 알려 주고, 표시와 코드가 넣은 문단은 빼요."""
+        previous = draft.fill_fixed(draft.tidy({"title": "제목", "blocks": [block("text", part("분위기가 아늑했어요.", "example"))]}, DOC, CARD), DOC)
+        body = draft.build_request(DOC, CARD, None, previous, memo="창가 자리가 조용했음")["messages"][0]["content"]
+        self.assertIn("<previous>", body)
+        self.assertIn("<memo>\n창가 자리가 조용했음\n</memo>", body)
+        self.assertIn(draft.MEMO_REWRITE, body)
+        self.assertIn('{"text": "분위기가 아늑했어요.", "from": ["example"]}', body)       # 어느 문장이 예시인지
+        self.assertNotIn("<fix>", body)
+        self.assertNotIn("[예시]", body)
+        self.assertNotIn("제공받아 작성한 글입니다", body)
+        self.assertIn("지어내지 마", draft.MEMO_REWRITE)
+        # 메모가 없거나 빈칸뿐이면 지난 초안을 보내지 않아요 (새로 만드는 요청과 같아요)
+        for memo in (None, "  "):
+            self.assertNotIn("<previous>", draft.build_request(DOC, CARD, None, previous, memo=memo)["messages"][0]["content"])
+        # 고칠 것이 같이 오면 전처럼 고치기예요
+        both = draft.build_request(DOC, CARD, [{"label": "본문 키워드", "note": "1번 더"}], previous, memo="창가 자리")["messages"][0]["content"]
+        self.assertIn("<fix>", both)
+        self.assertNotIn(draft.MEMO_REWRITE, both)
+
     def test_fixing_sends_the_last_draft_without_marks_and_what_to_fix(self):
         previous = draft.fill_fixed(draft.tidy({"title": "제목", "blocks": [block("text", part("분위기가 아늑했어요.", "example"))]}, DOC, CARD), DOC)
         self.assertTrue(previous["blocks"][1]["text"].startswith(EX))
