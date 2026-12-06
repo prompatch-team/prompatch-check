@@ -29,7 +29,7 @@
     "ban_ack": {"type": "boolean", "description": "없어도 돼요 (2026-12-04). 가이드가 생성형 AI를 막는 캠페인에서 블로거가 경고(금지로 본 가이드 문장)를 보고 \"알겠습니다\"를 눌렀을 때만 true예요. 금지인데 true가 아니면 422와 ai_ban을 돌려줘요. 금지가 아니면 보지 않아요. AI로 보내지 않고 저장·기록하지 않아요"},
     "previous": {
       "type": "object",
-      "description": "고치기 요청일 때만: 지난 초안 결과의 title과 blocks",
+      "description": "지난 초안 결과의 title과 blocks. 고치기 요청(fix와 함께)이거나 메모로 다듬기(fix 없이 memo와 함께, 2026-12-06)일 때만 보내요. 메모로 다듬기는 지난 초안의 예시 문장을 메모의 경험으로 바꿔요",
       "required": ["title", "blocks"],
       "properties": {
         "title": {"type": "string", "maxLength": 200},
