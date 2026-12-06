@@ -151,20 +151,20 @@ def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
     """추천 제목 [{text, marks}] (세 개까지). 걸린 제목은 빼요. 제품 사실의 숫자(값·용량)와 지어낸 지역 이름은 빈칸으로, 기간·횟수는 고칠 자리로 둬요.
     반복 낱말은 지우지 않아요 (2026-12-06 밤 카티 결정: 지워서 어색해지는 것보다 반복이 나아요). 두 번까지는 그대로 두고, 세 번 넘으면 그 제목을 빼요 (too_many)."""
     out: list[dict] = []
-    vague: list[dict] = []      # 두루뭉술한 질문형: 빼 두었다가 셋을 못 채울 때만 받은 대로 써요
     for raw in titles_of(data, RECEIVED_MAX):
         text = draft.blank_facts(draft.blank_regions(common.cut(raw, 180), ctx.known), ctx.known)
         if (not text or common.bad_words(text, ctx) or common.who_guess(text, ctx) or too_many(text) or title_problem(text, data, ctx)
                 or draft.title_banned(text, ctx.conditions)      # 가이드의 금지어 (고른 제목이 초안 제목이 돼서 같이 봐요)
-                or any(common.squeeze(text) == common.squeeze(t["text"]) for t in out + vague)):
+                or vague_question(text, ctx)      # 두루뭉술한 질문형은 보통 제목이 모자라도 쓰지 않아요: 그럴 때는 둘만 보여 줘요 (2026-12-06 밤 카티 결정)
+                or any(common.squeeze(text) == common.squeeze(t["text"]) for t in out)):
             continue
-        (vague if vague_question(text, ctx) else out).append({"text": text, "marks": title_marks(text, data, ctx)})
+        out.append({"text": text, "marks": title_marks(text, data, ctx)})
     # 질문형은 하나만 남겨 맨 뒤(셋째)에 둬요 (2026-12-06 밤 카티 결정. 실제 AI가 질문형을 둘 쓰거나 첫째에 쓰기도 해요).
     # 나머지 자리는 보통 제목으로 채우고, 보통 제목이 모자랄 때만 받은 질문형을 그대로 더 써요. 고르지 않았을 때의 제목(첫째)은 보통 제목이에요
     asks = [t for t in out if is_question(t["text"])]
     plain = [t for t in out if not is_question(t["text"])]
     picked = plain[:TITLES_MAX - 1 if asks else TITLES_MAX]
-    spare = (asks[1:] + vague)[:TITLES_MAX - len(picked) - len(asks[:1])]
+    spare = asks[1:][:TITLES_MAX - len(picked) - len(asks[:1])]
     return picked + spare + asks[:1]
 
 

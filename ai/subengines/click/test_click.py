@@ -139,7 +139,7 @@ class Click(unittest.TestCase):
 
     def test_four_titles_are_asked_and_a_vague_question_is_dropped(self):
         """AI에는 넷을 받아 셋을 보여 줘요. 숫자도 가이드의 낱말(꼭 넣을 키워드·제품 이름 말고)도 없는 질문형은 빼고
-        보통 제목으로 채워요. 보통 제목이 모자랄 때만 받은 대로 써요 (2026-12-06 밤 카티 결정)."""
+        보통 제목으로 채워요. 보통 제목이 모자라도 쓰지 않고 둘만 보여 줘요 (2026-12-06 밤 카티 결정)."""
         self.assertIn("추천 제목은 네 개야", prompt.RULE)
         plain = ["점심시간이 짧은 직장인의 시장 백반 맛집", "반찬이 매일 바뀌는 시장 백반 맛집"]
         fact, vague = "시장 백반 맛집, 반찬 여섯 가지가 매일 바뀔까요?", "시장 백반 맛집 노을빛백반, 가 보니 어땠을까요?"
@@ -152,8 +152,9 @@ class Click(unittest.TestCase):
         fake = Fake(answer(more_titles=[*plain, vague]))
         out = run(fake, product_name="노을빛백반")
         self.assertEqual(([t["text"] for t in out["click"]["titles"]], out["failed"], len(fake.calls)), ([first, *plain], None, 1))
-        # 보통 제목이 모자라면 받은 대로 써요 (제목 수가 모자라서 한 번 다시 부른 뒤예요)
-        self.assertEqual(texts(answer(more_titles=[plain[0], vague]), answer(more_titles=[plain[0], vague])), [first, plain[0], vague])
+        # 보통 제목이 모자라도 두루뭉술한 질문형은 쓰지 않아요: 둘만 보여 주고 다시 부르지 않아요
+        short = Fake(answer(more_titles=[plain[0], vague]))
+        self.assertEqual(([t["text"] for t in run(short, product_name="노을빛백반")["click"]["titles"]], len(short.calls)), ([first, plain[0]], 1))
         # 키워드와 제품 이름의 낱말은 가이드에 있어도 사실로 세지 않아요
         self.assertTrue(checks.vague_question("시장 백반 맛집 노을빛백반 백반, 어땠을까요?", ctx))
         self.assertTrue(checks.vague_question("시장 백반 맛집 노을빛백반 한번 볼까요?", ctx))      # "한번"은 숫자가 아니에요
