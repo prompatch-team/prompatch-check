@@ -1214,6 +1214,23 @@ class DraftBox(unittest.TestCase):
         schema = json.loads((ROOT / "contracts" / "draft-request.schema.json").read_text(encoding="utf-8"))
         self.assertEqual(list(Draft202012Validator(schema).iter_errors(request)), [])
 
+    def test_number_badges_link_text_and_cards(self):
+        """번호표 (2026-12-06 카티 결정): 글 속 번호는 자리마다 붙는 단추이고, 이 화면 안의 글에서만 움직여요.
+        추천의 글자표(가·나·다)는 추천에 그 칸이 있고 내 글에도 그 자리가 있을 때만 붙어요."""
+        code = read("results.js")
+        self.assertIn("if (r.n && r.start === a) out.push(numBadge(r.n));", code)
+        self.assertNotIn("h('sup'", code)
+        self.assertIn("onclick: badgeClick }", code)
+        moves = code[code.index("const REC = "):code.index("function paint(")]
+        for word in ("chrome.", "Panel.", "fetch(", "window.scrollTo", "innerHTML"):      # 확장에서도 패널 안의 글만: 네이버 화면을 움직이지 않아요
+            self.assertNotIn(word, moves, word)
+        expr = ("(() => { const r = { click: { title: { text: 't', locked: false }, first_lines: { lines: [{ text: 'a', from: 'guess' }], locked: false },"
+                " cover_photo: { text: 'p', locked: false } } };"
+                " const at = (text, rr = r) => [...recPlaces({ title: 'x', draft_text: text }, rr)].join();"
+                " return [at('첫 줄\\n[사진]\\n둘째 줄'), at('사진 없는 글'), at(''), at('글\\n[사진]', { click: { title: { locked: true, text: null } } }), at('글', null)]; })()")
+        got = run_js(["analyze.js", "results.js"], expr)
+        self.assertEqual(got, ["title,first_lines,cover_photo", "title,first_lines", "title", "title", ""])
+
     def test_draft_code_never_sends_or_stores(self):
         code = read("draft.js")
         for word in ("fetch(", "Api.", "XMLHttpRequest", "chrome.", "localStorage", "sessionStorage", "innerHTML"):

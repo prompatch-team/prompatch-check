@@ -855,6 +855,20 @@
     // 이 예시 가이드에는 키워드 항목이 있어서 키워드 칸을 채우지 않고 키워드 없이 가요 (전과 같아요)
     ok('글 방향 추천: 꺼져 있으면 카드가 없고, 켜면 결과 칸 맨 위에 생겨 확인 뒤에만 받으며, 처음에는 PromReader 한 줄과 두 줄만·쉬운 말, 잠긴 자리는 가이드대로·[예시]는 노란색',
       off && placed && ready && shown && typed && !!asked && asked.version === '0.1' && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
+    {
+      // 글자표 (2026-12-06): 추천의 제목·미리보기 첫 두 줄·대표 사진을 내 글의 자리와 이어요 (가·나·다). 추천을 받으면 내 글에도 바로 붙어요
+      const want = [...recPlaces(S.res.request, fake)];
+      const inText = all('#manuscript button.n.rec').map(b => b.dataset.rec), inCard = all('#reader-click button.n.rec').map(b => b.dataset.rec);
+      $('reader-more').open = false;
+      q('#manuscript button.n.rec[data-rec="first_lines"]').click();
+      const toCard = $('reader-more').open && document.activeElement === q('#reader-click [data-slot="first_lines"] button.n.rec');
+      q('#reader-click [data-slot="title"] button.n.rec').click();
+      ok('추천의 글자표(가·나·다)가 내 글과 추천 칸 양쪽에 붙고, 누르면 서로의 자리로 초점이 감',
+        want.includes('title') && want.includes('first_lines') && inText.join() === want.join() && inCard.join() === want.join()
+        && $('ms-title').firstElementChild.textContent === '가' && $('ms-body').firstElementChild.textContent === '나'
+        && toCard && document.activeElement === q('#manuscript button.n.rec[data-rec="title"]') && document.activeElement.classList.contains('flash'));
+      $('reader-more').open = true;
+    }
     // 키워드 칸 (2026-12-05): 가이드에 키워드가 없으면 제품 이름을 미리 채우고 한 줄 알려요. 가이드에 키워드가 있으면 채우지 않아요. 지우면 키워드 없이 가요
     {
       const keep = S.reader, conds = S.doc.conditions;
@@ -1082,7 +1096,7 @@
     await settle();
   }
   ok('고칠 곳 메모에 번호가 있으면 원고에도 같은 번호가 붙음',
-    all('#notes .note-card[data-n]').every(c => !!q(`#manuscript sup.n[data-n="${c.dataset.n}"]`)));
+    all('#notes .note-card[data-n]').every(c => !!q(`#manuscript button.n[data-n="${c.dataset.n}"]`)));
   // 2026-12-02 카티 결정: 숫자를 우리가 정한 원칙 점검(키워드 반복 등)은 직접 볼 것이라 빨간 표시를 하지 않아요
   ok('키워드 반복(우리 기준)은 직접 볼 것이고 원고에 빨간 표시가 없음', all('#ms-body mark.m-miss').length === 0
     && !!q('#look [data-key="principle:p3"]') && !q('#notes [data-key="principle:p3"]'));
@@ -1221,7 +1235,7 @@
   {
     const tipN = S.res.result.tips.filter(t => !t.group || t.group === 'guide').length;      // 조언 카드(제목 추천 등)는 조언 묶음에 따로 있어요
     const verdict = () => [$('summary').textContent, all('#notes [data-key]').length,
-      all('#manuscript mark.m-miss').length, all('#manuscript sup.n').length].join('|');
+      all('#manuscript mark.m-miss').length, all('#manuscript button.n').length].join('|');
     const before = verdict();
     const tipCard = q('.card-tips .tip') && q('.card-tips .tip').closest('[data-key]');
     ok('팁은 관련 항목 카드 바로 밑에 작게 붙고, 관련 항목이 없는 팁 묶음은 없음', tipN === 1 && all('.card-tips .tip').length === tipN
@@ -1269,6 +1283,45 @@
   ok('예시 3: 같은 조건을 말하는 가이드 원문 두 곳이 조건 목록에 모두 보임',
     all('#conds-list .cond').filter(li => li.querySelector('.kind').textContent === '링크').length === 1
     && all('#conds-list .cond[data-id="c8"] .quote').length === 2);
+  {
+    // 번호표 (2026-12-06 카티 결정): 글과 카드 양쪽에 같은 번호가 붙고, 누르면 서로의 자리로 가요
+    S.selected = null;
+    render();
+    await settle();
+    const first = fixNotes().find(x => x.n && x.r.draft_spans.length > 1) || fixNotes().find(x => x.n);
+    const n = first ? String(first.n) : '', badges = () => all(`#manuscript button.n[data-n="${n}"]`);
+    const li = q(`#notes [data-n="${n}"]`), fold = li && li.querySelector(':scope > details.card-fold');
+    ok('글 속 번호표는 누를 수 있는 단추이고, 자리가 여럿이면 자리마다 같은 번호가 붙음', !!first && badges().length === first.r.draft_spans.length
+      && badges().every(b => b.tagName === 'BUTTON' && b.type === 'button' && b.textContent === n && !b.hasAttribute('aria-hidden')) && !q('#manuscript sup')
+      && !!fold && !fold.open && $('pick-bar').hidden);
+    badges()[badges().length - 1].click();
+    ok('글의 번호표를 누르면 그 카드가 펼쳐지면서 골라지고, 초점이 카드로 감',
+      await until(() => li.classList.contains('on')) && fold.open && document.activeElement === fold.querySelector('summary') && all('#manuscript mark.on').length > 0);
+    li.querySelector('.pick').click();
+    ok('"글에서 보기"를 누르면 초점이 글의 같은 번호표로 감 (키보드로 오갈 수 있음)', document.activeElement === badges()[0]);
+    // 좁은 화면의 아래 띠: 고른 항목 한 줄, 앞·뒤, 목록으로
+    const total = fixNotes().filter(x => x.n).length, at = fixNotes().filter(x => x.n).findIndex(x => String(x.n) === n);
+    const barText = q('#pick-bar .pick-bar-text').textContent;
+    fold.open = false;
+    $('pick-bar-list').click();
+    ok('아래 띠에 고른 항목과 앞·뒤·목록 단추가 있고, "목록"을 누르면 그 카드로 돌아감', !$('pick-bar').hidden
+      && barText === `고칠 것 ${at + 1} / ${total} · 글에서 ${first.r.draft_spans.length}곳` && all('#pick-bar [data-step]').length === 2
+      && q('#pick-bar [data-step="-1"]').disabled === (at === 0) && fold.open && document.activeElement === fold.querySelector('summary'));
+    // 카드 머리를 눌러 펼치면 "글에서 보기"를 누르지 않아도 글의 자리가 강조돼요
+    $('look-fold') && ($('look-fold').open = true);
+    const other = all('#side details.card-fold').find(d => !d.open && d.querySelector('.pick'));
+    other.querySelector('summary').click();
+    ok('카드 머리를 눌러 펼치면 바로 그 카드가 골라지고 글의 자리가 강조됨', await until(() => other.closest('[data-key]').classList.contains('on'))
+      && !li.classList.contains('on') && all('#manuscript mark.on').length > 0);
+    // 글에 자리가 없는 고칠 것(글 전체)은 펼치면 가이드의 그 문장을 보여 줘요
+    const whole = all('#notes details.card-fold').find(d => !d.querySelector('.pick') && d.querySelector('.guide-quote') && d.querySelector('.num.whole'));
+    if (whole) { whole.open = false; whole.querySelector('summary').click(); }
+    ok('글 전체에 대한 고칠 것은 펼치면 가이드 문장이 보임', !whole || (await until(() => !whole.querySelector('.guide-quote').hidden)
+      && whole.querySelector('[data-guide]').getAttribute('aria-expanded') === 'true'));
+    S.selected = null;
+    render();
+    await settle();
+  }
   await run('sample-4');
   const lost = all('#conds-list .cond').filter(li => li.querySelector('.kind').textContent === '자동 확인 어려움');
   ok('예시 4: 자동으로 확인하기 어려운 부분이 가이드 항목 목록에 안내로 보임', lost.length === 1
