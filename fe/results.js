@@ -409,7 +409,8 @@ function suggestBox(t, onApply, onTitle = null) {
       hint.textContent = '내 글에 맞는 제목을 받고 있어요';
       try {
         const got = await onTitle();
-        if (got && got.title) { text.textContent = got.title; hint.textContent = '추천 제목 (복사해서 쓰세요)'; btn.remove(); }
+        // 제목과 같이 온 note는 직접 볼 것 한 줄이에요 (제목 낱말 반복. 2026-12-06 밤 카티 결정: 반복이 있어도 제목은 그대로 줘요)
+        if (got && got.title) { text.textContent = got.title; hint.textContent = got.note ? `추천 제목 · 직접 볼 것: ${got.note}` : '추천 제목 (복사해서 쓰세요)'; btn.remove(); }
         else { hint.textContent = (got && got.note) || '제목을 받지 못했어요'; btn.disabled = false; }
       } catch (err) { hint.textContent = err.message || '제목을 받지 못했어요'; btn.disabled = false; }
     }, { id: 'title-pick-ask' }) : null;

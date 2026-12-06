@@ -137,6 +137,31 @@ class Click(unittest.TestCase):
         out = run(Fake(answer(more_titles=[plain[0], "시장 백반 맛집, 10분이면 한 상이 나올까요?"])))["click"]["titles"]
         self.assertEqual([out[-1]["text"][m["start"]:m["end"]] for m in out[-1]["marks"]], ["10분"])
 
+    def test_four_titles_are_asked_and_a_vague_question_is_dropped(self):
+        """AI에는 넷을 받아 셋을 보여 줘요. 숫자도 가이드의 낱말(꼭 넣을 키워드·제품 이름 말고)도 없는 질문형은 빼고
+        보통 제목으로 채워요. 보통 제목이 모자라도 쓰지 않고 둘만 보여 줘요 (2026-12-06 밤 카티 결정)."""
+        self.assertIn("추천 제목은 네 개야", prompt.RULE)
+        plain = ["점심시간이 짧은 직장인의 시장 백반 맛집", "반찬이 매일 바뀌는 시장 백반 맛집"]
+        fact, vague = "시장 백반 맛집, 반찬 여섯 가지가 매일 바뀔까요?", "시장 백반 맛집 노을빛백반, 가 보니 어땠을까요?"
+        ctx = reader.Ctx(conds("시장 백반 맛집"), {"guide_text": GUIDE, "product_name": "노을빛백반"})
+        self.assertEqual([checks.vague_question(t, ctx) for t in (fact, vague, plain[0], "시장 백반 맛집, 10분이면 나올까요?")], [False, True, False, False])
+        first = "시장 백반 맛집에서 반찬 여섯 가지 점심"
+        texts = lambda *calls: [t["text"] for t in run(Fake(*calls), product_name="노을빛백반")["click"]["titles"]]
+        self.assertEqual(texts(answer(more_titles=[*plain, fact])), [first, plain[0], fact])                   # 넷을 받으면 보통 둘과 질문형 하나
+        # 두루뭉술한 질문형은 빼고 보통 제목 셋을 보여 줘요. 다시 부르지 않고, 못 넘은 기준으로 적지도 않아요
+        fake = Fake(answer(more_titles=[*plain, vague]))
+        out = run(fake, product_name="노을빛백반")
+        self.assertEqual(([t["text"] for t in out["click"]["titles"]], out["failed"], len(fake.calls)), ([first, *plain], None, 1))
+        # 보통 제목이 모자라도 두루뭉술한 질문형은 쓰지 않아요: 둘만 보여 주고 다시 부르지 않아요
+        short = Fake(answer(more_titles=[plain[0], vague]))
+        self.assertEqual(([t["text"] for t in run(short, product_name="노을빛백반")["click"]["titles"]], len(short.calls)), ([first, plain[0]], 1))
+        # 키워드와 제품 이름의 낱말은 가이드에 있어도 사실로 세지 않아요
+        self.assertTrue(checks.vague_question("시장 백반 맛집 노을빛백반 백반, 어땠을까요?", ctx))
+        self.assertTrue(checks.vague_question("시장 백반 맛집 노을빛백반 한번 볼까요?", ctx))      # "한번"은 숫자가 아니에요
+        # 넷 가운데 하나가 걸려도 셋을 채웠으면 다시 부르지 않아요 (걸린 제목만 빠져요)
+        one = Fake(answer(more_titles=[plain[0], "점심시간이 짧은 직장인의 백반집", fact]))
+        self.assertEqual(([t["text"] for t in run(one, product_name="노을빛백반")["click"]["titles"]], len(one.calls)), ([first, plain[0], fact], 1))
+
     def test_a_picked_or_edited_title_is_checked_again_by_code(self):
         """둘째·셋째를 고르거나 제목을 직접 고치면 제목 쪽만 코드로 다시 봐요 (2026-12-06 밤 카티 결정): 메인 키워드, 막는 말, 가이드의 금지어."""
         doc = conds("시장 백반 맛집")

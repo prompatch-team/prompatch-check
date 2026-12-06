@@ -345,6 +345,14 @@ class TitleApi(ServerCase):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(r.json()["title"], "전포동 카페 하늘계단 창가 자리 넓어서 좋았던 후기")
         self.assertTrue(r.json()["frame"])
+        self.assertNotIn("note", r.json())
+
+    def test_a_title_with_a_repeated_word_still_comes_back_with_a_look_note(self):
+        """반복이 있어도 제목은 그대로 주고 직접 볼 것 한 줄을 실어요 (2026-12-06 밤 카티 결정. 초안 제목과 같은 방식. 전에는 제목을 주지 않았어요)."""
+        title = "전포동 카페 하늘계단 창가 자리 넓은 카페 후기"
+        got = self.ask(title).json()
+        self.assertEqual((got["version"], got["title"]), ("0.2", title))
+        self.assertEqual(got["note"], '제목에 "카페"가 두 번 나와요. 한 번만 쓰고 읽히는 한 문장으로 고쳐 주세요')
 
     def test_bad_titles_are_not_given(self):
         doc = json.loads((ROOT / "contracts" / "conditions.example.json").read_text(encoding="utf-8"))

@@ -700,7 +700,7 @@ async def api_draft(request: Request):
 @app.post("/api/title")
 @quiet
 async def api_title(request: Request):
-    """점검 결과의 "추천 제목 받기" (2026-12-02 밤). 가이드 항목 + 제목 요청(title-request 0.1) → 제목 결과(title-result 0.1).
+    """점검 결과의 "추천 제목 받기" (2026-12-02 밤). 가이드 항목 + 제목 요청(title-request 0.1) → 제목 결과(title-result 0.2).
 
     - 블로거가 누를 때만 불러요. AI는 한 번이에요 (거절하면 작은 모델로 한 번 더). 초안과 같은 IP 한도·하루 한도를 같이 써요.
     - 가이드가 생성형 AI를 막으면 만들지 않아요 (judged_ban. 화면도 단추를 꺼요).

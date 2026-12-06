@@ -383,6 +383,15 @@
       ok('AI 금지 캠페인에서 추천 제목 받기를 누르면 같은 창으로 경고가 먼저 뜨고, "알겠습니다"를 누른 뒤에만 제목을 받음',
         titleWarned && asked === 1 && Draft.banAck() && !$('ban-warn') && box.querySelector('#title-pick-text').textContent === '지어낸 추천 제목');
       box.remove();
+      // 낱말 반복이 있어도 제목은 그대로 보여 주고 "직접 볼 것" 한 줄을 붙여요 (2026-12-06 밤 카티 결정. 전에는 제목을 주지 않았어요)
+      const twice = suggestBox({ kind: 'title_pick', suggest: { field: 'title', text: '○○ 후기' } }, null,
+        async () => ({ title: '지어낸 카페에서 쉰 카페 후기', note: '제목에 "카페"가 두 번 나와요' }));
+      $('main').append(twice);
+      twice.querySelector('#title-pick-ask').click();
+      await until(() => !twice.querySelector('#title-pick-ask'));
+      ok('추천 제목에 낱말 반복이 있어도 제목을 그대로 주고 "직접 볼 것" 한 줄을 붙임', twice.querySelector('#title-pick-text').textContent === '지어낸 카페에서 쉰 카페 후기'
+        && twice.querySelector('#title-pick-hint').textContent === '추천 제목 · 직접 볼 것: 제목에 "카페"가 두 번 나와요');
+      twice.remove();
       Api.draft = realDraft;
       if (kept) S.doc.ai_ban = kept; else delete S.doc.ai_ban;
       Draft.forget();

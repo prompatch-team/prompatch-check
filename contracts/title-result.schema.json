@@ -1,15 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "제목 결과 (연결 ⑤, 0.1)",
-  "description": "서버 → 화면. 코드가 다시 본 제목 하나. 문제가 있으면 title이 null이고 note에 한 줄 (2026-12-02 밤)",
+  "title": "제목 결과 (연결 ⑤, 0.2)",
+  "description": "서버 → 화면. 코드가 다시 본 제목 하나. 문제가 있으면 title이 null이고 note에 한 줄 (2026-12-02 밤). 0.2(2026-12-06 밤): 같은 낱말 반복은 막지 않아요. 제목을 그대로 주고 note에 직접 볼 것 한 줄을 실어요",
   "type": "object",
   "required": ["version", "title", "frame", "model"],
   "additionalProperties": false,
   "properties": {
-    "version": {"const": "0.1"},
-    "title": {"type": ["string", "null"], "maxLength": 200, "description": "추천 제목. 대가 부정·효능 단정·낚시성·반복·정한 말 빠짐·글에 없는 말이 있으면 null"},
+    "version": {"const": "0.2"},
+    "title": {"type": ["string", "null"], "maxLength": 200, "description": "추천 제목. 대가 부정·효능 단정·낚시성·정한 말 빠짐·글에 없는 말이 있으면 null"},
     "frame": {"type": "string", "maxLength": 200, "description": "AI 없이 만든 제목 틀 (점검 결과의 제목 추천 카드와 같아요)"},
     "model": {"type": "string"},
-    "note": {"type": "string", "description": "없어도 돼요. 제목을 주지 못한 까닭 한 줄"}
+    "note": {"type": "string", "description": "없어도 돼요. title이 null이면 제목을 주지 못한 까닭 한 줄, title이 있으면 직접 볼 것 한 줄 (제목 낱말 반복)"}
   }
 }
