@@ -206,7 +206,7 @@ const PromPatchWeb = (() => {
     h('p', { class: 'field-err', id: 'guide-err', role: 'alert', text: fieldError('guide') }),
     VAULT.saveRow(S.campaign));
 
-  // 한 흐름 (2026-12-05 카티 결정: 점검·초안·말투 탭을 없앴어요): 가이드 | 내 글(있으면), 점검하기 줄, "만든 초안 보기", 쌓인 말투 카드(접힘).
+  // 한 흐름 (2026-12-05 카티 결정: 점검·초안·말투 탭을 없앴어요): "만든 초안 보기"(work가 칸 위에 둬요), 가이드 | 내 글, 점검하기 줄, 쌓인 말투 카드(접힘).
   // 경험 메모는 초안 아래에서만 받아요 (2026-12-06)
   function flow(p) {
     return [
@@ -224,7 +224,6 @@ const PromPatchWeb = (() => {
         h('button', { type: 'button', class: 'primary', id: 'check', 'aria-describedby': 'check-help', onclick: choose }, icon('check'), h('span', { text: '점검하기' })),
         h('p', { class: 'hint check-help', id: 'check-help', text: CHECK_HELP }),
         button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' })),
-      p.draftBox,
       p.voice];
   }
 
@@ -237,6 +236,7 @@ const PromPatchWeb = (() => {
       S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
       p.onboard,
       campHead(),
+      p.draftBox,                                    // "만든 초안 보기"는 칸 위에 둬요 (2026-12-06: 캠페인을 다시 열면 바로 보이게)
       flow(p),
       p.ext);                                         // 크롬 확장 설치 창 (왼쪽 메뉴의 카드를 누르면 떠요)
   }

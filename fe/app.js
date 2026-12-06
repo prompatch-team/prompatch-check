@@ -361,7 +361,7 @@ function viewInput() {
     needTag(`${id}-help`, must),
     input, after);
 
-  // 점검하기 아래: "만든 초안 보기", 쌓인 말투 카드(접힘). 웹의 새 틀과 아래의 다이어리 화면이 같은 것을 써요. 경험 메모는 초안 아래에서만 받아요 (2026-12-06).
+  // 칸 위: "만든 초안 보기". 점검하기 아래: 쌓인 말투 카드(접힘). 웹의 새 틀과 아래의 다이어리 화면이 같은 것을 써요. 경험 메모는 초안 아래에서만 받아요 (2026-12-06).
   // 초안은 초안 결과 화면에 있어요 (2026-12-05). 여기는 그 화면으로 가는 단추만 둬요. 가이드를 고쳤으면 그 자리에 "가이드가 바뀌었어요" 한 줄을 둬요
   const draftBox = typeof Draft === 'object' && VAULT && draftReady() && Draft.has()
     ? button('만든 초안 보기', 'quiet', () => show('draft', 'draft-page-title'), { id: 'draft-open' })
@@ -380,6 +380,7 @@ function viewInput() {
     S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
     onboard(),
     campHead(),
+    draftBox,                                          // "만든 초안 보기"는 칸 위에 둬요 (2026-12-06: 캠페인을 다시 열면 바로 보이게)
     h('div', { class: 'desk' },
       sheet('guide', '가이드', true, guide,
         h('p', { class: 'field-err', id: 'guide-err', role: 'alert', text: fieldError('guide') }),
@@ -392,8 +393,7 @@ function viewInput() {
     h('div', { class: 'go' },
       button('점검하기', 'primary', choose, { id: 'check', 'aria-describedby': 'check-help' })),
     h('p', { class: 'hint check-help', id: 'check-help', text: CHECK_HELP }),
-    // "만든 초안 보기", 쌓인 말투 카드는 점검하기 아래에 둬요
-    draftBox,
+    // 쌓인 말투 카드는 점검하기 아래에 둬요
     VOICE && VOICE.view(),
     // 사용 가이드를 가려서 다시 보기 단추도 가려요 (12/5 카티 결정)
     !ONBOARD_HIDDEN && S.onboarded && button('사용 안내 다시 보기', 'link', () => { S.onboarded = false; render(); $('onboard').scrollIntoView(); }, { id: 'onboard-open' }),

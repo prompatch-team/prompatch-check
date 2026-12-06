@@ -131,7 +131,8 @@ body[data-view="input"] main { display: block; }      /* style.css의 다이어�
 .work .dday small { font-size: var(--t-xs); font-weight: 400; color: var(--c-text-2); }
 
 /* 점검하기 줄은 화면 아래에 붙어 있어요 (2026-12-06): 칸이 길어져도 단추가 늘 보여요. 초점이 줄 밑에 가리지 않게 스크롤 여백을 둬요 */
-html { scroll-padding-bottom: 96px; }
+html:has(body[data-view="input"]) { scroll-padding-bottom: 96px; }      /* 입력 화면에서만 (결과 화면의 자리 찾기는 그대로) */
+.work > #draft-open { justify-self: start; }
 .web-go { position: sticky; bottom: var(--s-3); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); margin: 0; padding: var(--s-2) var(--s-4) var(--s-2) var(--s-2); }
 .web-go .primary { min-width: 200px; min-height: 52px; font-size: var(--t-md); }
 .web-go .check-help { flex: 1; min-width: 0; margin: 0; font-size: var(--t-sm); }

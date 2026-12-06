@@ -1618,7 +1618,7 @@ class WebShell(unittest.TestCase):
         self.assertIn("const backButton = () => button('입력으로 돌아가기', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' });", app)
         self.assertIn("onclick: choose }, icon('check')", web)
         self.assertIn("button('점검하기', 'primary', choose, { id: 'check', 'aria-describedby': 'check-help' })", app)          # 확장 패널도 같아요
-        self.assertIn("p.draftBox,\n      p.voice];", web.replace("\r\n", "\n"))     # 점검하기 아래: "만든 초안 보기", 쌓인 말투 카드
+        self.assertIn("      campHead(),\n      p.draftBox,", web.replace("\r\n", "\n"))     # "만든 초안 보기"는 칸 위에 (2026-12-06), 쌓인 말투 카드는 점검하기 아래
         self.assertNotIn("p.memo", web)                                                # 경험 메모는 초안 아래에서만 받아요 (2026-12-06)
 
     def test_one_dialog_helper(self):
