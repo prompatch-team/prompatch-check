@@ -1321,7 +1321,8 @@
     ok('팁은 끄는 설정 없이 늘 보임 (2026-12-04)', !$('opt-tips') && !!q('.card-tips') && verdict() === before);
   }
   $('change-form').click();
-  ok('"바꾸기"를 누르면 형식을 고를 수 있음', !!$('form-pick') && $('form-pick').value === 'general');
+  ok('"바꾸기"를 누르면 접힌 가이드 항목 칸이 펼쳐진 채 형식을 고를 수 있고, 초점이 누른 단추에 남음', !!$('form-pick') && $('form-pick').value === 'general'
+    && $('conds-list').open && $('conds-list').contains($('form-pick')) && $('conds-list').contains($('reread')) && document.activeElement === $('change-form'));
   $('form-pick').value = 'gangnam';
   $('reread').click();
   await settle();

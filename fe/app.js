@@ -1288,7 +1288,13 @@ function viewResult() {
   // 가이드 형식은 가이드의 칸 이름으로 알아봐요. 묻지 않고, 못 알아보면 일반 가이드로 읽어요
   const formLine = [
     h('p', { class: 'form-line', id: 'form-line' }, `${formName} 가이드로 읽었어요 · `,
-      button('바꾸기', 'link', () => { S.picking = !S.picking; render(); }, { id: 'change-form', 'aria-expanded': String(S.picking) })),
+      // 다시 그리면 위에서 펼쳐 둔 카드가 접혀서 자리가 밀려요. 누른 단추를 다시 보이게 하고 초점을 돌려줘요 (2026-12-06)
+      button('바꾸기', 'link', () => {
+        S.picking = !S.picking;
+        render();
+        const btn = document.getElementById('change-form');
+        if (btn) { btn.scrollIntoView({ block: 'center' }); btn.focus(); }
+      }, { id: 'change-form', 'aria-expanded': String(S.picking) })),
     S.picking ? h('div', { class: 'form-pick' }, pickForm,
       button('이 형식으로 다시 읽기', 'quiet', () => {
         S.formPick = pickForm.value;
