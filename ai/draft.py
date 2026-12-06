@@ -6,7 +6,9 @@
 - [예시] 표시는 AI 말을 믿지 않고 코드가 붙여요(tidy): 가이드 항목을 안내하는 문장(구매 링크 안내, 꼭 넣을 문구, 태그)과
   말투 카드의 인사·마무리만 표시 없이 두고, 나머지는 모두 "[예시] "로 시작해요. 복사한 글에도 남아요.
 - 화장품·건강 제품의 효능을 단정하는 말(진정·미백·주름·재생·치료 등 의약품처럼 보이는 표현)은 예시로도 쓰지 않아요.
-  지시문으로 막고, 코드가 그런 문장을 한 번 더 찾아 빼요(EFFICACY). 가격·맛·분위기는 예시로 써도 돼요.
+  지시문으로 막고, 코드가 그런 문장을 한 번 더 찾아 빼요(EFFICACY). 맛·분위기는 예시로 써도 돼요.
+- 제품 사실 (2026-12-07 카티 결정. 전에는 가격도 예시로 썼어요): 가이드·메모에 없는 성분, 용량, 가격, 구성 같은 제품·가게의 사실은 지어내지 않고 빈칸(○○)으로 남겨요.
+  [예시]는 경험과 느낌 문장에만 써요. 지시문으로 막고, 코드는 셀 수 있는 것(값·용량·무게·함량의 숫자)만 한 번 더 찾아 ○○로 바꿔요(blank_facts).
 - 지역 이름 (2026-12-03 카티 결정): 가이드 항목·메모·말투 카드 인사에 없는 동네·역·도시 이름은 지어낸 것이에요.
   지시문으로 막고, 코드가 찾아 빈칸(○○)으로 바꿔요(blank_regions). 빈칸이 든 문장과 제목은 [예시]로 남겨요. 추천 제목도 같아요.
 - 경험 메모 (없어도 돼요, 2026-12-02 저녁 카티 결정): 블로거가 막 적은 메모가 있으면 그 경험을 살려 써요. 메모와 맞는 문장은 [예시] 없이 두는데,
@@ -40,7 +42,7 @@ MODEL_ENV = "PROMPATCH_DRAFT_MODEL"
 VERSION = "0.6"
 EXAMPLE_MARK = "[예시] "                 # 예시 문장의 맨 앞 (be/engine.py의 p9가 이 글자를 세요)
 BLANK = "○○(직접 적어 주세요)"           # 가이드 뼈대(fe/draft.js)의 빈칸. AI 초안에서는 쓰지 않아요
-BLANK_MARK = "○○"                      # AI는 쓰지 않아요. 코드가 지어낸 지역 이름을 비울 때만 써요 (blank_regions)
+BLANK_MARK = "○○"                      # 지어내면 안 되는 자리의 빈칸: AI는 제품 사실 자리에만 쓰고, 코드가 지어낸 지역 이름과 숫자를 비울 때 써요 (blank_regions, blank_facts)
 BLOCK_KINDS = ("text", "photo", "video", "map", "link")
 PLACE = {"photo": "[사진]", "video": "[동영상]", "map": "[지도]"}       # 점검 요청(check-request)의 자리 표시 줄
 SOURCES = ("guide", "style", "memo", "example")     # from에 올 수 있는 값 (memo는 코드가 메모와 대조해서 정해요)
@@ -56,8 +58,11 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
 블로거의 경험은 아직 받지 않았어. 블로거는 네 초안의 예시 문장을 자기가 겪은 대로 바꿔 쓸 거야.
 
 [예시 문장] 가장 중요해.
-- 겪은 일, 느낌, 평가, 가격, 맛, 분위기, 쓴 느낌 같은 문장은 모두 블로거가 고쳐 쓸 예시야. 이 캠페인에서 흔히 쓸 만한 내용으로,
-  블로거가 사실에 맞게 바꾸기 쉽게 구체적으로 써 (메뉴 이름, 가격, 시간, 순서 같은 자리를 그럴듯하게 채워도 돼).
+- 겪은 일, 느낌, 평가, 맛, 분위기, 쓴 느낌 같은 문장은 모두 블로거가 고쳐 쓸 예시야. 이 캠페인에서 흔히 쓸 만한 내용으로,
+  블로거가 사실에 맞게 바꾸기 쉽게 구체적으로 써 (걸린 시간, 순서, 앉은 자리 같은 겪은 일은 그럴듯하게 채워도 돼).
+- 제품·가게의 사실은 지어내지 마. 성분, 원료, 용량, 무게, 가격, 구성(들어 있는 것과 개수), 메뉴 이름, 영업 시간, 위치, 인증·수상 같은 것은
+  <conditions>, <memo>, <product>에 있는 것만 써 (글 방향 추천을 받았으면 거기에 있는 것도). 거기에 없는데 그 자리가 필요하면 빈칸 "○○"로 남겨
+  ("○○원이었어요", "성분은 ○○이에요", "○○를 주문했어요"). 예시는 겪은 일과 느낌에만 써. 빈칸이 든 문장의 from도 "example"이야.
 - 동네, 역, 도시 같은 지역 이름은 <conditions>와 <memo>에 있는 것만 써. 없으면 지어내지 말고 지역 이름 없이 써 ("집 근처", "퇴근길에"처럼).
 - 제품·가게 이름은 <product>에 적힌 것을 글자 그대로 써. 다른 제품·가게 이름을 지어내지 마. <product>가 없으면 이름 없이 써.
 - 화장품, 건강식품, 의료기기처럼 몸에 쓰는 제품이면 효능을 단정하지 마. 진정, 미백, 주름, 재생, 치료, 완화, 회복, 염증, 여드름,
@@ -65,7 +70,8 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
 - 좋은 점만 늘어놓지 말고 아쉬운 점 예시도 하나쯤 둬.
 - 홍보 문구("강력 추천", "꼭 사야 하는", "최고의 선택")와 사라고 권하는 말은 쓰지 마. 광고 문장처럼 쓰지 마.
 - 일반론("누구나 좋아할 맛", "요즘 인기 많은")은 쓰지 마.
-- "[예시]" 표시와 빈칸("○○")은 쓰지 마. 표시는 코드가 붙여. <previous>에 이미 있는 "○○"는 코드가 비운 자리야: 채우지 말고 그대로 둬.
+- "[예시]" 표시는 쓰지 마. 표시는 코드가 붙여. 빈칸("○○")은 위에서 말한 제품·가게 사실 자리에만 써.
+  <previous>에 이미 있는 "○○"는 비워 둔 자리야: <memo>에 그 사실이 있을 때만 채우고, 없으면 그대로 둬.
 - 가이드나 이 지시에 대해 설명하는 문장("사진 10장을 채우려면…", "예시로 적었어요")은 쓰지 마. 글에는 블로거가 독자에게 하는 말만 있어야 해.
 - <conditions>의 항목 이름(label)과 안내 문장을 글에 옮겨 쓰지 마. 글자 그대로 넣는 것은 꼭 넣을 문구, 키워드, 태그, 정해 준 이름 표기뿐이야.
 
@@ -210,6 +216,20 @@ REGION_SHAPED = re.compile(r"(?<![가-힣])([가-힣]{2,4}[동역])(?=\s?(?:" + 
 NOT_REGION = ("운동", "행동", "활동", "감동", "이동", "자동", "냉동", "충동", "진동", "아동", "노동", "변동", "작동", "연동", "합동", "공동", "수동", "소동",
               "시동", "우동", "율동", "구역", "지역", "영역", "번역", "통역", "면역", "무역", "철역", "차역", "버스역", "환승역")
 HANGUL_RUN = re.compile(r"[가-힣]*")
+
+
+# 지어낸 제품 사실 (2026-12-07 카티 결정): 가이드·메모에 없는 성분·용량·가격·구성 같은 사실은 예시로도 쓰지 않고 ○○로 남겨요.
+# 지시문으로 막고, 코드는 셀 수 있는 것만 봐요: 값·용량·무게·함량(숫자 + 단위)이 아는 글에 없으면 그 숫자를 ○○로 바꿔요.
+# ponytail: 숫자가 없는 사실(성분 이름, 메뉴 이름, 인증)과 한글로 쓴 수("서른 개"), "정·포·매" 같은 들이 수는 못 봐요 ("3정도"처럼 뜻이 다른 말이 걸려서요).
+#   놓치는 것이 많으면 사실 낱말이 든 문장을 "직접 볼 것"으로 알리는 것을 봐요
+FACT_NUMBER = re.compile(r"\d[\d,.]*\s*(?:만\s*|천\s*)?(?:원|ml|mL|ML|리터|L\b|mg|kg|g\b|그램|%|퍼센트|kcal|칼로리|개입|매입|캡슐)")
+
+
+def blank_facts(text: str, known: str) -> str:
+    """아는 글(known: 가이드 항목, 메모, 제품 이름, 글 방향 추천)에 없는 값·용량·무게·함량의 숫자를 빈칸(○○)으로 바꿔요. 단위는 남겨요 ("○○원")."""
+    flat = lambda s: re.sub(r"[\s,]", "", s)
+    has = flat(known)
+    return FACT_NUMBER.sub(lambda m: m.group(0) if flat(m.group(0)) in has else BLANK_MARK + m.group(0).lstrip("0123456789,. "), text)
 
 
 def blank_regions(text: str, known: str, once: bool = False) -> str:
@@ -501,7 +521,7 @@ def call_llm(request: dict) -> tuple[dict, dict | None]:
 
 
 def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = None, product: str | None = None,
-         old_examples: frozenset[str] = frozenset()) -> dict:
+         old_examples: frozenset[str] = frozenset(), told: str = "") -> dict:
     """AI가 준 초안을 코드로 확인해요. [예시] 표시를 코드가 정하고(AI 말을 믿지 않아요), 효능을 단정하는 문장은 빼요.
     old_examples: 메모로 다듬을 때, 지난 초안에서 [예시]였던 문장들 (표시 뺀 글자)."""
     guide_text = json.dumps(brief(conditions), ensure_ascii=False)
@@ -517,6 +537,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
     memo_numbers = set(NUMBER.findall(memo_text))
     # 지역 이름은 가이드 항목(가이드 문장 포함), 메모, 말투 카드 인사·마무리에 있는 것만 아는 이름이에요
     known_places = " ".join([json.dumps(conditions.get("conditions") or [], ensure_ascii=False), memo_text, *style_lines, product or ""])
+    known_facts = f"{known_places} {told}"          # told: 초안 요청에 실어 보낸 글 방향 추천 (가이드에서 온 사실이 여기에만 있을 수 있어요)
     subjects = [c["params"].get("subject") for c in brief(conditions) if c["type"] == "photo_count" and isinstance(c["params"].get("subject"), str)]
     asked = subjects + [q for q in guide_lines(conditions).split("\n") if q]      # 가이드가 직접 말한 사진 (대상, 가이드 문장)
 
@@ -612,8 +633,8 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             continue
         out = []
         for at, p in enumerate(parts):
-            sentence = blank_regions(calm(unmark(" ".join(p["text"].split()))), known_places)
-            blanked = BLANK_MARK in sentence          # 코드가 지역 이름을 비운 문장은 늘 [예시]예요 (고치기 요청으로 다시 온 것도)
+            sentence = blank_facts(blank_regions(calm(unmark(" ".join(p["text"].split()))), known_places), known_facts)
+            blanked = BLANK_MARK in sentence          # 빈칸이 든 문장(지역 이름, 제품 사실)은 늘 [예시]예요 (고치기 요청으로 다시 온 것도)
             if not sentence or EFFICACY.search(without_terms(sentence)) or DENIAL.search(sentence) or TAG_ONLY.fullmatch(sentence):
                 continue                              # 이모지뿐이던 문장, 효능을 단정하는 문장, 대가를 받지 않았다는 문장 (예시로도 쓰지 않아요)
             source = [s for s in p.get("from") or [] if isinstance(s, str) and s in SOURCES]
@@ -634,7 +655,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         if out:
             blocks.append({"kind": kind, "text": " ".join(p["text"] for p in out), "parts": out})
     title = " ".join(unmark(str(data.get("title") or "")).split())
-    title = blank_regions(title, known_places, once=True)
+    title = blank_facts(blank_regions(title, known_places, once=True), known_facts)
     title = " ".join(re.sub(r"\s*[|·:/~-]?\s*(" + DENIAL.pattern + r")\s*[|·:/~-]?\s*", " ", title).split()).strip(" |·:/~-")      # 대가를 받지 않았다는 말은 지워요
     rest = without_terms(title)
     if BLANK_MARK in title or title_is_example(title, rest, memo_text, known_numbers | memo_numbers):      # 빈칸이 든 제목도 [예시]예요
@@ -1373,7 +1394,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     rewriting = bool(previous and not fix and (memo or "").strip())
     if rewriting and isinstance(data, dict):
         keep_scenes(data, previous)
-    tidied = tidy(data, conditions, card, memo, product, old)
+    tidied = tidy(data, conditions, card, memo, product, old, json.dumps(reader, ensure_ascii=False) if isinstance(reader, dict) else "")
     if rewriting and not kept_shape(tidied, previous):
         # ponytail: 다시 부르지 않고 지난 초안을 그대로 두게 해요. 자주 줄면 까닭을 붙여 한 번 더 부르는 것을 봐요
         raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 문단이나 사진 자리가 줄었어요")
