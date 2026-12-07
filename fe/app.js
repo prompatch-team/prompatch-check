@@ -983,7 +983,9 @@ function aiReader(held = false) {
   const base = () => { const w = sentWords() || readerKeywords(); return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) }; };
   return { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, base),
     state: () => (S.readerRun && S.readerRun.guide === guide ? S.readerRun : null), named: () => !!productNow().trim(),
-    places: () => (S.view === 'result' ? recsNow() : null), names: () => Api.readerNames(), open: held };
+    places: () => (S.view === 'result' ? recsNow() : null), names: () => Api.readerNames(), open: held,
+    // 점검 결과의 추천 제목을 고르거나 고치면 초안의 제목 칸과 같은 길로 그 제목만 코드로 다시 봐요 (2026-12-07 카티 결정. AI로 가지 않아요)
+    checkTitle: title => draftTools().checkTitle(title) };
 }
 // 단계별 확인 시험 (2026-12-05): 시험 기간 이용 열쇠가 있을 때만. 참가 열쇠는 처음 한 번 동의를 묻고, 동의해야 단추가 생겨요.
 // 관리자 열쇠(팀원)는 묻지 않고 단추가 생기고, 다시 만들기 횟수 제한이 없고 기록도 남지 않아요 (서버가 정해요).
