@@ -75,6 +75,7 @@ const PromPatchVoice = (() => {
   function redraw() {
     const old = typeof document === 'object' && document.getElementById('voice');
     if (old) { const open = old.open; const fresh = view(); fresh.open = open; old.replaceWith(fresh); }
+    if (typeof topButtons === 'function') topButtons();          // 머리의 "말투 카드 N장"도 맞춰요 (app.js. 2026-12-07)
   }
   // 저장소에서 읽어요. 전에 만든 카드(pp.style)만 있으면 그것을 첫 장으로 둬요
   async function load() {

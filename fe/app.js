@@ -1,6 +1,7 @@
-// 화면. 처음에는 "가이드"(꼭), "내 글"(있으면) 두 칸과 "점검하기" 하나만 보여요 (2026-12-05: 점검·초안·말투 탭을 하나로 합쳤어요).
-// 화면은 입력 → 결과 둘이에요. 할 일("가이드 지켰는지 점검하기"는 내 글이 있을 때만, "초안 만들기")은 입력 화면 위에 뜨는 창에서 골라요
-// (2026-12-06 카티 결정. 전에는 고르는 화면이 따로 있었어요). 고른 뒤의 확인도 같은 모양의 창으로 하나씩 물어요.
+// 화면. 처음에는 "가이드"(꼭), "내 글"(있으면) 두 칸이 보여요 (2026-12-05: 점검·초안·말투 탭을 하나로 합쳤어요).
+// 화면은 입력 → 결과 둘이에요. 할 일("가이드 지켰는지 점검하기"는 내 글이 있을 때만, "초안 만들기")은 화면 아래 막대의 두 단추로 골라요
+// (2026-12-07 카티 결정. 12/6에는 입력 화면 위에 뜨는 창에서 골랐어요). 고른 뒤의 확인은 가운데 창으로 하나씩 물어요.
+// 화면마다 할 일 단추는 아래 막대에, 결과의 묶음은 칩에 있어요 (칩을 누르면 그 묶음만 보여요. results.js의 groupChips).
 // 결과 화면에는 "입력으로 돌아가기"가 있고, 적은 가이드와 글은 그대로예요.
 // 점검 결과는 원고 위에 빨간 표시와 여백 메모를 단 "교정지"로 보여 줘요.
 //
@@ -128,7 +129,7 @@ function dueNow() {
 }
 // 첫 사용 안내 (처음 온 사람에게 한 번). "알겠어요"를 누르면 이 기기 안(store.js)에 기억해요. 차례가 있는 일이라 번호를 붙여요
 const ONBOARD_KEY = 'pp.onboarded';
-const SHELF_KEY = 'pp.shelfOpen';                 // 웹: 가운데 보관함 목록 칸을 열어 뒀는지 (화면 설정 하나. 2026-12-02)
+const SHELF_KEY = 'pp.shelfOpen';                 // 웹: 보관함 목록 칸을 열어 뒀는지 (화면 설정 하나. 2026-12-02)
 const ACCESS_KEY = 'pp.accessKey', TESTER_OK_KEY = 'pp.testerOk';    // 시험 기간 이용 열쇠와 단계별 확인 시험 동의 (2026-12-05)
 const AI_NOTICE_KEY = 'pp.aiNotice';            // 생성형 AI로 초안을 만든다는 안내를 본 적이 있는지 (AI 기본법 사전 안내. 참·거짓 하나만)
 const PHOTO_NOTICE_KEY = 'pp.photoNotice';      // 사진 확인 안내를 본 적이 있는지 (확장에서만. 이미 안내를 닫은 사람에게도 한 번 다시 보여 줘요)
@@ -172,6 +173,58 @@ function getExtension() {
   return box;
 }
 
+// 캠페인 보관함 칸: 머리의 "보관함 N개"로 펴고 접어요 (2026-12-07 카티 결정: 왼쪽 메뉴와 휴대폰의 접기 단추 대신).
+// 넓은 화면은 펴 둔 것을 이 브라우저에 기억하고, 좁은 화면과 확장 패널은 접힌 채로 시작해 기억하지 않아요 (2026-12-02 결정 그대로).
+// 접어도 화면에는 있어요 (hidden): 캠페인을 고른 표시와 찾는 말이 그대로예요
+const NARROW = '(max-width: 860px)';
+const STACKED = '(max-width: 1080px)';      // 결과 칸이 내 글 위로 올라가는 폭 (style.css의 .proof와 같은 값)
+let shelfOpen = !matchMedia(NARROW).matches;
+const shelfBox = (picked = S.campaign) => {
+  if (!VAULT) return null;
+  const box = WEBUI ? WEBUI.shelfView() : VAULT.view(picked);
+  box.hidden = !shelfOpen;
+  return box;
+};
+function toggleShelf() {
+  const away = S.view !== 'input';                    // 결과·초안 화면에서 누르면 입력 화면으로 가서 펴요
+  shelfOpen = away ? true : !shelfOpen;
+  if (!away && !matchMedia(NARROW).matches && typeof Store === 'object') Store.set({ [SHELF_KEY]: shelfOpen }).catch(() => {});
+  if (away) show('input');
+  else {                                              // 눌러도 화면이 제자리에 있어요 (다시 그리면 맨 위로 가서)
+    const y = window.scrollY;
+    render();
+    window.scrollTo(0, y);
+  }
+  const box = $('vault');
+  if (shelfOpen && box) box.scrollIntoView({ block: 'nearest' });
+  if ($('side-vault')) $('side-vault').focus({ preventScroll: true });
+}
+// 머리의 단추 (2026-12-07 카티 결정: 위쪽 탭과 왼쪽 메뉴를 없앴어요): 보관함 N개 · 내 말투 카드 N장 · 크롬 확장 프로그램(웹에서만. 예시 모드에는 받을 확장이 없어요).
+// 좁은 화면에서는 짧은 이름만 보여요 (style.css의 .long). 열쇠 창이 떠 있을 때는 비워요
+function topButtons() {
+  const nav = $('tabs');
+  if (!nav) return;
+  const openVoice = () => {
+    if (S.view !== 'input') show('input');
+    const box = $('voice');
+    if (!box) return;
+    box.open = true;
+    box.scrollIntoView({ block: 'center' });
+    box.querySelector('summary').focus({ preventScroll: true });
+  };
+  const long = text => h('span', { class: 'long', text });
+  const cards = VOICE ? VOICE.list().length : 0;
+  nav.replaceChildren(...tidy(S.locked ? [] : [
+    VAULT ? h('button', { type: 'button', class: 'top-btn', id: 'side-vault', 'aria-expanded': String(S.view === 'input' && shelfOpen), 'aria-controls': 'vault', onclick: toggleShelf },
+      `보관함 ${VAULT.all().length}개`) : null,
+    VOICE ? h('button', { type: 'button', class: 'top-btn', id: 'top-voice', onclick: openVoice }, long('내 '), '말투', long(' 카드'), cards ? ` ${cards}장` : null) : null,
+    SOURCE || Api.mock ? null : h('button', { type: 'button', class: 'top-btn', id: 'side-ext', 'aria-haspopup': 'dialog', onclick: () => {
+      if (S.view !== 'input') show('input');
+      const box = $('get-ext');
+      if (box) box.showModal();
+    } }, long('크롬 '), '확장', long(' 프로그램')),
+    WEBUI && !ONBOARD_HIDDEN ? h('button', { type: 'button', class: 'top-btn', id: 'onboard-open', onclick: WEBUI.openGuide }, '사용 가이드') : null]));
+}
 // 고른 캠페인의 머리: 이름, 마감일과 주요 항목, 큰 D-day (다이어리 화면). 고른 캠페인이 없으면 없어요
 function campHead() {
   const c = VAULT && S.campaign && VAULT.get(S.campaign);
@@ -197,7 +250,7 @@ function openSaved(c, toDraft) {
   // 만든 초안이 있는 캠페인은 마지막에 보던 초안 화면으로 바로 열어요 (2026-12-06 카티 결정). 그 화면 맨 위의 "입력으로 돌아가기"로 처음 화면에 가요.
   // 보관함에서 눌러 열 때만이에요 (toDraft). 가이드를 읽어 보관함에 넣는 길(VAULT.save)은 하던 일이 있어서 처음 화면 그대로예요
   if (toDraft && typeof Draft === 'object' && Draft.has()) show('draft', 'draft-page-title');
-  else show('input', 'check');
+  else show('input', 'choose-check');
 }
 // 지운 캠페인이 지금 올려 둔 것이면 처음 화면을 비워요
 function forgetSaved(id) {
@@ -207,17 +260,28 @@ function forgetSaved(id) {
   show('input', 'page-title');
 }
 
+// 아래 막대의 높이를 재서 CSS에 알려요 (--bar-h): 따라오는 결과 칸의 높이와, 자리로 갈 때 멈추는 여백이 이 값을 써요. 막대가 없으면 0이에요
+const barSize = typeof ResizeObserver === 'function' ? new ResizeObserver(list => {
+  document.documentElement.style.setProperty('--bar-h', `${Math.ceil(list[list.length - 1].target.offsetHeight)}px`);
+}) : null;
+function watchBar() {
+  const bar = document.querySelector('#main .bar');
+  if (barSize) barSize.disconnect();
+  document.documentElement.style.setProperty('--bar-h', `${bar ? bar.offsetHeight : 0}px`);
+  if (bar && barSize) barSize.observe(bar);
+}
 function render() {
   const mode = $('mode');
   mode.hidden = !Api.mock;
   mode.textContent = '예시 모드: 지어낸 예시로만 해 볼 수 있어요';
-  if (WEBUI) WEBUI.tabs();
+  topButtons();
   const view = { input: viewInput, busy: viewBusy, result: viewResult, draft: viewDraft }[S.view];
   // 늦게 온 응답(열쇠 확인, 보관함 읽기)으로 다시 그려도 초점을 잃지 않게, 같은 id의 새 칸으로 돌려줘요
   const had = document.activeElement && $('main').contains(document.activeElement) ? document.activeElement.id : '';
   $('main').replaceChildren(...tidy(view()));
   if (had && document.activeElement === document.body && $(had)) $(had).focus({ preventScroll: true });
   document.body.dataset.view = S.view;
+  watchBar();
   if (S.locked && !$('key-gate')) askKey();
 }
 
@@ -317,7 +381,32 @@ function fieldError(id) {
   return S.error && S.error.where === id ? S.error.text : '';
 }
 
-const CHECK_HELP = '누르면 점검과 초안 만들기 중에 골라요.';
+// 입력 화면 아래 막대의 두 단추 (2026-12-07 카티 결정. 12/6에는 "점검하기"를 누르면 "무엇을 할까요?" 창이 떴어요).
+// 웹: 내 글이 없으면 점검 단추는 꺼지고 까닭을 한 줄 보여 줘요 (초점은 받아요. 확인 창이 닫히면 이 단추로 돌아와요).
+// 확장: 누를 때만 글을 읽어서 미리 끌 수 없어요. 누른 뒤 못 읽으면 단추 아래에 까닭을 적어요
+const NO_POST = '내 글이 없어서 점검은 할 수 없어요. 글을 넣으면 켜져요.';
+const CHECK_WHY = '내 글이 가이드 항목을 지켰는지 봐요.', DRAFT_WHY = '가이드에 맞춘 초안을 AI로 만들어요.';
+const checkOff = () => (SOURCE ? S.chooseWhy || '' : S.draft.trim() ? '' : NO_POST);
+// 내 글 칸을 고칠 때마다 점검 단추와 까닭 줄을 맞춰요 (화면을 다시 그리지 않아요)
+function syncChoose() {
+  const btn = $('choose-check'), line = $('choose-check-why');
+  if (!btn || !line) return;
+  const why = checkOff();
+  if (why && !SOURCE) btn.setAttribute('aria-disabled', 'true'); else btn.removeAttribute('aria-disabled');
+  line.textContent = why || CHECK_WHY;
+  line.classList.toggle('why-on', !!why);
+}
+function chooseBar(...more) {
+  const why = checkOff();
+  const one = (id, label, cls, what, help, off = false) => h('div', { class: 'choose-one' },
+    h('button', { type: 'button', class: cls, id, 'aria-describedby': `${id}-why`, 'aria-disabled': off ? 'true' : null, onclick: () => choose(what) }, label),
+    h('p', { class: `hint choose-why${help === why ? ' why-on' : ''}`, id: `${id}-why`, 'aria-live': 'polite', text: help }));
+  // 좁은 화면에서는 "점검하기"만 보여요 (style.css의 .long)
+  return h('div', { class: 'bar choose-bar', id: 'choose-bar' },
+    one('choose-check', [h('span', { class: 'long', text: '가이드 지켰는지 ' }), '점검하기'], 'primary', 'check', why || CHECK_WHY, !!why && !SOURCE),
+    one('choose-draft', '초안 만들기', 'quiet', 'draft', DRAFT_WHY),
+    more);
+}
 function viewInput() {
   const guide = h('textarea', { id: 'guide', class: 'paper-input', spellcheck: 'false', 'aria-describedby': 'guide-err',
     'aria-invalid': fieldError('guide') ? 'true' : null,
@@ -326,7 +415,7 @@ function viewInput() {
   guide.addEventListener('input', () => {              // 새 가이드는 형식을 다시 알아봐요. 보관함에서 고른 가이드를 고치면 새 캠페인이에요
     S.guide = guide.value;
     S.formPick = null;
-    if (S.campaign) { S.campaign = null; $('vault').replaceWith(WEBUI ? WEBUI.shelfView() : VAULT.view(null)); $('vault-picked').replaceWith(VAULT.saveRow(null)); }
+    if (S.campaign) { S.campaign = null; $('vault').replaceWith(shelfBox(null)); $('vault-picked').replaceWith(VAULT.saveRow(null)); }
     if ($('draft-open') && !draftReady()) { S.draftStale = true; $('draft-open').replaceWith(staleLine()); }
   });
 
@@ -346,8 +435,9 @@ function viewInput() {
     draft.value = S.draft;                               // 읽은 본문 글자만 칸에 보여 줘요
     draftErr.textContent = '';
     read.textContent = readLine();
+    syncChoose();
   });
-  draft.addEventListener('input', () => { S.draft = draft.value; read.textContent = readLine(); });
+  draft.addEventListener('input', () => { S.draft = draft.value; read.textContent = readLine(); syncChoose(); });
   // 제목 한 줄 (필수 아님). 글쓰기 화면 복사에는 제목이 오지 않아서 따로 받아요. 결과 화면의 "블로그 글 제목"과 같은 값이에요
   const title = h('input', { type: 'text', id: 'post-title', class: 'title-input', autocomplete: 'off', 'aria-describedby': 'post-title-help',
     placeholder: '블로그 글 제목 (없어도 돼요)' });
@@ -367,10 +457,8 @@ function viewInput() {
     ? button('만든 초안 보기', 'quiet', () => show('draft', 'draft-page-title'), { id: 'draft-open' })
     : (S.draftStale && S.guide.trim() ? staleLine() : null);
   // 웹: 새 틀이 자리를 잡아요 (같은 칸과 조각을 넘겨요). 아래는 확장 패널의 화면이에요
-  // 보관함 칸을 열고 닫으면 이 브라우저에 기억해요 (저장이 안 되면 기억하지 않고, 다음에는 열린 채로 시작해요)
-  const keepShelf = open => { if (typeof Store === 'object') Store.set({ [SHELF_KEY]: open }).catch(() => {}); };
-  if (WEBUI) return WEBUI.input({ guide, draft, read, draftErr, title, onboard: onboard(), voice: VOICE && VOICE.view(), draftBox,
-    ext: getExtension(), keepShelf });
+  if (WEBUI) return [WEBUI.input({ guide, draft, read, draftErr, title, onboard: onboard(), voice: VOICE && VOICE.view(), draftBox,
+    ext: getExtension(), shelf: shelfBox() }), chooseBar(WEBUI.clearButton())];
 
   // 다이어리 화면: 왼쪽은 캠페인 인덱스 탭(보관함), 오른쪽은 종이 한 장 (2026-11-29 시안 나)
   const page = [
@@ -387,19 +475,16 @@ function viewInput() {
         VAULT && VAULT.saveRow(S.campaign)),
       SOURCE ? h('section', { class: 'sheet input-sheet', 'aria-labelledby': 'draft-label' },
         h('p', { class: 'sheet-label', id: 'draft-label', text: '내 글' }),
-        h('p', { class: 'sheet-help', id: 'draft-help', text: '"점검하기"를 누르면 지금 쓰는 글을 읽어요. 누를 때만 읽고, 저장하지 않아요.' }), draftErr)
+        h('p', { class: 'sheet-help', id: 'draft-help', text: '"점검하기"나 "초안 만들기"를 누르면 지금 쓰는 글을 읽어요. 누를 때만 읽고, 저장하지 않아요.' }), draftErr)
         : sheet('draft', '내 글', [titleField, draft], read, draftErr)),
-    // 누르면 할 일을 고르는 창이 떠요
-    h('div', { class: 'go' },
-      button('점검하기', 'primary', choose, { id: 'check', 'aria-describedby': 'check-help' })),
-    h('p', { class: 'hint check-help', id: 'check-help', text: CHECK_HELP }),
-    // 쌓인 말투 카드는 점검하기 아래에 둬요
+    // 쌓인 말투 카드는 칸 아래에 둬요
     VOICE && VOICE.view(),
     // 사용 가이드를 가려서 다시 보기 단추도 가려요 (12/5 카티 결정)
     !ONBOARD_HIDDEN && S.onboarded && button('사용 안내 다시 보기', 'link', () => { S.onboarded = false; render(); $('onboard').scrollIntoView(); }, { id: 'onboard-open' }),
     getExtension(),
   ];
-  return VAULT ? [VAULT.view(S.campaign), h('div', { class: 'page', id: 'page' }, page)] : page;
+  // 두 단추는 종이 밖, 화면 아래에 붙어 있어요 (2026-12-07)
+  return VAULT ? [shelfBox(), h('div', { class: 'page', id: 'page' }, page), chooseBar()] : [page, chooseBar()];
 }
 
 // ── 점검 중 ──────────────────────────────────────────────────────────────
@@ -423,6 +508,7 @@ function draftRequest() {
 
 async function start() {
   S.error = null;
+  GROUP.result = 'fix';                               // 새로 점검하면 고칠 것부터 보여요
   const guide = S.guide.replace(/\r\n?/g, '\n');
   if (!guide.trim()) return fail('가이드를 붙여 넣어 주세요.', 'guide');
   if (guide.length > MAX_GUIDE) return fail(`가이드가 너무 길어요. ${MAX_GUIDE.toLocaleString()}자까지 점검할 수 있어요.`, 'guide');
@@ -458,7 +544,7 @@ async function start() {
   readRest({ t0, first: Math.round(performance.now() - t0) });   // 2단계: 가이드의 나머지는 AI가 읽고, 오면 이어 붙여요
 }
 
-// 확장: 누른 지금, 편집 중인 글을 읽어요 (제목·아래 태그도 함께). "점검하기"와 결과의 "다시 확인"을 누를 때만 불러요.
+// 확장: 누른 지금, 편집 중인 글을 읽어요 (제목·아래 태그도 함께). 아래 막대의 두 단추와 결과의 "다시 확인"을 누를 때만 불러요.
 // 못 읽으면 까닭을 돌려주고, 지난번에 읽은 글은 비워요 (지금 쓰는 글만 써요)
 async function readPost() {
   const got = await SOURCE();
@@ -473,20 +559,35 @@ async function readPost() {
   return '';
 }
 
-// "점검하기": 입력 화면 위에 할 일을 고르는 창이 떠요 (2026-12-06 카티 결정. 전에는 화면을 옮겼어요). 가이드는 꼭 있어야 하고, 내 글이 없으면 점검은 꺼지고 까닭을 한 줄 보여 줘요.
-// 확장에서는 창을 띄우기 전에, 누른 그때 편집 중인 글을 읽어요. 창을 취소하면 아무것도 하지 않고 "점검하기"로 초점이 돌아와요.
-// 고른 뒤의 확인은 창으로 하나씩 물어요: 점검은 세부 항목 점검 동의, 초안은 제품 이름 → 금지 경고 또는 가이드 확인 → 생성형 AI 안내(처음 한 번)
-async function choose() {
+// 아래 막대의 두 단추 (2026-12-07 카티 결정: 고르는 창을 없앴어요). 가이드는 꼭 있어야 해요.
+// 확장에서는 어느 단추든 누른 그때 편집 중인 글을 읽어요 (초안을 고르면 그 글로 말투 카드만 쌓아요. 못 읽어도 초안은 만들어요).
+// 누른 뒤의 확인은 창으로 하나씩 물어요: 점검은 세부 항목 점검 동의, 초안은 제품 이름 → 금지 경고 또는 가이드 확인 → 생성형 AI 안내(처음 한 번)
+async function choose(what) {
   S.error = null;
   if (!S.guide.trim()) return fail('가이드를 붙여 넣어 주세요.', 'guide');
   if (S.guide.replace(/\r\n?/g, '\n').length > MAX_GUIDE) return fail(`가이드가 너무 길어요. ${MAX_GUIDE.toLocaleString()}자까지 점검할 수 있어요.`, 'guide');
-  S.chooseWhy = SOURCE ? await readPost() : S.draft.trim() ? '' : '내 글이 없어서 점검은 할 수 없어요. 글을 넣으면 켜져요.';
-  const why = S.chooseWhy;
-  const picked = await modal({ id: 'choose', title: '무엇을 할까요?', opener: 'check', cancelId: 'choose-cancel', choices: [
-    { id: 'choose-check', label: '가이드 지켰는지 점검하기', off: !!why, why: why || '내 글이 가이드 항목을 지켰는지 봐요.' },
-    { id: 'choose-draft', label: '초안 만들기', why: '가이드에 맞춘 초안을 AI로 만들어요.' }] });
-  if (picked === 'choose-check') return askCheck();
-  if (picked === 'choose-draft') return makeDraft();
+  S.chooseWhy = SOURCE ? await readPost() : S.draft.trim() ? '' : NO_POST;
+  if (what === 'draft') {
+    if (SOURCE) S.chooseWhy = '';                       // 초안은 내 글이 없어도 만들어요. 점검 단추 아래에 까닭을 남기지 않아요
+    syncChoose();
+    return makeDraft();
+  }
+  syncChoose();
+  if (S.chooseWhy) return $('choose-check') && $('choose-check').focus();      // 까닭은 단추 아래 한 줄에 있어요
+  return askCheck();
+}
+// 점검 결과·초안 결과 화면 맨 위의 한 줄 (2026-12-07): 입력으로 돌아가기 | 캠페인 이름 | D-day | 마감일과 캘린더. more는 그 화면의 제목 같은 것이에요.
+// 마감일은 읽었을 때만 보여요. 일정 제목에는 캠페인 이름과 "리뷰 마감"만 들어가요
+function campLine(...more) {
+  const due = S.readGuide ? dueNow() : null, dday = due && Calendar.dday(due.day);
+  const saved = VAULT && S.campaign && VAULT.get(S.campaign);
+  const name = saved ? saved.name : (due ? due.name : (typeof Calendar === 'object' && S.readGuide ? Calendar.nameOf(S.readGuide) : ''));
+  return h('div', { class: 'result-head camp-line' },
+    backButton(),
+    name ? h('p', { class: 'camp-name', id: 'camp-name', text: name }) : null,
+    dday ? h('p', { class: 'dday', id: 'dday' }, h('small', { text: '리뷰 마감까지' }), ' ', dday) : null,
+    more,
+    due && h('p', { class: 'form-line', id: 'due-line' }, `리뷰 마감 ${Calendar.say(due.day)} · `, Calendar.buttons(due.name, due.day)));
 }
 // 점검 결과·초안 결과 화면 맨 위: 처음 화면으로 돌아가요. 적은 가이드와 글은 그대로예요. 브라우저 뒤로 가기는 쓰지 않아요 (자체 시험이 주소의 #을 써서요)
 const backButton = () => button('입력으로 돌아가기', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' });
@@ -502,7 +603,7 @@ async function askCheck() {
     // 확장에서는 사진 확인도 이 체크를 따라가요 (새 스위치·새 동의 없이). 그래서 사진도 간다고 여기에 적어요
     const help = PHOTOS ? '켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요. 사진 속 협찬 표시도 함께 확인해요. 결과는 참고용이에요.'
       : '세기 어려운 항목을 AI로 확인해요. 켜면 내 글이 AI 서비스(Anthropic)로 전송돼요. 결과는 참고용이에요.';
-    const ok = await modal({ id: 'ask-ai', title: '점검하기 전에 골라 주세요', opener: 'check', cancelId: 'check-cancel',
+    const ok = await modal({ id: 'ask-ai', title: '점검하기 전에 골라 주세요', opener: 'choose-check', cancelId: 'check-cancel',
       body: [h('label', { class: 'opt use-ai', for: 'use-ai' }, useAi, h('span', {},
         h('strong', { text: WEBUI ? '세부 항목까지 함께 점검하기' : '세기 어려운 항목도 AI로 확인하기' }), h('br'), help)),
         // 글 방향 추천은 위의 체크와 상관없이 자동으로 받아요. 무엇이 AI로 가는지 여기서 먼저 알려요 (2026-12-06 밤)
@@ -573,21 +674,24 @@ async function makeDraft() {
   await Draft.make(VOICE && VOICE.get(), draftTools());
 }
 // 초안 결과 화면 (2026-12-05 카티 결정): 왼쪽은 초안, 오른쪽은 글 방향 추천과 그 초안을 점검한 결과예요 (점검 결과 화면과 같은 짜임).
-// 좁은 화면에서는 초안이 위, 결과가 아래이고 맨 위에 "결과로 바로 가기"가 있어요. 초안 점검은 초안 응답에 이미 들어 있어서 서버를 더 부르지 않아요
+// 좁은 화면에서는 남은 일 칩 → 초안 → 고른 묶음 차례예요 (2026-12-07 카티 결정, 안 2 그림. 전에는 맨 위에 "결과로 바로 가기"가 있었어요): 칩을 누르면 초안 아래의 그 묶음으로 가요.
+// 초안 점검은 초안 응답에 이미 들어 있어서 서버를 더 부르지 않아요
 function viewDraft() {
   const tools = draftTools();
   const reader = aiReader(true);
+  const box = Draft.view(S.doc, VOICE && VOICE.get(), tools);
+  // 오른쪽 칸 (2026-12-07 카티 결정): 남은 일 칩(고칠 것 · 바꿀 곳 · 사진 자리 · 직접 볼 것 · 추천)과 고른 묶음 하나예요. 글 방향 추천과 검색 조언은 "추천"에 있어요
+  const side = h('aside', { class: 'margin side', id: 'side', tabindex: '-1', 'aria-label': '초안 확인 결과' },
+    Draft.checkView(tools, reader ? readerCard(reader) : null));
+  const chips = box && matchMedia(STACKED).matches ? side.querySelector('.group-chips') : null;      // 좁은 화면: 칩만 초안 위로 옮겨요
   return [
-    h('div', { class: 'result-head draft-head' },
-      backButton(),
-      h('h1', { id: 'draft-page-title', tabindex: '-1', text: '초안과 점검 결과' }),
-      button('결과로 바로 가기', 'quiet to-side', () => { const side = $('side'); side.scrollIntoView({ block: 'start' }); side.focus({ preventScroll: true }); },
-        { id: 'to-side' })),
+    // 화면 제목은 화면 읽기 프로그램과 초점 자리로 남겨요 (보이는 제목은 초안 칸의 "초안"이에요)
+    campLine(h('h1', { id: 'draft-page-title', class: 'offscreen', tabindex: '-1', text: '초안과 점검 결과' })),
     h('div', { class: 'proof draft-proof' },
-      h('div', { class: 'draft-main' }, Draft.view(S.doc, VOICE && VOICE.get(), tools) || h('p', { class: 'hint', text: '만든 초안이 없어요.' })),
-      // 오른쪽 칸 (2026-12-06): 초안을 점검한 결과(고칠 것 → 바꿀 곳 → 사진 자리 → 직접 볼 것)가 맨 위, 글 방향 추천은 그 아래에 접힌 채, 검색 조언이 마지막이에요
-      (([checked, tips]) => h('aside', { class: 'margin side', id: 'side', tabindex: '-1', 'aria-label': '초안 확인 결과' },
-        checked, reader ? readerCard(reader) : null, tips))(Draft.checkView(tools) || [])),
+      h('div', { class: 'draft-main' }, chips, box || h('p', { class: 'hint', text: '만든 초안이 없어요.' })),
+      side),
+    // 아래 막대: 경험 메모와 "메모로 다듬기" (2026-12-07)
+    Draft.memoBar(),
   ];
 }
 
@@ -1353,7 +1457,6 @@ function viewResult() {
     FORM_CHOICES.map(([value, text]) => h('option', { value, text: `${text} 가이드` })));
   pickForm.value = S.form || 'general';
   const copyBtn = button('문구 복사', 'quiet', () => copyText(DISCLOSURE_EXAMPLE, copyBtn, '복사했어요'), { id: 'copy-disclosure' });
-  const due = dueNow();
   // 가이드 형식은 가이드의 칸 이름으로 알아봐요. 묻지 않고, 못 알아보면 일반 가이드로 읽어요
   const formLine = [
     h('p', { class: 'form-line', id: 'form-line' }, `${formName} 가이드로 읽었어요 · `,
@@ -1380,15 +1483,16 @@ function viewResult() {
     return why ? fail(why, 'draft') : start();
   };
   const sums = [`고칠 것 ${notes.length}개`, `직접 볼 것 ${lookCount}개`, `잘 지킨 것 ${kept.length}개`];
+  // 요약 숫자가 칩이에요 (2026-12-07 카티 결정): 누르면 그 묶음만 보여요. 처음에는 고칠 것이에요. 글 아래에 있던 것은 "가이드·키워드"에 있어요
+  const chips = [{ id: 'fix', label: `고칠 것 ${notes.length}`, cls: notes.length ? 'has-fix' : '' }, { id: 'look', label: `직접 볼 것 ${lookCount}` },
+    { id: 'rec', label: '추천' }, { id: 'kept', label: `잘 지킨 것 ${kept.length}` }, { id: 'guide', label: '가이드·키워드' }];
+  const tabs = groupChips('result', '결과 묶음', chips);
 
   return [
-    h('div', { class: 'result-head' },
-      backButton(),
-      due && Calendar.dday(due.day) ? h('p', { class: 'dday', id: 'dday' }, h('small', { text: '리뷰 마감까지' }), Calendar.dday(due.day)) : null,
-      h('h1', { id: 'summary', tabindex: '-1' }, sums.map((t, i) => [i ? h('span', { class: 'sep', text: ' · ' }) : null, h('span', { class: 'sum', text: t })])),
-      pasted && h('p', { class: 'form-line', id: 'paste-line', text: pasted }),
-      // 마감일을 읽었을 때만 보여요. 일정 제목에는 캠페인 이름과 "리뷰 마감"만 들어가요
-      due && h('p', { class: 'form-line', id: 'due-line' }, `리뷰 마감 ${Calendar.say(due.day)} · `, Calendar.buttons(due.name, due.day))),
+    campLine(
+      // 요약 한 줄은 화면에는 칩으로 보이고, 이 제목은 화면 읽기 프로그램과 초점 자리로 남겨요
+      h('h1', { id: 'summary', class: 'offscreen', tabindex: '-1' }, sums.map((t, i) => [i ? h('span', { class: 'sep', text: ' · ' }) : null, h('span', { class: 'sum', text: t })])),
+      pasted && h('p', { class: 'form-line', id: 'paste-line', text: pasted })),
     !exact && h('p', { class: 'banner', id: 'mock-banner', text:
       '예시 모드라서 미리 계산해 둔 결과예요. 붙여 넣은 글과 고친 숫자는 서버에 연결하면 반영돼요.' }),
     S.aiState === 'reading' && h('p', { class: 'banner reading', id: 'ai-status', role: 'status',
@@ -1409,52 +1513,55 @@ function viewResult() {
       text: `${S.photo.skipped.join('·')}번째 그림은 못 봤어요. 나머지 사진만 확인했어요.` }) : null,
     // 사진이 많으면 앞의 40장만 봐요 (extension/capture.js의 LIMITS.pictures). 빠진 사진이 있다고 알려요
     S.photo.state === 'done' && S.photo.cut ? h('p', { class: 'banner', id: 'photo-cut', role: 'status', text: `앞의 사진 ${S.photo.cut}장만 확인했어요.` }) : null,
-    needs(),
     h('div', { class: 'proof' },
       proofSheet(request, notes, picked && picked[1], openTips(), recsNow()),
-      // 오른쪽 칸 (2026-12-05): ⓪ PromReader(글 방향 추천) ① 고칠 것 ② 직접 볼 것(한 줄로 접힘) ③ 추천(검색 조언) ④ 잘 지킨 것(접힘). PC에서는 긴 글을 내려도 따라와요(sticky).
-      // 직접 볼 것이 검색 조언보다 위예요: 가이드 항목이라 블로거가 꼭 확인해야 하고, 조언은 해도 되고 안 해도 되는 것이라서요
+      // 오른쪽 칸 (2026-12-07 카티 결정): 칩 → 정확히 보려면 알려 주세요 → 고른 묶음 하나. PC에서는 긴 글을 내려도 따라와요(sticky).
+      // 좁은 화면과 확장에서는 "알려 주세요"가 고른 묶음 아래예요: 칩 바로 밑에 고칠 것이 보이게요
+      // 묶음: 고칠 것 / 직접 볼 것 / 추천(글 방향, 검색 조언, 제목) / 잘 지킨 것 / 가이드·키워드(글 아래에 있던 것)
       h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },
-        (r => r && readerCard(r))(aiReader()),
-        h('section', { class: 'side-group', 'aria-labelledby': 'fix-title' },
+        tabs,
+        matchMedia(STACKED).matches ? null : needs(),
+        groupPanel('result', 'fix', h('section', { class: 'side-group', 'aria-labelledby': 'fix-title' },
           h('h2', { id: 'fix-title', text: `고칠 것 ${notes.length}개` }),
           notes.length ? h('ol', { class: 'notes', id: 'notes' }, byBasis(notes, list => grouped(list, 'fix')))
-            : h('p', { class: 'clean', id: 'notes-empty', text: '고칠 것이 없어요. 직접 볼 것만 확인해 주세요.' })),
-        lookCount ? h('details', { class: 'side-group look-fold', id: 'look-fold' },
-          h('summary', { id: 'look-title', text: `직접 볼 것 ${lookCount}개` }),
-          h('p', { class: 'hint', text: '사진 내용처럼 자동으로 세기 어려운 것이에요.' }),
-          h('ol', { class: 'notes', id: 'look' }, byBasis(look.map(([kind, r]) => ({ kind, r, n: null })), list => grouped(list, 'look'),
-            unread.length ? unreadCard(unread, doc) : null)), bait) : bait,
-        h('section', { class: 'side-group recommend', id: 'recommend', 'aria-labelledby': 'recommend-title' },
-          h('h2', { id: 'recommend-title', text: '추천' }),
-          adviceGroups(advice, openTip, applySuggest, aiTitle())),
-        kept.length ? h('details', { class: 'fold side-fold', id: 'kept-list' },
-          h('summary', { text: `잘 지킨 것 ${kept.length}개` }),
-          h('ol', { class: 'rows', id: 'kept' }, byBasis(kept.map(([kind, r]) => ({ kind, r })),
-            list => list.map(e => card(e.kind, e.r, { cls: 'row' }))))) : null,
-        // 고친 뒤 맨 아래까지 내리지 않아도 되게 오른쪽 칸 끝에도 둬요 (2026-12-06)
-        button(SOURCE ? '다시 확인' : '글 고치고 다시 확인', 'quiet', again, { id: 'edit-side' }))),
+            : h('p', { class: 'clean', id: 'notes-empty', text: '고칠 것이 없어요. 직접 볼 것만 확인해 주세요.' }))),
+        groupPanel('result', 'look', h('section', { class: 'side-group look-fold', id: 'look-fold', 'aria-labelledby': 'look-title' },
+          h('h2', { id: 'look-title', text: `직접 볼 것 ${lookCount}개` }),
+          lookCount ? [h('p', { class: 'hint', text: '사진 내용처럼 자동으로 세기 어려운 것이에요.' }),
+            h('ol', { class: 'notes', id: 'look' }, byBasis(look.map(([kind, r]) => ({ kind, r, n: null })), list => grouped(list, 'look'),
+              unread.length ? unreadCard(unread, doc) : null))] : null, bait)),
+        groupPanel('result', 'rec', (r => r && readerCard(r))(aiReader()),
+          h('section', { class: 'side-group recommend', id: 'recommend', 'aria-labelledby': 'recommend-title' },
+            h('h2', { id: 'recommend-title', text: '추천' }),
+            adviceGroups(advice, openTip, applySuggest, aiTitle()))),
+        groupPanel('result', 'kept', h('section', { class: 'side-group', id: 'kept-list', 'aria-labelledby': 'kept-title' },
+          h('h2', { id: 'kept-title', text: `잘 지킨 것 ${kept.length}개` }),
+          kept.length ? h('ol', { class: 'rows', id: 'kept' }, byBasis(kept.map(([kind, r]) => ({ kind, r })),
+            list => list.map(e => card(e.kind, e.r, { cls: 'row' })))) : null)),
+        groupPanel('result', 'guide',
+          looseTips(loose, openTip),
+          keywordView(shownResult().keyword_view, S.extra.mine, value => { S.extra.mine = value; S.extra.mineSet = true; check({ quiet: true }); },
+            !S.extra.mineSet && !guideHasWords() ? productNow().trim() : ''),
+          outside.length ? h('details', { class: 'fold', id: 'outside-list' },
+            h('summary', { text: `글 밖에서 확인할 것 ${outside.length}개` }),
+            h('p', { class: 'hint', text: '등록 기간처럼 글만 봐서는 알 수 없는 것이에요. 위 개수에는 넣지 않았어요.' }),
+            h('ul', { class: 'rows', id: 'outside' }, outside.map(r => h('li', { class: 'row plain' },
+              h('strong', { class: 'label', text: r.label }), h('span', { class: 'line', text: r.note }))))) : null,
+          conditionsList(formLine),
+          h('details', { class: 'fold', id: 'disclosure' },
+            h('summary', { text: '협찬 문구 예시' }),
+            h('p', { class: 'example-text', id: 'disclosure-example', text: DISCLOSURE_EXAMPLE }),
+            h('p', { class: 'hint', text: '정해진 예시 문구예요. 가이드가 문구를 따로 정했다면 가이드 문구를 쓰세요.' }),
+            copyBtn),
+          keywordLinks(doc)),
+        matchMedia(STACKED).matches ? needs() : null)),
     pickBar(),
-    h('div', { class: 'lists' },
-      looseTips(loose, openTip),
-      keywordView(shownResult().keyword_view, S.extra.mine, value => { S.extra.mine = value; S.extra.mineSet = true; check({ quiet: true }); },
-        !S.extra.mineSet && !guideHasWords() ? productNow().trim() : ''),
-      outside.length ? h('details', { class: 'fold', id: 'outside-list' },
-        h('summary', { text: `글 밖에서 확인할 것 ${outside.length}개` }),
-        h('p', { class: 'hint', text: '등록 기간처럼 글만 봐서는 알 수 없는 것이에요. 위 개수에는 넣지 않았어요.' }),
-        h('ul', { class: 'rows', id: 'outside' }, outside.map(r => h('li', { class: 'row plain' },
-          h('strong', { class: 'label', text: r.label }), h('span', { class: 'line', text: r.note }))))) : null,
-      conditionsList(formLine),
-      h('details', { class: 'fold', id: 'disclosure' },
-        h('summary', { text: '협찬 문구 예시' }),
-        h('p', { class: 'example-text', id: 'disclosure-example', text: DISCLOSURE_EXAMPLE }),
-        h('p', { class: 'hint', text: '정해진 예시 문구예요. 가이드가 문구를 따로 정했다면 가이드 문구를 쓰세요.' }),
-        copyBtn),
-      keywordLinks(doc)),
-    h('div', { class: 'go end' },
-      button(SOURCE ? '다시 확인' : '글 고치고 다시 확인', 'primary', again, { id: 'edit' }),
+    // 아래 막대 (2026-12-07): 화면 아래에 늘 붙어 있어요. 좁은 화면에서 고른 항목의 띠(pick-bar)가 뜨면 이 막대는 숨어요
+    h('div', { class: 'bar result-bar', id: 'result-bar' },
+      // 좁은 화면에서는 "다시 확인"과 "초안 만들기"만 보여요 (style.css의 .long). 셋이 한 줄에 들어가요
+      h('button', { type: 'button', class: 'primary', id: 'edit', onclick: again }, SOURCE ? null : h('span', { class: 'long', text: '글 고치고 ' }), '다시 확인'),
       // 이 가이드로 초안 만들기 (2026-12-05): 확인 창을 지나면 초안 결과 화면으로 가요
-      button('이 가이드로 초안 만들기', 'quiet', makeDraft, { id: 'draft-go-result' }),
+      h('button', { type: 'button', class: 'quiet', id: 'draft-go-result', onclick: makeDraft }, h('span', { class: 'long', text: '이 가이드로 ' }), '초안 만들기'),
       button('새로 확인하기', 'quiet', () => {
         Object.assign(S, { guide: '', draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, doc: null, res: null,
           error: null, readGuide: null, campaign: null, draftStale: false,
@@ -1471,7 +1578,7 @@ if (VAULT) VAULT.load().then(render);                  // 보관함은 저장소
 const askSwitch = () => Api.health().then(render);      // 독자 엔진 스위치를 한 번 물어요. 다시 연 캠페인에도 추천 카드·받기 단추가 생겨요
 askSwitch();
 // 첫 사용 안내를 닫은 적이 있는지. 확장에서는 사진 확인 안내를 본 적이 없으면 한 번 다시 보여 줘요
-if (VOICE) VOICE.load();                               // 말투 카드도 저장소에서 읽어요 (그 칸이 스스로 다시 그려요)
+if (VOICE) VOICE.load();                               // 말투 카드도 저장소에서 읽어요 (그 칸이 스스로 다시 그리고, 머리의 장수도 맞춰요)
 if (typeof Store === 'object') Store.get([ONBOARD_KEY, PHOTO_NOTICE_KEY, AI_NOTICE_KEY, SHELF_KEY, ACCESS_KEY, TESTER_OK_KEY]).then(got => {
   S.aiNotice = !!got[AI_NOTICE_KEY];
   S.testerOk = typeof got[TESTER_OK_KEY] === 'boolean' ? got[TESTER_OK_KEY] : null;
@@ -1482,7 +1589,7 @@ if (typeof Store === 'object') Store.get([ONBOARD_KEY, PHOTO_NOTICE_KEY, AI_NOTI
     if (got[ACCESS_KEY]) { S.keyMsg = '이용 열쇠가 더는 맞지 않아요. 받은 열쇠를 다시 넣어 주세요.'; Store.set({ [ACCESS_KEY]: null }); }
     render();
   });
-  if (WEBUI && got[SHELF_KEY] === false) WEBUI.shelf(false);
+  if (got[SHELF_KEY] === false && !matchMedia(NARROW).matches) shelfOpen = false;
   S.onboarded = !!got[ONBOARD_KEY] && (!PHOTOS || !!got[PHOTO_NOTICE_KEY]);
   render();
 });

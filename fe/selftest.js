@@ -26,23 +26,21 @@
     render();
     await wait();
   };
-  // 점검하기 → 고르는 창에서 "가이드 지켰는지 점검하기" → (서버 모드) 동의 창의 "점검 시작" (2026-12-05). 예시 모드는 동의 창 없이 바로 점검해요
+  // 아래 막대의 "가이드 지켰는지 점검하기" (2026-12-07: 고르는 창을 없앴어요) → (서버 모드) 동의 창의 "점검 시작" (2026-12-05). 예시 모드는 동의 창 없이 바로 점검해요
   // 창이 닫힌 뒤에 이어져서(close 이벤트) 조금 기다려요. 점검 중 화면을 거쳤는지는 views에 남겨요
   const views = [];
   const realShow = window.show;
   window.show = (view, focusId) => { views.push(view); const out = realShow(view, focusId); if (view === 'busy') views.live = $('busy') && $('busy').getAttribute('aria-live'); return out; };
-  // 화면은 입력 → 결과예요. 할 일은 입력 화면 위의 창에서 골라요 (2026-12-06). 처음 화면이 아니면 "입력으로 돌아가기"로 돌아가요 (적은 칸은 그대로)
+  // 화면은 입력 → 결과예요. 할 일은 입력 화면 아래 막대의 두 단추로 골라요 (2026-12-07). 처음 화면이 아니면 "입력으로 돌아가기"로 돌아가요 (적은 칸은 그대로)
   const toInput = async () => { if (S.view !== 'input' && $('back-input')) { $('back-input').click(); await wait(); } };
-  // 서버 모드: 고르는 창에서 점검을 골라 동의 창(세부 항목 점검)까지 열어요
-  const openConsent = async () => { views.length = 0; await toInput(); $('check').click(); await until(() => !!$('choose-check')); $('choose-check').click(); await until(() => !!$('use-ai')); };
-  // 고르는 창에서 "초안 만들기"
-  const pickDraft = async () => { await toInput(); $('check').click(); await until(() => !!$('choose-draft')); $('choose-draft').click(); await until(() => S.view === 'draft' || !!q('dialog.modal')); await settle(); };
+  // 서버 모드: 점검 단추를 눌러 동의 창(세부 항목 점검)까지 열어요
+  const openConsent = async () => { views.length = 0; await toInput(); $('choose-check').click(); await until(() => !!$('use-ai')); };
+  // 아래 막대의 "초안 만들기"
+  const pickDraft = async () => { await toInput(); $('choose-draft').click(); await until(() => S.view === 'draft' || !!q('dialog.modal')); await settle(); };
   const pressCheck = async () => {
     views.length = 0;
     await toInput();
-    $('check').click();
-    await wait();
-    if ($('choose-check') && !$('choose-check').disabled) $('choose-check').click();
+    $('choose-check').click();
     await settle();
     if ($('check-go')) { $('check-go').click(); await settle(); }
   };
@@ -56,6 +54,14 @@
     await ready();
   };
   const key = k => q(`[data-key="${k}"]`);
+  // 자리로 갈 때 부드럽게 움직이지 않고 바로 가게 해요 (움직임을 줄인 설정처럼. results.js의 calmNow). 움직이는 동안에는 간 자리를 잴 수 없어요
+  const realMedia = window.matchMedia.bind(window);
+  window.matchMedia = query => (/prefers-reduced-motion/.test(query) ? { matches: true } : realMedia(query));
+  // 묶음 칩 (2026-12-07): 칩을 누르면 그 묶음만 보여요. shown은 지금 보이는 묶음 이름들이에요
+  const chip = (name, view = 'result') => q(`#${view}-groups [data-group="${name}"]`);
+  const groupsShown = () => all('#side .group-panel').filter(e => !e.hidden).map(e => e.dataset.panel).join();
+  // 아래 막대에 가리지 않았는지: 그 자리의 아래 끝이 막대의 위 끝보다 위에 있어요
+  const clearOfBar = el => { const bar = q('#main > .bar'); return !!el && (!bar || getComputedStyle(bar).display === 'none' || el.getBoundingClientRect().bottom <= bar.getBoundingClientRect().top + 1); };
   const A = 'https://example.invalid/';
   const HTML = `<div class="se-component se-text"><p>업체에서 제품을 받아 쓴 글이에요 🍵</p><p>둘째 줄 <a href="${A}a">링크</a></p></div>`
     + `<script>window.__pasted_script_ran = 1</script><p onclick="window.__pasted_script_ran = 1">굵은 <b style="background:url(${A}bg.png)">글</b></p>`
@@ -87,7 +93,7 @@
     if (n === 3) await run('sample-2');
     if (n === 4) { await run('sample-3'); q('#notes .pick').click(); }
     if (n === 5) { await sample('sample-2'); S.busy = 'extract'; show('busy', 'busy-title'); }
-    if (n === 6) { $('check').click(); await settle(); }
+    if (n === 6) { $('choose-check').click(); await settle(); }
     if (n === 7) await run('sample-4');
     if (n === 8) {                 // 모두 지킨 결과 (캡처용: 예시 2의 결과에서 빠짐을 지킴으로 바꿔 그려요)
       await run('sample-2');
@@ -120,7 +126,7 @@
       && !$('ask-ai').textContent.includes('사진') && S.view === 'input' && !$('choose') && document.activeElement === $('check-go'));
     $('check-cancel').click();
     await settle();
-    ok('"취소"를 누르면 동의 창이 닫히고 점검하지 않으며 입력 화면의 "점검하기"로 초점이 돌아옴', !$('ask-ai') && !q('dialog.modal') && S.view === 'input' && document.activeElement === $('check'));
+    ok('"취소"를 누르면 동의 창이 닫히고 점검하지 않으며 입력 화면의 "점검하기"로 초점이 돌아옴', !$('ask-ai') && !q('dialog.modal') && S.view === 'input' && document.activeElement === $('choose-check'));
     await openConsent();
     $('use-ai').click();                                  // 이번에는 끄고 점검해요 (AI를 끈 결과를 먼저 봐요)
     $('check-go').click();
@@ -155,7 +161,7 @@
     ok('확인한 숫자는 다시 묻지 않음', !$(`need-min-${review.id}`));
     q('[data-remove="c14"]').click();
     ok('뺀 조건은 결과에 없음', await until(() => S.view === 'result' && !S.doc.conditions.some(c => c.id === 'c14')) && !$('outside-list'));
-    $('kept-list').open = true;
+    showGroup('result', 'kept');
     row('c3').querySelector('.pick').click();
     // 본문 글 4번 + 본문 해시태그(#바다숲녹차) 1번 (2026-11-27부터 해시태그 안도 세요)
     ok('강조 위치가 원고와 맞음', all('#ms-body mark.on').map(m => m.textContent).join() === Array(5).fill('바다숲녹차').join());
@@ -272,10 +278,12 @@
   console.log = (...args) => logs.push(args);
   const stray = () => /(^|[^가-힣\w])(false|null|undefined|NaN)([^가-힣\w]|$)/.test($('main').textContent);
 
-  // ── 1. 처음 화면: 두 칸과 버튼 하나 ──
-  // 2026-12-01 새 시안: 점검 카드(.work) 안만 봐요. 숫자 칸은 직접 적는 사진 수 하나예요
-  ok('점검 칸에는 가이드·원고 두 칸과 점검하기 버튼 하나만 보임',
-    all('.pair textarea').length === 2 && all('.work .primary').length === 1 && $('check').textContent === '점검하기'
+  // ── 1. 처음 화면: 두 칸과 아래 막대의 두 단추 ──
+  // 2026-12-07 카티 결정: 고르는 창 없이, 아래 막대에 두 단추가 늘 있어요. 숫자 칸은 직접 적는 사진 수 하나예요
+  ok('처음 화면에는 가이드·원고 두 칸이 있고, 아래 막대에 "가이드 지켰는지 점검하기"와 "초안 만들기" 두 단추가 늘 있음',
+    all('.pair textarea').length === 2 && all('#choose-bar button').map(b => b.id).join() === 'choose-check,choose-draft,clear-fields'
+    && $('choose-check').textContent === '가이드 지켰는지 점검하기' && $('choose-draft').textContent === '초안 만들기'
+    && $('main').lastElementChild === $('choose-bar') && getComputedStyle($('choose-bar')).position === 'sticky' && !$('check')
     && all('.work input[type="number"], .work select').map(i => i.id).join() === 'post-photos');
   // 2026-11-27: 글쓰기 화면 복사에는 제목이 오지 않아서 원고 칸 위에 제목 한 줄 (필수 아님)
   ok('원고 칸 위에 제목 한 줄 입력칸이 있고 비워도 됨',
@@ -304,29 +312,27 @@
     pick.dispatchEvent(new Event('change'));
     ok('가린 가져오기 코드로 보관함 파일을 넣으면 맞는 캠페인 하나만 들어감', inCode && await until(() => all('#vault-list [data-campaign]').length === 1
       && !!q('[data-campaign="cselftest1"]')));
-    // 새 틀 (2026-12-01 시안): 위쪽 탭, 왼쪽 메뉴, 보관함 목록, 사진 수 칸
-    ok('위쪽 탭은 캠페인 관리 하나이고 왼쪽 메뉴가 있으며, 예시로 해 보기·로그인·알림·프로필은 없음', all('#tabs .tab').map(b => b.textContent).join() === '캠페인 관리'
-      && q('#tabs .tab.on').dataset.tab === 'campaign' && !$('new-campaign') && !!$('clear-fields') && !!$('side-vault') && !$('try-sample') && !$('onboard-open')
+    // 머리의 단추 (2026-12-07 카티 결정: 위쪽 탭과 왼쪽 메뉴를 없앴어요): 보관함 N개 · 내 말투 카드. 예시 모드에는 크롬 확장 단추가 없어요
+    ok('머리에 보관함·말투 카드 단추가 있고 위쪽 탭과 왼쪽 메뉴는 없으며, 예시로 해 보기·로그인·알림·프로필은 없음', all('#tabs .top-btn').map(b => b.id).join() === 'side-vault,top-voice'
+      && $('side-vault').textContent === '보관함 1개' && $('top-voice').textContent === '내 말투 카드' && !q('#tabs .tab, .web-side, .web-toggles, #fold-side, #fold-shelf')
+      && !$('new-campaign') && !!$('clear-fields') && !$('try-sample') && !$('onboard-open')
       && !q('[id*="login"], [id*="profile"], [id*="bell"], [id*="account"]'));
-    // 좁은 창(휴대폰 너비)에서는 메뉴와 보관함이 접혀 있고 단추로 펼쳐요. 넓은 창(PC)에서는 단추가 안 보이고 둘 다 늘 보여요
-    const narrow = matchMedia('(max-width: 860px)').matches, seen = id => getComputedStyle($(id)).display !== 'none';
-    $('fold-shelf').click();
-    const opened = $('web').dataset.open === 'shelf' && $('fold-shelf').getAttribute('aria-expanded') === 'true' && $('fold-side').getAttribute('aria-expanded') === 'false'
-      && seen('vault') && seen('side') === !narrow;
-    $('fold-shelf').click();
-    ok('좁은 창에서는 단추 둘로 메뉴와 보관함을 펼치고 접고, 넓은 창에서는 단추 없이 둘 다 늘 보임', opened && !$('web').dataset.open
-      && (getComputedStyle(q('.web-toggles')).display !== 'none') === narrow && seen('side') === !narrow && seen('vault') === !narrow && seen('work'));
-    // "캠페인 보관함" (2026-12-02 카티 결정): PC에서는 가운데 보관함 칸을 열고 닫고 이 브라우저에 기억해요. 휴대폰에서는 "보관함 N개" 단추와 같아요
+    // 좁은 창(휴대폰 너비)에서는 보관함이 접힌 채로 시작하고, 넓은 창(PC)에서는 펴져 있어요. 접어도 화면에는 있어요 (찾는 말과 고른 표시가 그대로)
+    const narrow = matchMedia('(max-width: 860px)').matches, seen = id => !!$(id) && !$(id).hidden && getComputedStyle($(id)).display !== 'none';
+    const startOpen = seen('vault') === !narrow && $('side-vault').getAttribute('aria-expanded') === String(!narrow) && $('side-vault').getAttribute('aria-controls') === 'vault';
+    ok('좁은 창에서는 보관함이 접힌 채로 시작하고 넓은 창에서는 펴져 있으며, 가이드 | 내 글 칸은 늘 보임', startOpen && seen('work') && !!$('vault'));
+    // "보관함 N개" (2026-12-02 카티 결정): 누르면 보관함 칸을 접고 펴요. 넓은 창은 이 브라우저에 기억하고, 좁은 창은 기억하지 않아요. 펴면 보이는 자리로 가요
     {
-      const wideBefore = $('work').getBoundingClientRect().width;
+      const inView = () => { const r = $('vault').getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0 && clearOfBar($('vault-label')); };
+      const remembered = () => localStorage.getItem('pp.shelfOpen');
       $('side-vault').click();
-      const closed = narrow ? $('web').dataset.open === 'shelf'
-        : $('web').dataset.shelf === 'closed' && !seen('vault') && $('side-vault').getAttribute('aria-expanded') === 'false'
-          && localStorage.getItem('pp.shelfOpen') === 'false' && $('work').getBoundingClientRect().width > wideBefore;
+      const flipped = seen('vault') === narrow && $('side-vault').getAttribute('aria-expanded') === String(narrow) && remembered() === (narrow ? null : 'false')
+        && (!narrow || inView()) && document.activeElement === $('side-vault');
       $('side-vault').click();
-      const reopened = narrow ? !$('web').dataset.open
-        : !$('web').dataset.shelf && seen('vault') && $('side-vault').getAttribute('aria-expanded') === 'true' && localStorage.getItem('pp.shelfOpen') === 'true';
-      ok('캠페인 보관함을 누르면 보관함 칸이 닫히고(점검 카드가 넓어지고 기억함), 다시 누르면 열림 (휴대폰에서는 보관함 단추와 같음)', closed && reopened);
+      const back = seen('vault') === !narrow && $('side-vault').getAttribute('aria-expanded') === String(!narrow) && remembered() === (narrow ? null : 'true')
+        && (narrow || inView());
+      ok('머리의 "보관함 N개"를 누르면 보관함 칸이 접히고 다시 누르면 펴져서 보이는 자리로 감 (넓은 창은 기억하고, 좁은 창은 기억하지 않음)', flipped && back);
+      if (narrow) $('side-vault').click();              // 아래 시험은 보관함을 편 채로 해요
     }
     $('vault-find').value = '없는 이름';
     $('vault-find').dispatchEvent(new Event('input'));
@@ -348,35 +354,37 @@
       && !$('settings') && !$('opt-captions') && !$('opt-tips') && !$('samples'));
     type($('guide'), '지어낸 가이드 한 줄');
     $('clear-fields').click();
-    ok('점검 카드의 "칸 비우기"를 누르면 가이드 칸이 비고 그 칸으로 감', $('guide').value === '' && S.guide === '' && document.activeElement === $('guide'));
+    ok('아래 막대의 "칸 비우기"를 누르면 가이드 칸이 비고 그 칸으로 감', $('guide').value === '' && S.guide === '' && document.activeElement === $('guide'));
     type($('post-title'), '지어낸 제목');
     type($('draft'), '지어낸 내 글 한 줄');
     type($('post-photos'), '5');
     $('clear-fields').click();
     ok('"칸 비우기"를 누르면 내 글 칸(제목·본문·사진 수)도 빔 (2026-12-02)', $('draft').value === '' && S.draft === '' && $('post-title').value === ''
       && S.extra.title === '' && $('post-photos').value === '' && S.extra.photo === null && !S.base);
-    // 한 흐름 (2026-12-05 카티 결정): 탭이 없어요. 가이드·내 글·점검하기, 그 아래 쌓인 말투 카드(접힘). 초안은 만들기 전에는 없어요.
-    // 경험 메모 칸은 입력 화면에 없어요 (2026-12-06 카티 결정: 초안 아래에서만 받아요)
-    ok('탭이 없고, 점검하기 아래에 말투 카드가 접혀 있음. 경험 메모 칸은 입력 화면에 없음 (초안 칸은 만들기 전에는 없음)',
-      !q('.panes, .pane-tab') && !!$('check') && !$('draft-memo') && !$('draft-memo-text') && !!$('voice') && !$('voice').open && !$('draft-box')
-      && !!($('check').compareDocumentPosition($('voice')) & Node.DOCUMENT_POSITION_FOLLOWING) && !$('voice-agree') && !$('voice-paste'));
-    // 고르는 창 (2026-12-06: 화면을 옮기지 않고 입력 화면 위에 떠요): 내 글이 없으면 점검은 꺼지고 까닭이 한 줄. "취소"를 누르면 적은 가이드가 그대로예요
+    // 한 흐름 (2026-12-05 카티 결정): 탭이 없어요. 가이드·내 글, 그 아래 쌓인 말투 카드(접힘). 초안은 만들기 전에는 없어요.
+    // 경험 메모 칸은 입력 화면에 없어요 (2026-12-07 카티 결정: 초안 화면의 아래 막대에서만 받아요)
+    ok('탭이 없고, 칸 아래에 말투 카드가 접혀 있음. 경험 메모 칸은 입력 화면에 없음 (초안 칸은 만들기 전에는 없음)',
+      !q('.panes, .pane-tab') && !!$('choose-check') && !$('draft-memo') && !$('draft-memo-text') && !!$('voice') && !$('voice').open && !$('draft-box')
+      && !!($('draft').compareDocumentPosition($('voice')) & Node.DOCUMENT_POSITION_FOLLOWING) && !$('voice-agree') && !$('voice-paste'));
+    // 두 단추 (2026-12-07 카티 결정: 고르는 창을 없앴어요): 내 글이 없으면 점검은 꺼지고 까닭이 한 줄. 꺼진 단추도 초점을 받고, 눌러도 아무것도 하지 않아요
     type($('guide'), '지어낸 가이드 한 줄');
-    $('check').focus();
-    $('check').click();
-    await wait();
-    ok('점검하기를 누르면 화면을 옮기지 않고 입력 화면 위의 창에서 "가이드 지켰는지 점검하기"와 "초안 만들기" 중에 고르고, 내 글이 없으면 점검은 꺼지고 까닭이 한 줄 보임',
-      S.view === 'input' && !!$('guide') && $('choose').tagName === 'DIALOG' && $('choose').open && all('#choose .modal-choice').map(b => b.textContent).join() === '가이드 지켰는지 점검하기,초안 만들기'
-      && $('choose-check').disabled && $('choose-check-why').textContent.includes('내 글이 없어서') && !$('choose-draft').disabled
-      && document.activeElement === $('choose-draft') && $('choose-title').textContent === '무엇을 할까요?' && $('choose-cancel').textContent === '취소');
-    $('choose-cancel').click();
+    const offNow = $('choose-check').getAttribute('aria-disabled') === 'true' && !$('choose-check').disabled && $('choose-check-why').textContent.includes('내 글이 없어서')
+      && $('choose-check-why').classList.contains('why-on') && !$('choose-draft').hasAttribute('aria-disabled') && !$('choose-draft').disabled;
+    $('choose-check').focus();
+    $('choose-check').click();
     await settle();
-    ok('"취소"를 누르면 창만 닫히고 적은 가이드가 그대로이며 아무것도 하지 않고 "점검하기"로 초점이 돌아옴', S.view === 'input' && $('guide').value === '지어낸 가이드 한 줄'
-      && document.activeElement === $('check') && !q('dialog.modal'));
-    // 이름표는 없어요 (2026-12-06 카티 결정). 내 글 칸 이름에 "(있으면)"이 붙고, 점검하기 옆에는 누르면 무엇이 뜨는지 한 줄
-    ok('칸 이름 옆 이름표는 없고 내 글 칸 이름은 "내 글"이며 점검하기 옆에 고른다는 한 줄이 있음',
+    ok('고르는 창 없이 아래 막대의 두 단추로 고르고, 내 글이 없으면 점검은 꺼지고 까닭이 한 줄 보이며 눌러도 화면이 그대로임',
+      S.view === 'input' && offNow && !q('dialog.modal') && !$('choose') && document.activeElement === $('choose-check') && $('guide').value === '지어낸 가이드 한 줄');
+    type($('draft'), '지어낸 내 글 한 줄');
+    const onNow = !$('choose-check').hasAttribute('aria-disabled') && $('choose-check-why').textContent === '내 글이 가이드 항목을 지켰는지 봐요.' && !$('choose-check-why').classList.contains('why-on');
+    type($('draft'), '');
+    ok('내 글을 넣으면 점검 단추가 켜지고, 지우면 다시 꺼지며 적은 가이드는 그대로임', onNow && $('choose-check').getAttribute('aria-disabled') === 'true'
+      && $('guide').value === '지어낸 가이드 한 줄' && S.view === 'input');
+    // 이름표는 없어요 (2026-12-06 카티 결정). 두 단추 아래에는 누르면 무엇을 하는지 한 줄씩 있어요
+    ok('칸 이름 옆 이름표는 없고 내 글 칸 이름은 "내 글"이며 두 단추 아래에 하는 일이 한 줄씩 있음',
       !q('.tag.need') && !$('guide-help') && $('draft-label').textContent === '내 글' && $('guide').getAttribute('aria-describedby') === 'guide-err'
-      && $('check').getAttribute('aria-describedby') === 'check-help' && $('check-help').textContent === '누르면 점검과 초안 만들기 중에 골라요.');
+      && $('choose-check').getAttribute('aria-describedby') === 'choose-check-why' && $('choose-draft').getAttribute('aria-describedby') === 'choose-draft-why'
+      && $('choose-draft-why').textContent === '가이드에 맞춘 초안을 AI로 만들어요.');
     type($('guide'), '');
     q('[data-campaign="cselftest1"] .vault-name').click();
     await settle();
@@ -613,13 +621,14 @@
           { label: '가게 사진', status: 'hold', note: '사진을 봐야 알 수 있어요. 사진을 보고 직접 확인해 주세요' }] });
       await pickDraft();
       const items = () => all('#draft-fix > li').map(li => li.textContent), looks = () => all('#draft-look .draft-left > li').map(li => li.textContent);
-      ok('AI 초안 화면 (2026-12-05: 초안 결과 화면): 왼쪽 초안에 "AI로 만든 초안이에요", 할 일 칸(고칠 것·바꿀 곳·직접 볼 것, 0인 사진 자리는 없음), 노란 [예시] 둘, 초안 바로 아래에 메모 칸(더 다듬기 단추는 없음). 오른쪽에 초안을 점검한 결과(남은 예시 문장은 고칠 것이 아니라 바꿀 곳). 경험 확인 목록 없음',
+      ok('AI 초안 화면 (2026-12-05: 초안 결과 화면): 왼쪽 초안에 "AI로 만든 초안이에요", 노란 [예시] 둘. 오른쪽에 초안을 점검한 결과와 남은 일 칩(고칠 것·바꿀 곳·직접 볼 것, 0인 사진 자리는 없음. 남은 예시 문장은 고칠 것이 아니라 바꿀 곳). 아래 막대에 메모 칸(더 다듬기 단추는 없음). 경험 확인 목록 없음',
         await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.'
         && S.view === 'draft' && !$('check') && q('.draft-proof > .draft-main').contains($('draft-box')) && $('side').contains($('draft-check'))
-        && !$('draft-box').contains($('draft-check')) && $('back-input').textContent === '입력으로 돌아가기' && $('to-side').textContent === '결과로 바로 가기'
-        && all('#draft-progress li').map(li => li.dataset.todo).join() === 'fix,examples,look'
-        && all('#draft-progress li strong').map(s => s.textContent).join('|') === '고칠 것 1개 · 글 120자 더|바꿀 곳 1문단 · 예시 2곳|직접 볼 것 4개'
-        && q('#draft-progress li small').textContent === '할 일 1 · 가이드에 맞게 고치기' && !$('draft-out').textContent.includes('개 반영')
+        && !$('draft-box').contains($('draft-check')) && $('back-input').textContent === '입력으로 돌아가기' && !$('to-side')
+        // 남은 일 (2026-12-07 카티 결정): 초안 옆 목록 위의 칩이에요 (좁은 화면에서는 칩만 초안 위). 0인 칩은 없고, 처음에는 첫 칩의 묶음만 보여요
+        && !$('draft-progress') && (realMedia('(max-width: 1080px)').matches ? q('.draft-proof > .draft-main').firstElementChild === $('draft-groups') : $('draft-check').contains($('draft-groups'))) && all('#draft-groups .group-chip').map(b => b.dataset.group).join() === 'fix,examples,look'
+        && all('#draft-groups .group-chip').map(b => b.textContent).join('|') === '고칠 것 1개 · 글 120자 더|바꿀 곳 1문단 · 예시 2곳|직접 볼 것 4개'
+        && chip('fix', 'draft').getAttribute('aria-pressed') === 'true' && groupsShown() === 'fix' && !$('draft-out').textContent.includes('개 반영')
         && $('draft-box-title').parentElement.contains($('draft-ai-mark')) && $('draft-title').parentElement.contains($('draft-copy'))
         && all('#draft-box button').filter(x => x.textContent === '복사').length === 1      // AI 표시는 제목 옆, 복사 단추는 초안 위에 하나뿐 (2026-12-06)
         && all('#draft-text mark.example').map(m => m.textContent).join('|') === `${a}|${b}`
@@ -633,14 +642,32 @@
         && all('#draft-text button.n.ex').length === 1 && q('#draft-text .draft-block.place').contains(q('#draft-text button.n.ex'))
         && all('#draft-text .draft-block.fixed .keep').length === 1 && !$('draft-photos')
         && $('side').firstElementChild === $('draft-check')                    // 오른쪽 칸 맨 위는 초안을 점검한 결과예요
-        // 직접 볼 것은 한 줄로 접혀 있고, 같은 말을 하는 둘은 한 칸으로 묶여 그 말이 한 번만 나와요 (2026-12-06)
-        && !$('draft-look').open && $('draft-look').querySelector('summary').textContent === '직접 볼 것 4개' && looks().length === 3
+        // 직접 볼 것은 칩을 누르기 전에는 안 보이고, 같은 말을 하는 둘은 한 칸으로 묶여 그 말이 한 번만 나와요 (2026-12-06, 칩은 2026-12-07)
+        && $('group-look').hidden && $('draft-look-title').textContent === '직접 볼 것 4개' && looks().length === 3
         && looks()[1].startsWith('직접 볼 것 · 같은 키워드 반복 없음 · 참고 (우리 기준)')
         && q('#draft-look li.same-note strong').textContent === '직접 볼 것 2개' && all('#draft-look .same-labels li').map(li => li.textContent).join('|') === '음식 사진|가게 사진'
         && $('draft-look').textContent.split('사진을 봐야 알 수 있어요').length === 2
-        && !$('draft-polish') && $('draft-out').nextElementSibling === $('draft-memo') && q('#draft-memo label').textContent === '내 경험·느낌 메모'
+        // 메모는 초안 화면의 아래 막대에 있어요 (2026-12-07 카티 결정. 12/6에는 초안 바로 아래)
+        && !$('draft-polish') && $('main').lastElementChild === $('draft-memo') && $('draft-memo').classList.contains('bar') && !$('draft-box').contains($('draft-memo'))
+        && getComputedStyle($('draft-memo')).position === 'sticky' && q('#draft-memo label').textContent === '내 경험·느낌 메모'
         && $('draft-memo-go').textContent === '메모로 다듬기' && $('draft-memo-sent').textContent === '누를 때만 이 초안과 메모가 AI 서비스(Anthropic)로 가요.'
         && $('draft-memo-text').value === '' && !$('draft-shape') && !q('#draft-out #experience'));
+      {
+        // 칩을 누르면 그 묶음만 보이고, 화면을 다시 그려도 고른 묶음이 남아요
+        chip('look', 'draft').click();
+        const picked = groupsShown() === 'look' && chip('look', 'draft').getAttribute('aria-pressed') === 'true' && chip('fix', 'draft').getAttribute('aria-pressed') === 'false'
+          && chip('look', 'draft').getAttribute('aria-controls') === 'group-look';
+        render();
+        const stays = groupsShown() === 'look' && chip('look', 'draft').getAttribute('aria-pressed') === 'true';
+        chip('fix', 'draft').click();
+        ok('초안 결과의 남은 일 칩을 누르면 그 묶음만 보이고, 화면을 다시 그려도 고른 묶음이 남음', picked && stays && groupsShown() === 'fix');
+        // 좁은 화면에서는 막대의 "메모 적고 다듬기"로 메모 칸을 펴요. 넓은 화면에서는 단추 없이 늘 펴져 있어요
+        const tog = $('draft-memo-toggle'), small = getComputedStyle(tog).display !== 'none', body = () => getComputedStyle($('draft-memo-body')).display !== 'none';
+        const first = body() === !small;
+        if (small) tog.click();
+        ok('메모 칸: 넓은 화면에서는 늘 펴져 있고, 좁은 화면에서는 막대의 단추를 누르면 펴지며 메모 칸으로 초점이 감', first && body()
+          && (!small || (tog.getAttribute('aria-expanded') === 'true' && document.activeElement === $('draft-memo-text'))));
+      }
       {
         // 초안의 제목 칸 (2026-12-06 밤 카티 결정): 추천 제목 셋에서 하나 고르면 초안 제목이 되고, 칸에서 바로 고칠 수 있어요.
         // 고칠 자리(가이드에 없는 횟수)는 노랗게 표시하고 "실제와 다르면 고쳐 주세요"를 붙여요. 고치면 표시가 없어져요
@@ -692,11 +719,15 @@
           flagged && cleared && asked.length === 3 && asked.every(r => r.version === '0.1' && !('text' in r) && !('blocks' in r)) && $('draft-title-text').value === before);
       }
       {
-        // 번호표로 오가기: 글의 노란 번호표를 누르면 오른쪽 "바꿀 곳"의 같은 번호로, 거기서 누르면 다시 그 문단으로 가요
+        // 번호표로 오가기: 글의 노란 번호표를 누르면 오른쪽 "바꿀 곳"의 같은 번호로, 거기서 누르면 다시 그 문단으로 가요.
+        // 다른 묶음을 보고 있어도 "바꿀 곳" 묶음으로 바꿔서 보여 주고, 간 자리는 아래 막대에 가리지 않아요 (2026-12-07)
+        const hiddenFirst = groupsShown() === 'fix' && $('group-examples').hidden;
         q('#draft-text button.n.ex').click();
-        const toList = document.activeElement === q('#draft-places button.n.ex') && q('#draft-places li').classList.contains('flash');
+        const toList = document.activeElement === q('#draft-places button.n.ex') && q('#draft-places li').classList.contains('flash')
+          && groupsShown() === 'examples' && chip('examples', 'draft').getAttribute('aria-pressed') === 'true' && await until(() => clearOfBar(q('#draft-places button.n.ex')));
         q('#draft-places button.n.ex').click();
-        ok('초안의 바꿀 곳 번호표를 누르면 글과 오른쪽 목록을 오감', toList && document.activeElement === q('#draft-text button.n.ex')
+        ok('초안의 바꿀 곳 번호표를 누르면 글과 오른쪽 목록을 오가고, 가려진 묶음이면 그 묶음을 보여 주며 아래 막대에 가리지 않음', hiddenFirst && toList
+          && document.activeElement === q('#draft-text button.n.ex') && await until(() => clearOfBar(q('#draft-text button.n.ex')))
           && q('#draft-text .draft-block.place').classList.contains('flash') && !q('#draft-places li').classList.contains('flash'));
       }
       // 초안 지문 (2026-12-05): 만든 초안은 지문(숫자)만 그 캠페인에 두고, 그 초안을 거의 그대로 넣은 글로는 말투 카드를 쌓지 않아요
@@ -738,7 +769,7 @@
           && !('fix' in sent) && !('reader' in sent) && sent.product_name === '시험 제품' && !q('dialog.modal')
           && all('#draft-text mark.example').length === 1 && $('draft-text').textContent.includes(me)
           && $('draft-places-title').textContent === '바꿀 곳 1문단 · 예시 문장 1곳'
-          && q('#draft-progress li[data-todo="examples"] strong').textContent === '바꿀 곳 1문단 · 예시 1곳'
+          && chip('examples', 'draft').textContent === '바꿀 곳 1문단 · 예시 1곳'
           && $('draft-memo-said').textContent === '예시 문장이 2곳에서 1곳으로 줄었어요.' && $('draft-memo-text').value === '라떼 고소했음'
           && document.activeElement === $('draft-memo-go'));
         // 마지막 초안과 메모는 그 캠페인에 남아요 (이 기기 안에만). 보관함에서 캠페인을 다시 열면 그대로 보이고,
@@ -799,7 +830,11 @@
     await pickDraft();
     await toInput();
     ok('같은 글로 다시 고르면 새로 쌓지 않고 그 카드를 바꿈', all('#voice-list .voice-row').length === 1);
-    $('voice').open = true;
+    // 머리의 "내 말투 카드 N장"을 누르면 접혀 있던 말투 카드 칸이 펴지고 그리로 가요 (2026-12-07)
+    const cardCount = $('top-voice').textContent === '내 말투 카드 1장' && !$('voice').open;
+    $('top-voice').click();
+    ok('머리의 "내 말투 카드 N장"에 쌓인 장수가 보이고, 누르면 말투 카드 칸이 펴지며 그리로 초점이 감', cardCount && $('voice').open
+      && document.activeElement === q('#voice > summary') && await until(() => clearOfBar(q('#voice > summary'))));
     ok('합친 말투 카드는 갈래 일곱의 칩으로 보이고, 제목 습관은 대괄호·끝맺음·이모지를 모으고 제목 글자는 없음',
       all('#voice-card .voice-group-name').map(e => e.textContent).join() === '끝맺음,자주 쓰는 인사·마무리,이모지·웃음 습관,문장 길이·문단,자주 쓰는 표현,제목 습관,태그 습관'
       && all('#voice-card .chip').length >= 5 && all('#voice-card .voice-group')[5].textContent.includes('대괄호 [ ]로 시작')
@@ -870,12 +905,12 @@
   await Store.set({ 'pp.voices': null, 'pp.style': null });
   await PromPatchVoice.load();
   PromPatchVoice.stack = async () => {};
-  $('check').click();
+  $('choose-check').click();
   await settle();
   ok('빈 칸으로 누르면 무엇이 빠졌는지 칸 옆에 알려 줌 (예시 모드는 묻는 칸 없이 바로)', !$('ask-ai') && S.view === 'input' && $('guide-err').textContent === '가이드를 붙여 넣어 주세요.'
     && $('guide').getAttribute('aria-invalid') === 'true');
   type($('guide'), '가'.repeat(20001));
-  $('check').click();
+  $('choose-check').click();
   await settle();
   ok('너무 긴 가이드는 고르는 창 없이 보내기 전에 알려 줌', $('guide-err').textContent.includes('너무 길어요') && S.view === 'input' && !$('choose'));
   type($('guide'), '예시가 아닌 가이드');
@@ -944,7 +979,7 @@
   await sample('sample-2');
   ok('예시를 고르면 두 칸이 채워짐', $('guide').value.length > 0 && $('draft').value === S.base.draft_text);
   await pressCheck();
-  ok('누르면 고르는 창에서 점검을 고른 뒤 점검 중 화면이 나옴', views.includes('busy') && views.live === 'polite');
+  ok('점검 단추를 누르면 점검 중 화면이 나옴', views.includes('busy') && views.live === 'polite');
   ok('코드가 읽은 결과를 먼저 보여 주고 나머지는 읽는 중이라고 알려 줌',
     S.view === 'result' && S.aiState === 'reading' && $('ai-status').textContent.includes('가이드의 나머지를 읽고 있어요')
     && S.doc.conditions.every(c => c.source === 'rule') && !$('mock-banner'));
@@ -958,9 +993,13 @@
   ok('결과 화면에 false, null 같은 글자가 새어 나오지 않음', !stray());
   const fix = S.res.result.results.filter(r => r.status === 'missing' && r.condition_id !== 'c14').length
     + S.res.result.principles.filter(p => p.status === 'missing').length;
-  ok('맨 위 한 줄 요약이 "고칠 것 N개 · 직접 볼 것 N개 · 잘 지킨 것 N개"이고 고칠 것 수와 같음',
+  // 요약 숫자 (2026-12-07 카티 결정): 화면에는 칩으로 보이고, 칩을 누르면 그 묶음만 보여요. 처음에는 고칠 것이 보여요.
+  // 한 줄 요약은 화면 읽기 프로그램과 초점 자리로 남아요
+  ok('요약 숫자가 칩이고 (고칠 것 N · 직접 볼 것 N · 추천 · 잘 지킨 것 N · 가이드·키워드) 고칠 것 수와 같으며, 처음에는 고칠 것 묶음만 보임',
     $('summary').textContent.startsWith(`고칠 것 ${fix}개 · 직접 볼 것 `) && $('summary').textContent.includes(' · 잘 지킨 것 ')
-    && all('#summary .sum').length === 3 && all('#summary .sep').length === 2
+    && all('#summary .sum').length === 3 && all('#summary .sep').length === 2 && $('summary').classList.contains('offscreen')
+    && all('#result-groups .group-chip').map(b => b.dataset.group).join() === 'fix,look,rec,kept,guide' && chip('fix').textContent === `고칠 것 ${fix}`
+    && chip('rec').textContent === '추천' && chip('guide').textContent === '가이드·키워드' && chip('fix').getAttribute('aria-pressed') === 'true' && groupsShown() === 'fix'
     && all('#notes [data-key]').length === fix);
   {
     // 제목 칸에 적은 제목이 점검 요청에 실려요. 비우면 받은 원고의 제목(없으면 null)
@@ -1014,7 +1053,7 @@
     const going = autoReader(), same = autoReader();
     await settle();
     const card = $('reader-card');
-    const ready = going === same && !!card && $('side').firstElementChild === card && !q('#recommend #reader-card')
+    const ready = going === same && !!card && $('group-rec').firstElementChild === card && !q('#recommend #reader-card')
       && $('reader-hint').textContent === '읽을 사람과 글 방향을 찾고 있어요.' && !$('reader-hypo') && !$('product-ok') && !$('ban-ok-go');
     release();
     await going;
@@ -1045,7 +1084,7 @@
       && $('reader-card').firstElementChild === $('reader-type-fold') && $('reader-card').children.length === 1
       && $('reader-type-fold').contains($('reader-hypo')) && $('reader-type-fold').contains($('reader-more')) && $('reader-type-fold').contains($('reader-note'));
     // 이 예시 가이드에는 키워드 항목이 있어서 키워드 칸을 채우지 않고 키워드 없이 가요 (전과 같아요)
-    ok('글 방향 추천: 꺼져 있으면 카드가 없고, 켜면 단추 없이 한 번만 받아 결과 칸 맨 위에 생기며(받는 동안 한 줄), 처음에는 PromReader 한 줄과 두 줄만·쉬운 말, 잠긴 자리는 가이드대로·[예시]는 노란색',
+    ok('글 방향 추천: 꺼져 있으면 카드가 없고, 켜면 단추 없이 한 번만 받아 추천 묶음 맨 위에 생기며(받는 동안 한 줄), 처음에는 PromReader 한 줄과 두 줄만·쉬운 말, 잠긴 자리는 가이드대로·[예시]는 노란색',
       off && placed && ready && once && shown && typed && !!asked && asked.version === '0.1' && asked.product_name === '지어낸 백반집' && !('keywords' in asked));
     {
       // 이름 다시 붙이기 (2026-12-06 카티 결정): 저장된 옛 추천(옛 글자·옛 이름)에 서버가 준 지금 이름표로 이름을 다시 붙여요. AI를 부르지 않고 저장된 것도 고치지 않아요
@@ -1080,8 +1119,10 @@
       const want = [...recPlaces(S.res.request, fake)];
       const inText = all('#manuscript button.n.rec').map(b => b.dataset.rec), inCard = all('#reader-click button.n.rec').map(b => b.dataset.rec);
       $('reader-more').open = false;
+      showGroup('result', 'fix');                          // 다른 묶음을 보고 있어도 추천 묶음으로 바꿔서 보여 줘요 (2026-12-07)
       q('#manuscript button.n.rec[data-rec="first_lines"]').click();
-      const toCard = $('reader-more').open && document.activeElement === q('#reader-click [data-slot="first_lines"] button.n.rec');
+      const toCard = $('reader-more').open && document.activeElement === q('#reader-click [data-slot="first_lines"] button.n.rec')
+        && groupsShown() === 'rec' && await until(() => clearOfBar(q('#reader-click [data-slot="first_lines"] button.n.rec')));
       q('#reader-click [data-slot="title"] button.n.rec').click();
       ok('추천의 글자표(가·나·다)가 내 글과 추천 칸 양쪽에 붙고, 누르면 서로의 자리로 초점이 감',
         want.includes('title') && want.includes('first_lines') && inText.join() === want.join() && inCard.join() === want.join()
@@ -1329,16 +1370,25 @@
   // 2026-12-02 카티 결정: 숫자를 우리가 정한 원칙 점검(키워드 반복 등)은 직접 볼 것이라 빨간 표시를 하지 않아요
   ok('키워드 반복(우리 기준)은 직접 볼 것이고 원고에 빨간 표시가 없음', all('#ms-body mark.m-miss').length === 0
     && !!q('#look [data-key="principle:p3"]') && !q('#notes [data-key="principle:p3"]'));
-  ok('통과한 항목은 접혀 있음', $('kept-list') && !$('kept-list').open && all('#kept .row').length === S.res.result.results.filter(r => r.status === 'kept').length
+  ok('잘 지킨 것은 칩을 누르기 전에는 안 보임', $('kept-list') && $('group-kept').hidden && $('group-kept').contains($('kept-list')) && all('#kept .row').length === S.res.result.results.filter(r => r.status === 'kept').length
     + S.res.result.principles.filter(p => p.status === 'kept').length);
-  // 결과 차례 (2026-12-05 카티 결정): 고칠 것 → 직접 볼 것(한 줄로 접힘) → 추천(글 방향, 조언) → 잘 지킨 것(접힘). 묶음 이름표(가이드 점검·조언)는 없어요
+  // 결과 차례 (2026-12-05 카티 결정): 고칠 것 → 직접 볼 것 → 추천(글 방향, 조언) → 잘 지킨 것. 묶음 이름표(가이드 점검·조언)는 없어요.
+  // 2026-12-07 카티 결정: 한 줄로 이어 보이지 않고, 요약 숫자 칩을 누르면 그 묶음만 보여요. 할 일 단추는 아래 막대에 있어요
   {
     const lookN = Number($('summary').textContent.match(/직접 볼 것 (\d+)개/)[1]);
-    ok('결과 차례: 고칠 것 → 직접 볼 것(한 줄로 접힘, 개수는 맨 위 요약과 같음) → 추천 → 잘 지킨 것(접힘)',
-      [...$('side').children].map(e => e.id || 'fix').join() === 'fix,look-fold,recommend,kept-list,edit-side' && !q('.bundle')
-      && $('look-fold').lastElementChild === $('bait-line') && $('edit-side').textContent === $('edit').textContent
-      && !$('look-fold').open && $('look-title').textContent === `직접 볼 것 ${lookN}개` && $('recommend-title').textContent === '추천'
-      && all('#recommend > details.advice').length === 1 && !!$('advice-search') && !$('advice-click') && all('#recommend > details.advice').every(d => !d.open));
+    const order = [...$('side').children].map(e => e.dataset.panel || e.id).join() === (realMedia('(max-width: 1080px)').matches ? 'result-groups,fix,look,rec,kept,guide,needs' : 'result-groups,needs,fix,look,rec,kept,guide') && !q('.bundle')
+      && $('look-fold').lastElementChild === $('bait-line') && !$('edit-side') && [...$('result-bar').children].map(e => e.id).join() === 'edit,draft-go-result,reset'
+      && $('main').lastElementChild === $('result-bar') && getComputedStyle($('result-bar')).position === 'sticky'
+      && chip('look').textContent === `직접 볼 것 ${lookN}` && $('look-title').textContent === `직접 볼 것 ${lookN}개` && $('recommend-title').textContent === '추천'
+      && all('#recommend > details.advice').length === 1 && !!$('advice-search') && !$('advice-click') && all('#recommend > details.advice').every(d => !d.open);
+    chip('look').click();
+    const picked = groupsShown() === 'look' && chip('look').getAttribute('aria-pressed') === 'true' && chip('fix').getAttribute('aria-pressed') === 'false'
+      && chip('look').getAttribute('aria-controls') === 'group-look' && await until(() => clearOfBar($('look-title')));
+    render();
+    const stays = groupsShown() === 'look';                     // 다시 그려도(가이드의 나머지가 올 때처럼) 고른 묶음이 남아요
+    chip('fix').click();
+    ok('결과 차례: 고칠 것 → 직접 볼 것(개수는 칩과 같음) → 추천 → 잘 지킨 것 → 가이드·키워드. 칩을 누르면 그 묶음만 보이고 다시 그려도 남으며, 할 일 단추는 아래 막대에 있음',
+      order && picked && stays && groupsShown() === 'fix');
     // "더 많이 눌리게" 카드는 숨겨요 (2026-12-05 카티 결정). 코드는 남겨 둬서 묶음 표에는 있어요. 제목 추천(추천 제목 받기)만 따로 보여요
     // 이 예시 결과에는 조언 카드가 없어서 지어낸 카드 둘(첫 두세 줄, 제목 추천)을 잠깐 넣어 봐요
     {
@@ -1407,7 +1457,7 @@
   }
   ok('기준 숫자를 확인하지 못한 조건은 "점검에 필요한 것"에서만 물어봄', !!$('needs') && !!$('need-min-c12') && !$('need-title'));
   ok('화면 글자에 개발 용어가 없음', !/\b(hold|missing|kept|countable)\b|정적 분석/.test($('main').textContent));
-  $('kept-list').open = true;
+  showGroup('result', 'kept');
   key('condition:c3').querySelector('.pick').click();
   const marks = all('#ms-body mark.on').map(m => m.textContent);
   ok('항목을 누르면 원고에서 그 자리가 강조됨 (이모지 뒤에서도 글자가 맞음)',
@@ -1497,6 +1547,7 @@
     ok('팁 자리를 켠 채 고칠 것을 골라도 팁 표시가 남음', all('#manuscript mark.m-tip').length > 0 && !!q('#notes .on'));
     ok('팁은 끄는 설정 없이 늘 보임 (2026-12-04)', !$('opt-tips') && !!q('.card-tips') && verdict() === before);
   }
+  chip('guide').click();                                  // 가이드 항목 칸은 "가이드·키워드" 묶음 안에 있어요 (2026-12-07)
   $('change-form').click();
   ok('"바꾸기"를 누르면 접힌 가이드 항목 칸이 펼쳐진 채 형식을 고를 수 있고, 초점이 누른 단추에 남음', !!$('form-pick') && $('form-pick').value === 'general'
     && $('conds-list').open && $('conds-list').contains($('form-pick')) && $('conds-list').contains($('reread')) && document.activeElement === $('change-form'));
@@ -1505,10 +1556,10 @@
   await settle();
   await ready();
   ok('고른 형식으로 다시 읽고 결과 위에 적음', S.formPick === 'gangnam' && $('form-line').textContent.startsWith('강남맛집 가이드로 읽었어요'));
-  $('kept-list') && ($('kept-list').open = true);
+  showGroup('result', 'kept');
   q('#notes .pick') && q('#notes .pick').click();
   ok('"글에서 보기"를 누르면 그 카드가 표시됨', !!q('#notes .on'));
-  $('edit-side').click();                                 // 오른쪽 칸 끝의 단추 (2026-12-06). 맨 아래 단추와 같은 일을 해요
+  $('edit').click();                                      // 아래 막대의 단추 (2026-12-07: 오른쪽 칸 끝에 하나 더 있던 단추는 막대와 겹쳐서 뺐어요)
   await settle();
   ok('원고 고쳐서 다시 점검: 처음 화면으로 돌아가고 두 칸은 그대로', S.view === 'input' && $('guide').value.length > 0 && $('draft').value.length > 0);
   await run('sample-3');
@@ -1526,9 +1577,11 @@
     ok('글 속 번호표는 누를 수 있는 단추이고, 자리가 여럿이면 자리마다 같은 번호가 붙음', !!first && badges().length === first.r.draft_spans.length
       && badges().every(b => b.tagName === 'BUTTON' && b.type === 'button' && b.textContent === n && !b.hasAttribute('aria-hidden')) && !q('#manuscript sup')
       && !!fold && !fold.open && $('pick-bar').hidden);
+    showGroup('result', 'kept');                          // 다른 묶음을 보고 있어도 고칠 것 묶음으로 바꿔서 보여 줘요 (2026-12-07)
     badges()[badges().length - 1].click();
-    ok('글의 번호표를 누르면 그 카드가 펼쳐지면서 골라지고, 초점이 카드로 감',
-      await until(() => li.classList.contains('on')) && fold.open && document.activeElement === fold.querySelector('summary') && all('#manuscript mark.on').length > 0);
+    ok('글의 번호표를 누르면 그 카드가 펼쳐지면서 골라지고, 초점이 카드로 가며 가려진 묶음이면 그 묶음을 보여 줌',
+      await until(() => li.classList.contains('on')) && fold.open && document.activeElement === fold.querySelector('summary') && all('#manuscript mark.on').length > 0
+      && groupsShown() === 'fix' && chip('fix').getAttribute('aria-pressed') === 'true');
     li.querySelector('.pick').click();
     ok('"글에서 보기"를 누르면 초점이 글의 같은 번호표로 감 (키보드로 오갈 수 있음)', document.activeElement === badges()[0]);
     // 좁은 화면의 아래 띠: 고른 항목 한 줄, 앞·뒤, 목록으로
@@ -1540,7 +1593,7 @@
       && barText === `고칠 것 ${at + 1} / ${total} · 글에서 ${first.r.draft_spans.length}곳` && all('#pick-bar [data-step]').length === 2
       && q('#pick-bar [data-step="-1"]').disabled === (at === 0) && fold.open && document.activeElement === fold.querySelector('summary'));
     // 카드 머리를 눌러 펼치면 "글에서 보기"를 누르지 않아도 글의 자리가 강조돼요
-    $('look-fold') && ($('look-fold').open = true);
+    showGroup('result', 'look');
     const other = all('#side details.card-fold').find(d => !d.open && d.querySelector('.pick'));
     other.querySelector('summary').click();
     ok('카드 머리를 눌러 펼치면 바로 그 카드가 골라지고 글의 자리가 강조됨', await until(() => other.closest('[data-key]').classList.contains('on'))
@@ -1603,7 +1656,7 @@
       && decodeURIComponent(web.href).includes(`text=${name} · 리뷰 마감&dates=`) && !text.includes(S.draft.slice(0, 12)));
   }
   const c3 = () => S.doc.conditions.find(c => c.id === 'c3');
-  $('kept-list').open = true;
+  showGroup('result', 'kept');
   q('[data-edit="c3"]').click();
   ok('고치기를 누르면 그 조건의 값(횟수, 키워드)만 고치는 칸이 열림', !$('edit-c3').hidden && !!$('edit-c3-min')
     && !!$('edit-c3-keywords') && all('#edit-c3 input').length === 2);

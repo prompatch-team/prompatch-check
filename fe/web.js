@@ -1,16 +1,14 @@
 // 웹 화면의 틀 (2026-12-01 새 시안). 웹(index.html)만 이 파일을 불러와요. 크롬 확장 패널은 불러오지 않아서 예전 모양 그대로예요.
 //
-// - 위쪽 탭(캠페인 관리), 왼쪽 메뉴, 가운데 캠페인 보관함 목록, 오른쪽 점검 카드를 그려요.
+// - 점검 카드(가이드 | 내 글)와 그 아래 캠페인 보관함 목록을 그려요. 위쪽 탭과 왼쪽 메뉴는 없앴어요 (2026-12-07 카티 결정: 머리의 단추로 옮겼어요. app.js의 topButtons).
 // - 새 기능은 없어요. 칸과 단추는 app.js가 만든 것을 받아서 자리만 잡고, 보관함 일은 vault.js에 맡겨요.
 // - 그림 파일을 쓰지 않아요. 아이콘은 화면 안에 선으로 그려요 (바깥 주소를 불러오지 않아요).
 // - 알림·프로필·로그인은 없어요. 서버로 보내는 코드와 저장소를 만지는 코드도 여기에 없어요.
 'use strict';
 
 const PromPatchWeb = (() => {
-  let tab = 'campaign';        // campaign(캠페인 관리) | data(데이터, 지금은 가려요)
+  const tab = 'campaign';      // campaign(캠페인 관리) | data(데이터, 지금은 가려요)
   let find = '';               // 보관함 목록의 찾는 말 (이 화면이 열려 있는 동안만)
-  let fold = null;             // 휴대폰에서 펼쳐 둔 칸: null(둘 다 접음) | side(메뉴) | shelf(보관함). PC에서는 늘 둘 다 보여요
-  let shelfOpen = true;        // PC에서 가운데 보관함 목록 칸을 열어 뒀는지 (2026-12-02 카티 결정). 이 브라우저에 기억하는 일은 app.js가 store.js로 해요
 
   // 아이콘: 24칸 모눈에 선으로 (글자 색을 따라가요)
   const NS = document.querySelector('svg.wordmark').namespaceURI;      // 그림(SVG) 이름 공간. 머리의 로고에서 얻어요 (주소 글자를 코드에 적지 않아요)
@@ -47,23 +45,8 @@ const PromPatchWeb = (() => {
     }
     return svg;
   }
-  const item = (name, label, onclick, attrs = {}) => h('button', { type: 'button', class: 'side-item', onclick, ...attrs }, icon(name), h('span', { text: label }));
-
-  function go(id) {
-    tab = id;
-    show('input', 'page-title');
-  }
-  // 위쪽 탭. index.html의 <nav id="tabs">에 그려요. 탭은 지금 있는 기능으로만 이어져요.
   // 2026-12-04 카티 결정: "데이터" 탭(파일로 내보내기·가져오기·모두 지우기)은 사이트에서 가려요. dataPage는 그대로 둬요.
-  // "설정" 탭은 점검 설정 두 가지를 없애서 비어 없앴어요
-  function tabs() {
-    const nav = $('tabs');
-    if (!nav) return;
-    nav.replaceChildren(...[['campaign', '캠페인 관리', 'layers']].map(([id, label, name]) =>
-      h('button', { type: 'button', class: `tab${tab === id ? ' on' : ''}`, 'aria-current': tab === id ? 'page' : null, 'data-tab': id, onclick: () => go(id) },
-        icon(name), h('span', { text: label }))));
-  }
-
+  // 모두 지우기(vault.js의 files)는 사이트에서 가려요. vault.js와 menuOf는 그대로 둬요
   // 보관함의 파일 단추(vault.js가 만든 것)를 메뉴 모양으로: 아이콘을 붙여요. 하는 일은 그대로예요
   function menuOf(files) {
     for (const [id, name] of [['vault-export', 'out'], ['vault-import', 'into'], ['vault-clear', 'trash']]) {
@@ -80,52 +63,13 @@ const PromPatchWeb = (() => {
     forgetSaved(S.campaign);
     $('guide').focus();
   }
-  // "사용 가이드": 첫 사용 안내를 다시 펼쳐요 (따로 만든 안내 쪽은 없어요)
+  // "사용 가이드": 첫 사용 안내를 다시 펼쳐요 (따로 만든 안내 쪽은 없어요). 사용 가이드를 가려서 지금은 부르는 곳이 없어요 (12/5 카티 결정: 코드는 남겨요)
   function openGuide() {
     S.onboarded = false;
-    go('campaign');
+    show('input', 'page-title');
     $('onboard').scrollIntoView({ block: 'center' });
   }
-  // "캠페인 보관함": PC에서는 가운데 보관함 목록 칸을 열고 닫아요. 닫으면 점검 카드가 그만큼 넓어져요. 휴대폰에서는 위쪽 "보관함 N개" 단추와 같아요
-  function toggleShelf(keep) {
-    if (matchMedia('(max-width: 860px)').matches) return $('fold-shelf') && $('fold-shelf').click();
-    shelfOpen = !shelfOpen;
-    if (keep) keep(shelfOpen);
-    const y = window.scrollY;                       // 누른 뒤에도 화면이 제자리에 있게요 (show는 맨 위로 올려서 쓰지 않아요. 2026-12-06)
-    render();
-    window.scrollTo(0, y);
-    const b = $('side-vault');
-    if (b) b.focus({ preventScroll: true });
-  }
-
-  // 왼쪽 메뉴. 2026-12-04 카티 결정: 모두 지우기(vault.js의 files)는 사이트에서 가려요. vault.js와 menuOf는 그대로 둬요
-  function side(p) {
-    return h('aside', { class: 'web-side', id: 'side', 'aria-label': '캠페인 메뉴' },      // 결과 화면의 결과 칸(app.js의 .side)과 다른 이름이에요
-      h('div', { class: 'side-menu' },
-        item('folder', '캠페인 보관함', () => toggleShelf(p.keepShelf), { class: `side-item${shelfOpen ? ' on' : ''}`, id: 'side-vault',
-          'aria-expanded': String(shelfOpen), 'aria-controls': 'vault' }),
-        // "사용 가이드"는 가려요 (12/5 카티 결정: 새 흐름은 화면만 보고 알 수 있어서 사용 가이드를 가림). openGuide는 남겨 둬요
-        ONBOARD_HIDDEN ? null : [h('hr'), item('help', '사용 가이드', openGuide, { id: 'onboard-open' })]),
-      // 예시 모드(파일로 연 화면)에는 받을 확장이 없어요
-      Api.mock ? null : h('button', { type: 'button', class: 'side-ext', id: 'side-ext', 'aria-haspopup': 'dialog', 'aria-controls': 'get-ext',
-        onclick: () => { const box = $('get-ext'); if (box) box.showModal(); } }, icon('puzzle'),
-        h('span', {}, h('strong', { text: '크롬 확장 프로그램' }), h('small', { text: '글쓰기 화면 옆에서 바로 점검해요' })), icon('chevron')));
-  }
-
-  // 휴대폰에서만 보이는 단추 둘: 메뉴와 보관함을 펼치고 접어요 (2026-12-02 카티 결정: 가이드 | 내 글 칸과 점검하기를 먼저 보여 줘요)
-  function toggles() {
-    const set = which => {
-      fold = fold === which ? null : which;
-      const web = $('web');
-      if (fold) web.dataset.open = fold; else delete web.dataset.open;
-      for (const b of web.querySelectorAll('.web-toggles button')) b.setAttribute('aria-expanded', String(b.dataset.fold === fold));
-    };
-    const one = (which, name, label, controls) => h('button', { type: 'button', class: 'quiet', id: `fold-${which}`, 'data-fold': which, 'aria-expanded': String(fold === which),
-      'aria-controls': controls, onclick: () => set(which) }, icon(name), h('span', { text: label }));
-    return h('div', { class: 'web-toggles' }, one('side', 'sliders', '메뉴', 'side'), one('shelf', 'folder', `보관함 ${VAULT.all().length}개`, 'vault'));
-  }
-
-  // 가운데: 캠페인 보관함 목록. 이름으로 찾고, 카드를 누르면 그 캠페인을 열어요. 차례는 마감 빠른 순으로 고정이에요 (2026-12-05)
+  // 캠페인 보관함 목록 (칸 아래). 이름으로 찾고, 카드를 누르면 그 캠페인을 열어요. 차례는 마감 빠른 순으로 고정이에요 (2026-12-05)
   const dotted = day => String(day || '').replace(/-/g, '.');
   function shelfList() {
     const all = VAULT.all(), q = find.trim().toLowerCase();
@@ -221,11 +165,7 @@ const PromPatchWeb = (() => {
           h('div', { class: 'w-area' }, p.draft, counter(p.draft, MAX_DRAFT, 'draft-count', v => Array.from(v).length)),
           p.read, p.draftErr,
           photoField(p.draft))),
-      h('div', { class: 'go web-go' },
-        // 누르면 할 일(점검·초안)을 고르는 창이 떠요 (app.js의 choose). 이 줄은 화면 아래에 붙어 있어요
-        h('button', { type: 'button', class: 'primary', id: 'check', 'aria-describedby': 'check-help', onclick: choose }, icon('check'), h('span', { text: '점검하기' })),
-        h('p', { class: 'hint check-help', id: 'check-help', text: CHECK_HELP }),
-        button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' })),
+      p.shelf,                                       // 캠페인 보관함: 머리의 "보관함 N개"로 펴고 접어요 (app.js의 shelfBox)
       p.voice];
   }
 
@@ -240,7 +180,7 @@ const PromPatchWeb = (() => {
       campHead(),
       p.draftBox,                                    // "만든 초안 보기"는 칸 위에 둬요 (2026-12-06: 캠페인을 다시 열면 바로 보이게)
       flow(p),
-      p.ext);                                         // 크롬 확장 설치 창 (왼쪽 메뉴의 카드를 누르면 떠요)
+      p.ext);                                         // 크롬 확장 설치 창 (머리의 "크롬 확장 프로그램"을 누르면 떠요)
   }
 
   // "데이터" 탭: 보관함과 말투 카드를 파일로 옮기거나 지워요 (지금 있는 기능 셋)
@@ -255,14 +195,15 @@ const PromPatchWeb = (() => {
   }
 
   return {
-    tabs, icon,
-    shelfView: shelf,          // 보관함 칸을 다시 그릴 때 (아래의 shelf(open)은 열림 값이라 이름을 갈랐어요. 전에는 같은 이름이라 칸 자리에 "true" 글자가 들어갔어요)
+    icon, openGuide,
+    // 아래 막대의 "칸 비우기" (app.js의 chooseBar가 두 단추 옆에 둬요)
+    clearButton: () => button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' }),
+    shelfView: shelf,          // 보관함 칸 (app.js의 shelfBox가 불러서 펴고 접어요)
     tab: () => tab,
-    shelf(open) { if (typeof open === 'boolean') shelfOpen = open; return shelfOpen; },      // app.js가 저장소에서 읽은 값을 넘겨요
     // 처음 화면 (app.js의 viewInput이 불러요)
     input(p) {
       if (tab === 'data') return dataPage();
-      return h('div', { class: 'web', id: 'web', 'data-open': fold, 'data-shelf': shelfOpen ? null : 'closed' }, toggles(), side(p), shelf(), work(p));
+      return h('div', { class: 'web', id: 'web' }, work(p));
     },
   };
 })();

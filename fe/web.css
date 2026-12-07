@@ -22,54 +22,32 @@
   --shadow-1: 0 1px 2px rgba(27, 35, 51, .06);
   --page: 1672px;
   --gutter: var(--s-5);
-  --side-col: 240px;
-  --shelf-col: 284px;
 }
 
-/* ── 위쪽 띠와 탭 ── */
+/* ── 위쪽 띠 (머리의 단추는 style.css의 .top-btn) ── */
 .top { background: var(--c-bg); }
 .top-in { justify-content: flex-start; gap: var(--s-6); min-height: 66px; }
 .top .wordmark { height: 30px; width: auto; }
-.tabs { display: flex; gap: var(--s-2); align-self: stretch; }
-.tab {
-  display: inline-flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-4); background: none; border: 0; border-bottom: 3px solid transparent;
-  color: var(--c-text-2); font-size: var(--t-sm); font-weight: 700; border-radius: var(--r-sm) var(--r-sm) 0 0;
-}
-.tab:hover { color: var(--c-text); background: var(--c-sunken); }
-.tab.on { color: var(--c-brand); border-bottom-color: var(--c-brand); background: var(--c-sunken); }
-.top .mode { margin-left: auto; }
 .ico { flex: none; }
 .ico-dots path { stroke-width: 3; }
 main { padding-top: var(--s-5); }
 
-/* ── 세 칸: 왼쪽 메뉴 | 보관함 목록 | 점검 카드 ── */
+/* ── 한 칸: 점검 카드와 그 아래 캠페인 보관함 (2026-12-07 카티 결정: 왼쪽 메뉴와 가운데 보관함 칸을 없앴어요) ── */
 body[data-view="input"] main { display: block; }      /* style.css의 다이어리 두 칸(왼쪽 탭 | 종이)을 풀어요 */
-.web-toggles { display: none; }                       /* 휴대폰에서만 보여요 */
-.web { display: grid; grid-template-columns: var(--side-col) var(--shelf-col) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
-.web-side { display: flex; flex-direction: column; gap: var(--s-4); min-height: calc(100vh - 150px); }
-.side-menu { display: grid; gap: var(--s-1); }
-.side-menu hr { width: 100%; border: 0; border-top: 1px solid var(--c-line); margin: var(--s-3) 0; }
+.web { display: grid; grid-template-columns: minmax(0, 1fr); }
+/* 가려 둔 "데이터" 쪽의 단추 (web.js의 menuOf. 코드는 남겨요) */
 .side-item, button.side-item {
   display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 48px; padding: 0 var(--s-3); background: none; border: 0; border-radius: var(--r-sm);
   color: var(--c-text); font-size: var(--t-sm); font-weight: 700; text-align: left; text-decoration: none;
 }
 .side-item:hover { background: var(--c-sunken); }
-.side-item.on { background: var(--c-brand-wash); color: var(--c-brand); }
-.web-side .vault-files { display: grid; gap: var(--s-1); margin: 0; font-size: var(--t-sm); }
-.side-ext {
-  display: flex; align-items: center; gap: var(--s-3); margin-top: auto; padding: var(--s-3); background: var(--c-surface); border: 1px solid var(--c-line);
-  border-radius: var(--r-md); box-shadow: var(--shadow-1); color: var(--c-text); text-decoration: none;
-  width: 100%; min-height: 44px; font: inherit; text-align: left; cursor: pointer;      /* 단추라서 (2026-12-02: 누르면 설치 창이 떠요) */
-}
-.side-ext span { display: grid; flex: 1; }
-.side-ext strong { font-size: var(--t-sm); }
-.side-ext small { font-size: var(--t-xs); color: var(--c-text-2); }
-.side-ext:hover { border-color: var(--c-line-strong); }
 
-.shelf, .w-card, .web-go, .work .fold, .work .onboard, .work .samples, .work .camp-head {
+.shelf, .w-card, .work .fold, .work .onboard, .work .samples, .work .camp-head {
   background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); box-shadow: var(--shadow-1);
 }
-.shelf { padding: var(--s-5) var(--s-4); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); align-content: start; min-width: 0; min-height: calc(100vh - 150px); }
+.shelf { padding: var(--s-4) var(--s-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); align-content: start; min-width: 0; }
+.shelf[hidden] { display: none; }
+.shelf .find { max-width: 360px; }
 .shelf h2 { font-size: var(--t-lg); }
 .find { display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-3); border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); background: var(--c-surface); color: var(--c-text-3); }
 .find:focus-within { border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-wash); }
@@ -77,7 +55,7 @@ body[data-view="input"] main { display: block; }      /* style.css의 다이어�
 .find-input:focus { outline: none; }
 .shelf-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
 /* style.css의 좁은 화면 규칙(색 탭을 가로로 넘겨 보기)이 새 목록에 걸리지 않게, 늘 세로 목록이에요 */
-#vault-list.shelf-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; overflow: visible; }
+#vault-list.shelf-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 var(--s-4); overflow: visible; }
 .shelf > *, .shelf-card > * { min-width: 0; }
 .shelf-card .vault-name { white-space: normal; overflow-wrap: anywhere; }
 .shelf-card { position: relative; display: grid; gap: 2px; padding: var(--s-3) var(--s-6) var(--s-3) var(--s-3); border-bottom: 1px solid var(--c-line); border-radius: var(--r-sm); }
@@ -130,14 +108,8 @@ body[data-view="input"] main { display: block; }      /* style.css의 다이어�
 .work .dday { display: grid; justify-items: end; font-size: var(--t-xl); font-weight: 700; color: var(--c-brand); line-height: 1.1; }
 .work .dday small { font-size: var(--t-xs); font-weight: 400; color: var(--c-text-2); }
 
-/* 점검하기 줄은 화면 아래에 붙어 있어요 (2026-12-06): 칸이 길어져도 단추가 늘 보여요. 초점이 줄 밑에 가리지 않게 스크롤 여백을 둬요 */
-html:has(body[data-view="input"]) { scroll-padding-bottom: 96px; }      /* 입력 화면에서만 (결과 화면의 자리 찾기는 그대로) */
+/* 두 단추의 아래 막대는 style.css의 .bar예요 (2026-12-07. 확장 패널과 같이 써요) */
 .work > #draft-open { justify-self: start; }
-.web-go { position: sticky; bottom: var(--s-3); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); margin: 0; padding: var(--s-2) var(--s-4) var(--s-2) var(--s-2); }
-.web-go .primary { min-width: 200px; min-height: 52px; font-size: var(--t-md); }
-.web-go .check-help { flex: 1; min-width: 0; margin: 0; font-size: var(--t-sm); }
-.web-go .use-ai { flex: 1; min-width: 260px; max-width: none; font-size: var(--t-sm); color: var(--c-text-2); }
-.web-go .use-ai strong { color: var(--c-text); font-size: var(--t-md); }
 .web-settings { margin-left: auto; }
 .web-settings > summary { display: inline-flex; align-items: center; gap: var(--s-2); width: auto; min-height: 44px; color: var(--c-text); font-weight: 700; }
 .web-settings > summary::before { display: none; }
@@ -178,51 +150,15 @@ dialog.get-ext .onboard-steps { margin: 0; }
 .page, #manuscript { background-image: none; border-radius: var(--r-md); box-shadow: var(--shadow-1); }
 .foot { font-size: var(--t-xs); }
 
-/* ── PC: 왼쪽 메뉴는 화면에 붙여 둬요 (스크롤해도 보여요). 메뉴가 화면보다 길면 메뉴 안에서만 스크롤해요 (2026-12-02 카티 결정).
-   휴대폰(860px 이하)의 접기 규칙과 결과 화면의 결과 칸에는 걸리지 않아요 ── */
-@media (min-width: 861px) {
-  /* 보관함 칸을 닫으면 (2026-12-02): 가운데 칸을 숨기고 점검 카드가 그 자리까지 넓어져요 */
-  .web[data-shelf="closed"] { grid-template-columns: var(--side-col) minmax(0, 1fr); }
-  .web[data-shelf="closed"] .shelf { display: none; }
-  .web[data-shelf="closed"] .work { grid-column: 2; grid-row: 1; }
-  .web-side { position: sticky; top: var(--s-4); max-height: calc(100vh - var(--s-6)); overflow-y: auto; }
-}
-
-/* ── 좁은 화면: 한 칸씩 차례로 (메뉴 → 점검 카드 → 보관함) ── */
-@media (max-width: 1200px) {
-  .web { grid-template-columns: var(--side-col) minmax(0, 1fr); }
-  .shelf { grid-column: 2; min-height: 0; }
-  .work { grid-column: 2; grid-row: 1; }
-  .web-side { grid-row: 1 / span 2; }
-}
+/* ── 좁은 화면: 한 칸씩 차례로 ── */
 @media (max-width: 860px) {
   :root { --gutter: var(--s-4); }
   .top-in { flex-wrap: wrap; gap: var(--s-2) var(--s-4); padding-top: var(--s-2); }
-  .tabs { width: 100%; overflow-x: auto; }
-  .tab { min-height: 44px; padding: 0 var(--s-3); white-space: nowrap; }
-  .web { grid-template-columns: minmax(0, 1fr); }
-  /* 휴대폰: 메뉴와 보관함은 위쪽 단추로 접어 두고, 가이드 | 내 글 칸과 점검하기를 먼저 보여 줘요. 펼치면 단추 바로 아래에 나와요 */
-  .web-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
-  .web-toggles .quiet { width: 100%; }
-  .web-toggles [aria-expanded="true"] { background: var(--c-brand-wash); border-color: var(--c-brand); color: var(--c-brand); }
-  .web-toggles, .web-side, .shelf, .work { grid-column: 1; grid-row: auto; min-height: 0; }
-  .web-side, .shelf { display: none; }
-  .web[data-open="side"] .web-side { display: flex; }
-  .web[data-open="shelf"] .shelf { display: grid; }
-  .side-menu { grid-template-columns: 1fr 1fr; }
-  .side-menu hr { grid-column: 1 / -1; }
-  .web-side .vault-files { display: contents; }
-  .web-side .vault-files .hint { grid-column: 1 / -1; }
-  .side-ext { margin-top: 0; }
   .pair { grid-template-columns: minmax(0, 1fr); }
   .w-card { padding: var(--s-4); }
   .work .lead { display: none; }                 /* 좁은 화면: 큰 제목 아래 한 줄은 가려요 (점검하기 옆 한 줄이 같은 말을 해요) */
   .w-area .paper-input { min-height: 104px; }
   .w-card:nth-child(2) .w-area .paper-input { min-height: 88px; }
   .w-card .vault-save .title-input { min-width: 0; }      /* 이름 칸과 저장 단추를 한 줄에 */
-  .web-go { bottom: 0; padding: var(--s-2); gap: var(--s-2) var(--s-3); border-radius: var(--r-md) var(--r-md) 0 0; box-shadow: 0 -4px 12px rgba(27, 35, 51, .08); }
-  .web-go .primary { flex: 1; min-width: 0; }
-  .web-go .check-help { display: none; }      /* 좁은 화면: 줄을 낮게. 설명은 단추의 aria-describedby로 읽혀요 */
-  .web-settings { margin-left: 0; }
   .work .intro h1, .web-page h1 { font-size: 24px; }
 }

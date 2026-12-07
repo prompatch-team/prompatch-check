@@ -155,11 +155,42 @@ function flashAt(el, focus = el) {
   el.classList.add('flash');
   focus.focus({ preventScroll: true });
 }
+// 묶음 칩 (2026-12-07 카티 결정): 요약 숫자가 칩이고, 칩을 누르면 그 묶음만 보여요. 묶음은 모두 화면에 있고 고르지 않은 것은 hidden이에요.
+// GROUP: 화면마다 지금 고른 묶음 (늦게 온 응답으로 다시 그려도 그대로예요). chips: [{ id, label, cls }]. 없는 묶음을 골라 뒀으면 첫 칩으로 돌아가요
+const GROUP = { result: 'fix', draft: '' };
+const groupNow = (view, chips) => (chips.some(c => c.id === GROUP[view]) ? GROUP[view] : (GROUP[view] = chips[0] ? chips[0].id : ''));
+function groupChips(view, label, chips) {
+  const now = groupNow(view, chips);
+  return h('div', { class: 'group-chips', id: `${view}-groups`, role: 'group', 'aria-label': label }, chips.map(c =>
+    h('button', { type: 'button', class: `group-chip${c.cls ? ` ${c.cls}` : ''}`, 'data-group': c.id, 'aria-pressed': String(c.id === now),
+      'aria-controls': `group-${c.id}`, onclick: () => showGroup(view, c.id) }, c.label)));
+}
+const groupPanel = (view, name, ...kids) => h('div', { class: 'group-panel', id: `group-${name}`, 'data-panel': name, hidden: GROUP[view] !== name }, kids);
+// 화면을 다시 그리지 않고 hidden과 칩의 눌림만 바꿔요 (펼쳐 둔 카드가 그대로 있어요)
+function showGroup(view, name) {
+  GROUP[view] = name;
+  for (const p of document.querySelectorAll('#side [data-panel]')) p.hidden = p.dataset.panel !== name;
+  for (const b of document.querySelectorAll(`#${view}-groups .group-chip`)) b.setAttribute('aria-pressed', String(b.dataset.group === name));
+  // 고른 묶음의 머리가 화면 밖이나 아래 막대 밑이면 보이는 자리로 가요 (이미 보이면 움직이지 않아요)
+  // 머리: 묶음의 첫 칸. 첫 칸이 긴 목록(section)이면 그 제목만 봐요 (목록 전체를 맞추면 칩이 화면 밖으로 밀려요)
+  const panel = document.querySelector(`#side [data-panel="${name}"]`), first = panel && panel.firstElementChild;
+  const title = first && first.matches('section') && first.querySelector('h2, h3');
+  const head = title && title.getClientRects().length ? title : first || panel;
+  // 멀리 있으면(좁은 초안 화면: 칩은 초안 위, 묶음은 초안 아래) 묶음의 머리를 화면 위쪽에 맞춰요
+  const box = head && head.getBoundingClientRect();
+  if (head) head.scrollIntoView({ block: box.top > innerHeight || box.bottom < 0 ? 'start' : 'nearest' });
+}
+// 가려진 묶음 안의 자리로 가기 전에 그 묶음을 먼저 보여 주고, 접힌 칸을 펴요 (글의 번호표·글자표, 아래 띠의 "목록", 초안의 번호표가 같이 써요)
+function reveal(el) {
+  const panel = el.closest('[data-panel]'), chips = panel && panel.hidden && document.querySelector('#main .group-chips');
+  if (chips) showGroup(chips.id.replace(/-groups$/, ''), panel.dataset.panel);
+  for (let d = el.parentElement.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+}
 let stayPut = false;      // 글의 번호표나 아래 띠에서 카드로 갈 때는 글을 다시 움직이지 않아요
 // 카드로 가요: 접힌 칸을 펴고 카드를 펼쳐요. 펼치면 그 카드가 골라져요 (noteCard의 toggle)
 function showCard(li) {
   if (!li) return;
-  for (let d = li.parentElement.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+  reveal(li);
   const fold = li.querySelector(':scope > details.card-fold'), pick = li.querySelector('.card-actions > .pick');
   if (fold && !fold.open) { stayPut = !!pick; fold.open = true; }
   else if (pick && !li.classList.contains('on')) { stayPut = true; pick.click(); }
@@ -174,7 +205,7 @@ function badgeClick(e) {
   if (!b.dataset.rec) return showCard(document.querySelector(`#side [data-n="${b.dataset.n}"]`));
   const li = document.querySelector(`#reader-card [data-slot="${b.dataset.rec}"]`);
   if (!li) return;
-  for (let d = li.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+  reveal(li.firstElementChild || li);
   flashAt(li, li.querySelector('button.n') || li);
 }
 // 추천 칸의 글자표를 눌렀을 때: 글의 그 자리로
