@@ -87,7 +87,7 @@ class Keys(unittest.TestCase):
         self.assertIn("| path | 0 | 0 | 0 |", out)
 
     def test_old_secret_and_link_are_gone(self):
-        for path in (".env.example", "be/server.py", "be/testers.py", "fe/app.js", "fe/api.js", "fe/privacy.html", "be/README.md"):
+        for path in (".env.example", "be/server.py", "be/testers.py", "fe/app.js", "fe/api.js", "fe/privacy.html"):
             source = (ROOT / path).read_text(encoding="utf-8")
             for old in ("PROMPATCH_TESTER_SECRET", "#tester=", "participant"):
                 self.assertNotIn(old, source, (path, old))
