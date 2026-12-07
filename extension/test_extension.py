@@ -273,7 +273,10 @@ HARNESS = r"""
   const first = { view: S.view, ai: S.aiState, error: S.error, request: S.res && S.res.request,
     summary: $('summary') && $('summary').textContent, edit: $('edit') && $('edit').textContent };
   // 보관함 3: 저장된 것에는 내 글이 없어요. 패널을 닫았다 연 것처럼 저장소에서 다시 읽어 와요
-  const all = await stored();
+  // 글 방향 추천(시험 서버의 가짜 답)을 받아 그 캠페인에 같이 둔 뒤에 저장소를 봐요 (2026-12-07): 추천은 점검 결과가 나온 뒤에 따로 와서,
+  // 기다리지 않으면 저장된 칸(reader)이 있을 때도 없을 때도 있어서 가끔 실패했어요
+  let all = await stored();
+  for (let i = 0; i < 2000 && !Object.values(all).some(c => c.reader); i++) { await tick(); all = await stored(); }
   const mine = Object.values(all).find(c => c.guide === DATA.guide.replace(/\r\n?/g, '\n'));
   vault.count = Object.keys(all).length;
   vault.keys = Object.keys(mine).sort();
@@ -462,7 +465,7 @@ class InBrowser(unittest.TestCase):
             self.assertIn("&text=시험 캠페인 · 리뷰 마감&dates=" + due.replace("-", ""), google)
         # 점검한 가이드도 들어가요. 저장한 것은 가이드 쪽뿐이고, 내 글(제목·본문)은 없어요
         self.assertEqual(vault["count"], 2)
-        self.assertEqual(vault["keys"], ["deadline", "deadlineFrom", "doc", "edits", "form", "full", "gone", "guide", "id", "last", "name", "product", "savedAt"])      # 확인한 제품 이름 (#142)
+        self.assertEqual(vault["keys"], ["deadline", "deadlineFrom", "doc", "edits", "form", "full", "gone", "guide", "id", "last", "name", "product", "reader", "savedAt"])      # 확인한 제품 이름 (#142), 받은 글 방향 추천 (#162)
         self.assertFalse(vault["hasPost"])
         # 다시 열면: 지울 날이 지난 캠페인은 지워지고(마감 14일 뒤), 막 지난 것은 남아요. 고르면 가이드를 다시 읽지 않아요
         self.assertTrue(vault["oldGone"])
