@@ -30,6 +30,7 @@ except ImportError:            # 서버 패키지(be/requirements.txt)가 없는
 from ai import client as ai_client
 from ai import extract as ai_extract
 from ai import judge as ai_judge
+from ai import reader as ai_reader
 from ai.test_extract import as_llm_output, said
 from be import engine, events
 
@@ -94,6 +95,57 @@ def fake_judge(request: dict):
 
 fake_judge.calls = 0
 fake_judge.status = "kept"
+
+
+def fake_reader(request: dict):
+    """독자 엔진 자리의 가짜 AI (지어낸 답). 서버를 띄우는 시험이 써요: 점검하면 글 방향 추천을 자동으로 받아서,
+    가짜로 바꾸지 않으면 AI 키가 있는 PC에서 진짜 AI를 불러요 (2026-12-07).
+    예시 가이드 1(모래알 카페)은 제목이 자유라 추천 제목 셋이 나오고, 예시 가이드 2(바다숲 녹차)는 가이드가 제목을 정해서 나오지 않아요."""
+    fake_reader.calls += 1
+    cafe = "모래알 카페" in request["messages"][0]["content"]
+    who, line, photo, reason, quote, title, more = (
+        ("쉴 자리를 찾는 사람", "좌석이 넉넉해서 오래 앉아 있기 좋았어요.", "매장 외관이 보이는 장면", "오래 앉기 편한 좌석",
+         "매장 분위기와 좌석에 대한 솔직한 느낌을 적어 주세요.", "전포동 카페 좌석과 분위기 살펴보기",
+         ["전포동 카페 매장 외관부터 좌석까지", "전포동 카페 고를 때 볼 좌석과 지도", "전포동 카페 매장 외관은 어떤 모습일까요?"]) if cafe else
+        ("자리에서 차를 마시는 직장인", "사무실 책상에서 바로 타 마시기 좋은 차예요.", "사무실 책상 위에 놓인 제품", "책상에서 바로 타는 차",
+         "사무실 책상 위에서 찍은 제품 사진을 1장 이상 넣어주세요.", "", []))
+    return {
+        "meet": "visit" if cafe else "ship",
+        "readers": [{"who": who, "situation": "오후가 긴", "when": "평일 오후에", "wants": "앉기 편한지" if cafe else "타기 쉬운지",
+                     "alternative": "근처 다른 곳" if cafe else "다른 티백 차", "quote": ""}],
+        "reasons": [{"text": reason, "quote": quote}],
+        "title": title, "more_titles": more, "sub_keywords": [], "guesses": [],
+        "first_lines": [line, "둘째 줄은 협찬 줄 때문에 쓰지 않아요."], "cover_photo": photo,
+        "order": [{"part": "처음 본 모습", "why": "무엇인지 먼저 궁금해해요"}, {"part": "써 본 차례", "why": "고를 이유를 보여 줘요"},
+                  {"part": "마지막 느낌", "why": "끝까지 읽을 까닭이에요"}],
+        "problem_ok": True, "problem_why": "쉴 곳을 찾는 것은 흔한 일이에요", "versus_ok": True, "versus_why": "준비가 짧아요",
+        "to_check": [], "shape": "story", "shape_quote": "", "time": "now", "time_quote": "",
+    }, {"input_tokens": 1000, "output_tokens": 300}
+
+
+fake_reader.calls = 0
+
+
+def no_real_ai(request: dict):
+    """진짜 AI로 나가는 한 곳(ai/client.py의 call) 자리. 서버를 띄우는 시험에서 가짜로 바꾸지 않은 AI 길은 키가 있는 PC에서도
+    키가 없을 때처럼 멈추고, 몇 번 왔는지 세요. 시험 끝에 0인지 봐요 (자동 시험은 AI를 부르지 않아요)."""
+    no_real_ai.calls += 1
+    raise ai_client.AIError(ai_client.AI_NO_KEY, "시험에서는 AI를 부르지 않아요")
+
+
+no_real_ai.calls = 0
+
+
+@contextlib.contextmanager
+def reader_faked():
+    """서버를 띄우는 시험이 같이 써요 (여기와 extension/test_extension.py). 독자 엔진은 가짜 답으로 바꾸고, 그 밖에 가짜로 바꾸지 않은
+    AI 길은 진짜 AI 대신 no_real_ai로 보내요. 독자 엔진 스위치는 내 PC의 환경 값과 상관없이 켜요. 끝날 때 no_real_ai에 온 요청이 있으면 실패예요."""
+    fake_reader.calls = no_real_ai.calls = 0
+    with mock.patch.object(ai_reader, "call_llm", fake_reader), mock.patch.object(ai_client, "call", no_real_ai), \
+            mock.patch.dict(os.environ, {server.READER_ENV: "1"}):
+        yield
+    if no_real_ai.calls:
+        raise AssertionError(f"가짜로 바꾸지 않은 AI 요청이 {no_real_ai.calls}번 있었어요. 자동 시험은 AI를 부르지 않아요")
 
 
 @needs_server
@@ -531,7 +583,7 @@ class Browser(unittest.TestCase):
                 mock.patch.object(ai_extract, "call_llm", fake_llm), \
                 mock.patch.object(ai_judge, "call_llm", fake_judge), \
                 mock.patch.object(server, "FEEDBACK_FILE", Path(tmp) / "feedback.jsonl"), \
-                mock.patch.object(server, "limiters", server.new_limiters()), \
+                mock.patch.object(server, "limiters", server.new_limiters()), reader_faked(), \
                 keys_off(), mock.patch.dict(server.STATIC, {"selftest.js": ("selftest.js", "text/javascript; charset=utf-8")}):
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
@@ -559,6 +611,9 @@ class Browser(unittest.TestCase):
         self.assertIsNotNone(report, "서버 자체 시험 결과가 화면에 나오지 않았어요")
         self.assertEqual(failed, [])
         self.assertGreaterEqual(int(report.group(2)), 17)                                      # 4단계 시험 7개 포함
+        # 2026-12-07: 점검하면 글 방향 추천을 자동으로 받아요. 가짜 독자 엔진이 예시 가이드 1·2에 한 번씩 답했어요 (진짜 AI로는 가지 않아요: reader_faked)
+        self.assertEqual(fake_reader.calls, 2)
+        self.assertIn("추천 제목을 골라도 블로거가 적은 제목은 그대로임", dom)
         # 2026-12-04: 점검하기를 누르면 먼저 묻고 기본은 켬 ("예시로 해 보기"는 뺐어요). 2026-12-05: 고르는 창에서 점검을 고르면 가운데 동의 창이 떠요
         self.assertIn('점검하기에서 점검을 고르면 가운데 동의 창이 뜨고, "세부 항목까지 함께 점검하기"가 기본으로 켜져 있음', dom)
         self.assertEqual([json.loads(line)["id"] for line in saved.splitlines()], ["c3"])    # 동의한 피드백 1건이 저장됨
