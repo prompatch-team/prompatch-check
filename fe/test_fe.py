@@ -752,7 +752,7 @@ class PhotoCheck(unittest.TestCase):
         self.assertIn("const ONBOARD_HIDDEN = true;", app)
         self.assertIn("if (ONBOARD_HIDDEN || S.onboarded) return null;", app)
         self.assertIn("!ONBOARD_HIDDEN && S.onboarded && button('사용 안내 다시 보기'", app)
-        self.assertIn("ONBOARD_HIDDEN ? null : [h('hr'), item('help', '사용 가이드', openGuide, { id: 'onboard-open' })]),", web)
+        self.assertIn("WEBUI && !ONBOARD_HIDDEN ? h('button', { type: 'button', class: 'top-btn', id: 'onboard-open', onclick: WEBUI.openGuide }, '사용 가이드') : null]));", app)      # 2026-12-07: 왼쪽 메뉴가 없어져 머리의 단추 자리로
         self.assertIn("function openGuide()", web)                                  # 코드는 그대로예요
         self.assertIn("켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요.", app)    # 사진이 간다는 말은 확장의 동의 창에 남아요
 
@@ -772,19 +772,21 @@ class PhotoCheck(unittest.TestCase):
 
 class GetExtension(unittest.TestCase):
     """웹 화면의 "확장 프로그램 받기" (2026-12-01): 서버가 만들어 둔 zip(/extension.zip)으로 가는 보통 링크예요.
-    2026-12-02 카티 결정: 점검하기 아래의 칸을 빼고, 왼쪽 메뉴의 크롬 확장 카드를 누르면 창(dialog)으로 떠요."""
+    2026-12-02 카티 결정: 점검하기 아래의 칸을 빼고, 크롬 확장 단추를 누르면 창(dialog)으로 떠요 (2026-12-07: 단추는 왼쪽 메뉴에서 머리로 옮겼어요)."""
 
     def test_link_is_shown_on_the_web_only(self):
         app = read("app.js")
-        block = app[app.index("function getExtension()"):app.index("// 고른 캠페인의 머리")]
+        block = app[app.index("function getExtension()"):app.index("// 캠페인 보관함 칸: 머리의")]
         self.assertIn("if (SOURCE || Api.mock) return null;", block)             # 확장 패널 안과 예시 모드에서는 보이지 않아요
         self.assertIn("h('a', { class: 'primary', id: 'get-ext-link', href: 'extension.zip', text: '크롬 확장 프로그램 설치' })", block)
         self.assertIn("const box = h('dialog', { class: 'get-ext', id: 'get-ext', 'aria-labelledby': 'get-ext-title' },", block)
         self.assertIn("h('ol', { class: 'onboard-steps', id: 'get-ext-steps' }, EXT_STEPS.map(text => h('li', { text }))),", block)
         self.assertIn("button('닫기', 'quiet', () => box.close(), { id: 'get-ext-close' })", block)
         web = read("web.js")
-        self.assertIn("onclick: () => { const box = $('get-ext'); if (box) box.showModal(); } }, icon('puzzle'),", web)      # 메뉴의 카드가 창을 열어요
-        self.assertNotIn("href: '#get-ext'", web)
+        top = app[app.index("function topButtons()"):app.index("// 고른 캠페인의 머리")]
+        self.assertIn("SOURCE || Api.mock ? null : h('button', { type: 'button', class: 'top-btn', id: 'side-ext', 'aria-haspopup': 'dialog', onclick: () => {", top)      # 머리의 단추가 창을 열어요
+        self.assertIn("      if (box) box.showModal();", top)
+        self.assertNotIn("href: '#get-ext'", web + app)
         css = read("web.css")
         self.assertNotIn(".work .get-ext", css)                                   # 닫힌 창을 보이게 만드는 규칙이 없어요 (display는 열렸을 때만)
         self.assertIn("dialog.get-ext[open] { display: grid;", css)
@@ -793,9 +795,9 @@ class GetExtension(unittest.TestCase):
             self.assertNotIn(word, block.replace("if (SOURCE || Api.mock) return null;", ""), word)
         self.assertEqual(app.count("extension.zip"), 2)                           # 설명 한 줄과 링크 한 곳
         view = app[app.index("function viewInput()"):app.index("// ── 점검 중")]
-        self.assertLess(view.index("button('점검하기', 'primary'"), view.rindex("getExtension(),"))    # 점검하기 아래 (확장 패널의 화면)
+        self.assertLess(view.index("VOICE && VOICE.view(),"), view.rindex("getExtension(),"))    # 칸 아래 (확장 패널의 화면. 2026-12-07: 점검하기는 아래 막대로 갔어요)
         web = read("web.js")                                                     # 웹의 새 틀
-        self.assertIn("      p.ext);", web)                                    # 웹: 창은 점검 카드 끝에 두고, 메뉴 카드를 누를 때만 열려요
+        self.assertIn("      p.ext);", web)                                    # 웹: 창은 점검 카드 끝에 두고, 머리의 단추를 누를 때만 열려요
 
     def test_install_steps_and_how_to_close(self):
         app = read("app.js")
@@ -1212,14 +1214,18 @@ class DraftBox(unittest.TestCase):
         self.assertNotIn("innerHTML", code)
 
     def test_check_result_is_shown_with_the_ai_draft(self):
-        """초안을 점검기로 본 결과(초안 결과의 left)를 초안 아래에 같이 보여 줘요. 고칠 것과 직접 볼 것만, 쉬운 말로."""
+        """초안을 점검기로 본 결과(초안 결과의 left)를 초안 옆에 같이 보여 줘요. 고칠 것과 직접 볼 것만, 쉬운 말로.
+        2026-12-07 카티 결정: 남은 일은 목록 위의 칩이고, 칩을 누르면 그 묶음만 보여요. 0인 칩은 없어요."""
         code = read("draft.js")
         # 남은 [예시](p9)는 초안 결과에서 고칠 것이 아니라 바꿀 곳이에요 (2026-12-06 카티 결정). 상태 값은 그대로이고 화면에서만 따로 보여 줘요
         self.assertIn("const miss = of('missing').filter(x => x.rule_id !== 'p9'), look = of('hold');", code)
         self.assertIn("`바꿀 곳 ${placeSay(where)} · 예시 문장 ${d.examples}곳`", code)
         self.assertIn("basisGroup('principle', x) === 'ours' ? h('span', { class: 'hint', text: ' · 참고 (우리 기준)' })", code)     # 결과 화면과 같은 묶음 이름표
         self.assertIn("x.status === 'missing' ? '고칠 것' : '직접 볼 것'", code)
-        self.assertIn("const checked = made && Array.isArray(d.left) ?", code)
+        self.assertIn("if (!Array.isArray(d.left)) return [reader, tips];", code)
+        self.assertIn("groupChips('draft', '남은 일', groups.map(([id, label, cls]) => ({ id, label, cls }))),", code)
+        self.assertIn("groups.map(([id, , , ...kids]) => groupPanel('draft', id, kids)),", code)
+        self.assertNotIn("todoStrip", code)
         # 직접 볼 것은 접어 두고 같은 말은 묶어요 (2026-12-06). 묶는 코드는 점검 결과 화면과 같은 것이에요
         self.assertIn("sameNote(look.map(r => ({ r }))).map(same)", code)
         self.assertIn("function sameNote(entries) {", read("results.js"))
@@ -1456,10 +1462,12 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()), previous: { title: d0.title, blocks: d0.blocks } })", code)
         self.assertIn("if (tools.ask && !await tools.ask()) return;", code)                              # 다듬기 전에도 확인 창을 지나요 (금지 경고 등)
         self.assertIn("ask: () => confirmAi({ ...AI_NOTICE_SEEN, memo: true }),", read("app.js"))
-        for gone in ("더 다듬기", "draft-polish", "polished", "fix: d0.fix", "memoOpen"):
+        for gone in ("더 다듬기", "draft-polish", "polished", "fix: d0.fix"):
             self.assertNotIn(gone, code, gone)
         self.assertEqual(code.count("button('복사', 'quiet',"), 1)                                       # 복사 단추는 초안 위에 하나
         self.assertNotIn("memoBox", read("app.js") + read("web.js"))                                    # 입력 화면에는 메모 칸이 없어요
+        self.assertIn("    Draft.memoBar(),", read("app.js"))                                           # 2026-12-07 카티 결정: 메모는 초안 화면의 아래 막대에서만
+        self.assertIn("return h('section', { class: 'bar draft-memo', id: 'draft-memo', 'aria-labelledby': 'draft-memo-title', 'data-open': memoOpen },", code)
         self.assertIn("const reader = readerPart(tools);", code)
         app = read("app.js")                                                  # 받은 글 방향 추천은 추천 제목 요청에도 같은 모양으로 실어요 (#162)
         self.assertIn("...readerForTitle() });", app)
@@ -1504,7 +1512,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
 
 
 class WebShell(unittest.TestCase):
-    """웹 화면의 새 틀 (2026-12-01 시안, fe/web.js와 fe/web.css): 위쪽 탭, 왼쪽 메뉴, 보관함 목록, 점검 카드. 확장 패널은 그대로예요."""
+    """웹 화면의 틀 (2026-12-01 시안, fe/web.js와 fe/web.css): 점검 카드와 보관함 목록. 위쪽 탭과 왼쪽 메뉴는 머리의 단추로 옮겼어요 (2026-12-07 카티 결정)."""
 
     def test_only_the_web_page_loads_the_new_shell(self):
         page = read("index.html")
@@ -1519,7 +1527,7 @@ class WebShell(unittest.TestCase):
             self.assertNotIn(name, make)
         app = read("app.js")
         self.assertIn("const WEBUI = typeof PromPatchWeb === 'object' ? PromPatchWeb : null;", app)
-        self.assertIn("if (WEBUI) return WEBUI.input({", app)
+        self.assertIn("if (WEBUI) return [WEBUI.input({", app)
 
     def test_shell_makes_no_new_feature_and_sends_nothing(self):
         """새 틀은 자리만 잡아요: 서버로 보내는 코드, 저장소를 만지는 코드, 그림·바깥 주소, 로그인·알림·프로필이 없어요."""
@@ -1527,9 +1535,9 @@ class WebShell(unittest.TestCase):
         for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "Api.check", "Api.extract", "Api.draft", "Store.", "localStorage", "chrome.",
                      "innerHTML", "<img", "http://", "https://", "로그인", "알림", "프로필"):
             self.assertNotIn(word, code, word)
-        # 2026-12-04 카티 결정: 위쪽 탭은 캠페인 관리 하나예요. 데이터 탭은 가리고(코드는 둬요), 설정 탭은 비어서 없앴어요
-        self.assertEqual(re.findall(r"\['(\w+)', '([^']+)', '\w+'\]", code[code.index("function tabs()"):code.index("function menuOf")]),
-                         [("campaign", "캠페인 관리")])
+        # 2026-12-04 카티 결정: 데이터 탭은 가리고(코드는 둬요), 설정 탭은 비어서 없앴어요. 2026-12-07: 하나 남은 탭도 없애고 머리의 단추로 바꿨어요
+        self.assertNotIn("function tabs()", code)
+        self.assertIn("const tab = 'campaign';", code)
         self.assertIn("menuOf(VAULT.files())", code[code.index("function dataPage()"):])
         self.assertNotIn("settingsPage", code)
         self.assertNotIn("p.options", code)
@@ -1537,26 +1545,24 @@ class WebShell(unittest.TestCase):
         self.assertNotIn("url(", css)                                             # 그림을 불러오지 않아요
         self.assertNotIn("@import", css)
 
-    def test_phone_folds_the_menu_and_the_shelf_behind_two_buttons(self):
-        """2026-12-02 카티 결정: 휴대폰에서는 메뉴와 보관함을 위쪽 단추 둘로 접어 두고, 가이드 | 내 글 칸과 점검하기를 먼저 보여 줘요. PC에서는 단추가 없어요."""
-        code, css = read("web.js"), read("web.css")
-        self.assertIn("h('div', { class: 'web', id: 'web', 'data-open': fold, 'data-shelf': shelfOpen ? null : 'closed' }, toggles(), side(p), shelf(), work(p));", code)
-        self.assertIn("one('side', 'sliders', '메뉴', 'side'), one('shelf', 'folder', `보관함 ${VAULT.all().length}개`, 'vault')", code)
-        wide, narrow = css[:css.index("@media (max-width: 860px)")], css[css.index("@media (max-width: 860px)"):]
-        self.assertIn(".web-toggles { display: none; }", wide)
-        for rule in (".web-side, .shelf { display: none; }", '.web[data-open="side"] .web-side { display: flex; }', '.web[data-open="shelf"] .shelf { display: grid; }'):
-            self.assertIn(rule, narrow)
-            self.assertNotIn(rule, wide)
-        # 왼쪽 메뉴는 .web-side예요. 결과 화면의 결과 칸(app.js의 .side)과 같은 이름이면 휴대폰에서 결과 칸까지 숨어요 (2026-12-02에 찾은 버그)
+    def test_phone_folds_the_shelf_behind_the_header_button(self):
+        """2026-12-02 카티 결정: 휴대폰에서는 보관함을 접어 두고, 가이드 | 내 글 칸과 할 일 단추를 먼저 보여 줘요.
+        2026-12-07 카티 결정: 왼쪽 메뉴와 휴대폰의 단추 둘을 없애고, 머리의 "보관함 N개" 하나로 펴고 접어요 (PC와 휴대폰이 같은 단추)."""
+        code, css, app = read("web.js"), read("web.css"), read("app.js")
+        self.assertIn("return h('div', { class: 'web', id: 'web' }, work(p));", code)
+        self.assertIn("const NARROW = '(max-width: 860px)';", app)
+        self.assertIn("let shelfOpen = !matchMedia(NARROW).matches;", app)                 # 좁은 화면은 접힌 채로 시작해요
+        self.assertIn("  box.hidden = !shelfOpen;", app)                                    # 접어도 화면에는 있어요 (고른 표시와 찾는 말이 그대로)
+        self.assertIn("VAULT ? h('button', { type: 'button', class: 'top-btn', id: 'side-vault', 'aria-expanded': String(S.view === 'input' && shelfOpen), 'aria-controls': 'vault', onclick: toggleShelf },", app)
+        self.assertIn("      `보관함 ${VAULT.all().length}개`) : null,", app)
+        self.assertIn(".shelf[hidden] { display: none; }", css)
+        self.assertIn(".vault[hidden] { display: none; }", read("style.css"))               # 확장 패널의 보관함도 같은 단추로 접어요
+        for gone in ("web-toggles", "web-side", "data-open", "data-shelf", "side-menu"):
+            self.assertNotIn(gone, code + css, gone)
+        # 결과 화면의 결과 칸(app.js의 .side)과 같은 이름을 웹 틀에서 쓰면 휴대폰에서 결과 칸까지 숨어요 (2026-12-02에 찾은 버그)
         self.assertIsNone(re.search(r"\.side(?![-\w])", css))
-        self.assertIn("h('aside', { class: 'web-side', id: 'side',", code)
-        # PC에서는 메뉴를 화면에 붙여 두고, 길면 메뉴 안에서만 스크롤해요 (2026-12-02 카티 결정). 휴대폰 칸에는 없어요
-        sticky = ".web-side { position: sticky; top: var(--s-4); max-height: calc(100vh - var(--s-6)); overflow-y: auto; }"
-        pc = css[css.index("@media (min-width: 861px)"):css.index("@media (max-width: 1200px)")]
-        self.assertIn(sticky, pc)
-        self.assertEqual(css.count(sticky), 1)
-        self.assertNotIn("sticky", narrow)
-        self.assertIn("h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },", read("app.js"))
+        self.assertNotIn("sticky", css)                                                     # 붙어 있는 것은 아래 막대 하나예요 (style.css의 .bar)
+        self.assertIn("h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },", app)
 
     def test_no_try_a_sample_and_no_data_menu_on_the_site(self):
         """2026-12-04 카티 결정: "예시로 해 보기"는 단추, 안내 글, 예시 실행을 모두 뺐어요. 예시 데이터(mock-data.js)는 시험이 쓰니 남겨요.
@@ -1566,9 +1572,10 @@ class WebShell(unittest.TestCase):
             self.assertNotIn(word, app + web, word)
         self.assertIn("if (!VAULT) return;", app)
         self.assertTrue(all("doc" in s and s["doc"]["conditions"] for s in make_mock.scenarios()[:1]))      # 예시 데이터는 그대로예요
-        menu = web[web.index("function side(p)"):web.index("// 가운데: 캠페인 보관함 목록")]
-        self.assertNotIn("menuOf(", menu)
-        self.assertNotIn("VAULT.files()", menu)
+        top = app[app.index("function topButtons()"):app.index("// 고른 캠페인의 머리")]
+        self.assertNotIn("menuOf(", top)
+        self.assertNotIn("VAULT.files()", top)
+        self.assertEqual(web.count("menuOf(VAULT.files())"), 1)                        # 가려 둔 "데이터" 쪽에만 있어요
         self.assertIn("모두 지우기(vault.js의 files)는 사이트에서 가려요", web)
         self.assertIn("\"데이터\" 탭(파일로 내보내기·가져오기·모두 지우기)은 사이트에서 가려요", web)
         self.assertIn("function fileTools()", read("vault.js"))                        # 지우지 않았어요 (크롬 확장은 내보내기·가져오기를 그대로 써요)
@@ -1583,55 +1590,59 @@ class WebShell(unittest.TestCase):
 
     def test_draft_area_is_easy_to_find(self):
         """결과 화면에 "이 가이드로 초안 만들기" (웹과 확장 모두, 2026-12-05). 가이드를 고치면 초안 칸이 말없이 사라지지 않고 한 줄을 남겨요.
-        가이드를 아직 읽지 않았으면 보관함 저장과 같은 길로 읽은 뒤에 확인 창을 띄워요. 왼쪽 메뉴는 늘리지 않아요."""
+        가이드를 아직 읽지 않았으면 보관함 저장과 같은 길로 읽은 뒤에 확인 창을 띄워요. 머리의 단추는 늘리지 않아요."""
         app, web = read("app.js"), read("web.js")
         self.assertIn("const draftReady = () => !!S.doc && (!!S.campaign || (!!S.readGuide && S.readGuide === currentGuide()));", app)
         self.assertIn("'가이드가 바뀌었어요. 다시 읽은 뒤 초안을 만들 수 있어요.'", app)
-        self.assertIn("button('이 가이드로 초안 만들기', 'quiet', makeDraft, { id: 'draft-go-result' }),", app)
+        self.assertIn("h('button', { type: 'button', class: 'quiet', id: 'draft-go-result', onclick: makeDraft }, h('span', { class: 'long', text: '이 가이드로 ' }), '초안 만들기'),", app)
         maker = app[app.index("async function makeDraft()"):app.index("// 가이드의 나머지 조건(AI가 읽는 것)을 받아")]
         self.assertLess(maker.index("if (!draftReady()) {"), maker.index("await VAULT.save("))          # 이미 읽은 가이드면 다시 읽지 않아요
         self.assertLess(maker.index("await VAULT.save("), maker.index("confirmAi("))
         for word in ("Api.draft", "Api.extract", "Api.judge"):                       # 가이드 읽기는 보관함 저장과 같은 길로만
             self.assertNotIn(word, maker, word)
-        menu = web[web.index("function side(p)"):web.index("// 가운데: 캠페인 보관함 목록")]
-        self.assertEqual(len(re.findall(r"item\('", menu)), 2)                      # 캠페인 보관함, 사용 가이드(가림, 12/5) (늘리지 않아요. 예시로 해 보기는 뺐어요)
-        self.assertNotIn("draft-go", menu)
+        top = app[app.index("function topButtons()"):app.index("// 고른 캠페인의 머리")]
+        self.assertEqual(top.count("class: 'top-btn'"), 4)                           # 보관함, 말투 카드, 크롬 확장, 사용 가이드(가림, 12/5) (늘리지 않아요)
+        self.assertNotIn("draft-go", top)
 
     def test_shelf_opens_and_closes_and_is_remembered(self):
-        """2026-12-02 카티 결정: "캠페인 보관함"을 누르면 가운데 보관함 칸이 열리고 닫혀요 (PC). 닫으면 점검 카드가 넓어지고, 이 브라우저에 기억해요.
-        저장은 app.js가 store.js로만 해요 (web.js는 저장소를 만지지 않아요). 저장이 안 되면 열린 채로 시작해요. "새 캠페인 만들기"는 점검 카드 안의 "칸 비우기"로 옮겼어요."""
+        """2026-12-02 카티 결정: "캠페인 보관함"을 누르면 보관함 칸이 열리고 닫혀요 (PC). 이 브라우저에 기억해요.
+        저장은 app.js가 store.js로만 해요 (web.js는 저장소를 만지지 않아요). 저장이 안 되면 열린 채로 시작해요. "새 캠페인 만들기"는 "칸 비우기"로 옮겼어요.
+        2026-12-07 카티 결정: 단추는 머리의 "보관함 N개"이고 보관함 칸은 점검 카드 아래에 있어요 (가운데 칸이 없어져 "닫으면 점검 카드가 넓어져요"는 뺐어요)."""
         app, web, css = read("app.js"), read("web.js"), read("web.css")
         self.assertIn("const SHELF_KEY = 'pp.shelfOpen';", app)
-        self.assertIn("const keepShelf = open => { if (typeof Store === 'object') Store.set({ [SHELF_KEY]: open }).catch(() => {}); };", app)
-        self.assertIn("if (WEBUI && got[SHELF_KEY] === false) WEBUI.shelf(false);", app)               # 닫아 둔 것만 기억해서 닫아요 (없으면 열림)
-        self.assertIn("let shelfOpen = true;", web)
-        self.assertIn("if (matchMedia('(max-width: 860px)').matches) return $('fold-shelf') && $('fold-shelf').click();", web)     # 휴대폰은 보관함 단추와 같아요
-        self.assertIn("'aria-expanded': String(shelfOpen), 'aria-controls': 'vault' }),", web)
-        pc = css[css.index("@media (min-width: 861px)"):css.index("@media (max-width: 1200px)")]
-        self.assertIn('.web[data-shelf="closed"] { grid-template-columns: var(--side-col) minmax(0, 1fr); }', pc)
-        self.assertIn('.web[data-shelf="closed"] .shelf { display: none; }', pc)
+        self.assertIn("if (!away && !matchMedia(NARROW).matches && typeof Store === 'object') Store.set({ [SHELF_KEY]: shelfOpen }).catch(() => {});", app)      # 넓은 화면에서만 기억해요
+        self.assertIn("if (got[SHELF_KEY] === false && !matchMedia(NARROW).matches) shelfOpen = false;", app)               # 닫아 둔 것만 기억해서 닫아요 (없으면 열림)
+        self.assertIn("'aria-expanded': String(S.view === 'input' && shelfOpen), 'aria-controls': 'vault', onclick: toggleShelf },", app)
+        self.assertIn("  if (shelfOpen && box) box.scrollIntoView({ block: 'nearest' });", app)                              # 펴면 보관함이 보이는 자리로 가요
         self.assertNotIn("new-campaign", web)
         self.assertIn("button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' })", web)
 
     def test_one_flow_without_tabs(self):
-        """2026-12-05 카티 결정: 점검·초안·말투 탭을 없앴어요. 가이드(꼭)와 내 글(있으면)을 넣고 "점검하기"를 누르면 할 일을 고르는 창이 입력 화면 위에 떠요 (2026-12-06 카티 결정. 전에는 화면을 옮겼어요).
+        """2026-12-05 카티 결정: 점검·초안·말투 탭을 없앴어요. 가이드(꼭)와 내 글(있으면)을 넣어요.
+        2026-12-07 카티 결정: 고르는 창 없이, 아래 막대에 "가이드 지켰는지 점검하기"와 "초안 만들기" 두 단추가 늘 있어요 (12/6에는 "점검하기"를 누르면 "무엇을 할까요?" 창이 떴어요).
         내 글이 없으면 점검은 꺼지고 까닭을 한 줄 보여 줘요. 초안은 내 글 없이도 만들 수 있어요.
         화면은 입력 → 결과(점검 결과 또는 초안 결과)로 넘어가고, 결과 화면에는 "입력으로 돌아가기"가 있어요."""
         app, web, css = read("app.js"), read("web.js"), read("web.css")
         for gone in ("PANES", "pane-", "draftStart", "draft-start", "openDraftArea", "askFirst", "voice-area"):
             self.assertNotIn(gone, app + web + css, gone)
-        pick = app[app.index("async function choose()"):app.index("// 세부 항목 점검 동의")]
+        pick = app[app.index("async function choose(what)"):app.index("// 세부 항목 점검 동의")]
         self.assertIn("if (!S.guide.trim()) return fail('가이드를 붙여 넣어 주세요.', 'guide');", pick)
-        self.assertIn("{ id: 'choose-check', label: '가이드 지켰는지 점검하기', off: !!why, why: why || '내 글이 가이드 항목을 지켰는지 봐요.' },", pick)
-        self.assertIn("{ id: 'choose-draft', label: '초안 만들기', why: '가이드에 맞춘 초안을 AI로 만들어요.' }] });", pick)
-        self.assertIn("const picked = await modal({ id: 'choose', title: '무엇을 할까요?', opener: 'check', cancelId: 'choose-cancel', choices: [", pick)
+        bar = app[app.index("function chooseBar("):app.index("function viewInput()")]
+        self.assertIn("one('choose-check', [h('span', { class: 'long', text: '가이드 지켰는지 ' }), '점검하기'], 'primary', 'check', why || CHECK_WHY, !!why && !SOURCE),", bar)
+        self.assertIn("one('choose-draft', '초안 만들기', 'quiet', 'draft', DRAFT_WHY),", bar)
+        self.assertIn("const CHECK_WHY = '내 글이 가이드 항목을 지켰는지 봐요.', DRAFT_WHY = '가이드에 맞춘 초안을 AI로 만들어요.';", app)
+        self.assertIn("'aria-disabled': off ? 'true' : null, onclick: () => choose(what) }, label),", bar)      # 꺼진 단추도 초점을 받고, 누르면 까닭 줄을 읽어 줘요
+        for gone in ("title: '무엇을 할까요?'", "choose-cancel", "id: 'choose',", "id: 'check',", "check-help"):
+            self.assertNotIn(gone, app + web, gone)
         self.assertNotIn("viewChoose", app)                                              # 고르는 화면은 없어요
         self.assertIn("if (from !== 'input') show('input');", app)                        # 결과 화면에서 초안을 만들 때: 가이드를 읽는 안내는 처음 화면에
         self.assertNotIn("choose-page", app + css + read("style.css"))
-        self.assertIn("S.chooseWhy = SOURCE ? await readPost() : S.draft.trim() ? '' : '내 글이 없어서 점검은 할 수 없어요. 글을 넣으면 켜져요.';", pick)
+        self.assertIn("S.chooseWhy = SOURCE ? await readPost() : S.draft.trim() ? '' : NO_POST;", pick)
+        self.assertIn("const NO_POST = '내 글이 없어서 점검은 할 수 없어요. 글을 넣으면 켜져요.';", app)
         self.assertIn("const view = { input: viewInput, busy: viewBusy, result: viewResult, draft: viewDraft }[S.view];", app)
         # "입력으로 돌아가기": 점검 결과·초안 결과 화면 둘에 있어요. 적은 칸(S.guide, S.draft)은 비우지 않아요
-        self.assertEqual(app.count("backButton(),"), 2)
+        self.assertEqual(app.count("    campLine("), 2)                                 # 2026-12-07: 캠페인 줄(campLine) 안에 있어요
+        self.assertEqual(app.count("backButton(),"), 1)
         # 칸 이름 옆 이름표는 뺐어요 (2026-12-06 카티 결정). 없어도 되는 칸은 이름에 "(있으면)"을 붙여요
         for src in (app, web, css, read("style.css")):
             self.assertNotIn("needTag", src)
@@ -1644,15 +1655,16 @@ class WebShell(unittest.TestCase):
         self.assertIn("() => openSaved(c, true), {", web)
         self.assertIn("    openSaved(items[id]);\n", read("vault.js"))
         # 캠페인 보관함을 눌러도 화면이 제자리에 있어요
-        self.assertIn("    const y = window.scrollY;", web)
-        self.assertIn("    render();\n    window.scrollTo(0, y);\n", web)
+        self.assertIn("    const y = window.scrollY;", app)                              # 2026-12-07: 단추가 머리로 가서 app.js의 toggleShelf에 있어요
+        self.assertIn("    render();\n    window.scrollTo(0, y);\n", app.replace("\r\n", "\n"))
         # 결과·초안 화면은 스크롤 막대 자리를 늘 비워 둬요 (칸을 펼쳐도 줄 폭이 그대로)
         self.assertIn('html:has(body[data-view="result"]), html:has(body[data-view="draft"]) { scrollbar-gutter: stable; }', read("style.css"))
         self.assertIn("overflow-y: auto; scrollbar-gutter: stable;", read("style.css"))
-        self.assertIn(".web-go { position: sticky; bottom: var(--s-3);", css)                # 점검하기 줄은 화면 아래에 붙어 있어요
+        self.assertIn(".bar { position: sticky; bottom: 0;", read("style.css"))              # 할 일 단추는 화면 아래 막대에 붙어 있어요 (웹과 확장 모두, 2026-12-07)
+        self.assertIn("main > .bar { grid-column: 1 / -1; }", read("style.css"))
         self.assertIn("const backButton = () => button('입력으로 돌아가기', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' });", app)
-        self.assertIn("onclick: choose }, icon('check')", web)
-        self.assertIn("button('점검하기', 'primary', choose, { id: 'check', 'aria-describedby': 'check-help' })", app)          # 확장 패널도 같아요
+        self.assertIn("ext: getExtension(), shelf: shelfBox() }), chooseBar(WEBUI.clearButton())];", app)
+        self.assertIn("  return VAULT ? [shelfBox(), h('div', { class: 'page', id: 'page' }, page), chooseBar()] : [page, chooseBar()];", app)          # 확장 패널도 같은 막대예요
         self.assertIn("      campHead(),\n      p.draftBox,", web.replace("\r\n", "\n"))     # "만든 초안 보기"는 칸 위에 (2026-12-06), 쌓인 말투 카드는 점검하기 아래
         self.assertNotIn("p.memo", web)                                                # 경험 메모는 초안 아래에서만 받아요 (2026-12-06)
 

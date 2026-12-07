@@ -230,7 +230,7 @@ HARNESS = r"""
   const page = html => new DOMParser().parseFromString(html, 'text/html');
   const grabbed = { editor: !!grabEditor(page(DATA.title + DATA.body)), viewer: grabEditor(page(DATA.viewer)), other: grabEditor(page('<p>글</p>')) };
   Panel.read = async () => Panel.clean(grabEditor(page(DATA.title + DATA.body)));
-  const before = { draftBox: !!$('draft'), titleBox: !!$('post-title'), lead: $('check-help').textContent, getExt: !!$('get-ext') };
+  const before = { draftBox: !!$('draft'), titleBox: !!$('post-title'), lead: $('choose-draft-why').textContent, getExt: !!$('get-ext') };
   // 기다릴 때는 타이머 대신 서버의 /api/health를 불러요. 시험 브라우저는 가상 시간으로 돌아서 타이머는 바로 지나가 버리는데,
   // 확장 저장소와 서버 응답은 진짜 시간이 걸려요. 요청을 기다리는 동안에는 가상 시간이 멈춰요
   const tick = () => fetch(PROMPATCH_SERVER + '/api/health', { cache: 'no-store' }).then(() => {}, () => {});
@@ -239,11 +239,9 @@ HARNESS = r"""
   const during = async promise => { let done = false; promise.then(() => { done = true; }, () => { done = true; }); while (!done) await tick(); return promise; };
   const type = v => { $('guide').value = v; $('guide').dispatchEvent(new Event('input')); };
   const aiDefault = S.ai;
-  // 2026-12-05: 점검하기를 누르면 편집 중인 글을 읽고 고르는 창이 떠요. "가이드 지켰는지 점검하기"를 고르면 동의 창이 떠요 (2026-12-04).
+  // 2026-12-07 카티 결정: 고르는 창 없이 아래 막대의 "가이드 지켰는지 점검하기"를 누르면 편집 중인 글을 읽고 동의 창이 떠요 (동의 창은 2026-12-04).
   // 이 시험은 AI 확인을 끄고 "점검 시작"을 눌러요
   const go = async () => {
-    $('check').click();
-    await settle(() => $('choose-check'));
     $('choose-check').click();
     await settle(() => $('use-ai'));
     if ($('use-ai').checked) $('use-ai').click();
@@ -426,7 +424,7 @@ class InBrowser(unittest.TestCase):
         # 처음 화면: 글을 붙여 넣는 칸과 제목 칸이 없고, 누르면 읽는다고 알려요
         self.assertEqual((got["before"]["draftBox"], got["before"]["titleBox"]), (False, False))
         self.assertFalse(got["before"]["getExt"])                # 확장 패널 안에는 "확장 프로그램 받기"가 없어요 (웹 화면에만)
-        self.assertEqual(got["before"]["lead"], "누르면 점검과 초안 만들기 중에 골라요.")      # 2026-12-06: 긴 안내 대신 단추 아래 한 줄
+        self.assertEqual(got["before"]["lead"], "가이드에 맞춘 초안을 AI로 만들어요.")      # 2026-12-07: 두 단추 아래에 하는 일이 한 줄씩 (12/6에는 "누르면 점검과 초안 만들기 중에 골라요.")
         # 결과까지 갔고(서버 요청이 확장에서 그대로 돼요), 가이드의 나머지도 읽었어요
         self.assertEqual((got["view"], got["ai"], got["error"]), ("result", "done", None))
         self.assertRegex(got["summary"], r"^고칠 것 \d+개 · 직접 볼 것 \d+개 · 잘 지킨 것 \d+개")
@@ -555,11 +553,11 @@ PHOTO_HARNESS = r"""
   await PromPatchVault.load();
   render();
   out.onboardPhoto = $('onboard-photo') ? $('onboard-photo').textContent : null;
-  // 점검하기 → 고르는 창(편집 중인 글을 읽은 뒤) → "가이드 지켰는지 점검하기" → 동의 창 (2026-12-04, 고르기는 2026-12-06부터 입력 화면 위의 창)
+  // 아래 막대의 "가이드 지켰는지 점검하기"(편집 중인 글을 읽은 뒤) → 동의 창 (2026-12-04. 고르는 창은 2026-12-07에 없앴어요)
   // 동의 창을 취소하면 입력 화면에 남아요 (적은 가이드는 그대로)
   const toInput = () => { if (S.view !== 'input' && $('back-input')) $('back-input').click(); };
-  const consent = async () => { toInput(); $('check').click(); await until(() => $('choose-check'), '고르는 창'); $('choose-check').click(); await until(() => $('use-ai'), '동의 창'); };
-  $('guide').value = DATA.guide; $('guide').dispatchEvent(new Event('input'));      // 가이드가 있어야 고르는 창이 떠요
+  const consent = async () => { toInput(); $('choose-check').click(); await until(() => $('use-ai'), '동의 창'); };
+  $('guide').value = DATA.guide; $('guide').dispatchEvent(new Event('input'));      // 가이드가 있어야 동의 창이 떠요
   await consent();
   out.switchText = $('use-ai').closest('label').textContent;
   $('check-cancel').click();

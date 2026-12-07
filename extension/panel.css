@@ -66,12 +66,9 @@ main { padding-top: var(--s-3); }
 }
 .page .paper-input { min-height: 9rem; font-size: var(--t-sm); }
 
-/* 점검하기 줄 */
-/* 점검하기는 붙이지 않아요 (2026-12-06 카티 결정: 붙이면 낮은 패널에서 "내 글" 안내 줄을 가려요. 아래로 밀리는 것은 괜찮아요) */
-.page .go { margin: var(--s-3) 0 var(--s-2); }
-.page .check-help { margin: 0 0 var(--s-3); }
+/* 두 단추의 아래 막대는 fe/style.css의 .bar예요 (2026-12-07 카티 결정: 아래에 붙여요. 12/6에는 낮은 패널에서 "내 글" 안내 줄을 가려서 붙이지 않았어요).
+   지금 막대는 종이 밖 흐름 안에 있어서, 내리면 안내 줄이 막대 위로 올라와요. 설명 줄은 좁은 화면에서 가려서 막대가 한 줄 높이예요 */
 .page > #draft-open { margin-bottom: var(--s-3); }
-.page .go .primary { width: 100%; min-height: 52px; }
 .page .use-ai { color: var(--c-text-2); }
 
 /* 접는 칸(말투 카드, 초안 틀 잡기, 첫 사용 안내)도 종이 위의 작은 카드로 */

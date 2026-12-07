@@ -273,7 +273,7 @@ dialog.modal .title-input:focus { border-color: var(--c-brand); box-shadow: 0 0 
 .form-line { margin-top: var(--s-1); font-size: var(--t-sm); color: var(--c-text-2); }
 .form-line button.link { font-size: var(--t-sm); }
 .form-pick { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-3); align-items: center; margin-top: var(--s-2); }
-.result-head, #main > .banner, .needs, .lists { margin-right: calc(var(--note-col) + var(--s-6)); }
+.result-head, #main > .banner { margin-right: calc(var(--note-col) + var(--s-6)); }
 
 /* 점검에 필요한 것: 차분한 알림 상자 (강조는 원고에 양보해요) */
 .needs { margin-top: var(--s-5); padding: var(--s-4) var(--s-5); background: var(--c-hold-wash); border-radius: var(--r-md);
@@ -331,7 +331,7 @@ button.n.rec:focus-visible { border-radius: var(--r-sm); }
 /* 결과·초안 화면은 스크롤 막대 자리를 늘 비워 둬요 (2026-12-06): "직접 볼 것"을 펼쳐 막대가 생겨도 줄 폭이 그대로예요.
    넓은 화면은 따로 내려가는 결과 칸(.side)에, 좁은 화면과 확장 패널은 화면 전체(html)에 막대가 생겨요 */
 html:has(body[data-view="result"]), html:has(body[data-view="draft"]) { scrollbar-gutter: stable; }
-.side { position: sticky; top: var(--s-4); max-height: calc(100vh - var(--s-6)); overflow-y: auto; scrollbar-gutter: stable; padding: 0 var(--s-1) var(--s-2) 0; }
+.side { position: sticky; top: var(--s-4); max-height: calc(100vh - var(--s-6) - var(--bar-h, 0px)); overflow-y: auto; scrollbar-gutter: stable; padding: 0 var(--s-1) var(--s-2) 0; }
 .side-group { margin-bottom: var(--s-5); }
 .side-group > h2 { font-size: var(--t-md); margin-bottom: var(--s-2); }
 .side-group > .hint { margin: 0 0 var(--s-2); }
@@ -374,7 +374,6 @@ html:has(body[data-view="result"]), html:has(body[data-view="draft"]) { scrollba
   display: inline-block; margin: var(--s-2) var(--s-1) 0 0; padding: 0 var(--s-2); font-size: var(--t-xs); line-height: 1.75;
   color: var(--c-text-2); background: var(--c-sunken); border: 1px solid var(--c-line); border-radius: var(--r-sm);
 }
-.check-help { margin: var(--s-1) 0 0; font-size: var(--t-xs); }
 .tag.changed, .tag.edited { color: var(--c-text); border-color: var(--c-text-2); }
 /* 근거 이름표 가운데 우리가 정한 숫자: 공식 근거와 달라 보이게 점선 */
 .tag.ours { background: transparent; border-style: dashed; border-color: var(--c-text-3); }
@@ -461,10 +460,9 @@ html:has(body[data-view="result"]), html:has(body[data-view="draft"]) { scrollba
 .lost .primary { margin-top: var(--s-5); }
 
 /* ── 초안 결과 화면 (2026-12-05. 할 일 고르기는 2026-12-06부터 입력 화면 위의 창이에요) ── */
-.back-input, .to-side { justify-self: start; }            /* 결과 머리(grid) 안에서 늘어나지 않게 */
+.back-input { justify-self: start; }            /* 결과 머리(grid) 안에서 늘어나지 않게 */
 .back-input { margin-bottom: var(--s-3); }
 .draft-head h1:focus { outline: none; }
-.to-side { display: none; }                         /* 좁은 화면에서만: 초안이 위, 결과가 아래라서 */
 .draft-main .draft-box { margin-top: 0; }
 /* PromReader 띠 (2026-12-06): 캐릭터, "이 글을 읽을 사람", 쉬운 이름과 네 글자, 축 이름 한 줄. 누르면 펼쳐져요 */
 .reader-type-fold > summary.reader-strip { display: flex; align-items: center; gap: var(--s-3); cursor: pointer; }
@@ -483,9 +481,8 @@ html:has(body[data-view="result"]), html:has(body[data-view="draft"]) { scrollba
 @media (max-width: 1080px) {
   .proof { grid-template-columns: 1fr; }
   .side { position: static; max-height: none; overflow: visible; order: -1; margin-bottom: var(--s-5); }   /* 좁은 화면: 결과 칸을 내 글 위에 */
-  .result-head, #main > .banner, .needs, .lists { margin-right: 0; }
-  .draft-proof > .side { order: 0; margin-top: var(--s-5); }       /* 초안 결과 화면은 초안이 위예요 */
-  .to-side { display: inline-flex; }
+  .result-head, #main > .banner { margin-right: 0; }
+  .draft-proof > .side { order: 0; margin-top: var(--s-5); }       /* 초안 결과 화면은 초안이 위예요. 남은 일 칩만 초안 위로 옮겨요 (app.js의 viewDraft) */
   .pick-bar:not([hidden]) {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3);
     background: var(--c-surface); border-top: 1px solid var(--c-line-strong); box-shadow: var(--shadow-2);
@@ -493,6 +490,7 @@ html:has(body[data-view="result"]), html:has(body[data-view="draft"]) { scrollba
   .pick-bar-text { flex: 1; min-width: 0; font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pick-bar .quiet { flex: none; min-width: 44px; min-height: 44px; padding: 0 var(--s-3); }
   body:has(.pick-bar:not([hidden])) main { padding-bottom: 96px; }
+  body:has(.pick-bar:not([hidden])) .result-bar { display: none; }      /* 아래에는 막대 하나만: 고른 항목의 띠가 뜨면 할 일 막대는 숨어요 (2026-12-07) */
 }
 
 /* ── 휴대폰 ── */
@@ -600,11 +598,13 @@ html:has(body[data-view="result"]), html:has(body[data-view="draft"]) { scrollba
 
 .top .tagline { display: none; }
 
-/* 결과: 머리 오른쪽에 큰 D-day, 내 글은 도트 종이, 고칠 것은 각진 메모 */
-.result-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s-5); align-items: start; }
-.result-head > * { grid-column: 1; }
-.result-head > .dday { grid-column: 2; grid-row: 1 / span 6; }
-.result-head h1 { font-size: var(--t-xl); }
+/* 결과·초안 화면 맨 위의 한 줄 (2026-12-07): 입력으로 돌아가기 | 캠페인 이름 | D-day | 마감일과 캘린더. 좁으면 줄을 바꿔요 */
+.result-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-4); }
+.result-head .back-input { margin-bottom: 0; }
+.result-head .camp-name { font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+.result-head .dday { font-size: var(--t-sm); line-height: var(--lh-body, 1.6); letter-spacing: 0; padding: 0 var(--s-2); border: 1px solid var(--c-line); border-radius: var(--r-md); background: var(--c-surface); }
+.result-head .dday small { display: inline; margin: 0; }
+.result-head .form-line { margin: 0; }
 .note-card, .note-card::before { border-radius: 0; }
 .num { border-radius: 50%; }
 
@@ -626,12 +626,6 @@ html:has(body[data-view="result"]), html:has(body[data-view="draft"]) { scrollba
   .camp-name { font-size: var(--t-lg); }
 }
 @media (max-width: 720px) {
-  /* 요약은 칩 세 개로: 줄 가운데에서 꺾이지 않아요 (2026-12-06) */
-  /* D-day는 첫 줄 오른쪽에만 두고 요약은 그 아래에서 화면 너비를 다 써요: 칩이 한 줄에 다 안 들어가면 두 줄로 감겨요 */
-  .result-head > .dday { grid-row: 1; }
-  #summary { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--s-2); font-size: var(--t-md); letter-spacing: 0; }
-  #summary .sep { display: none; }
-  #summary .sum { white-space: nowrap; padding: var(--s-1) var(--s-3); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); }
   .page .desk { grid-template-columns: 1fr; }
   .page .input-sheet > .sheet-help { grid-column: 1 / -1; text-align: left; }
 }
@@ -657,26 +651,24 @@ html:has(body[data-view="result"]), html:has(body[data-view="draft"]) { scrollba
 .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); margin: 0; padding: 0; list-style: none; }
 .chip { padding: 2px var(--s-2); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 999px; font-size: var(--t-sm); overflow-wrap: anywhere; }
 .voice-more > summary { color: var(--c-text-2); min-height: 44px; display: inline-flex; align-items: center; width: max-content; }
-/* 초안 아래의 경험 메모 칸 (2026-12-06): 초안과 선 하나로 나누고, 단추 옆에 무엇이 가는지 한 줄 */
-.draft-memo { margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--c-line); display: grid; gap: var(--s-2); }
-.draft-memo h3 { font-size: var(--t-md); }
-.draft-memo .memo-input { width: 100%; min-height: 96px; margin: 0; padding: var(--s-3); background: var(--c-surface); border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); }
+/* 경험 메모 칸 (2026-12-07 카티 결정: 초안 화면의 아래 막대. 12/6에는 초안 바로 아래였어요): 왼쪽은 메모, 오른쪽은 단추와 무엇이 가는지 한 줄 */
+.draft-memo h3 { font-size: var(--t-sm); }
+.draft-memo .hint { margin: 0; font-size: var(--t-xs); }
+.draft-memo .memo-input { width: 100%; min-height: 56px; height: 56px; margin: var(--s-1) 0 0; padding: var(--s-2) var(--s-3); background: var(--c-surface); border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); }
 .draft-memo .memo-input:focus { border-color: var(--c-brand); }
-.draft-memo-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
-.draft-memo-go .primary[aria-disabled="true"] { opacity: .55; cursor: default; }
+.draft-memo-body { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: var(--s-2) var(--s-4); }
+.draft-memo-field { flex: 1; min-width: 0; }
+.draft-memo-go { flex: 0 1 300px; display: grid; gap: 2px; justify-items: start; }
+.memo-toggle { display: none; }
+.primary[aria-disabled="true"] { opacity: .55; cursor: default; }
 /* 초안 틀 잡기 */
 .draft-box { margin-bottom: var(--s-4); }
-.draft-out { margin-top: var(--s-3); display: grid; gap: var(--s-2); justify-items: start; }
+.draft-out { margin-top: var(--s-3); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); justify-items: start; }
 .draft-title { font-weight: 700; }
 .draft-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
-/* 초안 결과의 머리 (2026-12-06): 할 일 칸, AI 표시, 제목 옆 복사 */
+/* 초안 결과의 머리 (2026-12-06): AI 표시, 제목 옆 복사. 할 일은 2026-12-07부터 오른쪽 칸의 칩이에요 (.group-chips) */
 .draft-box-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 .ai-mark { margin: 0; padding: 0 var(--s-2); font-size: var(--t-xs); line-height: 1.75; color: var(--c-text-2); border: 1px solid var(--c-line); border-radius: var(--r-sm); }
-.todo { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s-2); }
-.todo li { padding: var(--s-2) var(--s-3); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-md); line-height: 1.45; }
-.todo small { display: block; font-size: var(--t-xs); color: var(--c-text-2); }
-.todo strong { font-size: var(--t-md); }
-.todo li[data-todo="fix"] strong { color: var(--c-fix); }
 .draft-title-row { width: 100%; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
 .draft-title-row .quiet { flex: none; }
 /* 추천 제목 셋 (2026-12-06 밤): 제목 칸에서 바로 고치고 아래에서 하나 골라요. 고칠 자리는 예시 문장과 같은 노랑이에요 */
@@ -750,3 +742,76 @@ button.n.photo:focus-visible { border-radius: var(--r-sm); }
 .kw-table small { color: var(--c-text-2); }
 .row-input { display: flex; gap: var(--s-2); margin: var(--s-1) 0; }
 .row-input input { flex: 1; min-width: 0; }
+
+/* ── 아래 막대 (2026-12-07 카티 결정): 화면마다 할 일 단추가 화면 아래에 붙어 있어요.
+   흐름 안에 있어요(sticky): 맨 아래까지 내리면 내용 위가 아니라 내용 다음에 놓여서, 가려진 채로 남는 줄이 없어요.
+   초점과 "자리로 가기"는 막대 높이만큼 여백을 두고 멈춰요. 막대 높이(--bar-h)는 app.js가 재서 넣어요 ── */
+html:has(.bar) { scroll-padding-bottom: calc(var(--bar-h, 96px) + var(--s-4)); }
+/* 내용이 짧아도 막대는 화면 아래에 있어요: 화면을 화면 높이만큼 채우고(꼬리 글은 맨 아래), 막대를 아래로 밀어 둬요 (top) */
+body[data-view] { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+body[data-view] > main { flex: 1 0 auto; width: 100%; }
+main:has(> .bar) { padding-bottom: 0; }
+/* 긴 이름("글 고치고 " + "다시 확인")은 한 낱말처럼 붙여요: 단추의 사이 띄우기(gap) 대신 글자 속 빈칸을 써요 */
+.bar .primary, .bar .quiet { gap: 0; }
+.bar .long { white-space: pre; }
+.bar { position: sticky; bottom: 0; top: calc(100vh - var(--bar-h, 96px)); top: calc(100dvh - var(--bar-h, 96px)); z-index: 2; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-2) var(--s-4);
+  margin: var(--s-5) calc(-1 * var(--gutter)) 0; padding: var(--s-3) var(--gutter); background: var(--c-surface); border-top: 1px solid var(--c-line-strong); }
+main > .bar { grid-column: 1 / -1; }
+.bar .primary, .bar .quiet { min-height: 48px; }
+/* 입력 화면: 두 단추와 그 아래 한 줄씩 */
+.choose-one { display: grid; gap: 2px; justify-items: start; }
+.choose-one .primary, .choose-one .quiet { min-width: 180px; }
+.choose-why { margin: 0; font-size: var(--t-xs); }
+.bar .clear-fields { margin-left: auto; align-self: center; }
+@media (max-width: 720px) {
+  .bar { gap: var(--s-2); padding-top: var(--s-2); padding-bottom: var(--s-2); }
+  /* 좁은 화면과 확장 패널: 두 단추를 한 줄에. 설명 줄은 가리고(단추의 aria-describedby로 읽혀요) 점검을 못 하는 까닭만 아래에 보여요 */
+  .choose-bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; }
+  .choose-one { display: contents; }
+  .choose-one .primary, .choose-one .quiet { min-width: 0; width: 100%; padding-left: var(--s-2); padding-right: var(--s-2); }
+  .bar .long, .choose-why:not(.why-on) { display: none; }
+  .choose-why.why-on { order: 2; grid-column: 1 / -1; }
+  .bar .clear-fields { margin-left: 0; }
+}
+/* 결과 화면: 다시 확인 / 초안 만들기 / 새로 확인하기 */
+.result-bar { align-items: center; }
+@media (max-width: 720px) {
+  .result-bar { flex-wrap: nowrap; }
+  .result-bar .primary, .result-bar .quiet { flex: 1 1 auto; min-width: 0; padding-left: var(--s-2); padding-right: var(--s-2); font-size: var(--t-sm); }
+}
+/* 초안 화면: 좁거나 낮은 화면에서는 메모 칸을 단추로 펴요 (막대가 글을 많이 가리지 않게). 펴면 막대가 위로 늘어나요 */
+@media (max-width: 720px), (max-height: 640px) {
+  .draft-memo { display: grid; }
+  .memo-toggle { display: inline-flex; width: 100%; justify-content: center; }
+  .draft-memo-body { display: none; }
+  .draft-memo[data-open] .draft-memo-body { display: grid; }
+  .draft-memo-go { flex: none; }
+}
+
+/* ── 묶음 칩 (2026-12-07 카티 결정): 요약 숫자가 칩이고, 누르면 그 묶음만 보여요. 좁으면 줄을 바꿔요 ── */
+.group-chips { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0 0 var(--s-4); }
+.group-chip { min-height: 40px; padding: 0 var(--s-3); background: var(--c-surface); border: 1px solid var(--c-line-strong); border-radius: 999px; color: var(--c-text);
+  font: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer; overflow-wrap: anywhere; text-align: left; }
+.group-chip:hover { border-color: var(--c-brand); }
+.group-chip[aria-pressed="true"] { background: var(--c-brand); border-color: var(--c-brand); color: var(--c-surface); }
+.group-chip.has-fix:not([aria-pressed="true"]) { color: var(--c-fix); }
+.group-panel > :first-child { margin-top: 0; }
+.group-panel .fold:first-child { border-top: 0; }
+.side .needs { margin: 0 0 var(--s-4); padding: var(--s-3); }
+.side .needs-fields { grid-template-columns: minmax(0, 1fr); flex-basis: 100%; }
+.side .needs > .quiet { margin-top: var(--s-2); }
+@media (max-width: 720px) {
+  .group-chip { min-height: 44px; }
+}
+
+/* ── 머리의 단추 (2026-12-07 카티 결정: 위쪽 탭과 왼쪽 메뉴 대신): 보관함 N개 · 말투 카드 N장 · 크롬 확장 프로그램. 좁으면 짧은 이름만 ── */
+.tabs { order: 3; margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
+.top-btn { min-height: 40px; padding: 0 var(--s-3); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-sm); color: var(--c-text);
+  font: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer; white-space: nowrap; }
+.top-btn:hover { border-color: var(--c-line-strong); }
+.top-btn[aria-expanded="true"] { background: var(--c-brand-wash); border-color: var(--c-brand); color: var(--c-brand); }
+.vault[hidden] { display: none; }
+@media (max-width: 720px) {
+  .tabs .long { display: none; }
+  .top-btn { min-height: 44px; padding: 0 var(--s-2); }
+}
