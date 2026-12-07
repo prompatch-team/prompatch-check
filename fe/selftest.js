@@ -229,11 +229,13 @@
     $('recheck').click();
     ok('강남맛집: 적은 태그는 tag_area로 가고 지킴', await until(() => S.view === 'result' && !S.checking
       && (S.res.request.tag_area || []).includes('#지어낸태그말')) && row('c98').classList.contains('kept'));
-    // 추천 제목 (2026-12-07): 블로거가 제목을 적었어도 점검 결과에 추천 제목 셋을 보여 줘요. 추천 제목은 적은 제목을 덮어쓰지 않아요.
-    // 예시 가이드 1은 제목이 자유예요
+    // 추천 제목 (2026-12-07 카티 결정): 블로거가 제목을 적었어도 점검 결과에 추천 제목 셋을 보여 줘요. 고르기 전에는 적은 제목을 건드리지 않아요.
+    // 고르거나 고치면 그 제목만 코드로 다시 봐서 추천 카드 안에만 보여 줘요 (적은 제목과 내 글 점검 결과는 그대로). 예시 가이드 1은 제목이 자유예요
     const one = MOCK.scenarios.find(s => s.id === 'sample-1'), mine = '내가 적은 제목';
+    const sent = path => performance.getEntriesByType('resource').filter(e => e.name.endsWith(path)).length;
     const untouched = () => S.extra.title === mine && S.res.request.title === mine && msTitle() === mine;
     const at = id => $(id) || document.createElement('input');      // 칸이 없으면 빈 칸으로 (시험이 멈추지 않고 실패로 적히게)
+    const seen = () => at('reader-title-seen').textContent;
     $('edit').click();
     type($('guide'), one.guide);
     Object.assign(S, { base: JSON.parse(JSON.stringify(one.request)), draft: one.request.draft_text, pasted: one.request.draft_text, ai: false });
@@ -242,10 +244,19 @@
     await go();
     ok('블로거가 제목을 적었어도 점검 결과에 추천 제목 셋을 보여 주고, 적은 제목 그대로 판정함',
       await until(() => S.view === 'result' && !S.checking && all('#reader-title-picks input[type="radio"]').length === 3) && untouched()
-      && at('reader-title-pick-0').checked);
+      && at('reader-title-pick-0').checked && !seen() && sent('/api/title-check') === 0);
+    const res = S.res, checked = sent('/api/check');
     at('reader-title-pick-1').click();
-    await settle();
-    ok('추천 제목을 골라도 블로거가 적은 제목은 그대로임', at('reader-title-text').value === '전포동 카페 매장 외관부터 좌석까지' && untouched());
+    ok('추천 제목을 고르면 그 제목만 코드로 다시 보고 추천 카드 안에만 보여 줌', await until(() => !!seen())
+      && seen() === '제목 쪽만 다시 봤어요. 걸린 것이 없어요.' && sent('/api/title-check') === 1
+      && at('reader-title-text').value === '전포동 카페 매장 외관부터 좌석까지' && untouched() && S.res === res && sent('/api/check') === checked);
+    type(at('reader-title-text'), '모래알 좌석 후기');
+    at('reader-title-text').dispatchEvent(new Event('change', { bubbles: true }));
+    const left = () => q('#reader-title-seen [data-code="keyword"]');
+    ok('추천 제목을 고쳐서 키워드가 빠지면 추천 카드 안에서만 알리고, 적은 제목과 내 글 점검 결과는 그대로임', await until(() => !!left())
+      && left().textContent.startsWith('직접 볼 것 · 제목 키워드: ') && sent('/api/title-check') === 2 && untouched() && S.res === res && sent('/api/check') === checked);
+    render();
+    ok('화면을 다시 그려도 고친 추천 제목과 다시 본 결과가 남음', at('reader-title-text').value === '모래알 좌석 후기' && !!left() && untouched());
     const local = location.origin;
     ok('우리 서버 말고는 요청이 없음', performance.getEntriesByType('resource').every(e => e.name.startsWith(local)));
     const pass = checks.filter(c => c[1]).length;

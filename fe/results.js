@@ -488,6 +488,11 @@ function titlePicker(id, titles, now, at) {
 }
 // 점검 결과의 추천 카드에서 고르거나 고친 제목 (그 추천 결과에만 붙여 둬요. 저장하지 않아요)
 const TITLE_NOW = new WeakMap();
+// 고르거나 고친 추천 제목을 코드로 다시 본 결과 (2026-12-07 카티 결정): 제목 칸 아래에만 보여 줘요.
+// 블로거가 적은 제목과 내 글 점검 결과("고칠 것" 개수)는 바꾸지 않아요. left가 없으면(아직 고르지 않았거나 못 받았으면) 아무 줄도 없어요
+const titleSeen = left => (!left ? [] : !left.length ? [h('p', { class: 'hint', text: '제목 쪽만 다시 봤어요. 걸린 것이 없어요.' })]
+  : [h('p', { class: 'hint', text: '이 제목으로 보면:' }),
+    ...left.map(i => h('p', { class: 'hint title-left', 'data-code': i.code, text: `${i.status === 'missing' ? '고칠 것' : '직접 볼 것'} · ${i.label}: ${i.note}` }))]);
 // PromReader(독자 유형, 2026-12-05): 유형 이름과 축 이름은 서버가 보내요 (이름표는 서버 한 곳). 옛 추천(0.1)에는 없어서 그 줄 없이 그려요
 const PROMREADER = 'PromReader(독자 유형)';
 // 결과 칸 맨 위 (2026-12-05 카티 결정): 네 글자와 쉬운 이름, 네 축의 이름으로 만든 한 줄. 누르면 축마다 까닭 한 줄씩 펼쳐요.
@@ -593,10 +598,10 @@ function stepConsent(steps, redraw, r) {
 // named: 지금 제품 이름이 있는지. 검색어가 비었을 때 "넣고 싶은 키워드를 적어 주세요"는 제품 이름도 없을 때만 보여요 (2026-12-05)
 // places: 내 글과 이을 수 있는 칸 (recPlaces. 점검 결과에서만). 그 칸 앞에 글자표 가·나·다를 붙이고, 누르면 글의 자리로 가요 (2026-12-06)
 // names: PromReader 이름표 (renamed). 저장된 옛 추천에 지금 이름을 다시 붙여요
-function readerResult(r, copy, steps = null, open = false, named = false, places = null, names = null) {
+function readerResult(r, copy, steps = null, open = false, named = false, places = null, names = null, checkTitle = null) {
   const redraw = (got, el) => {                             // 다시 만든 카드를 그 자리에 다시 그리고 "자세히"를 펼쳐 둬요
     const card = el.closest('#reader-card');
-    card.replaceChildren(...tidy(readerHead(got), readerResult(got, copy, steps, open, named, places, names)));
+    card.replaceChildren(...tidy(readerHead(got), readerResult(got, copy, steps, open, named, places, names, checkTitle)));
     const more = document.getElementById('reader-more');
     if (more && steps && steps.on()) for (let d = more; d; d = d.parentElement.closest('details')) d.open = true;
   };
@@ -611,8 +616,21 @@ function readerResult(r, copy, steps = null, open = false, named = false, places
     // 추천 제목 셋 (2026-12-06 밤): 점검 결과에서는 여기서 고르고 고쳐서 복사해요. 초안 결과에서는 초안의 제목 칸이 그 일을 해서 첫째만 보여 줘요
     const picks = key === 'title' && !open ? titlesOf(r) : [];
     if (picks.length) {
+      // 고르거나 고치면 그 제목만 코드로 다시 봐요 (2026-12-07. AI로 가지 않아요). 처음 보이는 첫째는 고른 것이 아니라서 보지 않아요.
+      // 못 받았거나 그 사이 제목을 또 바꿨으면 그대로 둬요. 기다리는 동안 화면을 다시 그렸으면 새로 그린 칸에 적어요
+      const now = TITLE_NOW.get(r.click) || picks[0];
+      const seen = h('div', { class: 'title-seen', id: 'reader-title-seen', role: 'status' }, titleSeen(now.left));
+      const change = async (text, marks) => {
+        TITLE_NOW.set(r.click, { text, marks });
+        seen.replaceChildren();
+        const left = text && checkTitle ? await checkTitle(text) : null;
+        const cur = TITLE_NOW.get(r.click);
+        if (!left || cur.text !== text) return;
+        TITLE_NOW.set(r.click, { ...cur, left });
+        (document.getElementById('reader-title-seen') || seen).replaceChildren(...titleSeen(left));
+      };
       return h('li', { 'data-slot': key }, rec(key), h('label', { for: 'reader-title-text' }, h('strong', { text: `${name}` })), ' ', readerFrom(s.source),
-        titlePicker('reader-title', picks, TITLE_NOW.get(r.click) || picks[0], { copy, change: (text, marks) => TITLE_NOW.set(r.click, { text, marks }) }));
+        titlePicker('reader-title', picks, now, { copy, change }), seen);
     }
     if (!s.text) return null;
     const text = s.text.startsWith('[예시]') ? h('mark', { class: 'example', text: s.text }) : s.text;
@@ -670,7 +688,7 @@ function readerCard(onReader) {
   const named = () => !!(onReader.named && onReader.named());
   const places = () => (onReader.places ? onReader.places() : null);
   const names = () => (onReader.names ? onReader.names() : null);
-  if (done) { box.append(...tidy(readerHead(done), readerResult(done, onReader.copy, onReader.steps, onReader.open, named(), places(), names()))); return box; }
+  if (done) { box.append(...tidy(readerHead(done), readerResult(done, onReader.copy, onReader.steps, onReader.open, named(), places(), names(), onReader.checkTitle))); return box; }
   // 단추 없이 자동으로 받아요 (2026-12-06 밤 카티 결정). 받는 중이거나 못 받았을 때는 한 줄만 보여요. 아직 부르지 않았으면 카드가 없어요
   const at = onReader.state ? onReader.state() : null;
   if (!at) return null;
