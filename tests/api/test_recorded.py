@@ -97,7 +97,7 @@ class RecordedServer(unittest.TestCase):
         self.assertEqual(self.client.get("/api/nothing").status_code, 404)
         self.assertEqual(self.client.get("/no-such-page").status_code, 404)
         home = self.client.get("/")
-        self.assertEqual(home.status_code, 200 if (ROOT / "apps/web-legacy" / "index.html").exists() else 404)
+        self.assertEqual(home.status_code, 200)       # 화면 폴더를 못 찾으면 실패해요 (2026-12-08. 전에는 없으면 404여도 통과였어요)
 
 
 if __name__ == "__main__":

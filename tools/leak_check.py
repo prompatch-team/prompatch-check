@@ -60,12 +60,17 @@ def test_commands() -> list[list[str]]:
 
 
 def run_tests() -> int:
+    ran = 0
     for cmd in test_commands():
         done = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if done.returncode:
             print("\n".join((done.stdout + done.stderr).splitlines()[-25:]))
             print("테스트가 실패해서 커밋을 멈춰요. 고친 뒤 다시 커밋해 주세요.")
             return 1
+        ran += sum(int(n) for n in re.findall(r"^Ran (\d+) tests?", done.stdout + done.stderr, re.M))
+    if not ran:                 # 폴더 자리가 바뀌어 하나도 못 찾은 것을 통과로 치지 않아요 (2026-12-08)
+        print("테스트를 하나도 돌리지 못해서 커밋을 멈춰요. tests/ 폴더 자리와 test_commands를 확인해 주세요.")
+        return 1
     print("테스트: 통과")
     return 0
 

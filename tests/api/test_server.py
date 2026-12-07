@@ -6,6 +6,7 @@ AI API를 부르지 않아요. AI 자리에 가짜 응답을 넣어요.
 - 크롬이 있으면 화면까지 붙여서 끝까지 눌러 봐요 (없으면 그 시험만 건너뛰어요)
 """
 import contextlib
+import functools
 import html
 import io
 import json
@@ -40,8 +41,19 @@ if TestClient is not None:
     from apps.api import server
 
 ROOT = Path(__file__).resolve().parents[2]
-# 화면(apps/web-legacy/)이 있는 저장소에서만 도는 시험 (팀 저장소에서는 FE PR 전에 건너뛰어요)
-needs_screen = unittest.skipUnless((ROOT / "apps/web-legacy" / "index.html").exists(), "화면 파일(apps/web-legacy/)이 아직 없어요")
+SCREEN = ROOT / "apps/web-legacy" / "index.html"
+
+
+def needs_screen(test):
+    """화면(apps/web-legacy/)을 쓰는 시험이에요. 화면 파일을 못 찾으면 건너뛰지 않고 실패해요
+    (2026-12-08. 폴더 자리가 바뀌면 바로 알게요. 전에는 조용히 건너뛰었어요)."""
+    @functools.wraps(test)
+    def run(self, *args, **kwargs):
+        self.assertTrue(SCREEN.exists(), f"화면 파일을 못 찾았어요: {SCREEN}")
+        return test(self, *args, **kwargs)
+    return run
+
+
 needs_server = unittest.skipIf(server is None, "서버 패키지가 없어요 (pip install -r apps/api/requirements.txt)")
 
 
@@ -707,6 +719,20 @@ class ManyPosts(ServerCase):
             self.assertEqual((r.status_code, r.json()["error"]), (422, server.MANY_POSTS))
         one = self.post("/api/check", {"conditions": doc, "request": dict(request, draft_text=two.split("\n\n")[0])})
         self.assertEqual(one.status_code, 200)
+
+
+@needs_server
+class Places(unittest.TestCase):
+    """서버가 폴더 자리로 켜고 끄는 것 셋. 자리를 놓치면 오류 없이 꺼지기만 해서, 이 저장소에서는 켜져 있는지 따로 봐요 (2026-12-08)."""
+
+    def test_ai_code_is_found(self):
+        self.assertTrue(server.AI_READY, "AI 코드 자리를 못 찾았어요. 서버가 저장된 응답으로만 돌아요")
+
+    def test_extension_is_found(self):
+        self.assertTrue(server.EXT_READY, "확장 폴더나 화면 파일 자리를 못 찾았어요. 확장 zip 주소가 404가 돼요")
+
+    def test_screen_folder_is_found(self):
+        self.assertTrue((server.FE / "index.html").is_file(), f"화면 폴더를 못 찾았어요: {server.FE}. 모든 화면 주소가 404가 돼요")
 
 
 if __name__ == "__main__":

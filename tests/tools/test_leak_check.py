@@ -163,8 +163,17 @@ class LeakCheck(unittest.TestCase):
         with mock.patch.object(L, "test_commands", return_value=fail), contextlib.redirect_stdout(out):
             self.assertEqual(L.main(["--tests"]), 1)
         self.assertIn("커밋을 멈춰요", out.getvalue())
-        with mock.patch.object(L, "test_commands", return_value=[]), contextlib.redirect_stdout(io.StringIO()):
+        ran = lambda n: [[L.sys.executable, "-c", f"import sys; print('Ran {n} tests in 0.001s', file=sys.stderr)"]]
+        with mock.patch.object(L, "test_commands", return_value=ran(3)), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(L.main(["--tests"]), 0)
+
+    def test_running_no_tests_stops_the_commit(self):
+        """폴더 자리가 바뀌어 테스트를 하나도 못 찾으면 통과가 아니에요 (2026-12-08. 전에는 조용히 통과했어요)."""
+        for none in ([], [[L.sys.executable, "-c", "import sys; print('Ran 0 tests in 0.000s', file=sys.stderr)"]]):
+            out = io.StringIO()
+            with mock.patch.object(L, "test_commands", return_value=none), contextlib.redirect_stdout(out):
+                self.assertEqual(L.main(["--tests"]), 1)
+            self.assertIn("하나도 돌리지 못해서", out.getvalue())
 
 
 if __name__ == "__main__":

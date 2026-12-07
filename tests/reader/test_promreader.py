@@ -48,6 +48,7 @@ class Names(unittest.TestCase):
         banned = re.compile("|".join(["MB" + "TI", "Patch" + "Type"]), re.IGNORECASE)
         hits = []
         for area in ("apps", "packages", "tests", "docs"):
+            self.assertTrue((ROOT / area).is_dir(), area)       # 없는 폴더를 훑으면 오류 없이 0개라서, 폴더가 있는지 먼저 봐요
             for p in (ROOT / area).rglob("*"):
                 if p.is_file() and p.suffix in (".py", ".js", ".json", ".md", ".html", ".css", ".txt") and "cache" not in p.parts:
                     if banned.search(p.read_text(encoding="utf-8", errors="ignore")):
