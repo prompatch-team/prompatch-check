@@ -1,15 +1,15 @@
 """PromPatch 로고 만들기: Pretendard 글자를 윤곽선(path)으로 바꿔 SVG로 써요. 글꼴 없이도 똑같이 보여요.
 
 실행 (저장소 맨 위 폴더에서, 개발용 도구가 필요해요: pip install fonttools brotli):
-  python tools/make_logo.py            docs/brand/의 로고 SVG와 fe/favicon.svg를 만들고, 화면 머리(index·privacy·404)와 확장 패널 머리의 로고를 바꿔요
-  python tools/make_logo.py --png      위에 더해 크롬으로 PNG 파비콘(16·32px), 확장 아이콘(48·128px), 공유 미리보기(fe/og-image.png)도 만들어요 (pillow 필요)
+  python tools/make_logo.py            docs/brand/의 로고 SVG와 apps/web-legacy/favicon.svg를 만들고, 화면 머리(index·privacy·404)와 확장 패널 머리의 로고를 바꿔요
+  python tools/make_logo.py --png      위에 더해 크롬으로 PNG 파비콘(16·32px), 확장 아이콘(48·128px), 공유 미리보기(apps/web-legacy/og-image.png)도 만들어요 (pillow 필요)
 
 - 지금 로고(2026-12-02): 초록·주황 두 조각이 이어진 P (prompatch-p-*.svg). 색은 짙은 초록 #1F4D3A, 주황빨강 #FC624A, 흰색뿐이에요.
   16·32px(파비콘, 확장 작은 아이콘)은 가운데 이음새를 메운 단순형이에요. 아래는 옛 워드마크(prompatch-*.svg) 이야기예요. 지우지 않고 그대로 둬요.
 - 색은 두 가지뿐이에요: 남색 #23395B(물결), 먹색 #1E2226 (어두운 바탕용은 먹색 자리에 흰색, 물결은 옅은 남색).
   화면에서 빨강은 원고 위 "고칠 곳" 표시에만 써서, 로고 물결은 대표 색인 남색으로 바꿨어요 (디자인 방향 A).
   시안 1·3(option-*)은 처음 그대로 빨강이에요.
-- 글꼴은 저장소의 fe/fonts/Pretendard-Bold.subset.woff2만 써요.
+- 글꼴은 저장소의 apps/web-legacy/fonts/Pretendard-Bold.subset.woff2만 써요.
 - 시안 세 개(option-*.svg)는 --options를 줄 때만 만들어요. 고른 것은 시안 2 "물결 밑줄"이에요 (팀 저장소에는 고른 로고 4개만 둬요).
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ from fontTools.ttLib import TTFont
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-FONT = ROOT / "fe" / "fonts" / "Pretendard-Bold.subset.woff2"
+FONT = ROOT / "apps/web-legacy" / "fonts" / "Pretendard-Bold.subset.woff2"
 OUT = ROOT / "docs" / "brand"
 RED, INK, PAPER = "#B3141E", "#1E2226", "#FFFFFF"
 NAVY, NAVY_LIGHT = "#23395B", "#A9B8D3"        # 로고 물결 (밝은 바탕 / 어두운 바탕)
@@ -228,7 +228,7 @@ def option_margin_symbol() -> str:
 
 START, END = "<!-- 로고: tools/make_logo.py가 넣어요 -->", "<!-- /로고 -->"
 PAGES = ("index.html", "privacy.html", "404.html")
-PANEL = ROOT / "extension" / "panel.html"
+PANEL = ROOT / "apps/extension" / "panel.html"
 
 
 def header_logo() -> str:
@@ -241,7 +241,7 @@ def header_logo() -> str:
 def update_pages() -> None:
     old = re.compile(r'<svg class="mark".*?</svg>\s*<span class="word">PromPatch</span>', re.S)
     for name in PAGES:
-        path = ROOT / "fe" / name
+        path = ROOT / "apps/web-legacy" / name
         page = path.read_text(encoding="utf-8")
         if START in page:
             page = re.sub(re.escape(START) + ".*?" + re.escape(END), lambda m: header_logo(), page, flags=re.S)
@@ -267,7 +267,7 @@ OG_TEXT = "체험단 원고, 내기 전에 가이드와 맞춰 봐요"
 def shoot(html: str, out: Path, w: int, h: int, transparent: bool = False) -> None:
     import subprocess
     import tempfile
-    from fe.test_fe import find_chrome
+    from tests.web_legacy.test_fe import find_chrome
     chrome = find_chrome()
     if not chrome:
         raise SystemExit("크롬을 찾지 못했어요 (CHROME 환경 변수에 경로를 넣어 주세요)")
@@ -284,13 +284,13 @@ def shoot(html: str, out: Path, w: int, h: int, transparent: bool = False) -> No
 def pngs() -> None:
     from PIL import Image
     tmp = OUT / "_shot.png"
-    icons = {ROOT / "fe" / "favicon-16.png": p_app(False, 16), ROOT / "fe" / "favicon-32.png": p_app(False, 32),
-             ROOT / "extension" / "icon-48.png": p_app(True, 48), ROOT / "extension" / "icon-128.png": p_app(True, 128)}
+    icons = {ROOT / "apps/web-legacy" / "favicon-16.png": p_app(False, 16), ROOT / "apps/web-legacy" / "favicon-32.png": p_app(False, 32),
+             ROOT / "apps/extension" / "icon-48.png": p_app(True, 48), ROOT / "apps/extension" / "icon-128.png": p_app(True, 128)}
     for out, icon in icons.items():
         size = int(re.search(r'width="(\d+)"', icon).group(1))
         shoot(f'<!doctype html><body style="margin:0;background:transparent">{icon}</body>', tmp, size, size, transparent=True)
         Image.open(tmp).crop((0, 0, size, size)).save(out)
-    font_url = (ROOT / "fe" / "fonts" / "Pretendard-Bold.subset.woff2").as_uri()
+    font_url = (ROOT / "apps/web-legacy" / "fonts" / "Pretendard-Bold.subset.woff2").as_uri()
     logo = re.sub(r' width="\d+" height="\d+"', ' style="height:118px;width:auto;display:block"', p_logo(), count=1)
     og = (f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>'
           f'@font-face {{ font-family: P; font-weight: 700; src: url("{font_url}"); }}'
@@ -299,7 +299,7 @@ def pngs() -> None:
           f'p {{ margin: 46px 0 0 6px; font: 700 50px/1.35 P, sans-serif; color: {INK}; letter-spacing: -0.02em; }}'
           f'</style></head><body><div class="sheet">{logo}<p>{OG_TEXT}</p></div></body></html>')
     shoot(og, tmp, 1200, 630)
-    Image.open(tmp).crop((0, 0, 1200, 630)).save(ROOT / "fe" / "og-image.png")
+    Image.open(tmp).crop((0, 0, 1200, 630)).save(ROOT / "apps/web-legacy" / "og-image.png")
     tmp.unlink()
 
 
@@ -316,7 +316,7 @@ def main() -> None:
         OUT / "prompatch-p-app-small.svg": p_app(False, 32),
         OUT / "prompatch-p-logo.svg": p_logo(),
         OUT / "prompatch-p-logo-dark.svg": p_logo(ink=PAPER, mark=PAPER),   # 짙은 바탕용: 초록 자리에 흰색
-        ROOT / "fe" / "favicon.svg": p_app(False, 32),
+        ROOT / "apps/web-legacy" / "favicon.svg": p_app(False, 32),
     }
     if "--options" in sys.argv:                                  # 고르지 않은 시안은 달라고 할 때만
         files.update({

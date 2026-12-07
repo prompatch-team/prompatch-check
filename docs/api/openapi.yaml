@@ -1,0 +1,331 @@
+openapi: 3.1.0
+info:
+  title: PromPatch API
+  version: "2026-12-08"
+  description: >-
+    서버(apps/api/server.py)의 주소 목록이에요. 경로와 메서드가 서버 코드와 같은지는 tests/api/test_openapi.py가 봐요.
+    요청·응답 형식은 packages/contracts/의 스키마를 그대로 가리켜요.
+    보내는 값은 모두 application/json이에요. 시험 기간에는 점검·AI 주소가 X-PromPatch-Key 머리글의 열쇠를 봐요.
+    오류는 어느 주소나 {"error": "화면에 보여 줄 말"} 꼴이에요.
+paths:
+  /api/health:
+    get:
+      summary: 서버가 켜져 있는지와 켜진 기능
+      responses:
+        "200":
+          description: ok와, 독자 엔진이 켜져 있으면 그 표시와 이름표
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: {type: boolean}
+                  reader: {type: boolean}
+                  promreader: {type: object}
+  /api/extract:
+    post:
+      summary: 가이드에서 조건 뽑기
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [guide]
+              properties:
+                guide: {type: string, description: 붙여 넣은 가이드 글}
+                form: {type: [string, "null"], description: 블로거가 고른 가이드 형식}
+                ai: {type: boolean, description: false면 코드로 읽는 단계까지만 해요}
+      responses:
+        "200":
+          description: 조건 목록과 버린 조건, 알아본 가이드 형식
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conditions, dropped, form]
+                properties:
+                  conditions: {$ref: "../../packages/contracts/conditions.schema.json"}
+                  dropped: {type: array}
+                  form: {type: [string, "null"]}
+                  reader: {type: boolean}
+        default: {$ref: "#/components/responses/Problem"}
+  /api/check:
+    post:
+      summary: 코드로 세는 점검
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conditions, request]
+              properties:
+                conditions: {$ref: "../../packages/contracts/conditions.schema.json"}
+                request: {$ref: "../../packages/contracts/check-request.schema.json"}
+      responses:
+        "200":
+          description: 점검 결과
+          content:
+            application/json:
+              schema: {$ref: "../../packages/contracts/check-result.schema.json"}
+        default: {$ref: "#/components/responses/Problem"}
+  /api/judge:
+    post:
+      summary: 셀 수 없는 조건까지 AI로 본 점검 (AI 판단은 늘 직접 볼 것으로 남아요)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conditions, request]
+              properties:
+                conditions: {$ref: "../../packages/contracts/conditions.schema.json"}
+                request: {$ref: "../../packages/contracts/check-request.schema.json"}
+      responses:
+        "200":
+          description: 점검 결과
+          content:
+            application/json:
+              schema: {$ref: "../../packages/contracts/check-result.schema.json"}
+        default: {$ref: "#/components/responses/Problem"}
+  /api/draft:
+    post:
+      summary: AI 말투 초안 만들기와 메모로 다듬기
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conditions, request]
+              properties:
+                conditions: {$ref: "../../packages/contracts/conditions.schema.json"}
+                request: {$ref: "../../packages/contracts/draft-request.schema.json"}
+      responses:
+        "200":
+          description: 초안 결과
+          content:
+            application/json:
+              schema: {$ref: "../../packages/contracts/draft-result.schema.json"}
+        default: {$ref: "#/components/responses/Problem"}
+  /api/title:
+    post:
+      summary: 추천 제목 받기
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conditions, request]
+              properties:
+                conditions: {$ref: "../../packages/contracts/conditions.schema.json"}
+                request: {$ref: "../../packages/contracts/title-request.schema.json"}
+      responses:
+        "200":
+          description: 제목 결과
+          content:
+            application/json:
+              schema: {$ref: "../../packages/contracts/title-result.schema.json"}
+        default: {$ref: "#/components/responses/Problem"}
+  /api/title-check:
+    post:
+      summary: 고르거나 고친 제목만 코드로 다시 보기 (AI를 부르지 않아요)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conditions, request]
+              properties:
+                conditions: {$ref: "../../packages/contracts/conditions.schema.json"}
+                request: {$ref: "../../packages/contracts/title-check-request.schema.json"}
+      responses:
+        "200":
+          description: 제목 점검 결과
+          content:
+            application/json:
+              schema: {$ref: "../../packages/contracts/title-check-result.schema.json"}
+        default: {$ref: "#/components/responses/Problem"}
+  /api/reader:
+    post:
+      summary: 독자 엔진 (글 방향 추천과 독자 유형). 서버 스위치가 꺼져 있으면 404예요
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conditions, request]
+              properties:
+                conditions: {$ref: "../../packages/contracts/conditions.schema.json"}
+                request: {$ref: "../../packages/contracts/reader-request.schema.json"}
+      responses:
+        "200":
+          description: 독자 엔진 결과
+          content:
+            application/json:
+              schema: {$ref: "../../packages/contracts/reader-result.schema.json"}
+        default: {$ref: "#/components/responses/Problem"}
+  /api/photos:
+    post:
+      summary: 사진 확인 (확장에서 AI로 확인하기를 켰을 때만)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "../../packages/contracts/photo-request.schema.json"}
+      responses:
+        "200":
+          description: 점검 결과에 덧붙일 조각
+          content:
+            application/json:
+              schema: {$ref: "../../packages/contracts/photo-result.schema.json"}
+        default: {$ref: "#/components/responses/Problem"}
+  /api/key:
+    post:
+      summary: 시험 기간인지와, 머리글에 넣은 이용 열쇠가 맞는지
+      responses:
+        "200":
+          description: 열쇠가 필요한지와 열쇠 종류
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [need]
+                properties:
+                  need: {type: boolean}
+                  role: {type: string}
+        default: {$ref: "#/components/responses/Problem"}
+  /api/reader-step:
+    post:
+      summary: 단계별 확인 시험의 동의와 좋아요 남기기
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {enum: [join, like]}
+                stage: {type: string, description: like일 때만 보내요}
+              additionalProperties: false
+      responses:
+        "200":
+          description: 남겼는지
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [saved]
+                properties:
+                  saved: {type: boolean}
+        default: {$ref: "#/components/responses/Problem"}
+  /api/event:
+    post:
+      summary: 화면에서 일어난 일을 개수로만 세기
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, description: 정해진 이름만 받아요}
+              additionalProperties: false
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Problem"}
+  /api/timing:
+    post:
+      summary: 화면이 잰 시간 (숫자만)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [first_ms, ai]
+              properties:
+                first_ms: {type: integer, minimum: 0, maximum: 600000}
+                full_ms: {type: [integer, "null"], minimum: 0, maximum: 600000}
+                ai: {enum: [done, failed]}
+      responses:
+        "200": {$ref: "#/components/responses/Ok"}
+        default: {$ref: "#/components/responses/Problem"}
+  /api/feedback:
+    post:
+      summary: "\"판정이 틀렸어요\" 피드백 (동의한 경우에만 조건과 판정을 남겨요)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [consent, kind, status]
+              properties:
+                consent: {const: true}
+                kind: {enum: [condition, principle]}
+                status: {enum: [kept, missing, hold]}
+                id: {type: string}
+                type: {type: string}
+                label: {type: string}
+      responses:
+        "200":
+          description: 남겼는지
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [saved]
+                properties:
+                  saved: {type: boolean}
+        default: {$ref: "#/components/responses/Problem"}
+  /extension.zip:
+    get:
+      summary: 크롬 확장 zip (확장 폴더가 없는 서버에서는 404예요)
+      responses:
+        "200":
+          description: 확장 zip
+          content:
+            application/zip: {}
+        default: {$ref: "#/components/responses/Problem"}
+  /{name}:
+    get:
+      summary: 화면 파일 (apps/web-legacy/의 정해진 파일만. 서버 코드에서는 /{name:path}예요)
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: 화면 파일
+        "404":
+          description: 없는 주소
+components:
+  responses:
+    Ok:
+      description: 받았어요
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [ok]
+            properties:
+              ok: {const: true}
+    Problem:
+      description: 오류. 받은 글은 메시지에 넣지 않아요
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: {type: string}

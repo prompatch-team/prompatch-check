@@ -1,11 +1,16 @@
-# 독자 엔진의 서브 엔진 폴더와 공통 파일의 담당이에요 (폴더 설명은 ai/subengines/__init__.py)
-/ai/subengines/icp/         @hoon5198
-/ai/subengines/usp/         @hoon5198
-/ai/subengines/path/        @donghwan2928-ops
-/ai/subengines/order/       @donghwan2928-ops
-/ai/subengines/click/       @kartee-dev
-/ai/subengines/__init__.py  @kartee-dev
-/ai/subengines/__main__.py  @kartee-dev
-/ai/reader.py               @kartee-dev
-/ai/promreader*.py          @kartee-dev
-/contracts/reader-*         @kartee-dev
+# 독자 엔진의 서브 엔진 폴더와 공통 파일의 담당이에요 (폴더 설명은 packages/reader/subengines/__init__.py)
+/packages/reader/subengines/icp/         @hoon5198
+/packages/reader/subengines/usp/         @hoon5198
+/packages/reader/subengines/path/        @donghwan2928-ops
+/packages/reader/subengines/order/       @donghwan2928-ops
+/packages/reader/subengines/click/       @kartee-dev
+/packages/reader/subengines/__init__.py  @kartee-dev
+/packages/reader/subengines/__main__.py  @kartee-dev
+/packages/reader/reader.py               @kartee-dev
+/packages/reader/promreader*.py          @kartee-dev
+/packages/contracts/reader-*             @kartee-dev
+/tests/reader/test_icp.py                @hoon5198
+/tests/reader/test_usp.py                @hoon5198
+/tests/reader/test_path.py               @donghwan2928-ops
+/tests/reader/test_order.py              @donghwan2928-ops
+/tests/reader/test_click.py              @kartee-dev

@@ -2,7 +2,7 @@
 
     python docs/ui/launch/shoot_app.py before     # 또는 after
 
-- 웹: fe/index.html을 파일로 열어 예시 모드로 찍어요 (#shot-0 보관함이 있는 처음 화면, #shot-3 결과).
+- 웹: apps/web-legacy/index.html을 파일로 열어 예시 모드로 찍어요 (#shot-0 보관함이 있는 처음 화면, #shot-3 결과).
 - 확장: 만든 확장을 엣지에 넣고 옆 패널 화면(panel.html)을 찍어요. 보관함에는 지어낸 캠페인 셋을 넣어요.
 """
 import base64, hashlib, json, shutil, subprocess, sys, tempfile
@@ -11,8 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 OUT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-from extension import make                                   # noqa: E402
-from extension.test_extension import TEST_KEY, find_browser  # noqa: E402
+from apps.extension import make                                   # noqa: E402
+from tests.extension.test_extension import TEST_KEY, find_browser  # noqa: E402
 
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 tag = sys.argv[1] if len(sys.argv) > 1 else "after"
@@ -25,7 +25,7 @@ def shot(browser, url, name, size, extra=()):
                     *extra, f"--screenshot={OUT / f'app-{tag}-{name}.png'}", url], capture_output=True, timeout=120)
 
 
-fe = (ROOT / "fe" / "index.html").as_uri()
+fe = (ROOT / "apps/web-legacy" / "index.html").as_uri()
 shot(CHROME, fe + "#shot-0", "first-pc", "1366,1300")
 shot(CHROME, fe + "#shot-3", "result-pc", "1366,1500")
 frame = tmp / "frame.html"
@@ -33,13 +33,13 @@ frame.write_text(f'<!doctype html><body style="margin:0;background:#ccc"><iframe
 shot(CHROME, frame.as_uri(), "result-mobile", "480,1700")
 
 # 확장 옆 패널
-mock = (ROOT / "fe" / "mock-data.js").read_text(encoding="utf-8")
+mock = (ROOT / "apps/web-legacy" / "mock-data.js").read_text(encoding="utf-8")
 scen = {s["id"]: s for s in json.loads(mock[mock.index("{"):mock.rindex("}") + 1])["scenarios"]}
 import os, socket, time  # noqa: E401
 with socket.socket() as so:
     so.bind(("127.0.0.1", 0))
     port = so.getsockname()[1]
-srv = subprocess.Popen([sys.executable, "-m", "uvicorn", "be.server:app", "--port", str(port)], cwd=ROOT,
+srv = subprocess.Popen([sys.executable, "-m", "uvicorn", "apps.api.server:app", "--port", str(port)], cwd=ROOT,
                        env={**os.environ, "PROMPATCH_AI_MODE": "recorded"},
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(4)                                                  # 옆 패널이 부르는 진짜 서버

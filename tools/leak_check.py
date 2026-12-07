@@ -54,25 +54,23 @@ HOOK = (
 
 
 def test_commands() -> list[list[str]]:
-    """지금 저장소에 있는 테스트를 돌리는 명령. 테스트 파일이 늘거나 줄어도 훅을 다시 설치하지 않아도 돼요.
-    - 영역 폴더 바로 아래의 test_*.py (be/test_engine.py → be.test_engine)
-    - 독자 엔진 서브 엔진 폴더의 test_*.py (ai/subengines/icp/test_icp.py → ai.subengines.icp.test_icp)
-    - be/tests/ 폴더가 있으면 그 안의 테스트 (unittest discover)"""
-    modules = sorted(f"{f.parent.name}.{f.stem}" for f in ROOT.glob("*/test_*.py") if not f.parent.name.startswith("."))
-    modules += sorted(".".join(f.relative_to(ROOT).with_suffix("").parts) for f in ROOT.glob("ai/subengines/*/test_*.py"))
-    cmds = [[sys.executable, "-m", "unittest", *modules]] if modules else []
-    if (ROOT / "be" / "tests").is_dir():
-        cmds.append([sys.executable, "-m", "unittest", "discover", "-s", "be/tests"])
-    return cmds
+    """지금 저장소에 있는 테스트를 돌리는 명령: tests/ 아래의 test_*.py 전부예요 (unittest discover).
+    테스트 파일이 늘거나 줄어도 훅을 다시 설치하지 않아도 돼요."""
+    return [[sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "."]]
 
 
 def run_tests() -> int:
+    ran = 0
     for cmd in test_commands():
         done = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if done.returncode:
             print("\n".join((done.stdout + done.stderr).splitlines()[-25:]))
             print("테스트가 실패해서 커밋을 멈춰요. 고친 뒤 다시 커밋해 주세요.")
             return 1
+        ran += sum(int(n) for n in re.findall(r"^Ran (\d+) tests?", done.stdout + done.stderr, re.M))
+    if not ran:                 # 폴더 자리가 바뀌어 하나도 못 찾은 것을 통과로 치지 않아요 (2026-12-08)
+        print("테스트를 하나도 돌리지 못해서 커밋을 멈춰요. tests/ 폴더 자리와 test_commands를 확인해 주세요.")
+        return 1
     print("테스트: 통과")
     return 0
 
