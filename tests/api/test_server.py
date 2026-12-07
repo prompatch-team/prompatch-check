@@ -545,7 +545,8 @@ class Privacy(ServerCase):
                            ("/og-image.png", "image/png"), ("/fonts/OFL-Pretendard.txt", "text/plain")):
             r = self.client.get(path)
             self.assertEqual((r.status_code, r.headers["content-type"].split(";")[0]), (200, kind), path)
-        for path in ("/test_fe.py", "/make_mock.py", "/selftest.js", "/../.env", "/.env", "/README.md", "/be/server.py", "/api/nothing"):
+        # 화면 폴더에 있어도 화면이 쓰지 않는 파일(selftest.js, CLAUDE.md)과 폴더 밖 파일은 내보내지 않아요
+        for path in ("/CLAUDE.md", "/selftest.js", "/../.env", "/.env", "/README.md", "/apps/api/server.py", "/api/nothing"):
             self.assertEqual(self.client.get(path).status_code, 404, path)
         self.assertIn("max-age", self.client.get("/fonts/Pretendard-Bold.subset.woff2").headers["cache-control"])
         self.assertEqual(self.client.get("/").headers["cache-control"], "no-store")

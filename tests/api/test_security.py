@@ -161,7 +161,7 @@ class Secrets(ServerCase):
             replies.append(self.post("/api/extract", {"guide": ANY_GUIDE}))
             replies.append(self.post("/api/check", {"conditions": {}, "request": {}}))
             replies.append(self.client.get("/api/health"))
-            for path in ("/.env", "/..%2f.env", "/%2e%2e/.env", "/.env.example", "/be/server.py", "/.git/config"):
+            for path in ("/.env", "/..%2f.env", "/%2e%2e/.env", "/.env.example", "/apps/api/server.py", "/.git/config"):
                 replies.append(self.client.get(path))
         self.assertEqual(replies[0].status_code, 502)
         self.assertTrue(all(r.status_code == 404 for r in replies[4:]))
