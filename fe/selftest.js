@@ -128,8 +128,15 @@
     ok('코드 결과를 먼저 보이고, 가이드의 나머지까지 읽으면 교정지가 채워짐 (조건 14개)',
       await until(() => S.view === 'result' && S.aiState === 'done' && !S.checking) && !$('mock-banner')
       && all('#conds-list .cond').length === 14);
+    // 내 글 제목 줄의 제목 글자 (2026-12-07): 글 방향 추천이 오면 제목 앞에 추천 번호표가 붙어요. 번호표는 빼고 봐요
+    const msTitle = () => [...$('ms-title').childNodes].filter(n => !(n.classList && n.classList.contains('rec'))).map(n => n.textContent).join('');
     ok('처음 화면 제목 칸에 적은 제목으로 제목 키워드를 판정함', S.res.request.title === two.request.title
-      && $('ms-title').textContent === two.request.title && !!key('condition:c1') && !key('condition:c1').classList.contains('hold') && !$('need-title'));
+      && msTitle() === two.request.title && !!key('condition:c1') && !key('condition:c1').classList.contains('hold') && !$('need-title'));
+    // 점검하면 글 방향 추천을 자동으로 받아요 (2026-12-06 밤. 시험 서버의 독자 엔진은 가짜 답이에요). 추천이 와도 블로거가 적은 제목은 그대로예요.
+    // 예시 가이드 2는 가이드가 제목을 정해서 추천 제목 셋이 없어요
+    ok('글 방향 추천이 와도 적은 제목 그대로 판정하고, 제목 줄 앞에 추천 번호표만 붙음', await until(() => !!S.reader && !!q('#ms-title [data-rec="title"]'))
+      && msTitle() === two.request.title && S.extra.title === two.request.title && S.res.request.title === two.request.title
+      && !key('condition:c1').classList.contains('hold') && !$('reader-title-picks'));
     ok('서버가 알아본 가이드 형식을 작게 보여 줌', $('form-line').textContent.startsWith('리뷰플레이스 가이드로 읽었어요'));
     ok('첫 결과·전체 결과까지 걸린 시간을 숫자로 서버에 남김', await until(() =>
       performance.getEntriesByType('resource').some(e => e.name.endsWith('/api/timing'))));
@@ -200,7 +207,7 @@
     type($('post-title'), '');
     await go();
     await until(() => S.view === 'result' && !S.checking);
-    ok('제목 칸을 비우면 "제목을 몰라요"가 뜨고 제목 키워드는 판단 보류', $('ms-title').textContent === '제목을 몰라요'
+    ok('제목 칸을 비우면 "제목을 몰라요"가 뜨고 제목 키워드는 판단 보류', msTitle() === '제목을 몰라요'
       && !!row('c1') && row('c1').classList.contains('hold') && !!$('need-title'));
     type($('need-title'), '바다숲녹차 후기');
     $('recheck').click();
@@ -222,6 +229,23 @@
     $('recheck').click();
     ok('강남맛집: 적은 태그는 tag_area로 가고 지킴', await until(() => S.view === 'result' && !S.checking
       && (S.res.request.tag_area || []).includes('#지어낸태그말')) && row('c98').classList.contains('kept'));
+    // 추천 제목 (2026-12-07): 블로거가 제목을 적었어도 점검 결과에 추천 제목 셋을 보여 줘요. 추천 제목은 적은 제목을 덮어쓰지 않아요.
+    // 예시 가이드 1은 제목이 자유예요
+    const one = MOCK.scenarios.find(s => s.id === 'sample-1'), mine = '내가 적은 제목';
+    const untouched = () => S.extra.title === mine && S.res.request.title === mine && msTitle() === mine;
+    const at = id => $(id) || document.createElement('input');      // 칸이 없으면 빈 칸으로 (시험이 멈추지 않고 실패로 적히게)
+    $('edit').click();
+    type($('guide'), one.guide);
+    Object.assign(S, { base: JSON.parse(JSON.stringify(one.request)), draft: one.request.draft_text, pasted: one.request.draft_text, ai: false });
+    render();
+    type($('post-title'), mine);
+    await go();
+    ok('블로거가 제목을 적었어도 점검 결과에 추천 제목 셋을 보여 주고, 적은 제목 그대로 판정함',
+      await until(() => S.view === 'result' && !S.checking && all('#reader-title-picks input[type="radio"]').length === 3) && untouched()
+      && at('reader-title-pick-0').checked);
+    at('reader-title-pick-1').click();
+    await settle();
+    ok('추천 제목을 골라도 블로거가 적은 제목은 그대로임', at('reader-title-text').value === '전포동 카페 매장 외관부터 좌석까지' && untouched());
     const local = location.origin;
     ok('우리 서버 말고는 요청이 없음', performance.getEntriesByType('resource').every(e => e.name.startsWith(local)));
     const pass = checks.filter(c => c[1]).length;
