@@ -1,0 +1,27 @@
+{
+  "01-visit-food": {
+    "target_quote": "점심시간이 짧아서 빨리, 그래도 집밥처럼 먹고 싶은 근처 직장인",
+    "readers_ok": ["혼자","직장인","회사원","집밥"],
+    "readers_bad": ["식당을 찾는 사람"]
+  },
+  "02-ship-cosmetic": {
+    "target_quote": "",
+    "readers_ok": ["건성"],
+    "readers_bad": ["수분크림을 찾는 사람"]
+  },
+  "03-cafe-locked": {
+    "target_quote": "",
+    "readers_ok": ["반려견","테라스"],
+    "readers_bad": ["빵집을 찾는 사람"]
+  },
+  "04-online-class": {
+    "target_quote": "",
+    "readers_ok": ["처음","초보","온라인 수업","강의","입문"],
+    "readers_bad": ["그림에 관심 있는 사람"]
+  },
+  "05-payback-cleaner": {
+    "target_quote": "",
+    "readers_ok": ["자취생"],
+    "readers_bad": ["청소기가 필요한 사람"]
+  }
+}
