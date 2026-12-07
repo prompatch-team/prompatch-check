@@ -30,5 +30,32 @@ class Icp(unittest.TestCase):
         self.assertEqual([reader.who_guess(w, ctx) for w in ("워킹맘", "40대 직장인", "맘에 드는 반찬")], ["워킹맘", "40대", None])
 
 
+class Score(unittest.TestCase):
+    """정답지 견주기(eval/score.py). 정답지 파일이 아니라 이 테스트 안에서만 쓰는 지어낸 값이에요."""
+    KEY = {"target_quote": "점심시간이 짧은 근처 직장인", "readers_ok": ["직장인"], "readers_bad": ["찾는 사람"]}
+
+    def person(self, who, source="guess", quote=None, situation=""):
+        return {"who": who, "situation": situation, "source": source, "quote": quote}
+
+    def test_counts(self):
+        from ai.subengines.icp.eval import score
+        readers = [self.person("근처 직장인", "guide", "점심시간이 짧은 근처 직장인"),        # 맞음, 근거 맞음
+                   self.person("백반집을 찾는 사람", "guide", "반찬 여섯 가지를 매일 무쳐요."),    # 어디에나 맞음, 근거 틀림
+                   self.person("시장 구경 온 사람", situation="회사 다니는 직장인")]              # situation 낱말로 맞음
+        self.assertEqual(score.score(readers, self.KEY),
+                         {"readers": 3, "first_ok": True, "ok": 2, "bad": 1, "from_guide": 2, "wrong_ground": 1})
+
+    def test_spacing_and_empty(self):
+        from ai.subengines.icp.eval import score
+        self.assertTrue(score.has_word(self.person("근처 직 장인"), ["직장인"]))          # 띄어쓰기는 보지 않아요
+        self.assertEqual(score.score([], self.KEY)["first_ok"], False)
+        self.assertTrue(score.grounded(self.person("x", "guide", "근처 직장인이 많아요"), {"readers_ok": ["직장인"]}))
+
+    def test_missing_key_file(self):
+        from pathlib import Path
+        from ai.subengines.icp.eval import score
+        self.assertIn("정답지가 없어요", score.measure(Path("없는-정답지.json"), Path("."))[0])
+
+
 if __name__ == "__main__":
     unittest.main()
