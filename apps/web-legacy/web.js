@@ -278,7 +278,7 @@ function showApp() {
   document.getElementById('page-title')?.focus({ preventScroll: true });
 }
 
-function openQuickDraft() {
+async function openQuickDraft() {
   showApp();
   // 파일을 직접 열면 Api가 미리 계산한 예시만 돌려줘요. 가짜 초안을 실제 결과처럼 보여주지 않아요.
   if (typeof Api === 'object' && Api.mock) {
@@ -286,7 +286,13 @@ function openQuickDraft() {
     if (typeof show === 'function') show('input', 'form-error');
     return;
   }
-  // 실제 가이드가 있으면 백엔드 초안 생성과 동의 절차로 바로 가요. 없으면 가이드 칸에서 시작해요.
+  // 현재 가이드가 비어 있으면 최근 캠페인을 열어 초안을 만들어요. 새 캠페인은 별도 단추에서 시작해요.
+  if ((!S.guide || !S.guide.trim()) && typeof VAULT === 'object' && VAULT) {
+    await VAULT.load().catch(() => {});
+    const recent = VAULT.all().sort((a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || '')))[0];
+    if (recent && typeof openSaved === 'function') openSaved(recent, false);
+  }
+  // 실제 가이드가 있으면 백엔드 초안 생성과 동의 절차로 바로 가요. 저장된 가이드가 없으면 입력 칸에서 시작해요.
   if (S.guide && S.guide.trim() && typeof makeDraft === 'function') return makeDraft();
   if (typeof show === 'function') show('input', 'guide');
 }

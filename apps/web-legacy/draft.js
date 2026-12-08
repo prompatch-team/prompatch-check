@@ -367,7 +367,7 @@ const Draft = (() => {
     memoNode = d ? memoBox() : null;
     // 못 만들었을 때 (2026-12-06): "다시 만들기"로 입력 화면에 돌아가지 않고 한 번 더 해요. 이미 본 확인 창은 다시 뜨지 않아요 (app.js의 retry)
     const retry = error && !made && !busy && tools.retry ? button('다시 만들기', 'quiet', tools.retry, { id: 'draft-retry' }) : null;
-    return h('section', { class: 'draft-box', id: 'draft-box', 'aria-labelledby': 'draft-box-title', tabindex: '-1' },
+    const box = h('section', { class: 'draft-box', id: 'draft-box', 'aria-labelledby': 'draft-box-title', tabindex: '-1' },
       h('div', { class: 'draft-box-head' },
         h('h2', { id: 'draft-box-title', text: banned(doc) ? '초안 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안' }),
         d ? h('p', { class: 'ai-mark', id: 'draft-ai-mark', text: AI_MARK }) : null,
@@ -380,6 +380,7 @@ const Draft = (() => {
       out,
       (made ? made.sentReader : !!readerPart(tools).reader) ? h('p', { class: 'hint', id: 'draft-reader', text: '글 방향 추천(읽을 사람·고를 이유·제목·글 꼴)도 같이 보냈어요.' })
         : tools.readerNote && tools.readerNote() ? h('p', { class: 'hint', id: 'draft-reader-off', role: 'status', text: tools.readerNote() }) : null);
+    return box;                                  // 메모 칸은 아래 막대에 있어요 (memoBar. 2026-12-07)
   }
 
   // 제목 다시 점검 (2026-12-06 밤 카티 결정): 추천 제목의 둘째·셋째를 고르거나 제목을 직접 고치면 제목 쪽만 다시 봐요

@@ -687,7 +687,9 @@ function viewDraft() {
   const chips = box && matchMedia(STACKED).matches ? side.querySelector('.group-chips') : null;      // 좁은 화면: 칩만 초안 위로 옮겨요
   // 화면 제목은 캠페인 이름이에요 (리릭님 시안). 맨 위 줄의 캠페인 이름은 제목과 겹쳐서 빼요. D-day와 마감일 줄은 그대로예요
   const campaign = VAULT && S.campaign ? VAULT.get(S.campaign) : null;
-  const title = campaign && campaign.name || (S.extra && S.extra.title || '').trim() || '새 캠페인';
+  const guideTitle = String(S.guide || '').split(/\r?\n/).map(line => line.trim()).find(line => line && !/^[-*#\s]+$/.test(line));
+  const title = campaign && campaign.name || (guideTitle || '').replace(/^#{1,6}\s*/, '').replace(/[\[\]]/g, '').trim()
+    || (S.extra && S.extra.title || '').trim() || '새 캠페인';
   const head = campLine(h('h1', { id: 'draft-page-title', tabindex: '-1', text: title }));
   head.classList.add('draft-head');
   if (head.querySelector('#camp-name')) head.querySelector('#camp-name').remove();
