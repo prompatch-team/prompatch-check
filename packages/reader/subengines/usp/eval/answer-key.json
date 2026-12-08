@@ -1,0 +1,7 @@
+{
+  "01-visit-food":      { "reasons_ok": ["1인","혼자","여섯 가지"], "reasons_bad": ["편하게","맛집"] },
+  "02-ship-cosmetic":   { "reasons_ok": ["무향","끈적임","건성"], "reasons_bad": ["수분크림","가볍게"] },
+  "03-cafe-locked":     { "reasons_ok": ["반려견 동반","숲이 보이는"], "reasons_bad": [] },
+  "04-online-class":    { "reasons_ok": ["하루 한 장","온라인","준비물 꾸러미"], "reasons_bad": [] },
+  "05-payback-cleaner": { "reasons_ok": ["먼지통","가벼운"], "reasons_bad": ["무선"] }
+}
