@@ -34,7 +34,7 @@ def score(out: dict, ctx: common.Ctx) -> dict:
     reason = hypo_reason(out)
     has = lambda text: bool(reason and text and common.stems(text, ctx) & common.stems(reason["text"], ctx))
     title = " ".join(t["text"] for t in out["click"].get("titles") or []) or out["click"]["title"]["text"] or ""
-    chosen = common.lead_reason(out["readers"], out["reasons"], ctx, line)
+    chosen = common.lead_reason(out["reasons"])
     return {"no_reason": None if not (line and reason) else not has(line),
             "who": None if not (sentence and out["readers"]) else out["readers"][0]["who"] not in sentence,
             "why": None if not (sentence and chosen) else reason is not chosen and (reason or {}).get("text") != chosen["text"],
