@@ -7,7 +7,7 @@ import unittest
 
 from packages.reader import reader
 from packages.reader.subengines.click import checks, prompt
-from tests.reader.test_reader import GUIDE, Fake, answer, conds, run
+from tests.reader.test_reader import GUIDE, SIDE_LINE, Fake, answer, conds, run
 
 
 class Click(unittest.TestCase):
@@ -216,6 +216,17 @@ class Click(unittest.TestCase):
         ended = {**answer()["readers"][0], "when": "주말 청소 전에 찾아봐요"}
         self.assertIn("주말 청소 전에 검색창에", run(Fake(answer(readers=[ended])))["hypothesis"]["sentence"])
         self.assertEqual(run(Fake(answer(reasons=reasons)))["hypothesis"]["sentence"].count("반찬 때문에"), 1)   # 겹치는 말이 없으면 첫째예요
+
+    def test_hypothesis_uses_the_first_reason_even_when_another_reason_fits_the_first_reader(self):
+        """가설은 결과의 맨 앞 이유(USP 차례)를 그대로 써요 (2026-12-08 카티 결정). 전에는 첫 독자와 겹치는 근거 없는 이유를 따로 골랐어요."""
+        dog = {**answer()["readers"][0], "who": "반려견과 함께 나가는 사람", "situation": "반려견을 데리고 갈 곳이 필요한",
+               "wants": "테라스에 반려견을 데려가도 되는지", "alternative": "다른 식당"}
+        reasons = [{"text": "매일 새로 무친 반찬", "quote": SIDE_LINE}, {"text": "반려견 동반 테라스", "quote": ""}]
+        out = run(Fake(answer(readers=[dog], reasons=reasons)))
+        self.assertEqual([(r["text"], r["source"]) for r in out["reasons"]], [("매일 새로 무친 반찬", "guide"), ("반려견 동반 테라스", "guess")])
+        self.assertIn("대신 매일 새로 무친 반찬 때문에", out["hypothesis"]["sentence"])   # 맨 앞 이유예요
+        self.assertNotIn("테라스 때문에", out["hypothesis"]["sentence"])
+        self.assertEqual(out["hypothesis"]["grade"], "holds")       # 등급은 원래 규칙대로예요: 맨 앞 이유에 가이드 근거가 있고 미리보기가 그 이유를 말해요
 
     def test_a_line_with_the_reason_comes_before_a_bare_call_to_look(self):
         lines = ["궁금하셨다면 아래에서 확인해 보세요.", "반찬 여섯 가지를 매일 새로 무쳐서 나와요."]

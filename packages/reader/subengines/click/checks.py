@@ -56,20 +56,19 @@ PREVIEW_REASON = "미리보기 고를 이유"
 PREVIEW_REASON_NOTE = "미리보기에 고를 이유가 안 보여요. 직접 봐 주세요"
 
 
-def missing_reason(data: dict, ctx: common.Ctx, readers: list[dict], reasons: list[dict]) -> str | None:
-    """미리보기 AI 줄에 없는 고를 이유 (가설과 같은 눈: 첫 독자와 이어지는 이유). readers·reasons는 결과에 남는 것(서브 엔진이 거른 차례)이에요.
+def missing_reason(data: dict, ctx: common.Ctx, reasons: list[dict]) -> str | None:
+    """미리보기 AI 줄에 없는 고를 이유 (가설과 같은 이유: 결과의 맨 앞 이유). reasons는 결과에 남는 것(USP가 정한 차례)이에요.
     줄이 없거나 첫 문단이 잠기면 None.
     ponytail: 낱말 앞 두 글자가 겹치는지만 봐요 (우리 기준). 돌려 말한 이유는 없다고 볼 수 있어요"""
     lines = ai_lines(data, ctx)
     if not lines or not reasons:
         return None
-    shown = " ".join([*([] if ctx.locked["title"] else titles_of(data)), *lines])
-    lead = common.lead_reason(readers, reasons, ctx, shown)
+    lead = common.lead_reason(reasons)
     return None if common.stems(" ".join(lines), ctx) & common.stems(lead["text"], ctx) else lead["text"]
 
 
-def check_preview_reason(data: dict, ctx: common.Ctx, readers: list[dict], reasons: list[dict]) -> list[str]:
-    reason = missing_reason(data, ctx, readers, reasons)
+def check_preview_reason(data: dict, ctx: common.Ctx, reasons: list[dict]) -> list[str]:
+    reason = missing_reason(data, ctx, reasons)
     return [f"first_lines에 {PREVIEW_REASON} '{common.cut(reason, 40)}'{common.josa(common.cut(reason, 40), '이가')} 안 보여요: 그 이유가 보이게 다시 써 주세요"] if reason else []
 
 
@@ -286,15 +285,15 @@ def check_question(data: dict, ctx: common.Ctx) -> list[str]:
     return [f"more_titles의 마지막 title은 {ASK_QUESTION}으로 써 주세요: 가이드에 있는 사실 하나를 물음으로 바꾸고 물음표로 끝내요"]
 
 
-def build(data: dict, ctx: common.Ctx, readers: list[dict] | None = None, reasons: list[dict] | None = None) -> dict:
+def build(data: dict, ctx: common.Ctx, reasons: list[dict] | None = None) -> dict:
     """AI 답 → 결과의 click. 제목과 대표 사진은 common.slot이, 미리보기는 preview가 만들어요.
-    readers·reasons(결과에 남는 것)를 주면 미리보기에 고를 이유가 없을 때 칸 아래에 알려요 (#180)."""
+    reasons(결과에 남는 것)를 주면 미리보기에 고를 이유가 없을 때 칸 아래에 알려요 (#180)."""
     # 추천 제목 셋 (2026-12-06 밤): title은 그 가운데 첫째예요 (옛 화면과 초안 요청이 읽는 칸). 고칠 자리가 있으면 [예시]로 시작해요
     titles = [] if ctx.locked["title"] else recommended(data, ctx)
     first = ({"text": (common.EXAMPLE if titles[0]["marks"] else "") + titles[0]["text"], "locked": False, "source": "guess", "note": None} if titles
              else common.slot("", ctx, ctx.locked["title"], title=True))
     lines = preview(data, ctx)
-    if lines["note"] is None and any(x["from"] == "guess" for x in lines["lines"]) and missing_reason(data, ctx, readers or [], reasons or []):
+    if lines["note"] is None and any(x["from"] == "guess" for x in lines["lines"]) and missing_reason(data, ctx, reasons or []):
         lines["note"] = PREVIEW_REASON_NOTE
     click = {"title": first, "titles": titles,
              "first_lines": lines,

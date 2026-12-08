@@ -287,7 +287,7 @@ def problems(data: dict, ctx: Ctx) -> list[str]:
             break
     out += click_checks.check_keyword(data, ctx)
     out += click_checks.check_question(data, ctx)          # 질문형 제목 (2026-12-06 밤). 다시 부르기만 하고 못 넘은 기준으로 세지는 않아요 (build)
-    out += click_checks.check_preview_reason(data, ctx, icp_checks.build(data, ctx), usp_checks.build(data, ctx))    # 미리보기에 고를 이유 (#180). 이것도 다시 부르기만 해요
+    out += click_checks.check_preview_reason(data, ctx, usp_checks.build(data, ctx))    # 미리보기에 고를 이유 (#180). 이것도 다시 부르기만 해요
     return list(dict.fromkeys(out))
 
 
@@ -343,7 +343,7 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
     left = [p for p in left if click_checks.ASK_QUESTION not in p and click_checks.PREVIEW_REASON not in p]
     readers = icp_checks.build(data, ctx)
     reasons = usp_checks.build(data, ctx)
-    click = click_checks.build(data, ctx, readers, reasons)
+    click = click_checks.build(data, ctx, reasons)
     read_to_end = order_checks.build(data, ctx)
     order = read_to_end["order"]
 
@@ -374,7 +374,7 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
 def typed_for(ctx: Ctx, meet, readers: list[dict], reasons: list[dict], click: dict, ai: dict) -> dict:
     cover = click["cover_photo"]["text"] if not click["cover_photo"]["locked"] else None
     return promreader.decide(ctx.conditions, ctx.guide, ctx.product, [w["word"] for w in ctx.words], ctx.locked, meet,
-                             (lead_reason(readers, reasons, ctx, click_checks.click_text(click)) or {}).get("text") or "", cover or "", ai)
+                             (lead_reason(reasons) or {}).get("text") or "", cover or "", ai)
 
 
 def stems(text: str, ctx: Ctx) -> set[str]:
@@ -383,31 +383,26 @@ def stems(text: str, ctx: Ctx) -> set[str]:
     return {w[:2] for w in draft.title_words(text)} - draft.MEMO_STOP - fixed
 
 
-def lead_reason(readers: list[dict], reasons: list[dict], ctx: Ctx, shown: str = "") -> dict | None:
-    """가설 문장과 PromReader가 쓰는 고를 이유 (2026-12-06): 첫 독자와 겹치는 낱말이 가장 많은 것. 같으면 추천 제목·미리보기 AI 줄(shown)과 더 겹치는 것, 그래도 같으면 앞의 것.
-    첫 독자는 반려견 이야기인데 이유는 빵인 가설, 미리보기와 다른 이유를 대는 가설이 나와서 바꿨어요. 결과의 reasons 차례는 그대로예요.
-    ponytail: 낱말이 겹치는지만 봐요 (우리 기준). 돌려 말한 것은 못 이어서 첫째로 둬요"""
-    if not reasons:
-        return None
-    mine = stems(" ".join(readers[0].get(k) or "" for k in ("who", "situation", "wants", "alternative")), ctx) if readers else set()
-    seen = stems(shown, ctx)
-    return max(reasons, key=lambda u: (len(mine & stems(u["text"], ctx)), len(seen & stems(u["text"], ctx))))
+def lead_reason(reasons: list[dict]) -> dict | None:
+    """가설 문장, PromReader, 미리보기 검사가 쓰는 고를 이유: 결과의 맨 앞 이유예요 (USP가 정한 차례, 2026-12-08 카티 결정).
+    전에는 여기서 첫 독자와 겹치는 이유를 따로 골라서, 맨 앞은 가이드 근거가 있는 이유인데 가설은 근거 없는 이유를 대기도 했어요."""
+    return reasons[0] if reasons else None
 
 
 def hypo(readers: list[dict], reasons: list[dict], links: dict, meet, ctx: Ctx, shown: str = "") -> dict:
     """고리 넷으로 등급을 정하고, 성립하면 가설 문장 하나를 코드 틀로 만들어요. shown: 추천 제목과 미리보기 AI 줄 (click_checks.click_text).
-    묶기 (#180, 2026-12-08 카티 결정): 가설은 첫 독자와, 그 독자와 이어지는 고를 이유(lead_reason: 제목·미리보기와 겹치는 것을 먼저 골라요)로 써요.
-    제목·미리보기가 그 이유를 말하지 않으면 "임시"로 낮춰요. 이유를 제목 쪽으로 바꾸면 첫 독자와 끊어져서 바꾸지 않아요.
+    묶기 (2026-12-08 카티 결정): 가설은 첫 독자와 결과의 맨 앞 고를 이유(lead_reason, USP가 정한 차례)로 써요. 이유를 따로 고르지 않아요.
+    제목·미리보기가 그 이유를 말하지 않으면 이유는 그대로 두고 "임시"로 낮춰요.
     때(when) 때문에 문장이 끊기면 때를 빼고 다시 쓰고, 그래도 끊기면 문장 없이 "임시"예요."""
     if "broken" in links.values():
         grade = "none"
-    elif links["search"] == "ok" and lead_reason(readers, reasons, ctx, shown)["source"] in ("guide", "memo", "blogger"):
+    elif links["search"] == "ok" and lead_reason(reasons)["source"] in ("guide", "memo", "blogger"):
         grade = "holds"
     else:
         grade = "tentative"
     sentence = None
     if grade != "none":
-        r, u = readers[0], lead_reason(readers, reasons, ctx, shown)
+        r, u = readers[0], lead_reason(reasons)
         word = ctx.words[0]["word"] if ctx.words else None
         find = f"검색창에 '{word}'{josa(word, '을를')} 쳐 볼 거예요" if word else "검색해 볼 거예요"
         target = "여기를" if meet == "visit" else "이 제품을"
