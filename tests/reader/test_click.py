@@ -219,6 +219,50 @@ class Click(unittest.TestCase):
         shown = run(Fake(answer(first_lines=lines)))["click"]["first_lines"]["lines"]   # 협찬 줄 다음 남은 줄은 하나예요
         self.assertEqual([x["text"] for x in shown if x["from"] == "guess"], ["반찬 여섯 가지를 매일 새로 무쳐서 나와요."])
 
+    def test_preview_without_the_reason_is_asked_again_then_only_noted(self):
+        """#180 (2026-12-08 카티 결정): 협찬 줄 다음 AI 줄에 고를 이유 낱말이 없으면 한 번 다시 불러요. 그래도 없으면 받은 줄을 쓰고 알려요."""
+        bare = answer(first_lines=["점심시간이 짧아도 든든히 먹을 수 있어요."])
+        fake = Fake(bare)
+        out = run(fake)
+        self.assertEqual(len(fake.calls), 2)
+        self.assertIn(checks.PREVIEW_REASON, fake.calls[1]["messages"][0]["content"])
+        self.assertIn("매일 새로 무친 반찬", fake.calls[1]["messages"][0]["content"])
+        lines = out["click"]["first_lines"]
+        self.assertEqual((lines["lines"][1]["text"], lines["note"]), (reader.EXAMPLE + "점심시간이 짧아도 든든히 먹을 수 있어요.", checks.PREVIEW_REASON_NOTE))
+        self.assertIsNone(out["failed"])                                   # 못 넘은 기준으로 세지 않아요
+        fixed = run(Fake(bare, answer()))                                   # 다시 받은 줄에 이유가 있으면 알리지 않아요
+        self.assertEqual(fixed["click"]["first_lines"]["note"], None)
+        self.assertEqual(len(Fake(answer()).calls), 0)
+        once = Fake(bare)                                                    # 첫 문단이 잠기면 보지 않아요
+        run(once, guide=GUIDE + "\n글 첫 문단에는 가게 이름을 넣어 주세요")
+        self.assertEqual(len(once.calls), 1)
+
+    def test_hypothesis_is_tentative_when_the_title_and_preview_tell_another_reason(self):
+        """#180: 가설은 첫 독자와 이어지는 이유를 그대로 대고, 제목·미리보기가 그 이유를 말하지 않으면 "임시"로 낮춰요."""
+        holds = run(Fake(answer()), keywords=["혼밥 점심"])["hypothesis"]
+        self.assertEqual(holds["grade"], "holds")
+        off = run(Fake(answer(title="시장 백반 맛집 점심 후기", first_lines=["점심시간이 짧아도 든든히 먹을 수 있어요."])), keywords=["혼밥 점심"])
+        self.assertEqual(off["hypothesis"]["grade"], "tentative")
+        self.assertIn("근처 직장인", off["hypothesis"]["sentence"])                    # 첫 독자
+        self.assertIn("매일 새로 무친 반찬 때문에", off["hypothesis"]["sentence"])     # 첫 독자와 이어지는 이유는 그대로
+
+    def test_a_cut_off_hypothesis_is_written_again_without_the_time_phrase(self):
+        """#180: 때(when)의 끝말이 검색 말과 부딪혀 "…를 검색창에"로 끊기면 때를 빼고 다시 써요."""
+        cut = {**answer()["readers"][0], "when": "반찬 종류를"}
+        sentence = run(Fake(answer(readers=[cut])))["hypothesis"]["sentence"]
+        self.assertIsNotNone(sentence)
+        self.assertNotIn("종류를 검색", sentence)
+        self.assertIsNone(reader.BROKEN.search(sentence))
+        self.assertIn("근처 직장인은 검색", sentence)
+
+    def test_bind_eval_counts_on_the_saved_answers(self):
+        from packages.reader.subengines.__main__ import SAMPLES
+        from packages.reader.subengines.click.eval import bind
+        last = bind.measure(SAMPLES / "answers")[-1]
+        self.assertTrue(last.startswith("click 묶기: 사례 5개"), last)
+        for zero in ("독자 어긋남 0/", "이유 어긋남 0/", "끊긴 문장 0/", "어긋났는데 성립 0/", "알리지 않음 0/"):
+            self.assertIn(zero, last)
+
     def test_measure_counts_on_the_saved_answers(self):
         from packages.reader.subengines.__main__ import SAMPLES
         from packages.reader.subengines.click import measure
