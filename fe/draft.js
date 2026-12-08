@@ -38,7 +38,7 @@ const Draft = (() => {
   const AI_COPIED = 'AI로 만든 초안을 복사했어요. 내 경험으로 고쳐 쓴 뒤 올려 주세요.';       // AI 초안을 복사할 때 띄우는 안내
   const examplesLeft = n => `예시 문장이 ${n}곳 남아 있어요. 내 경험으로 바꿔 주세요.`;      // 복사할 때 (be/engine.py의 p9와 같은 말)
   // 만든 초안, 진행 글자, 실패 까닭. 초안과 메모는 캠페인에도 둬요 (tools.keep)
-  let made = null, busy = '', error = '';
+  let made = null, busy = '', error = '', panelTab = 'examples';
   let memo = '';                       // 초안 아래에 적은 경험 메모
   let said = null;                     // "메모로 다듬기" 옆에 띄울 한 줄 { text, bad }
   let turn = 0;                        // forget()마다 하나씩 올라요. AI를 부른 뒤 달라져 있으면 그새 다른 가이드·캠페인으로 간 것이라 받은 초안을 버려요
@@ -319,7 +319,6 @@ const Draft = (() => {
     const [topCopy, ...topSaid] = d ? copier() : [];
     const titled = d && places(d).find(p => p.title);
     const out = d && h('div', { class: 'draft-out', id: 'draft-out', 'data-kind': made.kind, onclick: goBadge },
-      todoStrip(d),
       // 제목 (2026-12-06 밤 카티 결정): 추천 제목 셋 가운데 하나를 고르고 제목 칸에서 바로 고쳐요. 고른 제목이 초안 제목이고 복사할 제목이에요.
       // 고르면 다시 그려요 (바꿀 곳 수가 바뀌어요). 칸에서 고칠 때는 초점을 잃지 않게 다시 그리지 않고 그 캠페인에 두기만 해요
       h('div', { class: 'draft-title-row' }, h('div', { class: 'draft-title', id: 'draft-title' },
@@ -358,7 +357,8 @@ const Draft = (() => {
     return h('section', { class: 'draft-box', id: 'draft-box', 'aria-labelledby': 'draft-box-title', tabindex: '-1' },
       h('div', { class: 'draft-box-head' },
         h('h2', { id: 'draft-box-title', text: banned(doc) ? '초안 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안' }),
-        d ? h('p', { class: 'ai-mark', id: 'draft-ai-mark', text: AI_MARK }) : null),
+        d ? h('p', { class: 'ai-mark', id: 'draft-ai-mark', text: AI_MARK }) : null,
+        topCopy, topSaid),
       busy && h('p', { class: 'banner reading', id: 'draft-busy', role: 'status', text: busy }),
       // 처음 만드는 동안에는 빈 글 모양을 보여 줘요 (2026-12-06. 멈춘 것처럼 보이지 않게). 꾸밈이라 읽어 주지 않아요
       busy && !made ? h('div', { class: 'waiting', id: 'draft-waiting', 'aria-hidden': 'true' }, Array.from({ length: 9 }, () => h('span'))) : null,
@@ -407,20 +407,31 @@ const Draft = (() => {
     // 차례 (2026-12-06): 고칠 것(있을 때만, 빨강) → 바꿀 곳 → 사진 자리 → 직접 볼 것. 남은 [예시](p9)는 고칠 것이 아니라 바꿀 곳에서 문단으로 보여 줘요
     const miss = of('missing').filter(x => x.rule_id !== 'p9'), look = of('hold');
     const where = places(d), shots = photos(d);
-    const checked = made && Array.isArray(d.left) ? h('section', { class: 'side-group draft-check', id: 'draft-check', 'aria-labelledby': 'draft-check-title', onclick: goBadge },
-      h('h2', { id: 'draft-check-title', text: '초안을 점검한 결과' }),
-      miss.length ? [h('h3', { class: 'fix-head', id: 'draft-fix-title', text: `고칠 것 ${miss.length}개` }), h('ul', { class: 'draft-left', id: 'draft-fix' }, miss.map(item))] : null,
-      where.length ? [h('h3', { id: 'draft-places-title', text: `바꿀 곳 ${placeSay(where)} · 예시 문장 ${d.examples}곳` }),
-        h('p', { class: 'hint', text: '노란 번호가 붙은 곳이에요. 내 경험으로 바꿔 써 주세요.' }),
-        h('ol', { class: 'place-list', id: 'draft-places' }, where.map(p => h('li', {}, badge('ex', p.n, 'text'), ` ${p.name}${p.title ? '' : ` · 예시 ${p.examples}곳`}`)))] : null,
-      shots.length ? h('details', { class: 'side-group look-fold', id: 'draft-photos' },
-        h('summary', { text: `사진 자리 ${shots.length}곳` }),
-        h('ol', { class: 'place-list' }, shots.map(s => h('li', {}, badge('photo', s.n, 'text'), ` ${s.what || '사진'}`)))) : null,
-      look.length ? h('details', { class: 'side-group look-fold', id: 'draft-look' },
-        h('summary', { text: `직접 볼 것 ${look.length}개` }),
-        h('ul', { class: 'draft-left' }, sameNote(look.map(r => ({ r }))).map(same))) : null,
-      miss.length || where.length || shots.length || look.length ? null : h('p', { class: 'hint', text: '고칠 것과 직접 볼 것이 없어요.' }),
-      h('p', { class: 'hint', text: '초안을 그대로 점검한 결과예요. 글을 채운 뒤 "점검하기"로 한 번 더 확인해 주세요.' })) : null;
+    const tabButton = (key, label, id) => button(label, `result-filter-tab${panelTab === key ? ' active' : ''}`,
+      () => { panelTab = key; tools.redraw(); }, { id, role: 'tab', 'aria-selected': panelTab === key ? 'true' : 'false', 'aria-controls': 'draft-result-panel' });
+    const examplePanel = [
+      h('h2', { id: 'draft-check-title', text: `바꿀 곳 ${placeSay(where) || '없음'} · 예시 문장 ${d.examples}곳` }),
+      h('p', { class: 'hint', text: '노란 번호가 붙은 곳이에요. 내 경험으로 바꿔 써 주세요.' }),
+      where.length ? h('ol', { class: 'place-list', id: 'draft-places' }, where.map(p => h('li', {}, badge('ex', p.n, 'text'), ` ${p.name}${p.title ? '' : ` · 예시 ${p.examples}곳`}`))) : h('p', { class: 'hint', text: '내 경험으로 바꿀 예시 문장이 없어요.' }),
+      miss.length ? [h('h3', { class: 'fix-head', id: 'draft-fix-title', text: `가이드에서 고칠 것 ${miss.length}개` }), h('ul', { class: 'draft-left', id: 'draft-fix' }, miss.map(item))] : null];
+    const photoPanel = [h('h2', { id: 'draft-check-title', text: `사진 자리 ${shots.length}곳` }),
+      shots.length ? h('ol', { class: 'place-list', id: 'draft-photos-list' }, shots.map(s => h('li', {}, badge('photo', s.n, 'text'), ` ${s.what || '사진 자리'}`))) : h('p', { class: 'hint', text: '초안에 사진 자리가 없어요.' })];
+    const manualPanel = [h('h2', { id: 'draft-check-title', text: `직접 볼 것 ${look.length}개` }),
+      h('p', { class: 'hint', text: '가이드와 실제 경험에 맞는지 직접 확인해 주세요.' }),
+      look.length ? h('ul', { class: 'draft-left', id: 'draft-look-list' }, sameNote(look.map(r => ({ r }))).map(same)) : h('p', { class: 'hint', text: '직접 볼 항목이 없어요.' })];
+    const recommendPanel = [h('h2', { id: 'draft-check-title', text: '추천' }),
+      tools.recommendView ? tools.recommendView() : h('p', { class: 'hint', text: tools.readerNote && tools.readerNote() || '이번 초안에는 추천 정보가 없어요.' })];
+    const panels = { examples: examplePanel, photos: photoPanel, manual: manualPanel, recommend: recommendPanel };
+    const tabLabels = [
+      ['examples', `바꿀 곳 ${placeSay(where) || '없음'} · 예시 ${d.examples}곳`, 'draft-tab-examples'],
+      ['photos', `사진 자리 ${shots.length}곳`, 'draft-tab-photos'],
+      ['manual', `직접 볼 것 ${look.length}개`, 'draft-tab-manual'],
+      ['recommend', '추천', 'draft-tab-recommend'],
+    ];
+    const checked = made && Array.isArray(d.left) ? h('section', { class: 'side-group draft-check', id: 'draft-check', 'aria-label': '초안 확인 결과' },
+      h('div', { class: 'draft-result-tabs', role: 'tablist', 'aria-label': '초안 확인 항목' }, tabLabels.map(([key, label, id]) => tabButton(key, label, id))),
+      h('div', { class: 'rtab-panel', id: 'draft-result-panel', role: 'tabpanel', 'aria-labelledby': `draft-tab-${panelTab}` }, panels[panelTab]),
+      h('p', { class: 'hint', text: '초안을 그대로 점검한 결과예요. 글을 채운 뒤 “점검하기”로 한 번 더 확인해 주세요.' })) : null;
     // 초안 아래 조언 (2026-12-02 밤): 초안을 점검한 결과의 조언 카드. 제안 제목은 누르면 위 제목과 바꿔요(이 화면 안에서만)
     // "더 많이 눌리게" 카드는 숨겨요 (2026-12-05 카티 결정, 결과 화면과 같아요. 클릭률 서브 엔진으로 옮길 후보). 서버 카드는 그대로예요
     const advice = (d.advice || []).filter(a => a.group === 'search');
@@ -439,7 +450,7 @@ const Draft = (() => {
   return { EXAMPLE_MARK, AI_MARK, AI_COPIED, MEMO_MAX, PRODUCT_MAX, guessProduct, productBox, productPart, banned, banReason, BAN_OK, banOk: () => banOk, BAN_WARN,
     banAck: () => banAck, textOf, todo, places, placeSay, requestOf, confirm, warnBan, named: () => nameOk, make, view, checkView, has: () => !!(made || busy || error), examplesLeft,
     // forget(): 다른 가이드·캠페인으로 가면 화면의 초안과 메모, 확인한 것을 잊어요. 캠페인에 둔 것은 그대로예요
-    forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; },
+    forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; panelTab = 'examples'; banOk = false; banAck = false; nameOk = false; },
     // restore(): 캠페인에 둔 마지막 초안과 메모를 다시 보여 줘요 (app.js가 캠페인을 열 때 불러요. 모양은 vault.js가 봐요)
     restore(saved) { if (saved && saved.result) { made = { kind: 'ai', draft: saved.result, sentReader: false }; memo = saved.memo || ''; } } };
 })();

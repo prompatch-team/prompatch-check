@@ -158,7 +158,7 @@ function onboard() {
 // 2026-12-02 카티 결정: 점검하기 아래의 설치 칸을 빼고, 웹 왼쪽 메뉴의 크롬 확장 카드를 누르면 이 창이 떠요 (fe/web.js)
 const EXT_STEPS = ['받은 zip 파일을 풀어요. 푼 폴더는 지우지 말고 그대로 둬요.', '크롬 주소창에 chrome://extensions 를 입력해요.',
   '오른쪽 위의 "개발자 모드"를 켜요.', '"압축해제된 확장 프로그램을 로드합니다"를 누르고 푼 폴더를 골라요.',
-  '주소창 오른쪽 퍼즐 모양을 눌러 PromPatch를 핀으로 고정해요.', '네이버 블로그 글쓰기 화면에서 PromPatch 아이콘을 눌러요.'];
+  '주소창 오른쪽 퍼즐 모양을 눌러 Helpry를 핀으로 고정해요.', '네이버 블로그 글쓰기 화면에서 Helpry 아이콘을 눌러요.'];
 function getExtension() {
   if (SOURCE || Api.mock) return null;
   const box = h('dialog', { class: 'get-ext', id: 'get-ext', 'aria-labelledby': 'get-ext-title' },
@@ -167,7 +167,7 @@ function getExtension() {
     h('a', { class: 'primary', id: 'get-ext-link', href: 'extension.zip', text: '크롬 확장 프로그램 설치' }),
     h('h3', { text: '설치하는 법' }),
     h('ol', { class: 'onboard-steps', id: 'get-ext-steps' }, EXT_STEPS.map(text => h('li', { text }))),
-    h('p', { class: 'hint', text: '패널은 오른쪽 위 X로 닫아요. PromPatch 아이콘을 다시 눌러도 닫히지 않아요.' }),
+    h('p', { class: 'hint', text: '패널은 오른쪽 위 X로 닫아요. Helpry 아이콘을 다시 눌러도 닫히지 않아요.' }),
     button('닫기', 'quiet', () => box.close(), { id: 'get-ext-close' }));
   return box;
 }
@@ -559,6 +559,7 @@ const confirmAi = (notice = null) => Draft.confirm(S.doc, { product: productNow,
 // 만든 초안은 초안 결과 화면에 보여요 (2026-12-05). 초안은 쌓인 말투 카드를 합친 한 장으로 써요
 async function makeDraft() {
   if (typeof Draft !== 'object' || !VAULT) return;
+  if (Api.mock) return fail('예시 모드에서는 실제 초안을 만들 수 없어요. 프로젝트 백엔드 주소로 사이트를 열어 주세요.', 'top');
   const from = S.view;                                // 입력 화면의 고르는 창, 또는 점검 결과의 "이 가이드로 초안 만들기"
   if (!draftReady()) {
     let read = false;
@@ -577,17 +578,18 @@ async function makeDraft() {
 function viewDraft() {
   const tools = draftTools();
   const reader = aiReader(true);
+  const reviewTools = { ...tools, recommendView: () => reader ? readerCard(reader) : h('p', { class: 'hint', text: '이번 초안에는 독자 추천이 없어요.' }) };
+  const campaign = VAULT && S.campaign ? VAULT.get(S.campaign) : null;
+  const title = campaign && campaign.name || (S.extra && S.extra.title || '').trim() || '새 캠페인';
   return [
     h('div', { class: 'result-head draft-head' },
-      backButton(),
-      h('h1', { id: 'draft-page-title', tabindex: '-1', text: '초안과 점검 결과' }),
-      button('결과로 바로 가기', 'quiet to-side', () => { const side = $('side'); side.scrollIntoView({ block: 'start' }); side.focus({ preventScroll: true }); },
-        { id: 'to-side' })),
+      button('← 입력으로 돌아가기', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' }),
+      h('h1', { id: 'draft-page-title', tabindex: '-1', text: title })),
     h('div', { class: 'proof draft-proof' },
       h('div', { class: 'draft-main' }, Draft.view(S.doc, VOICE && VOICE.get(), tools) || h('p', { class: 'hint', text: '만든 초안이 없어요.' })),
       // 오른쪽 칸 (2026-12-06): 초안을 점검한 결과(고칠 것 → 바꿀 곳 → 사진 자리 → 직접 볼 것)가 맨 위, 글 방향 추천은 그 아래에 접힌 채, 검색 조언이 마지막이에요
       (([checked, tips]) => h('aside', { class: 'margin side', id: 'side', tabindex: '-1', 'aria-label': '초안 확인 결과' },
-        checked, reader ? readerCard(reader) : null, tips))(Draft.checkView(tools) || [])),
+        checked, tips))(Draft.checkView(reviewTools) || [])),
   ];
 }
 
@@ -733,7 +735,7 @@ async function runJudge() {
 const PHOTO_PX = { find: 256, read: 1024, show: 512 };     // 긴 쪽 크기. 1차는 작게, 다시 볼 것만 크게
 const PHOTO_BYTES = { find: 45000, read: 280000, show: 45000 };   // 한 장의 바이트 (서버 한도보다 조금 작게)
 const PHOTO_MAX = 40;                                       // 한 번에 보내는 사진 수 (contracts/photo-request)
-const PHOTO_HINT = '사진까지 확인하려면 주소창 옆 PromPatch 아이콘을 한 번 눌러 주세요.';
+const PHOTO_HINT = '사진까지 확인하려면 주소창 옆 Helpry 아이콘을 한 번 눌러 주세요.';
 // 사진 내용 항목: 사진 수 조건에 대상이 있는 것, 사진을 봐야 아는 항목 (ai/photos.py의 subjects와 같아요)
 const isSubject = c => !c.countable && !(c.params || {}).unverified
   && (c.type === 'photo_count' ? !!(c.params || {}).subject && !(c.params || {}).gif : aboutPhoto(c) && !!(c.params || {}).question);

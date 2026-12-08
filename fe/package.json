@@ -1,0 +1,7 @@
+{
+  "name": "prompatch-check-fe",
+  "private": true,
+  "scripts": {
+    "dev": "python -c \"import pathlib, webbrowser; webbrowser.open(pathlib.Path('index.html').resolve().as_uri())\""
+  }
+}

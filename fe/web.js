@@ -13,7 +13,7 @@ const PromPatchWeb = (() => {
   let shelfOpen = true;        // PC에서 가운데 보관함 목록 칸을 열어 뒀는지 (2026-12-02 카티 결정). 이 브라우저에 기억하는 일은 app.js가 store.js로 해요
 
   // 아이콘: 24칸 모눈에 선으로 (글자 색을 따라가요)
-  const NS = document.querySelector('svg.wordmark').namespaceURI;      // 그림(SVG) 이름 공간. 머리의 로고에서 얻어요 (주소 글자를 코드에 적지 않아요)
+  const NS = document.querySelector('svg.brand-symbol, svg.wordmark').namespaceURI; // 그림(SVG) 이름 공간. 현재 로고에서 얻어요
   const PATHS = {
     layers: ['M12 3 3 8l9 5 9-5-9-5Z', 'm3 13 9 5 9-5'],
     database: ['M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3Z', 'M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6', 'M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6'],
@@ -266,3 +266,147 @@ const PromPatchWeb = (() => {
     },
   };
 })();
+
+// 랜딩 → 캠페인 대시보드 → 기존 점검 화면 순서로 열어요.
+function refreshDashboard() {
+  const list = document.getElementById('dashboard-campaign-list');
+  const count = document.getElementById('dashboard-campaign-count');
+  const toneCount = document.getElementById('dashboard-tone-count');
+  if (!list || !count) return;
+
+  const campaigns = typeof VAULT === 'object' && VAULT ? VAULT.all() : [];
+  const query = (document.getElementById('dashboard-search')?.value || '').trim().toLowerCase();
+  count.textContent = `총 ${campaigns.length}개`;
+  if (toneCount) toneCount.textContent = `${typeof VOICE === 'object' && VOICE ? VOICE.list().length : 0}장`;
+  const filtered = campaigns.filter(c => !query || (c.name || '').toLowerCase().includes(query));
+  list.replaceChildren();
+
+  if (!filtered.length) {
+    const empty = document.createElement('p');
+    empty.className = 'dashboard-empty';
+    empty.textContent = campaigns.length ? '검색한 캠페인이 없어요.' : '저장한 캠페인이 없어요. 새 캠페인을 시작해 보세요.';
+    list.append(empty);
+    return;
+  }
+
+  for (const campaign of filtered) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'dashboard-campaign-card';
+    const title = document.createElement('strong');
+    title.textContent = campaign.name || '이름 없는 캠페인';
+    const detail = document.createElement('span');
+    detail.textContent = typeof VAULT.lineOf === 'function' ? VAULT.lineOf(campaign) : '가이드 점검';
+    const date = document.createElement('small');
+    date.textContent = campaign.deadline ? `마감 ${Calendar.say(campaign.deadline)}` : `저장 ${campaign.savedAt || ''}`;
+    card.append(title, detail, date);
+    card.addEventListener('click', () => {
+      showApp();
+      if (typeof openSaved === 'function') openSaved(campaign, false);
+    });
+    list.append(card);
+  }
+}
+
+function showDashboard() {
+  const landing = document.querySelector('.landing');
+  const dashboard = document.getElementById('dashboard');
+  const main = document.getElementById('main');
+  if (!landing || !dashboard || !main) return;
+  landing.hidden = true;
+  dashboard.hidden = false;
+  main.hidden = true;
+  document.body.classList.remove('app-open');
+  document.body.classList.add('dashboard-open');
+  window.scrollTo({ top: 0, behavior: 'auto' });
+  refreshDashboard();
+  if (typeof VAULT === 'object' && VAULT) VAULT.load().then(refreshDashboard);
+}
+
+function showApp() {
+  const landing = document.querySelector('.landing');
+  const dashboard = document.getElementById('dashboard');
+  const main = document.getElementById('main');
+  if (!landing || !dashboard || !main) return;
+  landing.hidden = true;
+  dashboard.hidden = true;
+  main.hidden = false;
+  document.body.classList.remove('dashboard-open');
+  document.body.classList.add('app-open');
+  window.scrollTo({ top: 0, behavior: 'auto' });
+  document.getElementById('page-title')?.focus({ preventScroll: true });
+}
+
+function openQuickDraft() {
+  showApp();
+  // 파일을 직접 열면 Api가 미리 계산한 예시만 돌려줘요. 가짜 초안을 실제 결과처럼 보여주지 않아요.
+  if (typeof Api === 'object' && Api.mock) {
+    S.error = { where: 'top', text: '현재 예시 모드예요. 실제 초안을 만들려면 백엔드 서버 주소로 사이트를 열어 주세요.' };
+    if (typeof show === 'function') show('input', 'form-error');
+    return;
+  }
+  // 실제 가이드가 있으면 백엔드 초안 생성과 동의 절차로 바로 가요. 없으면 가이드 칸에서 시작해요.
+  if (S.guide && S.guide.trim() && typeof makeDraft === 'function') return makeDraft();
+  if (typeof show === 'function') show('input', 'guide');
+}
+
+function resetComposer() {
+  if (typeof Draft === 'object' && Draft) Draft.forget();
+  Object.assign(S, {
+    view: 'input', guide: '', draft: '', base: null, pasted: null, scenario: null,
+    pasteInfo: null, info: null, doc: null, original: null, dropped: [], form: null,
+    picking: false, removed: [], request: null, readGuide: null, aiState: 'idle', aiMsg: '',
+    edits: {}, gone: new Set(), formPick: null, res: null, error: null, busy: '', aiOff: '',
+    tipsOpen: false, extra: { title: '', photo: null, video: null, map: null, tags: '', mine: '', mineSet: false },
+    judging: false, judgeMsg: '', judged: null, last: null, changed: null, reader: null,
+    draftStale: false, photo: { state: 'idle' }, photoDone: null, selected: null, campaign: null,
+  });
+}
+
+function openNewCampaign() {
+  resetComposer();
+  showApp();
+  if (typeof show === 'function') show('input', 'guide');
+}
+
+function showLanding(sectionId) {
+  const landing = document.querySelector('.landing');
+  const dashboard = document.getElementById('dashboard');
+  const main = document.getElementById('main');
+  if (!landing || !dashboard || !main) return;
+  landing.hidden = false;
+  dashboard.hidden = true;
+  main.hidden = true;
+  document.body.classList.remove('app-open', 'dashboard-open');
+  window.scrollTo({ top: 0, behavior: 'auto' });
+  if (sectionId) document.getElementById(sectionId)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
+document.querySelectorAll('[data-open-dashboard]').forEach(button => button.addEventListener('click', showDashboard));
+document.querySelectorAll('[data-open-app]').forEach(button => button.addEventListener('click', showApp));
+document.querySelector('[data-quick-draft]')?.addEventListener('click', openQuickDraft);
+document.querySelector('[data-new-campaign]')?.addEventListener('click', openNewCampaign);
+document.getElementById('dashboard-search')?.addEventListener('input', refreshDashboard);
+document.querySelector('[data-load-sample]')?.addEventListener('click', () => {
+  const sample = typeof Api === 'object' && Api.scenarios ? Api.scenarios[0] : null;
+  if (!sample || typeof S !== 'object') return openNewCampaign();
+  resetComposer();
+  showApp();
+  const request = sample.request || {};
+  Object.assign(S, {
+    view: 'input', guide: sample.guide || '', draft: request.draft_text || '',
+    base: null, pasted: null, pasteInfo: null, info: null, scenario: null,
+    doc: null, original: null, readGuide: null, res: null, error: null,
+    campaign: null, last: null, changed: null, selected: null, reader: null,
+    aiState: 'idle', aiMsg: '',
+    extra: { title: request.title || '', photo: request.photo_count ?? null, video: request.video_count ?? null,
+      map: request.map_count ?? null, tags: '', mine: '', mineSet: false },
+  });
+  show('input', 'guide');
+});
+document.querySelectorAll('.marketing-nav a[href^="#landing-"]').forEach(link => {
+  link.addEventListener('click', event => {
+    event.preventDefault();
+    showLanding(link.getAttribute('href').slice(1));
+  });
+});
