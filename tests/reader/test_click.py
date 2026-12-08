@@ -207,7 +207,10 @@ class Click(unittest.TestCase):
         out = run(Fake(answer(readers=[dog], reasons=reasons)))
         sentence = out["hypothesis"]["sentence"]
         self.assertIn("대신 반려견 동반 테라스 때문에", sentence)                       # 첫 독자와 이어지는 이유를 써요
-        self.assertEqual([r["text"] for r in out["reasons"]], ["매일 새로 무친 반찬", "반려견 동반 테라스"])   # 차례는 그대로예요
+        self.assertEqual([r["text"] for r in out["reasons"]], ["반려견 동반 테라스", "매일 새로 무친 반찬"])   # 차례는 USP가 정해요 (첫 독자와 이어지는 이유 먼저, #177)
+        from packages.reader.subengines.usp import checks as usp_checks
+        ctx = reader.Ctx(conds(), {"guide_text": GUIDE})
+        self.assertEqual(out["reasons"], usp_checks.build(answer(readers=[dog], reasons=reasons), ctx))   # 클릭 엔진은 차례를 바꾸지 않아요
         self.assertIn("미리 찾아볼 때 검색창에", sentence)                              # 떼면 "미리 검색창에"로 깨져서 그대로 둬요
         self.assertIn("평일 점심 전에 검색창에", run(Fake(answer()))["hypothesis"]["sentence"])
         ended = {**answer()["readers"][0], "when": "주말 청소 전에 찾아봐요"}
