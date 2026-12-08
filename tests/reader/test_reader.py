@@ -36,7 +36,7 @@ def answer(**more) -> dict:
                      "alternative": "시장 분식집", "quote": ""}],
         "reasons": [{"text": "매일 새로 무친 반찬", "quote": SIDE_LINE}],
         "title": "시장 백반 맛집에서 반찬 여섯 가지 점심",
-        "first_lines": ["점심시간이 짧아도 집밥처럼 먹을 수 있는 곳이에요.", "둘째 줄은 협찬 줄 때문에 버려요."],
+        "first_lines": ["점심시간이 짧아도 매일 새로 무친 반찬으로 먹을 수 있어요.", "둘째 줄은 협찬 줄 때문에 버려요."],
         "cover_photo": "반찬 여섯 가지가 한 상에 놓인 장면",
         "order": [{"part": "가게 찾아가는 길", "why": "처음 가는 사람이 먼저 궁금해해요"}, {"part": "반찬과 백반", "why": "고를 이유를 보여 줘요"}],
         "problem_ok": True, "problem_why": "짧은 점심시간은 직장인의 흔한 문제예요",
@@ -48,14 +48,14 @@ def answer(**more) -> dict:
 
 
 class Fake:
-    """부를 때마다 다음 답을 돌려주는 가짜 AI. 받은 요청을 모아요."""
+    """부를 때마다 다음 답을 돌려주는 가짜 AI. 받은 요청을 모아요. 마지막 답은 다시 불러도 같은 답이에요 (다시 부르는 검사가 늘어도 깨지지 않게, #180)."""
 
     def __init__(self, *answers):
         self.answers, self.calls = list(answers), []
 
     def __call__(self, request):
         self.calls.append(request)
-        return self.answers.pop(0), {"input_tokens": 1000, "output_tokens": 300}
+        return (self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]), {"input_tokens": 1000, "output_tokens": 300}
 
 
 def run(fake: Fake, guide: str = GUIDE, conditions: dict | None = None, **req) -> dict:
@@ -82,7 +82,7 @@ class Engine(unittest.TestCase):
         # 미리보기 첫 두 줄 (2026-12-05): 협찬 줄은 코드가 맨 위에 넣고, AI 줄은 남은 한 줄만 써요
         lines = out["click"]["first_lines"]
         self.assertEqual(lines, {"lines": [{"text": reader.draft.DISCLOSURE_EXAMPLE, "from": "fixed"},
-                                           {"text": "점심시간이 짧아도 집밥처럼 먹을 수 있는 곳이에요.", "from": "guess"}], "locked": False, "note": None})
+                                           {"text": "점심시간이 짧아도 매일 새로 무친 반찬으로 먹을 수 있어요.", "from": "guess"}], "locked": False, "note": None})
         sent = fake.calls[0]["messages"][0]["content"]
         self.assertIn(f"<preview>\n맨 위 협찬 줄(코드가 넣음):\n{reader.draft.DISCLOSURE_EXAMPLE}\n네가 쓸 줄 수: 1\n</preview>", sent)
         self.assertIn("<keywords>\n시장 백반 맛집, 혼밥 점심\n</keywords>", sent)        # 검색어는 코드가 준 것뿐이에요
@@ -191,7 +191,7 @@ class Engine(unittest.TestCase):
 
     def test_spots_the_guide_fixed_are_locked_and_ai_text_there_is_dropped(self):
         fake = Fake(answer(readers=[{**answer()["readers"][1]}], reasons=[{"text": "무화과 깜빠뉴", "quote": "매일 오전에 구운 무화과 깜빠뉴가 대표 메뉴예요."}],
-                           title="내돈내산 카페"))      # 잠긴 자리의 글은 보지 않고 버려요 (다시 부르지 않아요)
+                           title="내돈내산 카페", first_lines=["무화과 깜빠뉴를 매일 오전에 구워 내요."]))      # 잠긴 자리의 글은 보지 않고 버려요 (다시 부르지 않아요)
         out = run(fake, guide=LOCKED, conditions=conds())
         self.assertEqual((len(fake.calls), out["reasons"][0]["source"]), (1, "guide"))
         click = out["click"]

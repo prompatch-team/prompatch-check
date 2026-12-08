@@ -10,7 +10,6 @@ AI를 부르지 않아요. python -m packages.reader.subengines click과 같은 
 - 빈 자리: 잠기지 않았는데 대표 사진이 비었거나, 쓸 줄이 있는데 미리보기 AI 줄이 없는 사례
 """
 import argparse
-import re
 import sys
 from pathlib import Path
 
@@ -18,7 +17,7 @@ from ... import reader as common
 from ..__main__ import SAMPLES, cases, replay
 from . import checks
 
-BROKEN = re.compile(r"(?:[을를요]|미리|먼저) (?:검색창에|검색해 볼)")
+BROKEN = common.BROKEN
 READER_KEYS = ("who", "situation", "wants", "alternative")
 
 

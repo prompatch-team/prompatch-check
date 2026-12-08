@@ -124,6 +124,8 @@ TIME_END = re.compile(r"(?:에|때|전|후|중|날|쯤|마다|무렵|동안)$")
 NOUN_END = {"있음": "있다는 점", "없음": "없다는 점", "옴": "온다는 점", "함": "한다는 점", "됨": "된다는 점", "짐": "진다는 점",
             "줌": "준다는 점", "둠": "둔다는 점", "씀": "쓴다는 점", "봄": "본다는 점", "감": "간다는 점", "임": "이라는 점"}
 NUMBER = re.compile(r"\d[\d,.]*")
+# 끊긴 가설 문장 ("…을 검색창에", "…미리 검색해 볼"): 때(when)의 끝말과 검색 말이 부딪힌 것이에요 (#180)
+BROKEN = re.compile(r"(?:[을를요]|미리|먼저) (?:검색창에|검색해 볼)")
 CHECKS = (("denial", draft.DENIAL), ("efficacy", draft.EFFICACY), ("bait", draft.BAIT))
 # 다시 불러도 못 넘은 기준을 화면에 한 줄로 (AI에 준 까닭의 낱말 → 화면 말)
 SAY = (("(denial)", "대가를 부정하는 말이 있어서 뺐어요"), ("(efficacy)", "효능 말이 있어서 뺐어요"),
@@ -285,6 +287,7 @@ def problems(data: dict, ctx: Ctx) -> list[str]:
             break
     out += click_checks.check_keyword(data, ctx)
     out += click_checks.check_question(data, ctx)          # 질문형 제목 (2026-12-06 밤). 다시 부르기만 하고 못 넘은 기준으로 세지는 않아요 (build)
+    out += click_checks.check_preview_reason(data, ctx, icp_checks.build(data, ctx), usp_checks.build(data, ctx))    # 미리보기에 고를 이유 (#180). 이것도 다시 부르기만 해요
     return list(dict.fromkeys(out))
 
 
@@ -336,10 +339,11 @@ def slot(text: str, ctx: Ctx, lock: str | None, note: str | None = None, mark: b
 
 def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
     """AI 답 → reader-result. 걸린 값은 빼고, 숫자·지역은 비우고, 출처를 달아요. 단계의 조각은 그 서브 엔진이 만들어요."""
-    left = [p for p in left if click_checks.ASK_QUESTION not in p]      # 질문형 제목이 없는 것은 다시 부르기만 해요 (결과의 failed에 적지 않아요)
+    # 질문형 제목이 없는 것과 미리보기에 고를 이유가 없는 것은 다시 부르기만 해요 (결과의 failed에 적지 않아요. 미리보기는 칸 아래에 알려요, #180)
+    left = [p for p in left if click_checks.ASK_QUESTION not in p and click_checks.PREVIEW_REASON not in p]
     readers = icp_checks.build(data, ctx)
     reasons = usp_checks.build(data, ctx)
-    click = click_checks.build(data, ctx)
+    click = click_checks.build(data, ctx, readers, reasons)
     read_to_end = order_checks.build(data, ctx)
     order = read_to_end["order"]
 
@@ -347,7 +351,7 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
              "versus": "ok" if reasons and readers and data.get("versus_ok") is True else "broken",
              "search": "ok" if ctx.words else "unknown",
              "facts": "broken" if any(p.startswith(FACT) for p in left) else "ok"}
-    hypothesis = hypo(readers, reasons, links, data.get("meet"), ctx, click_checks.preview_text(click))
+    hypothesis = hypo(readers, reasons, links, data.get("meet"), ctx, click_checks.click_text(click))
 
     to_check = [ctx.blank(cut(t, 80)) for t in data.get("to_check") or []
                 if isinstance(t, str) and t.strip() and not bad_words(t, ctx) and not GUIDE_RULE.search(t)]
@@ -370,7 +374,7 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
 def typed_for(ctx: Ctx, meet, readers: list[dict], reasons: list[dict], click: dict, ai: dict) -> dict:
     cover = click["cover_photo"]["text"] if not click["cover_photo"]["locked"] else None
     return promreader.decide(ctx.conditions, ctx.guide, ctx.product, [w["word"] for w in ctx.words], ctx.locked, meet,
-                             (lead_reason(readers, reasons, ctx, click_checks.preview_text(click)) or {}).get("text") or "", cover or "", ai)
+                             (lead_reason(readers, reasons, ctx, click_checks.click_text(click)) or {}).get("text") or "", cover or "", ai)
 
 
 def stems(text: str, ctx: Ctx) -> set[str]:
@@ -380,7 +384,7 @@ def stems(text: str, ctx: Ctx) -> set[str]:
 
 
 def lead_reason(readers: list[dict], reasons: list[dict], ctx: Ctx, shown: str = "") -> dict | None:
-    """가설 문장과 PromReader가 쓰는 고를 이유 (2026-12-06): 첫 독자와 겹치는 낱말이 가장 많은 것. 같으면 미리보기 AI 줄(shown)과 더 겹치는 것, 그래도 같으면 앞의 것.
+    """가설 문장과 PromReader가 쓰는 고를 이유 (2026-12-06): 첫 독자와 겹치는 낱말이 가장 많은 것. 같으면 추천 제목·미리보기 AI 줄(shown)과 더 겹치는 것, 그래도 같으면 앞의 것.
     첫 독자는 반려견 이야기인데 이유는 빵인 가설, 미리보기와 다른 이유를 대는 가설이 나와서 바꿨어요. 결과의 reasons 차례는 그대로예요.
     ponytail: 낱말이 겹치는지만 봐요 (우리 기준). 돌려 말한 것은 못 이어서 첫째로 둬요"""
     if not reasons:
@@ -391,7 +395,10 @@ def lead_reason(readers: list[dict], reasons: list[dict], ctx: Ctx, shown: str =
 
 
 def hypo(readers: list[dict], reasons: list[dict], links: dict, meet, ctx: Ctx, shown: str = "") -> dict:
-    """고리 넷으로 등급을 정하고, 성립하면 가설 문장 하나를 코드 틀로 만들어요."""
+    """고리 넷으로 등급을 정하고, 성립하면 가설 문장 하나를 코드 틀로 만들어요. shown: 추천 제목과 미리보기 AI 줄 (click_checks.click_text).
+    묶기 (#180, 2026-12-08 카티 결정): 가설은 첫 독자와, 그 독자와 이어지는 고를 이유(lead_reason: 제목·미리보기와 겹치는 것을 먼저 골라요)로 써요.
+    제목·미리보기가 그 이유를 말하지 않으면 "임시"로 낮춰요. 이유를 제목 쪽으로 바꾸면 첫 독자와 끊어져서 바꾸지 않아요.
+    때(when) 때문에 문장이 끊기면 때를 빼고 다시 쓰고, 그래도 끊기면 문장 없이 "임시"예요."""
     if "broken" in links.values():
         grade = "none"
     elif links["search"] == "ok" and lead_reason(readers, reasons, ctx, shown)["source"] in ("guide", "memo", "blogger"):
@@ -408,10 +415,14 @@ def hypo(readers: list[dict], reasons: list[dict], links: dict, meet, ctx: Ctx, 
         lead = "" if set(draft.title_words(r["situation"])) & set(draft.title_words(r["who"])) else f"{r['situation']} "
         when = WHEN_SEARCH.sub("", r["when"])
         when = when if TIME_END.search(when) else r["when"]
-        sentence = (f"{lead}{r['who']}{josa(r['who'], '은는')} {when} {find}. "
-                    f"{r['alternative']} 대신 {as_reason(u['text'])} 때문에 {target} 고를 거예요.")
-        if len(sentence) > 300 or not haeyo(sentence):      # 자르면 끝말이 깨져요. 너무 길면 문장 없이 줘요
+        tail = f"{r['alternative']} 대신 {as_reason(u['text'])} 때문에 {target} 고를 거예요."
+        sentence = f"{lead}{r['who']}{josa(r['who'], '은는')} {when} {find}. {tail}"
+        if BROKEN.search(sentence):                        # 때의 끝말이 검색 말과 부딪혔어요: 때를 빼요
+            sentence = f"{lead}{r['who']}{josa(r['who'], '은는')} {find}. {tail}"
+        if len(sentence) > 300 or not haeyo(sentence) or BROKEN.search(sentence):      # 자르면 끝말이 깨져요. 너무 길면 문장 없이 줘요
             sentence = None
+        if not sentence or (shown.strip() and not stems(shown, ctx) & stems(u["text"], ctx)):
+            grade = "tentative"                            # 제목·미리보기가 가설의 이유를 말하지 않아요 (단계가 어긋나요)
     return {"sentence": sentence, "links": links, "grade": grade}
 
 
@@ -501,7 +512,7 @@ def redo(conditions: dict, req: dict, old: dict, stage: str, reason: str, model:
     links["versus"] = "ok" if out["readers"] and out["reasons"] and (data.get("versus_ok") if stage == "why" else links["versus"] == "ok") is True else "broken"
     if left and fresh["hypothesis"]["links"]["facts"] == "broken":
         links["facts"] = "broken"
-    out["hypothesis"] = hypo(out["readers"], out["reasons"], links, meet, ctx, click_checks.preview_text(out["click"]))
+    out["hypothesis"] = hypo(out["readers"], out["reasons"], links, meet, ctx, click_checks.click_text(out["click"]))
     ai = ({"shape": data.get("shape"), "shape_quote": _quote(data, "shape_quote", ctx), "time": data.get("time"),
            "time_quote": _quote(data, "time_quote", ctx)} if stage == "type" else old_ai(old))
     out["promreader"] = typed_for(ctx, meet, out["readers"], out["reasons"], out["click"], ai)

@@ -40,8 +40,37 @@ def ai_lines(data: dict, ctx: common.Ctx) -> list[str]:
 
 
 def preview_text(click: dict) -> str:
-    """미리보기에 보이는 AI 줄 (협찬 줄은 빼요). 가설 문장이 같은 이유를 고르는 데 써요."""
+    """미리보기에 보이는 AI 줄 (협찬 줄은 빼요)."""
     return " ".join(x["text"] for x in (click.get("first_lines") or {}).get("lines", []) if x["from"] == "guess")   # 미리보기 칸이 없던 옛 결과도 받아요
+
+
+def click_text(click: dict) -> str:
+    """추천 제목들과 미리보기 AI 줄 (#180). 가설 문장이 같은 이유를 고르고, 단계가 어긋나는지 보는 데 써요. 잠긴 자리는 비어 있어요."""
+    titles = [t["text"] for t in click.get("titles") or []] or [click["title"]["text"] or ""]
+    return " ".join([*titles, preview_text(click)]).strip()
+
+
+# 미리보기에 고를 이유 (#180, 2026-12-08 카티 결정): 협찬 줄 다음 AI 줄에 가설이 고를 고를 이유의 낱말이 없으면 까닭을 붙여 한 번 다시 불러요.
+# 그래도 없으면 받은 줄을 그대로 쓰고 미리보기 칸 아래에 알려요 (못 넘은 기준으로 세지 않아요: common.build가 이 까닭은 빼요)
+PREVIEW_REASON = "미리보기 고를 이유"
+PREVIEW_REASON_NOTE = "미리보기에 고를 이유가 안 보여요. 직접 봐 주세요"
+
+
+def missing_reason(data: dict, ctx: common.Ctx, readers: list[dict], reasons: list[dict]) -> str | None:
+    """미리보기 AI 줄에 없는 고를 이유 (가설과 같은 눈: 첫 독자와 이어지는 이유). readers·reasons는 결과에 남는 것(서브 엔진이 거른 차례)이에요.
+    줄이 없거나 첫 문단이 잠기면 None.
+    ponytail: 낱말 앞 두 글자가 겹치는지만 봐요 (우리 기준). 돌려 말한 이유는 없다고 볼 수 있어요"""
+    lines = ai_lines(data, ctx)
+    if not lines or not reasons:
+        return None
+    shown = " ".join([*([] if ctx.locked["title"] else titles_of(data)), *lines])
+    lead = common.lead_reason(readers, reasons, ctx, shown)
+    return None if common.stems(" ".join(lines), ctx) & common.stems(lead["text"], ctx) else lead["text"]
+
+
+def check_preview_reason(data: dict, ctx: common.Ctx, readers: list[dict], reasons: list[dict]) -> list[str]:
+    reason = missing_reason(data, ctx, readers, reasons)
+    return [f"first_lines에 {PREVIEW_REASON} '{common.cut(reason, 40)}'{common.josa(common.cut(reason, 40), '이가')} 안 보여요: 그 이유가 보이게 다시 써 주세요"] if reason else []
 
 
 def too_many(title: str) -> str | None:
@@ -257,14 +286,18 @@ def check_question(data: dict, ctx: common.Ctx) -> list[str]:
     return [f"more_titles의 마지막 title은 {ASK_QUESTION}으로 써 주세요: 가이드에 있는 사실 하나를 물음으로 바꾸고 물음표로 끝내요"]
 
 
-def build(data: dict, ctx: common.Ctx) -> dict:
-    """AI 답 → 결과의 click. 제목과 대표 사진은 common.slot이, 미리보기는 preview가 만들어요."""
+def build(data: dict, ctx: common.Ctx, readers: list[dict] | None = None, reasons: list[dict] | None = None) -> dict:
+    """AI 답 → 결과의 click. 제목과 대표 사진은 common.slot이, 미리보기는 preview가 만들어요.
+    readers·reasons(결과에 남는 것)를 주면 미리보기에 고를 이유가 없을 때 칸 아래에 알려요 (#180)."""
     # 추천 제목 셋 (2026-12-06 밤): title은 그 가운데 첫째예요 (옛 화면과 초안 요청이 읽는 칸). 고칠 자리가 있으면 [예시]로 시작해요
     titles = [] if ctx.locked["title"] else recommended(data, ctx)
     first = ({"text": (common.EXAMPLE if titles[0]["marks"] else "") + titles[0]["text"], "locked": False, "source": "guess", "note": None} if titles
              else common.slot("", ctx, ctx.locked["title"], title=True))
+    lines = preview(data, ctx)
+    if lines["note"] is None and any(x["from"] == "guess" for x in lines["lines"]) and missing_reason(data, ctx, readers or [], reasons or []):
+        lines["note"] = PREVIEW_REASON_NOTE
     click = {"title": first, "titles": titles,
-             "first_lines": preview(data, ctx),
+             "first_lines": lines,
              "cover_photo": common.slot("" if draft.PRIVATE_SCENE.search(data.get("cover_photo") or "") else data.get("cover_photo") or "",
                                         ctx, ctx.locked["cover"], mark=False)}
     return click
