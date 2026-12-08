@@ -57,5 +57,35 @@ class Score(unittest.TestCase):
         self.assertIn("정답지가 없어요", score.measure(Path("없는-정답지.json"), Path("."))[0])
 
 
+class Grounding(unittest.TestCase):
+    """인용이 그 사람을 말할 때만 가이드 근거, 어디에나 맞는 사람 빼기 (2026-12-07, #176). 가이드는 지어낸 것이에요."""
+
+    def test_quote_must_be_about_the_reader(self):
+        from packages.reader.subengines.icp import checks
+        self.assertFalse(checks.about_reader({"who": "빵을 사러 가는 사람"}, "매일 오전에 구운 무화과 깜빠뉴가 대표 메뉴예요."))
+        self.assertTrue(checks.about_reader({"who": "수채화를 배우고 싶은 사람"}, "그림을 처음 그리는 분도 따라올 수 있어요."))
+        self.assertTrue(checks.about_reader({"who": "근처 직장인"}, "점심시간이 짧은 근처 직장인"))
+        self.assertFalse(checks.about_reader({"who": "근처 직장인"}, "조리는 30분 걸려요."))          # 숫자 뒤의 "분"은 사람이 아니에요
+        self.assertFalse(checks.about_reader({"who": "빵을 사러 가는 사람", "situation": "갓 구운 빵을 먹고 싶은"},
+                                             "오전에 구운 깜빠뉴가 대표 메뉴예요."))                     # situation 꾸밈말은 보지 않아요
+
+    def test_generic_reader(self):
+        from packages.reader.subengines.icp import checks
+        self.assertTrue(checks.generic({"who": "가벼운 청소기를 찾는 사람"}))
+        self.assertFalse(checks.generic({"who": "근처 직장인"}))
+
+    def test_build_downgrades_and_drops(self):
+        from packages.reader.subengines.icp import checks
+        ctx = reader.Ctx(conds(), {"guide_text": GUIDE})
+        side = "반찬 여섯 가지를 매일 아침 새로 무쳐요."
+        base = answer()["readers"][0]
+        menu_person = {**base, "who": "시장 구경 온 사람", "situation": "장 보러 나온", "quote": side}
+        generic = {**base, "who": "백반집을 찾는 사람", "situation": "배고픈", "quote": ""}
+        out = checks.build({"readers": [menu_person, generic, base]}, ctx)
+        self.assertEqual([(r["who"], r["source"]) for r in out], [("근처 직장인", "guide"), ("시장 구경 온 사람", "guess")])
+        only = checks.build({"readers": [generic]}, ctx)
+        self.assertEqual([r["who"] for r in only], ["백반집을 찾는 사람"])          # 하나뿐이면 남겨요
+
+
 if __name__ == "__main__":
     unittest.main()
