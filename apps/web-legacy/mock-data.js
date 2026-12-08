@@ -293,14 +293,6 @@ const MOCK = {
        "draft_spans": []
       },
       {
-       "rule_id": "p3",
-       "label": "같은 키워드 반복 없음",
-       "status": "hold",
-       "basis": "네이버 콘텐츠 작성 가이드(2026-05-26) \"맥락과 관계 없는 키워드를 억지로 끼워 넣지 마세요\"",
-       "note": "가이드에 키워드 횟수가 없어서 아직 못 봤어요",
-       "draft_spans": []
-      },
-      {
        "rule_id": "p4",
        "label": "바깥 링크가 많지 않음",
        "status": "kept",
@@ -3546,7 +3538,7 @@ const MOCK = {
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "이건 자동으로 확인하기 어려워요. 가이드를 보고 직접 확인해 주세요",
+      "note": "가이드의 글자 수를 넘었는지 직접 봐 주세요",
       "draft_spans": []
      },
      {

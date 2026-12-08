@@ -1290,8 +1290,7 @@ HOLD_NOTES = {
 HOLD_DEFAULT = f"자동으로 세기 어려워요. 글을 보고 {CHECK_YOURSELF}"
 # 사진을 봐야 아는 조건 (judgment의 about: "photo". 사진의 분위기·느낌, 장수 없는 장면. 2026-12-01)
 HOLD_ABOUT_PHOTO = f"사진을 봐야 알 수 있어요. 사진을 보고 {CHECK_YOURSELF}"
-# AI가 낸 조건을 코드가 확인하지 못해 "직접 봐 주세요" 안내로 남긴 조건 (params.unverified)
-HOLD_UNVERIFIED = "이건 자동으로 확인하기 어려워요. 가이드를 보고 직접 확인해 주세요"
+# AI가 낸 조건을 코드가 확인하지 못해 "직접 봐 주세요" 안내로 남긴 조건 (params.unverified)은 아래 unverified()가 봐요
 
 
 def rule_hold(c, p, d):
@@ -1323,11 +1322,40 @@ NO_MIN = "가이드에서 숫자를 못 찾았어요. 가이드 숫자를 넣어
 UNIT_WORD = {"장": "몇 장", "개": "몇 개", "회": "몇 번", "자": "몇 자"}
 
 
+# 확인하지 못해 남긴 안내 조건의 이름 끝 "(본문 키워드)" 같은 종류 → 무엇을 볼지 한 줄 (2026-12-08 카티 결정:
+# "자동으로 확인하기 어려운 부분"만으로는 무엇을 보라는지 몰랐어요). 이름은 조건 뽑기(packages/extractor)가 붙여요
+CHECK_WHAT = {"제목 키워드": "가이드의 제목 키워드가 제목에 있는지 직접 봐 주세요",
+              "본문 키워드": "가이드의 키워드와 횟수가 본문에 맞는지 직접 봐 주세요",
+              "글자 수": "가이드의 글자 수를 넘었는지 직접 봐 주세요",
+              "사진 수": "가이드의 사진 장수를 채웠는지 직접 봐 주세요",
+              "동영상": "가이드의 동영상을 넣었는지 직접 봐 주세요",
+              "링크": "가이드의 링크를 넣었는지 직접 봐 주세요",
+              "해시태그": "가이드의 태그를 넣었는지 직접 봐 주세요",
+              "이름 표기": "가이드가 정한 이름 표기를 지켰는지 직접 봐 주세요",
+              "쓰면 안 되는 말": "가이드가 막은 말을 쓰지 않았는지 직접 봐 주세요",
+              "꼭 넣을 문구": "가이드의 꼭 넣을 문구를 넣었는지 직접 봐 주세요",
+              "협찬 문구": "가이드의 협찬 문구를 넣었는지 직접 봐 주세요"}
+QUOTE_HEAD = 15          # 종류를 모를 때 보여 줄 가이드 줄 앞부분 글자 수 (우리 기준)
+
+
+def unverified(cond: dict) -> dict:
+    """확인하지 못해 남긴 안내 조건: 설명을 무엇을 볼지 한 줄로 바꿔요. 이름은 조건 뽑기가 붙인 그대로 둬요 (packages/extractor의 약속)."""
+    m = re.search(r"\(([^()]+)\)\s*$", cond.get("label") or "")
+    kind = m.group(1).strip() if m else ""
+    quote = " ".join(((cond.get("guide_quote") or {}).get("text") or "").split())
+    if kind in CHECK_WHAT:
+        return result(cond, "hold", CHECK_WHAT[kind])
+    if quote:
+        head = quote if len(quote) <= QUOTE_HEAD else quote[:QUOTE_HEAD] + "…"
+        return result(cond, "hold", f'가이드의 "{head}" 줄을 내 글과 직접 맞춰 봐 주세요')
+    return result(cond, "hold", "가이드를 다시 보고 빠진 조건이 없는지 직접 봐 주세요")
+
+
 def judge(cond: dict, d: Draft) -> dict:
     kind = cond.get("type")
     params = cond.get("params") or {}
     if params.get("unverified"):
-        return result(cond, "hold", HOLD_UNVERIFIED)
+        return unverified(cond)
     if kind == "judgment" and params.get("banner") == "top":
         return rule_banner(cond, d)
     if not cond.get("countable"):
@@ -1509,7 +1537,7 @@ def p3(conds, d):
     if not limits:
         if title_note:
             return principle("p3", label, "hold", title_note, title_spans)
-        return principle("p3", label, "hold", "가이드에 키워드 횟수가 없어서 아직 못 봤어요")
+        return None          # 가이드에 키워드 횟수가 없으면 볼 것이 없어서 결과에 넣지 않아요 (2026-12-08 카티 결정: 해당 없는 항목은 빼요)
 
     spans, notes, most = [], [], None
     free = repeat_free_ranges(conds, d)
@@ -2223,7 +2251,7 @@ def check(conditions: dict, request: dict) -> dict:
     d.disclosure_ranges = [(s, s + len(ph)) for c in countable(conds, "disclosure") for ph in [c["params"].get("phrase")]
                            if isinstance(ph, str) and ph.strip() for s in find_all(d.text, ph)]
     results = [judge(c, d) for c in conds]
-    principles = [p1(conds, d), p2(conds, d), p3(conds, d), p4(conds, d), p5(d)]
+    principles = [p for p in (p1(conds, d), p2(conds, d), p3(conds, d), p4(conds, d), p5(d)) if p]      # 해당 없는 원칙(None)은 빼요
     if conditions.get("campaign_type") == "기자단":
         principles.append(p6())
     if d.ai_marks:
