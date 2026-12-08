@@ -287,3 +287,17 @@ class Click(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SameMainKeyword(unittest.TestCase):
+    """2026-12-08: 초안 제목과 제목 다시 점검이 같은 메인 키워드를 봐요 (draft.title_musts 하나). 지어낸 교재 가이드예요."""
+
+    def test_product_name_is_the_main_keyword_when_nothing_else(self):
+        from tests import textbook_case as tb
+        ctx = lambda **req: reader.Ctx(tb.CONDITIONS, {"guide_text": tb.GUIDE, **req})
+        self.assertEqual(checks.title_musts(ctx(product_name=tb.PRODUCT)), [[tb.PRODUCT]])             # 키워드가 없으면 제품 이름
+        self.assertEqual(checks.title_musts(ctx(product_name=tb.PRODUCT, keywords=["영어 독학"])), [["영어 독학"]])   # 블로거 키워드가 먼저
+        self.assertEqual(checks.title_musts(ctx()), [])
+        missing = checks.recheck("영어 독학 2주 후기", ctx(product_name=tb.PRODUCT))
+        self.assertEqual([(x["code"], x["status"]) for x in missing], [("keyword", "hold")])
+        self.assertEqual(checks.recheck(f"{tb.PRODUCT} 2주 후기", ctx(product_name=tb.PRODUCT)), [])

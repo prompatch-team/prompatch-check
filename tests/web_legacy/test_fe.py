@@ -1817,3 +1817,18 @@ class AdviceScreen(unittest.TestCase):
         draft = read("draft.js")
         self.assertIn("id: 'draft-advice'", draft)
         self.assertIn("else tools.copy(t.suggest.text, btn, '복사했어요');", draft)
+
+
+class TitleHabitLength(unittest.TestCase):
+    """2026-12-08: 제목 칸에 문단이 들어가 말투 카드의 제목 길이가 "113~113자"가 됐어요. 70자를 넘는 것은 제목으로 재지 않아요 (우리 기준)."""
+
+    def test_paragraph_in_the_title_box_is_not_a_title(self):
+        body = "솔빛 베이커리에 다녀왔어요. 소금빵이 바삭했어요. 창가 자리가 넓었어요."
+        long = "가" * 113
+        got = run_js(("style.js",), "{ long: Style.card(%s, %s), short: Style.card(%s, %s), max: Style.TITLE_LONG }" % (
+            json.dumps([body], ensure_ascii=False), json.dumps([long]), json.dumps([body], ensure_ascii=False), json.dumps(["솔빛 베이커리 소금빵 후기"], ensure_ascii=False)))
+        if got is None:
+            self.skipTest("node 없음")
+        self.assertNotIn("title", got["long"])
+        self.assertEqual(got["short"]["title"]["length"]["max"], 14)
+        self.assertEqual(got["max"], 70)
