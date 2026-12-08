@@ -580,7 +580,9 @@ function viewDraft() {
   const reader = aiReader(true);
   const reviewTools = { ...tools, recommendView: () => reader ? readerCard(reader) : h('p', { class: 'hint', text: '이번 초안에는 독자 추천이 없어요.' }) };
   const campaign = VAULT && S.campaign ? VAULT.get(S.campaign) : null;
-  const title = campaign && campaign.name || (S.extra && S.extra.title || '').trim() || '새 캠페인';
+  const guideTitle = String(S.guide || '').split(/\r?\n/).map(line => line.trim()).find(line => line && !/^[-*#\s]+$/.test(line));
+  const title = campaign && campaign.name || (guideTitle || '').replace(/^#{1,6}\s*/, '').replace(/[\[\]]/g, '').trim()
+    || (S.extra && S.extra.title || '').trim() || '새 캠페인';
   return [
     h('div', { class: 'result-head draft-head' },
       button('← 입력으로 돌아가기', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' }),
