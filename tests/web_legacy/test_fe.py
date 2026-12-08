@@ -1784,7 +1784,8 @@ class TagHabitCard(unittest.TestCase):
         self.assertEqual(t["long"], 0.67)
         self.assertNotIn("솔빛", json.dumps(t, ensure_ascii=False))
         self.assertNotIn("tags", got["none"])
-        self.assertIn("태그 습관을 찾지 못했어요. 태그가 있는 글로 만들면 초안 태그가 내 습관을 따라요", read("voice.js"))
+        self.assertIn("'태그 습관을 찾지 못했어요'", read("voice.js"))
+        self.assertNotIn("초안 태그가 내 습관을 따라요", read("voice.js"))      # 초안 태그는 가이드 필수 태그만이에요 (2026-12-08)
 
 
 class AdviceScreen(unittest.TestCase):
