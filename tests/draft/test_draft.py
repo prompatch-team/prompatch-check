@@ -307,6 +307,8 @@ class Tidy(unittest.TestCase):
         self.assertEqual([f["note"] for f in draft.title_repeats({"title": "[예시] 전포동 카페 하늘계단, 전포동 카페는 조용해요"})],
                          ['제목에 "전포동"이 두 번 나와요. 한 번만 쓰고 읽히는 한 문장으로 고쳐 주세요', '제목에 "카페"가 두 번 나와요. 한 번만 쓰고 읽히는 한 문장으로 고쳐 주세요'])
         self.assertEqual(draft.title_repeats({"title": "[전포동 카페] 하늘계단 라떼 솔직 후기"}), [])
+        listed = [n["note"] for n in draft.extra_notes({"title": "하늘계단 카페 카페 후기", "blocks": []}, DOC, None, CARD) if n["label"] == "제목 낱말 반복"]
+        self.assertEqual(listed, ['제목에 "카페"가 두 번 나와요(우리 기준). 한 번만 쓰고 읽히는 한 문장으로 고쳐 주세요'])   # 초안 점검 목록은 우리 기준 알림이라 화면이 "더 다듬기"로 모아요 (2026-12-08)
         made = draft.fill_fixed(draft.tidy({"title": "하늘계단 카페 카페 후기", "blocks": [block("text", part("라떼를 마셨어요.", "example"))]}, DOC, CARD), DOC)
         self.assertEqual(made["title"], "하늘계단 카페 카페 후기")           # 코드가 낱말을 지우지 않아요 (2026-12-06 밤 카티 결정. 전에는 뒤의 낱말을 지웠어요)
         stuck = made                                                       # 남은 반복은 "직접 볼 것"으로 알려요

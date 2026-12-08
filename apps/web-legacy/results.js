@@ -103,14 +103,14 @@ const basisGroup = (kind, r) => kind === 'condition' ? 'guide' : r.rule_id === '
   : (BASIS_TAGS[r.rule_id] || []).some(t => t.startsWith('우리 기준')) ? 'ours' : 'official';
 const basisTags = (kind, r) => kind === 'principle' ? (BASIS_TAGS[r.rule_id] || ['네이버·공정위']) : [];
 // 점검 결과 네 묶음 (2026-12-08 카티 결정): 서버 값은 그대로 두고 화면에서 나눠요. 점검 결과와 초안 점검이 같이 써요.
-// missing → 고칠 것, 사진 조건(params.about이 photo)의 hold → 사진에서 확인할 것, 가이드 조건이 아닌 우리 기준 알림 → 더 다듬기, 나머지 hold → 직접 확인할 것.
+// missing → 고칠 것, 사진 조건(params.about이 photo, 장수를 정한 photo_count)의 hold → 사진에서 확인할 것, 가이드 조건이 아닌 우리 기준 알림 → 더 다듬기, 나머지 hold → 직접 확인할 것.
 // 조건은 번호로 찾아요. 초안 점검의 항목에는 번호가 없어서 이름이 꼭 하나 맞는 조건만 써요 (둘 이상이면 직접 확인할 것).
 // 공정위가 걸린 것(대가 숨기기 포함)은 우리 기준 숫자가 있어도 더 다듬기에 넣지 않아요
 function checkGroup(r, conds = []) {
   if (r.status === 'missing') return 'fix';
   if (r.status !== 'hold') return null;
   const found = r.condition_id ? conds.filter(c => c.id === r.condition_id) : r.rule_id ? [] : conds.filter(c => c.label === r.label);
-  if (found.length) return found.length === 1 && (found[0].params || {}).about === 'photo' ? 'photo' : 'look';
+  if (found.length) return found.length === 1 && ((found[0].params || {}).about === 'photo' || found[0].type === 'photo_count') ? 'photo' : 'look';
   const tags = r.rule_id ? BASIS_TAGS[r.rule_id] || [] : [];
   if (tags.includes('공정위') || /공정위|대가/.test(r.note || '')) return 'look';
   return (r.rule_id ? tags.some(t => t.startsWith('우리 기준')) : /우리 기준/.test(r.note || '')) ? 'polish' : 'look';

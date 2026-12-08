@@ -1392,7 +1392,8 @@
   // 2026-12-07 카티 결정: 한 줄로 이어 보이지 않고, 요약 숫자 칩을 누르면 그 묶음만 보여요. 할 일 단추는 아래 막대에 있어요
   {
     const lookN = Number($('summary').textContent.match(/직접 확인할 것 (\d+)개/)[1]);
-    const order = [...$('side').children].map(e => e.dataset.panel || e.id).join() === (realMedia('(max-width: 1080px)').matches ? 'result-groups,fix,look,polish,rec,kept,guide,needs' : 'result-groups,needs,fix,look,polish,rec,kept,guide') && !q('.bundle')
+    const photoP = $('group-photo-check') ? 'photo-check,' : '';      // 사진 항목(장수를 정한 것도)이 있으면 고칠 것 다음이에요 (2026-12-08)
+    const order = [...$('side').children].map(e => e.dataset.panel || e.id).join() === (realMedia('(max-width: 1080px)').matches ? `result-groups,fix,${photoP}look,polish,rec,kept,guide,needs` : `result-groups,needs,fix,${photoP}look,polish,rec,kept,guide`) && !q('.bundle')
       && $('look-fold').lastElementChild === $('bait-line') && !$('edit-side') && [...$('result-bar').children].map(e => e.id).join() === 'edit,draft-go-result,reset'
       && $('main').lastElementChild === $('result-bar') && getComputedStyle($('result-bar')).position === 'sticky'
       && chip('look').textContent === `직접 확인할 것 ${lookN}` && $('look-title').textContent === `직접 확인할 것 ${lookN}개` && $('recommend-title').textContent === '추천'
@@ -1431,7 +1432,7 @@
   }
   ok('원고 밖 조건은 따로 접어 두고 개수에서 뺌', $('outside-list') && !$('outside-list').open
     && q('#outside-list summary').textContent === '글 밖에서 확인할 것 1개' && !key('condition:c14'));
-  const lookNotes = all('#look > li:not(.basis-head)').map(n => n.textContent);
+  const lookNotes = all('#look > li:not(.basis-head), #photo-check > li:not(.basis-head)').map(n => n.textContent);
   ok('직접 볼 것마다 "직접 확인해 주세요"가 카드에 보임', lookNotes.length >= 2 && lookNotes.every(t => t.includes('직접 확인해 주세요')));
   ok('네이버·공정위 점검은 근거 이름표와 근거가 있음', all('[data-key^="principle:"] .tag').some(t => t.textContent === '공정위')
     && all('[data-key^="principle:"] .tag').some(t => t.textContent === '네이버 안내')

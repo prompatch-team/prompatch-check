@@ -691,17 +691,22 @@ class CheckGroups(unittest.TestCase):
         part = lambda start, end: code[code.index(start):code.index(end, code.index(start)) + len(end)]
         conds = [{"id": "c1", "type": "judgment", "label": "음식 사진", "params": {"about": "photo"}},
                  {"id": "c2", "type": "judgment", "label": "분위기", "params": {}},
-                 {"id": "c3", "type": "judgment", "label": "분위기", "params": {"about": "photo"}}]
+                 {"id": "c3", "type": "judgment", "label": "분위기", "params": {"about": "photo"}},
+                 {"id": "c4", "type": "photo_count", "label": "메뉴 사진", "params": {"min": 2, "subject": "메뉴"}}]
         cases = [
             ({"status": "missing", "condition_id": "c2"}, "fix"),
             ({"status": "hold", "condition_id": "c1"}, "photo"),                       # 사진 조건은 번호로 찾아요
             ({"status": "hold", "condition_id": "c2"}, "look"),
             ({"status": "hold", "label": "음식 사진", "note": "직접 봐 주세요"}, "photo"),   # 초안 점검: 번호가 없으면 이름이 하나 맞을 때만
             ({"status": "hold", "label": "분위기", "note": "직접 봐 주세요"}, "look"),       # 이름이 둘 맞으면 직접 확인할 것
+            ({"status": "hold", "condition_id": "c4"}, "photo"),                       # 장수를 정한 사진 항목도 사진에서 확인할 것 (2026-12-08 카티 결정)
+            ({"status": "hold", "label": "메뉴 사진", "note": "직접 봐 주세요"}, "photo"),
+            ({"status": "missing", "condition_id": "c4"}, "fix"),                      # 장수가 모자라면 고칠 것
             ({"status": "hold", "rule_id": "p3", "note": "반복돼요"}, "polish"),           # 숫자를 우리가 정한 원칙 점검
             ({"status": "hold", "rule_id": "p11", "note": "직접 샀다는 말이 있어요"}, "look"),   # 공정위가 걸린 것은 다듬기가 아니에요
             ({"status": "hold", "rule_id": "p1", "note": "앞에 있는지 못 봤어요"}, "look"),
             ({"status": "hold", "label": "제목 길이", "note": "이 숫자는 우리 기준이에요"}, "polish"),   # 가이드 조건이 아닌 우리 기준 알림
+            ({"status": "hold", "label": "제목 낱말 반복", "note": '제목에 "영어"가 두 번 나와요(우리 기준). 한 번만 쓰고 읽히는 한 문장으로 고쳐 주세요'}, "polish"),
             ({"status": "hold", "label": "대가를 숨기는 가이드 태그", "note": "대가를 숨기는 말이라 넣지 않았어요. 우리 기준"}, "look"),
             ({"status": "kept", "condition_id": "c1"}, None),
         ]
