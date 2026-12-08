@@ -1072,7 +1072,7 @@
     await until(() => !!$('reader-hypo'));
     const once = readerAsks === 1 && (await autoReader()) === fake && readerAsks === 1;      // 받아 뒀으면 다시 부르지 않아요
     const folded = !!$('reader-more') && !$('reader-more').open && $('reader-more').contains($('reader-who'))      // 목록은 "자세히" 안 (2026-12-08)
-      && !/가설|성립|임시|못 세움/.test($('reader-card').textContent);                                               // 안에서 쓰는 이름은 화면에 없어요 ("추정"은 출처 꼬리표예요. 2026-12-08 카티 결정)
+      && !/가설|성립|임시|못 세움|추정/.test($('reader-card').textContent);                                           // 안에서 쓰는 이름은 화면에 없어요
     // 2026-12-08 카티 결정: 가설 두 문장 아래에 읽을 사람·고를 이유를 또 쓰지 않고, 검색어가 비면 키워드 안내 한 줄. 첫 화면·찍을 사진·글 꼴·글 차례 한 줄·직접 확인할 것은 "자세히" 밖
     const outside = ['reader-click', 'reader-shots', 'reader-size', 'reader-layout', 'reader-order-line', 'reader-check'].every(id => !!$(id) && !$('reader-more').contains($(id)));
     const inside = ['reader-axes', 'reader-who', 'reader-why', 'reader-order'].every(id => $('reader-more').contains($(id)));
@@ -1081,10 +1081,10 @@
       && $('reader-words-hint').textContent === '키워드를 적으면 검색어도 추천해 드려요' && !$('reader-words')
       && $('reader-who').textContent.includes('근처 직장인 · 점심시간이 짧은') && !!q('#reader-who .tag.from[data-from="guide"]')
       && q('#reader-click [data-slot="title"]').textContent.includes('가이드대로 써요') && !q('#reader-click [data-slot="title"] [data-copy]')
-      && q('#reader-click mark.example').textContent === '[예시] 점심이 짧은 날 찾았어요.' && q('#reader-click .tag.from[data-from="guess"]').textContent === '추정'
+      && q('#reader-click mark.example').textContent === '[예시] 점심이 짧은 날 찾았어요.' && q('#reader-click .tag.from[data-from="guess"]').textContent === '짐작'
       && $('reader-order-line').textContent === '글 차례: 협찬 표시 → 반찬 소개' && all('#reader-order li').length === 2
       && all('#reader-check li').length === 2 && $('reader-check').previousElementSibling.previousElementSibling.textContent === '직접 확인할 것' && !q('#notes #reader-card')
-      && !$('reader-card').textContent.includes('가서 확인할 것') && !$('reader-card').textContent.includes('짐작') && !$('reader-card').textContent.includes('초안을 그대로 점검한 결과')
+      && !$('reader-card').textContent.includes('가서 확인할 것') && !$('reader-card').textContent.includes('초안을 그대로 점검한 결과')
       // PromReader (2026-12-05): 첫 줄에 쉬운 이름(네 글자 코드는 화면에 없어요. 2026-12-08), "자세히" 안에 기준마다 까닭 한 줄. 미리보기 첫 두 줄은 협찬 줄이 맨 위
       && $('reader-card').querySelector('.reader-type') === $('reader-type') && $('reader-type').textContent === '지어낸 유형 이름'
       && !$('reader-label') && !q('#reader-card .reader-code') && !$('reader-card').textContent.includes('QGVJ') && q('#reader-type-fold .reader-kicker').textContent === '이 글을 읽을 사람'

@@ -475,8 +475,8 @@ function suggestBox(t, onApply, onTitle = null) {
 // 검색어가 모자란 것은 꼬리표가 아니라 아래 키워드 안내 한 줄(READER_WORDS_HINT)이 말해요 (2026-12-08 카티 결정: 같은 말을 두 번 하지 않아요)
 const readerFit = x => x.grade === 'holds' ? '잘 맞아요' : x.grade === 'none' ? '방향을 아직 못 잡았어요'
   : x.links && x.links.search === 'unknown' ? '' : '고를 이유를 가이드에서 더 찾아보면 좋아요';
-// 출처는 문장과 섞이지 않게 꼬리표로 띄워요. "짐작"은 "추정"이에요 (2026-12-08 카티 결정)
-const READER_FROM = { guide: '가이드', memo: '내 메모', blogger: '내가 적음', guess: '추정' };
+// 출처는 문장과 섞이지 않게 꼬리표로 띄워요 (2026-12-08 카티 결정). 이름은 #162대로 "짐작"이에요 (2026-12-09 카티 결정)
+const READER_FROM = { guide: '가이드', memo: '내 메모', blogger: '내가 적음', guess: '짐작' };
 const READER_SLOTS = [['title', '제목'], ['first_lines', '미리보기 첫 두 줄'], ['cover_photo', '대표 사진']];
 // 추천 제목 셋 (2026-12-06 밤 카티 결정): 하나를 고르고 제목 칸에서 바로 고쳐요. 고르지 않으면 첫째예요.
 // 고칠 자리(가이드에 없는 기간·횟수·숫자, 지어낸 느낌 말)는 예시 문장과 같은 노랑으로 표시하고 "실제와 다르면 고쳐 주세요"를 붙여요.
