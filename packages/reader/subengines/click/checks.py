@@ -115,23 +115,8 @@ def titles_of(data: dict, most: int = TITLES_ASKED) -> list[str]:
 
 
 def title_musts(ctx: common.Ctx) -> list[list[str]]:
-    """제목에 꼭 넣을 키워드 묶음 (묶음마다 하나는 있어야 해요). 가이드가 제목에 넣으라고 한 키워드는 가이드대로예요:
-    하나를 고르라고 했으면 그 가운데 하나, 아니면 모두. 그런 항목이 없으면 메인 키워드 하나예요: 가이드의 첫 키워드 항목
-    (하나를 고르라고 했으면 그 가운데 아무거나, 아니면 첫 키워드), 가이드에 없으면 블로거가 적은 첫 키워드."""
-    conds = [(c.get("type"), c.get("params") or {}) for c in ctx.conditions.get("conditions") or []]
-    words = lambda p: [w for w in p.get("keywords") or [] if isinstance(w, str) and w.strip()]
-    one = lambda p: p.get("pick") in ("any", "sum")
-    groups: list[list[str]] = []
-    for kind, p in conds:
-        if words(p) and (kind == "title_keyword" or (kind == "keyword_count" and p.get("scope") in draft.TITLE_SCOPES)):
-            groups += [words(p)] if one(p) else [[w] for w in words(p)]
-    if not groups:
-        first = next((p for kind, p in conds if kind == "keyword_count" and words(p)), None)
-        if first:
-            groups = [words(first) if one(first) else words(first)[:1]]
-        elif ctx.words:
-            groups = [[ctx.words[0]["word"]]]
-    return groups
+    """제목에 꼭 넣을 키워드 묶음. 초안과 같은 함수예요 (draft.title_musts. 2026-12-08: 가이드에 키워드가 없으면 블로거 키워드, 없으면 제품 이름)."""
+    return draft.title_musts(ctx.conditions, [w["word"] for w in ctx.words if w.get("source") == "blogger"], ctx.product)
 
 
 def title_problem(text: str, data: dict, ctx: common.Ctx) -> str | None:

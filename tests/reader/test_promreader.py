@@ -168,3 +168,51 @@ class DraftPayload(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TextbookAndGuidePhotos(unittest.TestCase):
+    """2026-12-08: 무료강의를 함께 주는 교재가 "강의"에 걸려 수업 틀(교실, 과제와 피드백)로 나왔어요. 지어낸 교재 가이드로 봐요."""
+
+    def setUp(self):
+        from tests import textbook_case as tb
+        from packages.reader import reader
+        self.tb = tb
+        self.locked = reader.locks(tb.CONDITIONS, tb.GUIDE)
+
+    def run_case(self, product, guide=None, meet="ship"):
+        return pr.decide(self.tb.CONDITIONS, guide if guide is not None else self.tb.GUIDE, product, [], self.locked, meet, "혼자 공부하기 쉬움", "", NO_AI)
+
+    def test_existing_examples_keep_their_industry(self):
+        """업종 사전을 바꿔도 지금 있는 지어낸 예시들은 전과 같은 업종이에요 (방문·배송 둘 다. 2026-12-08 카티 결정)."""
+        import json
+        want = json.loads((ROOT / "tests/reader/industry_kinds.json").read_text(encoding="utf-8"))
+        for path, kind in want.items():
+            text = (ROOT / path).read_text(encoding="utf-8")
+            req = json.loads(text) if path.endswith(".json") else {"guide_text": text}
+            req = req.get("request", req)
+            for meet in ("visit", "ship"):
+                got = pr.industry(req.get("guide_text") or "", req.get("product_name") or "", req.get("keywords") or [], meet)["kind"]
+                self.assertEqual(got, kind, (path, meet))
+        self.assertEqual(want["samples/unseen/u10.md"], "교육·강의")          # 교습소 체험 수업: 교재 낱말이 하나 있어도 그대로예요
+
+    def test_textbook_by_product_name_even_when_lecture_words_are_more(self):
+        g = self.tb.GUIDE
+        count = lambda kind: len(re.findall(pr.INDUSTRY[kind][0], g))
+        self.assertGreater(count("교육·강의"), count("교재·도서"))                # 가이드 글만 보면 강의 쪽이 많아요
+        self.assertEqual(self.run_case(self.tb.PRODUCT)["industry"]["kind"], "교재·도서")   # 제품 이름의 "워크북" 덕분이에요
+        self.assertEqual(self.run_case("하루십분 영어 회화", g.replace("워크북", ""))["industry"]["kind"], "교육·강의")   # 제품 이름에 교재 낱말이 없고 강의 낱말이 더 많으면 그대로
+        even = "교재 교재 교재 교재 교재와 무료강의 강의"
+        self.assertEqual(self.run_case("하루십분 영어 회화", even)["industry"]["kind"], "교재·도서")     # 배송이고 교재 낱말이 더 많아요
+        self.assertEqual(self.run_case("하루십분 영어 회화", even, meet="visit")["industry"]["kind"], "교재·도서")   # 방문이어도 더 많이 걸린 쪽이에요
+        self.assertEqual(pr.industry("교재 제공 무료 수업 강의 수강", "", [], "ship")["kind"], "교육·강의")   # 강의 낱말이 더 많으면 배송이어도 그대로
+
+    def test_guide_photo_conditions_come_first_and_the_ban_is_a_note(self):
+        out = self.run_case(self.tb.PRODUCT)
+        scenes = [s["scene"] for s in out["shots"]]
+        self.assertEqual([s["from"] for s in out["shots"][1:4]], ["guide"] * 3)        # 대표 사진 바로 다음이 가이드 사진이에요
+        self.assertEqual(scenes[1:4], ["교재 표지와 내부 페이지 사진", "무료강의를 틀어 두고 문제를 푸는 장면", "무료강의 재생 화면을 찍은 사진"])   # 가이드 문장 그대로
+        self.assertFalse([s for s in scenes if re.search("교실|수업 장면|피드백|유료 강의", s)], scenes)
+        self.assertIn("가이드: 유료 강의 화면은 넣지 마세요.", out["notes"])              # 넣지 말라는 조건은 찍을 사진이 아니라 주의예요
+        with_count = {"conditions": [{"type": "photo_count", "params": {"min": 2, "subject": "펼친 내부 페이지"}}]}
+        got = pr.decide(with_count, "", self.tb.PRODUCT, [], {}, "ship", "", "", NO_AI)
+        self.assertEqual((got["shots"][1]["scene"], got["shots"][1]["count"], got["shots"][1]["from"]), ("펼친 내부 페이지", 2, "guide"))

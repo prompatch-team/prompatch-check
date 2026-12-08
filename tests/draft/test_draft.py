@@ -423,7 +423,8 @@ class Tidy(unittest.TestCase):
                 return draft.make(doc, None, None, None, None, None, None, told)["title"]
 
         self.assertEqual(draft.unmark(title(DOC, reader)), "하늘계단 카페, 2주 다녀 본 창가 자리")
-        self.assertEqual(draft.unmark(title(DOC)), "AI가 쓴 제목")                    # 추천이 없으면 전과 같아요
+        # 추천이 없으면 AI가 쓴 제목이에요. 메인 키워드(가이드 본문 키워드의 첫째)는 점검과 같게 코드가 넣어요 (2026-12-08)
+        self.assertEqual(draft.unmark(title(DOC)), "하늘계단 카페 AI가 쓴 제목")
         self.assertNotIn("내돈내산", title(DOC, {**reader, "title": "하늘계단 카페 내돈내산 후기"}))   # 초안 제목의 코드 검사를 그대로 거쳐요
         fixed = json.loads(json.dumps(DOC))
         fixed["conditions"].append(cond("c99", "required_phrase", phrase="가을 신메뉴", scope="title"))
@@ -1196,7 +1197,8 @@ class MadeUpRegions(unittest.TestCase):
                                  ("해운대 쪽이라 바다가 보였어요.", False)])                # 메모의 지역
         self.assertEqual(got["title"], EX + "[○○ 카페] 하늘계단 다녀온 날")            # 빈칸이 든 제목도 [예시]예요 (경험·평가 말이 없어도)
         self.assertEqual(got["examples"], 4)                                          # 예시 문장 셋 + 제목: 남은 예시 안내가 제목도 세요
-        self.assertTrue(draft.fill_fixed(got, self.DOC, card)["title"].startswith(EX + "[○○"))       # 코드가 제목을 다듬은 뒤에도 남아요
+        kept = draft.fill_fixed(got, self.DOC, card)["title"]           # 코드가 제목을 다듬은 뒤에도 남아요 (메인 키워드는 앞에 붙어요. 2026-12-08)
+        self.assertTrue(kept.startswith(EX) and "[○○" in kept, kept)        # 대괄호의 "카페"는 메인 키워드와 겹쳐서 빠져요 (2026-12-02 밤 규칙)
         again_title = draft.tidy({"title": "[○○ 카페] 하늘계단 다녀온 날", "blocks": []}, self.DOC, card)["title"]
         self.assertEqual(again_title, EX + "[○○ 카페] 하늘계단 다녀온 날")              # 고치기 요청으로 다시 온 빈칸 제목도
         self.assertIn("○○ 골목 입구", got["blocks"][-1]["text"])                         # 사진 장면에도
@@ -1299,3 +1301,77 @@ class ProductName(unittest.TestCase):
             got = draft.suggest_title({"conditions": []}, {"text": "소금빵을 먹었어요. 바삭했어요.", "product_name": "솔빛 베이커리"})
         self.assertEqual(got["title"], "솔빛 베이커리 소금빵 후기")
         self.assertIn("<product>\n솔빛 베이커리\n</product>", calls[0]["messages"][0]["content"])
+
+
+class EnginesAgree(unittest.TestCase):
+    """2026-12-08: 우리 엔진끼리 어긋나던 것 (지어낸 교재 가이드. AI를 부르지 않아요)."""
+
+    def make(self, title, reader=None):
+        from tests import textbook_case as tb
+        answer = {"title": title, "blocks": [block("text", part(f"{tb.PRODUCT}로 공부했어요.", "example")),
+                                             block("text", part("발음 설명이 차근차근 나와 있었어요.", "example")), block("photo", part("교재 표지", "example"))]}
+        sent = []
+
+        def fake(request):
+            sent.append(request["messages"][0]["content"])
+            return json.loads(json.dumps(answer)), None
+        with mock.patch.object(draft, "call_llm", fake):
+            made = draft.make(tb.CONDITIONS, CARD, None, None, None, None, tb.PRODUCT, reader)
+        return made, sent[0]
+
+    def test_draft_title_gets_the_same_main_keyword_as_the_recheck(self):
+        from tests import textbook_case as tb
+        from packages.reader import reader as rd
+        from packages.reader.subengines.click import checks
+        made, _ = self.make("영어 회화 독학 2주 후기")                        # 제품 이름이 없는 AI 제목
+        self.assertIn(tb.PRODUCT.replace(" ", ""), draft.unmark(made["title"]).replace(" ", ""))
+        for req in ({"product_name": tb.PRODUCT}, {"product_name": tb.PRODUCT, "keywords": [tb.PRODUCT]}):
+            self.assertEqual([x for x in checks.recheck(draft.unmark(made["title"]), rd.Ctx(tb.CONDITIONS, {"guide_text": tb.GUIDE, **req}))
+                              if x["code"] == "keyword"], [])
+        self.assertEqual(draft.title_musts(tb.CONDITIONS, (), tb.PRODUCT), [[tb.PRODUCT]])
+        spaced = draft.fill_fixed({"title": "하루십분 영어회화 워크북 후기", "blocks": []}, tb.CONDITIONS, None, None, tb.PRODUCT)
+        self.assertEqual(spaced["title"], "하루십분 영어회화 워크북 후기")              # 띄어쓰기만 다르면 있는 것으로 봐요 (점검과 같아요)
+
+    def test_main_keyword_goes_to_the_ai_and_code_adds_it_without_a_repeat(self):
+        """2026-12-08 카티 결정: 메인 키워드를 지시문에 보내 AI가 넣게 하고, 빠뜨렸을 때만 코드가 넣어요. 겹치는 낱말은 한 번만 남겨요."""
+        from tests import textbook_case as tb
+        picked = "직장인 영어 독학, 2주 써 본 후기"                                  # 메인 키워드(제품 이름)가 없는 추천 제목
+        reader = {"who": "출퇴근하는 직장인", "situation": "영어를 혼자 시작하려는", "reasons": [], "title": picked}
+        made, prompt_text = self.make("AI가 쓴 제목", reader)
+        self.assertIn(f"<main_keyword>\n{tb.PRODUCT}\n</main_keyword>", prompt_text)
+        self.assertEqual(draft.unmark(made["title"]), f"{tb.PRODUCT} 직장인 독학, 2주 써 본 후기")     # AI가 빠뜨려서 코드가 넣었고 "영어"는 한 번만
+        self.assertEqual(draft.title_repeats(made), [])
+        natural = f"직장인 {tb.PRODUCT}로 독학, 2주 써 본 후기"
+        made, _ = self.make(natural, reader)
+        self.assertEqual(draft.unmark(made["title"]), natural)                      # AI가 넣었으면 그 제목을 그대로 써요
+        made, _ = self.make("AI가 쓴 제목", {**reader, "title": f"{tb.PRODUCT} 2주 후기"})
+        self.assertEqual(draft.unmark(made["title"]), f"{tb.PRODUCT} 2주 후기")        # 고른 제목에 있으면 고른 제목이에요
+        self.assertEqual(draft.title_repeats({"title": f"{tb.PRODUCT} 영어 후기"}, draft.title_names(tb.CONDITIONS))[0]["label"],
+                         "제목 낱말 반복")                                          # 제품 이름이 겹친 반복도 알려요 (빼지 않아요)
+        self.assertEqual(draft.drop_words("직장인 영어, 2주 후기", tb.PRODUCT), "직장인, 2주 후기")
+
+    def test_picked_title_words_reach_the_body_once(self):
+        """추천 제목의 낱말이 본문에 없으면 점검의 "제목이 말한 내용"에 걸려요. 지시문과 코드가 같은 낱말(promise_gaps)을 봐요."""
+        from tests import textbook_case as tb
+        picked = f"직장인 영어 독학, {tb.PRODUCT} 2주 써 본 후기"
+        reader = {"who": "출퇴근하는 직장인", "situation": "영어를 혼자 시작하려는", "reasons": [], "title": picked}
+        made, prompt_text = self.make("AI가 쓴 제목", reader)
+        self.assertEqual(draft.unmark(made["title"]), picked)
+        said = prompt_text.split("<title_words>\n")[1].split("</title_words>")[0]
+        self.assertTrue(all(w in said for w in ("독학", "2주")), said)                 # 지시문은 점검과 같은 낱말 (숫자도)
+        self.assertNotIn("직장인", said)                                             # 점검이 꾸미는 말(받침 ㄴ)로 보고 걸지 않는 낱말은 지시문에도 없어요
+        body = draft.text_of(made)
+        self.assertEqual(body.count("독학"), 1)                                      # 코드가 낱말마다 한 번만 [예시]로 넣어요
+        self.assertTrue(re.search(re.escape(EX) + r"독학[^.]*\.", body), body)
+        self.assertEqual(draft.promise_gaps(picked, made, tb.CONDITIONS), ["2주"])        # 숫자는 지어낸 기간이 될 수 있어서 넣지 않고 점검이 알려요
+        again = draft.fill_fixed(json.loads(json.dumps(made)), tb.CONDITIONS, CARD, None, tb.PRODUCT, title_words_too=True)
+        self.assertEqual(draft.text_of(again).count("독학"), 1)                          # 다시 불러도 더 넣지 않아요
+        plain, _ = self.make("직장인 영어 독학 후기")                                   # 고른 추천 제목이 아니면 코드가 넣지 않아요
+        self.assertNotIn("독학", draft.text_of(plain))
+        self.assertEqual(draft.title_fill_words("부산 바삭 2주 내돈내산 ○○ 후기", {"blocks": []}, None), [])
+
+    def test_title_length_from_a_paragraph_is_not_my_title_length(self):
+        card = {**CARD, "title": {"made_from": 1, "length": {"min": 113, "median": 113, "max": 113}}}
+        self.assertEqual(draft.title_length_range(card, None)[2], "보통")              # 70자를 넘는 범위는 문단을 잰 것이에요 (우리 기준)
+        card["title"]["length"] = {"min": 20, "median": 24, "max": 30}
+        self.assertEqual(draft.title_length_range(card, None), (20, 30, "내 제목"))

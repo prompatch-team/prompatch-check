@@ -125,8 +125,11 @@ const Style = (() => {
 
   // 제목들 → 제목 습관 (없으면 null). 글 절반 이상(1개면 그 1개)에 나온 구분 기호·끝맺음만 남겨요.
   // bodies: 제목과 같은 차례의 본문 (없으면 키워드·이름을 가려내지 못해요)
+  // 이보다 긴 것은 제목이 아니라 문단으로 봐요 (2026-12-08. 우리 기준: 제목 칸에 문단이 들어가 "내 제목 113~113자"가 나왔어요)
+  const TITLE_LONG = 70;
   function titleHabits(titles, bodies = []) {
-    const pairs = (Array.isArray(titles) ? titles : []).map((s, i) => [String(s || '').replace(/\s+/g, ' ').trim(), bodies[i] || '']).filter(([s]) => s);
+    const pairs = (Array.isArray(titles) ? titles : []).map((s, i) => [String(s || '').replace(/\s+/g, ' ').trim(), bodies[i] || ''])
+      .filter(([s]) => s && Array.from(s).length <= TITLE_LONG);
     const ts = pairs.map(([s]) => s);
     if (!ts.length) return null;
     const need = Math.max(1, Math.ceil(ts.length / 2)), share = n => Math.round(n * 100 / ts.length) / 100;
@@ -222,7 +225,7 @@ const Style = (() => {
   }
 
   return {
-    VERSION, PHRASE, PHRASES, LINE, TITLE_SEPARATORS, TITLE_TAILS, TITLE_PIECES, BRACKET_KINDS, measure, clean, titleHabits, titleShape, tagHabits,
+    VERSION, PHRASE, PHRASES, LINE, TITLE_LONG, TITLE_SEPARATORS, TITLE_TAILS, TITLE_PIECES, BRACKET_KINDS, measure, clean, titleHabits, titleShape, tagHabits,
 
     // 글이 카드와 얼마나 다른지 (0이면 같고 1이면 아주 달라요). 초안의 말투를 숫자로 볼 때 써요. 빈칸(○○) 문장은 빼고 봐요.
     // 네 가지의 평균이에요: 어미(문장 끝 글자의 비율 차이), 문장 길이, 이모지, ㅋㅋ (뒤의 셋은 카드 숫자와의 차이)

@@ -37,6 +37,11 @@ INDUSTRY = {
               [("가는 길", "가는 길과 입구"), ("체크인", "체크인하는 곳"), ("객실", "객실 전체"), ("욕실", "욕실"), ("부대시설", "부대시설"),
                ("아침", "아침 식사"), ("체크아웃", "떠나며 본 바깥")],
               [("객실", "객실 전체"), ("욕실", "욕실"), ("부대시설", "부대시설"), ("위치와 주차", "주차장과 입구")]),
+    # 교재·도서 (2026-12-08): 무료 강의를 함께 주는 교재가 "강의"에 걸려 수업 틀(교실, 과제와 피드백)로 나왔어요
+    "교재·도서": (r"교재|도서(?!\s*산간)|문제집|워크북|단어장|학습지|수험서|참고서|학습서|그림책|동화책", "criteria",
+              [("받은 모습", "표지와 구성"), ("내용 구성", "펼친 내부 페이지"), ("공부하는 법", "책상 위에서 공부하는 모습"),
+               ("써 본 느낌", "필기한 페이지"), ("누구에게 맞을지", "수준이 보이는 페이지")],
+              [("구성", "표지와 목차"), ("난이도", "펼친 내부 페이지"), ("공부하는 법", "책상 위에서 공부하는 모습"), ("함께 주는 자료", "함께 주는 자료")]),
     "교육·강의": (r"학원|강의|수업|클래스|과외|레슨|코칭|교육|강좌|수강", "criteria",
               [("시작한 까닭", "준비물이나 첫 화면"), ("신청과 첫 수업", "신청 화면이나 교실"), ("수업 방식", "수업 장면 (얼굴 없이)"),
                ("과제와 피드백", "과제와 받은 피드백"), ("해 본 느낌", "만든 것이나 공책"), ("누구에게 맞을지", "수업 자료")],
@@ -51,7 +56,7 @@ INDUSTRY = {
 }
 OTHER = ("기타", "story", [("첫인상", "처음 받은(본) 모습"), ("써 본 과정", "쓰는 장면"), ("좋았던 점", "고를 이유가 보이는 장면")],
          [("첫인상", "처음 받은(본) 모습"), ("쓰는 법", "쓰는 장면"), ("좋았던 점", "고를 이유가 보이는 장면")])
-SAVE_KINDS = ("숙박·여행", "교육·강의")            # 미리 알아보는 업종 (우리 기준)
+SAVE_KINDS = ("숙박·여행", "교육·강의", "교재·도서")            # 미리 알아보는 업종 (우리 기준)
 BODY_KINDS = ("화장품·뷰티", "식품·건강식품")       # 몸에 쓰거나 먹는 것
 BODY_WORDS = re.compile(r"효능|병명|의약|피부|다이어트|체중|운동|필라테스|요가|시술|건강")      # 애매하면 몸 쪽이에요 (우리 기준)
 MEAL = re.compile(r"점심|저녁|아침|브런치|맛집|밥|백반|국밥|식당|카페|커피|디저트|빵|술집|야식|혼밥")
@@ -72,12 +77,24 @@ def has(conditions: dict, kind: str) -> list[dict]:
     return [c.get("params") or {} for c in conditions.get("conditions") or [] if c.get("type") == kind]
 
 
+DONT = re.compile(r"넣지|금지|말아|마세요|말\s*것|제외|안\s*돼|안\s*됩|노출하지|찍지|보이지\s*않게")      # 넣지 말라는 사진 조건 (우리 기준)
+
+
+def photo_rules(conditions: dict) -> list[dict]:
+    """사진을 봐야 아는 조건 (judgment의 about: photo). 장수 없이 어떤 장면을 넣으라거나 넣지 말라는 것이에요."""
+    return [c for c in conditions.get("conditions") or [] if c.get("type") == "judgment" and (c.get("params") or {}).get("about") == "photo"]
+
+
 def industry(guide: str, product: str, words: list[str], meet: str) -> dict:
     """업종 세 칸: 업종, 만나는 방식, 표현 제한. 제품 이름 → 키워드 → 가이드 차례로 먼저 걸린 곳에서 가장 많이 걸린 업종이에요."""
     kind = OTHER[0]
     for text in (product, " ".join(words), guide):
         hits = {k: len(re.findall(v[0], text or "")) for k, v in INDUSTRY.items()}
         best = max(hits, key=hits.get)
+        # 받는 교재에 강의가 딸려 와도 보내 주는 것은 교재예요 (2026-12-08 카티 결정. 우리 기준): 배송이면서 제품 이름·키워드에 교재 낱말이 있거나,
+        # 가이드 글에서 교재 낱말이 강의 낱말과 같거나 더 많으면 교재·도서. 방문·온라인이면 지금처럼 더 많이 걸린 쪽이에요
+        if best == "교육·강의" and hits["교재·도서"] and meet == "ship" and (text is not guide or hits["교재·도서"] >= hits["교육·강의"]):
+            best = "교재·도서"
         if hits[best]:
             kind = best
             break
@@ -203,10 +220,22 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
         subject = p.get("subject")
         if isinstance(subject, str) and subject.strip():
             shots.append({"scene": subject.strip()[:60], "part": "가이드 사진", "count": p.get("min") or 1, "from": "guide", "cover": False})
+    # 장수 없이 어떤 장면을 넣으라는 사진 조건 (judgment, about: photo. 2026-12-08)도 가이드 사진으로 먼저 넣어요. 가이드 문장 그대로예요.
+    # 넣지 말라는 조건은 찍을 사진이 아니라서 아래 주의(notes)에 둬요
+    banned = []
+    for c in photo_rules(conditions):
+        said = (c.get("guide_quote") or {}).get("text") or c.get("label") or ""
+        said = " ".join(said.split())
+        if not said:
+            continue
+        if DONT.search(said):
+            banned.append(said)
+        else:
+            shots.append({"scene": said[:60], "part": "가이드 사진", "count": 1, "from": "guide", "cover": False})
     scenes = dict(picked)
     shots += [{"scene": scenes[name], "part": name, "count": n, "from": "industry", "cover": False}
               for (name, _, _), n in zip(blocks, pics) if n and name in scenes]
-    notes = ["대표 사진은 작게 보여도 알아보게 가까이 한 장 더 찍어요"]
+    notes = [f"가이드: {said}"[:80] for said in banned][:2] + ["대표 사진은 작게 보여도 알아보게 가까이 한 장 더 찍어요"]
     if visit:
         notes.append("다른 손님 얼굴이 나오지 않게 찍어요")
     if ind["meet"] == "online":
@@ -215,7 +244,7 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
         notes.append("얼굴·피부·쓰기 전후 장면은 넣지 않아요")
     layout = [] if locked.get("order") else [{"part": name, "chars": c, "photos": n, "locked": lock}
                                              for (name, _, lock), c, n in zip(blocks, chars, pics)]
-    return {"layout": layout, "order_locked": bool(locked.get("order")), "shots": shots[:20], "notes": notes,
+    return {"layout": layout, "order_locked": bool(locked.get("order")), "shots": shots[:20], "notes": notes[:4],
             "size": {"chars": total, "photos": photos, "chars_from": "guide" if guide_chars else "ours",
                      "photos_from": "guide" if guide_photos else "ours"}}
 
