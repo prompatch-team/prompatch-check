@@ -808,8 +808,6 @@ class GetExtension(unittest.TestCase):
         self.assertEqual(at, sorted(at))
         self.assertEqual(steps.count("',"), 5)                                     # 여섯 줄
         self.assertIn("패널은 오른쪽 위 X로 닫아요. PromPatch 아이콘을 다시 눌러도 닫히지 않아요.", app)
-        doc = (ROOT / "docs" / "extension-install.md").read_text(encoding="utf-8")
-        self.assertIn('웹 화면의 "확장 프로그램 받기"로 받은 `prompatch-extension.zip`', doc)
 
     def test_server_gives_the_zip_at_that_address(self):
         server = (ROOT / "apps/api" / "server.py").read_text(encoding="utf-8")

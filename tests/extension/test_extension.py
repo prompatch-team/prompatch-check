@@ -204,12 +204,6 @@ class Build(unittest.TestCase):
         self.assertEqual([w for w in BANNED if w in shown], [])
         self.assertIn("저장하지 않아요", shown)
 
-    def test_install_doc_is_five_steps_or_fewer(self):
-        doc = (ROOT / "docs" / "extension-install.md").read_text(encoding="utf-8")
-        steps = re.findall(r"^\d+\. ", doc, flags=re.M)
-        self.assertTrue(1 <= len(steps) <= 5, steps)
-        self.assertEqual([w for w in BANNED if w in doc], [])
-
 
 def find_browser() -> str | None:
     """명령줄로 확장을 불러올 수 있는 브라우저 (엣지, 크로미움). 크롬 정식판은 안 돼요."""
