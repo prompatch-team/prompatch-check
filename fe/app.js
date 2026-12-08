@@ -588,10 +588,10 @@ function viewDraft() {
       button('← 입력으로 돌아가기', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' }),
       h('h1', { id: 'draft-page-title', tabindex: '-1', text: title })),
     h('div', { class: 'proof draft-proof' },
-      h('div', { class: 'draft-main' }, Draft.view(S.doc, VOICE && VOICE.get(), tools) || h('p', { class: 'hint', text: '만든 초안이 없어요.' })),
+      h('div', { class: 'draft-main' }, Draft.view(S.doc, VOICE && VOICE.get(), tools) || (WEBUI && WEBUI.draftEmpty ? WEBUI.draftEmpty() : h('p', { class: 'hint', text: '만든 초안이 없어요.' }))),
       // 오른쪽 칸 (2026-12-06): 초안을 점검한 결과(고칠 것 → 바꿀 곳 → 사진 자리 → 직접 볼 것)가 맨 위, 글 방향 추천은 그 아래에 접힌 채, 검색 조언이 마지막이에요
       (([checked, tips]) => h('aside', { class: 'margin side', id: 'side', tabindex: '-1', 'aria-label': '초안 확인 결과' },
-        checked, tips))(Draft.checkView(reviewTools) || [])),
+        checked, tips))(Draft.checkView(reviewTools) || (WEBUI && WEBUI.draftCheckEmpty ? [WEBUI.draftCheckEmpty()] : []))),
   ];
 }
 
