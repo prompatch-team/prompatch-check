@@ -462,9 +462,10 @@ def reader_part(reader, rule: str, keys: tuple) -> str | None:
 # 메모와 맞는 문장인지는 전처럼 코드가 메모와 대조해서 정하고, 제목과 문단 수는 코드가 한 번 더 봐요 (make)
 MEMO_REWRITE = ("<previous>는 지난 초안이야. 새로 쓰지 말고 이 초안을 다듬어. <memo>의 경험은 하나도 빠뜨리지 말고 넣어: "
                 "from이 \"example\"인 문장 가운데 내용이 가까운 것이 있으면 그 문장을 그 경험으로 바꿔 쓰고, "
-                "가까운 문장이 없으면 어울리는 문단에 그 경험으로 새 문장을 하나 넣어. 메모의 경험 하나에 문장 하나야. "
+                "가까운 문장이 없으면 소제목과 문단 주제가 그 경험과 맞는 문단에 그 경험으로 새 문장을 하나 넣어. 메모의 경험 하나에 문장 하나야. "
+                "좋았던 점을 아쉬운 점 문단에 넣거나 아쉬운 점을 좋았던 점 문단에 넣지 마. 맞는 문단이 없으면 마무리 문단 바로 앞에 새 문단을 하나 만들어 넣어. "
                 "<previous>에 이미 들어 있는 메모의 경험은 다시 넣지 마. <memo>에 없는 경험은 지어내지 마: 바꾸지 않은 문장은 글자 그대로 둬. "
-                "제목과 문단 수, 문단 차례, 소제목, 사진 자리도 그대로 둬: 문단을 합치거나 빼지 마.")
+                "제목과 문단 수, 문단 차례, 소제목, 사진 자리도 그대로 둬 (새 문단을 넣을 때만 문단이 하나 늘어): 문단을 합치거나 빼지 마.")
 MEMO_SHRUNK = "MEMO_SHRUNK"      # 다듬은 초안의 문단이나 사진 자리가 줄었을 때의 까닭 코드 (그 초안은 쓰지 않아요)
 
 
@@ -482,6 +483,65 @@ def keep_scenes(data: dict, previous: dict) -> None:
         scene = (found.group(1) if found else "").removeprefix(COVER).removeprefix(" - ").strip()
         if scene:
             new["parts"] = [{"text": scene, "from": ["example"]}]
+
+
+# 좋았던 점·아쉬운 점을 가르는 낱말 (우리 기준). 아쉬운 쪽 낱말을 먼저 지우고 좋은 쪽을 찾아요 ("불편했어요" 속 "편했"은 좋은 말이 아니에요)
+DOWN_WORDS = ("아쉬", "아쉽", "단점", "불편", "별로", "불만", "실망", "부족", "번거", "비싸", "어려웠", "힘들", "개선할", "걸리는")
+UP_WORDS = ("좋았", "좋은 점", "좋아요", "좋음", "좋더", "장점", "만족", "유용", "편리", "편했", "편해", "도움", "마음에 들", "맘에 들", "훌륭", "괜찮", "활용")
+
+
+def leaning(text: str) -> str | None:
+    """문장이나 소제목이 좋았던 쪽("up")인지 아쉬운 쪽("down")인지. 둘 다 있거나 둘 다 없으면 None (그런 문장은 옮기지 않아요).
+    ponytail: 낱말 목록이라 목록 밖의 말("음원이 알찼어요")은 못 가려요. 그런 문장은 AI가 넣은 자리 그대로 둬요"""
+    down = any(w in text for w in DOWN_WORDS)
+    for w in DOWN_WORDS:
+        text = text.replace(w, " ")
+    up = any(w in text for w in UP_WORDS)
+    return "up" if up and not down else "down" if down and not up else None
+
+
+def place_memo(new: dict, previous: dict) -> None:
+    """메모로 다듬은 초안에서, 메모로 새로 쓴 문장이 거꾸로 된 문단에 들어갔으면 옮겨요 (2026-12-08 카티 결정:
+    좋았던 점이 "아쉬웠던 점" 문단에 들어간 일). 문단 주제는 바로 위 소제목, 소제목이 없으면 그 문단의 첫 문장으로 봐요.
+    주제가 같은 쪽인 다른 문단이 있으면 그 문단 끝에, 없으면 마무리 문단(마지막 문단) 바로 앞에 새 문단으로 넣어요.
+    지시문에도 같은 말을 적었어요. 이 함수는 AI가 그래도 거꾸로 넣었을 때를 위해서예요."""
+    old = {unmark(p["text"]) for b in previous.get("blocks") or [] for p in b.get("parts") or []}
+    blocks = new["blocks"]
+    head = lambda b: b["kind"] == "text" and len(b["parts"]) == 1 and is_head(b["text"])
+
+    def topic(i: int, skip: dict | None = None) -> str | None:
+        for j in range(i - 1, -1, -1):
+            if head(blocks[j]):
+                return leaning(unmark(blocks[j]["text"]))
+        rest = [p for p in blocks[i]["parts"] if p is not skip]
+        return leaning(unmark(rest[0]["text"])) if rest else None
+
+    moving = []
+    for i, b in enumerate(blocks):
+        if b["kind"] != "text" or head(b):
+            continue
+        for p in list(b["parts"]):
+            side = leaning(unmark(p["text"]))
+            if p["from"] == ["memo"] and unmark(p["text"]) not in old and side:
+                there = topic(i, p)
+                if there and there != side:
+                    b["parts"].remove(p)
+                    moving.append((p, side))
+    for p, side in moving:
+        to = next((b for i, b in enumerate(blocks) if b["kind"] == "text" and not head(b) and b["parts"] and topic(i) == side), None)
+        if to:
+            to["parts"].append(p)
+        else:
+            body = [i for i, b in enumerate(blocks) if b["kind"] == "text" and not head(b) and b["parts"]]
+            at = body[-1] if body else len(blocks)
+            if at > 0 and head(blocks[at - 1]):
+                at -= 1                               # 마무리 문단에 소제목이 있으면 그 소제목 앞에
+            blocks.insert(at, {"kind": "text", "text": "", "parts": [p]})
+    new["blocks"] = [b for b in blocks if b["kind"] != "text" or b["parts"]]
+    for b in new["blocks"]:
+        if b["kind"] == "text":
+            b["text"] = " ".join(p["text"] for p in b["parts"])
+    count(new)
 
 
 def kept_shape(new: dict, previous: dict) -> bool:
@@ -1126,6 +1186,24 @@ def near_same(a: str, b: str) -> bool:
     return bool(a and b) and (a in b or b in a or difflib.SequenceMatcher(None, a, b).ratio() >= NEAR_SAME)
 
 
+# 메모에서 태그를 고를 때 (2026-12-08 카티 결정): 뜻 있는 이름말(제품, 장소, 특징)만 써요. 부사, 조사가 붙은 말, 동사·형용사 조각은 쓰지 않아요
+# ("#더불어 #함께 #제공되 #유용하게 #지하철이나"가 나온 일). 거르고 남는 말이 없으면 메모에서 태그를 더하지 않아요
+TAG_JOSA = re.compile(r"(이나|이랑|이며|처럼|보다|으로|에서|에게|까지|부터|은|는|이|가|을|를|의|에|도|와|과|로|랑)$")
+NOT_NOUN = {"더불어", "함께", "같이", "정말", "진짜", "너무", "아주", "매우", "조금", "많이", "특히", "그리고", "또한", "그래서", "하지만", "그러나",
+            "그런데", "다시", "바로", "항상", "자주", "가끔", "처음", "이미", "아직", "계속", "직접", "가장", "제일", "모두", "전부", "이렇게",
+            "그렇게", "요즘", "이번", "다음", "우선", "먼저", "나중", "역시", "훨씬", "은근", "생각보다", "그냥", "살짝", "약간", "오늘", "어제",
+            "내일", "덕분", "정도", "때문", "자꾸", "벌써", "여러", "다른", "모든", "어떤", "이런", "그런"}
+VERB_PIECE = re.compile(r"(?:하|되|했|됐|있|없|같)$|(?:하|되|했|됐|있|없|같|스럽|롭|답|싶)(?:[게고는다며면서지니던든요죠네기음]|어|아|여|도록|어서|아서|어요|아요)$"
+                        r"|[롭럽답좋크쉽길짧높낮작많깊]게$|히$")
+SMALL_NOUN = re.compile(r"^[점것수때곳등중데][은는이가을를도에의]$")      # "점이", "것도"처럼 홀로 뜻이 없는 말 + 조사
+
+
+def noun_like(tok: str, word: str) -> bool:
+    """메모 낱말이 태그로 쓸 이름말 같은지. tok는 메모에 쓰인 그대로, word는 뒤의 조사를 뗀 말이에요.
+    ponytail: 형태소 분석 없이 끝 모양으로만 봐요. "보이는"처럼 하·되가 아닌 동사 조각("보이")은 못 거를 수 있어요"""
+    return not (tok in NOT_NOUN or word in NOT_NOUN or VERB_PIECE.search(tok) or VERB_PIECE.search(word) or SMALL_NOUN.match(tok))
+
+
 def tag_candidates(conditions: dict, memo: str | None, long: bool) -> list[str]:
     """더 얹을 태그 후보: 가이드 말(키워드, 정한 표기) 먼저, 그다음 메모의 이름말. 긴 태그 습관이면 키워드를 이어 붙이고, 아니면 낱말로."""
     conds = conditions.get("conditions") or []
@@ -1135,9 +1213,9 @@ def tag_candidates(conditions: dict, memo: str | None, long: bool) -> list[str]:
               if isinstance(a, str) and a.strip() and not blank_word(a)]
     words = [w.replace(" ", "") for w in guide] if long else [p for w in guide for p in w.split() if len(p) >= 2]
     for tok in re.findall(r"[0-9A-Za-z가-힣]+", memo or ""):
-        w = JOSA.sub("", tok) if len(tok) > 2 else tok
-        if 2 <= len(w) <= 8 and not (any(c in tok for c in CLAIMS) or EXPERIENCE.search(tok) or ADVICE.search(tok) or NUMBER.search(w)
-                                     or SENTENCE_END.search(w)):
+        w = TAG_JOSA.sub("", tok) if len(tok) > 2 else tok
+        if 2 <= len(w) <= 8 and noun_like(tok, w) and not (any(c in tok for c in CLAIMS) or EXPERIENCE.search(tok) or ADVICE.search(tok)
+                                                         or NUMBER.search(w) or SENTENCE_END.search(w)):
             words.append(w)
     return list(dict.fromkeys("#" + re.sub(r"[^0-9A-Za-z가-힣_]", "", w) for w in words))
 
@@ -1391,6 +1469,8 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     if rewriting and isinstance(data, dict):
         keep_scenes(data, previous)
     tidied = tidy(data, conditions, card, memo, product, old, json.dumps(reader, ensure_ascii=False) if isinstance(reader, dict) else "")
+    if rewriting:
+        place_memo(tidied, previous)
     if rewriting and not kept_shape(tidied, previous):
         # ponytail: 다시 부르지 않고 지난 초안을 그대로 두게 해요. 자주 줄면 까닭을 붙여 한 번 더 부르는 것을 봐요
         raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 문단이나 사진 자리가 줄었어요")

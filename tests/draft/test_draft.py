@@ -137,6 +137,41 @@ class Request(unittest.TestCase):
         with mock.patch.object(draft, "call_llm", lambda request: (data, None)):
             return draft.make(DOC, None, None, previous, None, memo)
 
+    def test_memo_rewrite_puts_a_new_memo_sentence_where_the_topic_matches(self):
+        """2026-12-08 카티 결정 (지어낸 글): 좋았던 점을 "아쉬웠던 점" 문단에 넣었으면 코드가 맞는 문단으로 옮겨요.
+        맞는 문단이 없으면 마무리 문단 바로 앞에 새 문단으로 넣어요. 지시문에도 같은 말이 있어요."""
+        for said in ("소제목과 문단 주제가", "좋았던 점을 아쉬운 점 문단에 넣거나", "마무리 문단 바로 앞에 새 문단"):
+            self.assertIn(said, draft.MEMO_REWRITE)
+        good = [block("text", part("좋았던 점", "example")), block("text", part("문장 해설이 꼼꼼했어요.", "example"))]
+        down = [block("text", part("아쉬웠던 점", "example")), block("text", part("하루 분량이 조금 많았어요.", "example"))]
+        end = [block("text", part("한 달 동안 꾸준히 해 볼 생각이에요.", "example"), part("다음 권도 궁금해졌어요.", "example"))]
+        memo = "원어민 음원도 유용하게 활용했음"
+        said = "원어민 음원도 유용하게 활용했어요."
+        texts = lambda d: [draft.unmark(b["text"]) for b in d["blocks"] if b["kind"] == "text" and not b.get("fixed")]
+
+        # 좋았던 점 문단이 있으면 그 문단 끝으로 옮겨요
+        previous = draft.fill_fixed(draft.tidy({"title": "영어 교재 후기", "blocks": good + down + end}, DOC, None), DOC)
+        wrong = [*good, down[0], block("text", down[1]["parts"][0], part(said, "memo")), *end]
+        got = texts(self.make_with({"title": "영어 교재 후기", "blocks": wrong}, previous, memo))
+        self.assertTrue(any(t.startswith(f"문장 해설이 꼼꼼했어요. {said}") for t in got), got)
+        self.assertFalse(any(said in t for t in got if "분량" in t))
+
+        # 맞는 문단이 없으면 마무리 문단 바로 앞에 새 문단으로 넣어요 (문단 수가 늘어도 쓰는 초안이에요)
+        previous = draft.fill_fixed(draft.tidy({"title": "영어 교재 후기", "blocks": down + end}, DOC, None), DOC)
+        wrong = [down[0], block("text", down[1]["parts"][0], part(said, "memo")), *end]
+        got = texts(self.make_with({"title": "영어 교재 후기", "blocks": wrong}, previous, memo))
+        at = got.index(said)
+        self.assertTrue(got[at + 1].startswith("한 달 동안 꾸준히 해 볼 생각이에요."), got)
+        self.assertTrue(got[at - 1].startswith("하루 분량이 조금 많았어요."), got)
+
+        # 아쉬운 점을 좋았던 점 문단에 넣었으면 아쉬운 점 문단으로 옮겨요. 맞는 자리에 넣은 문장은 그대로예요
+        previous = draft.fill_fixed(draft.tidy({"title": "영어 교재 후기", "blocks": good + down + end}, DOC, None), DOC)
+        sad = "음원 파일을 받는 과정이 번거로웠어요."
+        wrong = [good[0], block("text", good[1]["parts"][0], part(sad, "memo"), part(said, "memo")), *down, *end]
+        got = texts(self.make_with({"title": "영어 교재 후기", "blocks": wrong}, previous, "음원 파일 받는 과정 번거로웠음. " + memo))
+        self.assertTrue(any(t.startswith(f"문장 해설이 꼼꼼했어요. {said}") for t in got), got)
+        self.assertTrue(any(t.startswith(f"하루 분량이 조금 많았어요. {sad}") for t in got), got)
+
     def test_fixing_sends_the_last_draft_without_marks_and_what_to_fix(self):
         previous = draft.fill_fixed(draft.tidy({"title": "제목", "blocks": [block("text", part("분위기가 아늑했어요.", "example"))]}, DOC, CARD), DOC)
         self.assertTrue(previous["blocks"][1]["text"].startswith(EX))
@@ -1064,6 +1099,17 @@ class DraftTags(unittest.TestCase):
     def test_memo_evaluation_words_are_not_tags(self):
         self.assertEqual(draft.tag_candidates({"conditions": []}, "라떼 고소했음, 직원 친절, 주차는 불편, 창가 자리 넓었음", False),
                          ["#라떼", "#직원", "#주차", "#창가", "#자리"])
+
+    def test_memo_tags_are_meaningful_nouns_only(self):
+        """2026-12-08 카티 결정 (지어낸 메모): 부사, 조사가 붙은 말, 동사·형용사 조각은 태그로 쓰지 않아요."""
+        memo = "교재와 더불어 원어민 음원도 함께 제공되는 점이 좋았다. 지하철이나 버스에서 유용하게 들었음"
+        self.assertEqual(draft.tag_candidates({"conditions": []}, memo, False), ["#교재", "#원어민", "#음원", "#지하철", "#버스"])
+        # 거르고 남는 말이 없으면 메모에서 태그를 더하지 않아요 (태그 습관 수가 남아도 가이드 태그만)
+        self.assertEqual(draft.tag_candidates({"conditions": []}, "더불어 함께 유용하게 제공되는 점이 좋았다", False), [])
+        card = {**CARD, "tags": {"made_from": 3, "count": 8, "long": 0, "end": 1}}
+        doc = {**self.DOC, "conditions": [c for c in self.DOC["conditions"] if c["type"] == "hashtag"]}
+        made = draft.fill_fixed(draft.tidy({"title": "후기", "blocks": self.BODY}, doc, card), doc, card, "더불어 함께 유용하게 제공되는 점이 좋았다")
+        self.assertEqual(self.tags_of(made), ["#솔빛베이커리", "#솔빛체험단"])
 
     def test_no_habit_means_only_guide_tags(self):
         self.assertEqual(self.tags_of(self.made(CARD)), ["#솔빛베이커리", "#솔빛체험단"])
