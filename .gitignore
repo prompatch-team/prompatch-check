@@ -19,6 +19,9 @@ node_modules/
 dist/
 .vite/
 
+# 각자 컴퓨터에만 두는 Claude Code 지시 파일
+CLAUDE.local.md
+
 # 기타
 .DS_Store
 *.log

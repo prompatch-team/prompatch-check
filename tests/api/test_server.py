@@ -545,9 +545,17 @@ class Privacy(ServerCase):
                            ("/og-image.png", "image/png"), ("/fonts/OFL-Pretendard.txt", "text/plain")):
             r = self.client.get(path)
             self.assertEqual((r.status_code, r.headers["content-type"].split(";")[0]), (200, kind), path)
-        # 화면 폴더에 있어도 화면이 쓰지 않는 파일(selftest.js, CLAUDE.md)과 폴더 밖 파일은 내보내지 않아요
-        for path in ("/CLAUDE.md", "/selftest.js", "/../.env", "/.env", "/README.md", "/apps/api/server.py", "/api/nothing"):
+        # 화면 폴더에 있어도 화면이 쓰지 않는 파일(selftest.js)과 폴더 밖 파일은 내보내지 않아요
+        for path in ("/selftest.js", "/../.env", "/.env", "/README.md", "/apps/api/server.py", "/api/nothing"):
             self.assertEqual(self.client.get(path).status_code, 404, path)
+        # 화면 폴더에 목록에 없는 파일이 있어도 내보내지 않아요. 그런 파일을 임시 화면 폴더에 두고 봐요
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            for name in ("index.html", "CLAUDE.md", "notes.md"):
+                (Path(tmp) / name).write_text("x", encoding="utf-8")
+            with mock.patch.object(server, "FE", Path(tmp)):
+                self.assertEqual(self.client.get("/index.html").status_code, 200)
+                for path in ("/CLAUDE.md", "/notes.md"):
+                    self.assertEqual(self.client.get(path).status_code, 404, path)
         self.assertIn("max-age", self.client.get("/fonts/Pretendard-Bold.subset.woff2").headers["cache-control"])
         self.assertEqual(self.client.get("/").headers["cache-control"], "no-store")
         page = self.client.get("/없는-주소")                   # 화면 주소가 없으면 사람이 읽는 404 화면, /api/는 JSON
