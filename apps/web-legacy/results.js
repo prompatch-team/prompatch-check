@@ -79,7 +79,7 @@ function modal({ id, title, lines = [], body = [], ok = null, choices = [], canc
 }
 
 // 화면 글자: 개발 용어(missing, hold) 대신 쉬운 말
-const STATUS = { missing: '고칠 것', hold: '직접 볼 것', kept: '잘 지킨 것' };
+const STATUS = { missing: '고칠 것', hold: '직접 확인할 것', kept: '잘 지킨 것' };
 const ORDER = { missing: 0, hold: 1, kept: 2 };
 const MARK_LINES = new Set(Object.values(MARK));
 const keyOf = (kind, r) => `${kind}:${kind === 'condition' ? r.condition_id : r.rule_id}`;
@@ -102,7 +102,21 @@ const tagRow = (...tags) => { const list = tidy(tags); return list.length ? h('s
 const basisGroup = (kind, r) => kind === 'condition' ? 'guide' : r.rule_id === 'p9' ? 'draft'
   : (BASIS_TAGS[r.rule_id] || []).some(t => t.startsWith('우리 기준')) ? 'ours' : 'official';
 const basisTags = (kind, r) => kind === 'principle' ? (BASIS_TAGS[r.rule_id] || ['네이버·공정위']) : [];
-// 한 칸(고칠 것, 직접 볼 것, 잘 지킨 것) 안에서 묶음마다: 묶음 이름 한 줄 + 그 묶음의 카드들. entries: [{ kind, r }], cards: 항목들 → 카드 목록
+// 점검 결과 네 묶음 (2026-12-08 카티 결정): 서버 값은 그대로 두고 화면에서 나눠요. 점검 결과와 초안 점검이 같이 써요.
+// missing → 고칠 것, 사진 조건(params.about이 photo)의 hold → 사진에서 확인할 것, 가이드 조건이 아닌 우리 기준 알림 → 더 다듬기, 나머지 hold → 직접 확인할 것.
+// 조건은 번호로 찾아요. 초안 점검의 항목에는 번호가 없어서 이름이 꼭 하나 맞는 조건만 써요 (둘 이상이면 직접 확인할 것).
+// 공정위가 걸린 것(대가 숨기기 포함)은 우리 기준 숫자가 있어도 더 다듬기에 넣지 않아요
+function checkGroup(r, conds = []) {
+  if (r.status === 'missing') return 'fix';
+  if (r.status !== 'hold') return null;
+  const found = r.condition_id ? conds.filter(c => c.id === r.condition_id) : r.rule_id ? [] : conds.filter(c => c.label === r.label);
+  if (found.length) return found.length === 1 && (found[0].params || {}).about === 'photo' ? 'photo' : 'look';
+  const tags = r.rule_id ? BASIS_TAGS[r.rule_id] || [] : [];
+  if (tags.includes('공정위') || /공정위|대가/.test(r.note || '')) return 'look';
+  return (r.rule_id ? tags.some(t => t.startsWith('우리 기준')) : /우리 기준/.test(r.note || '')) ? 'polish' : 'look';
+}
+
+// 한 칸(고칠 것, 직접 확인할 것, 잘 지킨 것) 안에서 묶음마다: 묶음 이름 한 줄 + 그 묶음의 카드들. entries: [{ kind, r }], cards: 항목들 → 카드 목록
 // first: 가이드 항목 묶음 맨 앞에 둘 카드 (가이드에서 읽지 못한 부분)
 function byBasis(entries, cards, first = null) {
   return BASIS_GROUPS.flatMap(([key, name]) => {
@@ -458,9 +472,11 @@ function suggestBox(t, onApply, onTitle = null) {
 // 판정이 아니라서 고칠 것에 넣지 않아요. 가이드가 정한 자리는 추천하지 않고 가이드대로 쓰라고만 해요. 모두 복사만 해요
 // onReader: 누르면 추천을 받는 함수 (+ confirm 확인 창, got, copy). app.js의 aiReader가 만들어요
 // 안에서 쓰는 이름(가설·성립·임시·못 세움·추정)은 화면에 쓰지 않아요 (#162, docs/plain-words.md)
+// 검색어가 모자란 것은 꼬리표가 아니라 아래 키워드 안내 한 줄(READER_WORDS_HINT)이 말해요 (2026-12-08 카티 결정: 같은 말을 두 번 하지 않아요)
 const readerFit = x => x.grade === 'holds' ? '잘 맞아요' : x.grade === 'none' ? '방향을 아직 못 잡았어요'
-  : x.links && x.links.search === 'unknown' ? '키워드를 더 적으면 좋아요' : '고를 이유를 가이드에서 더 찾아보면 좋아요';
-const READER_FROM = { guide: '가이드', memo: '내 메모', blogger: '내가 적음', guess: '짐작' };
+  : x.links && x.links.search === 'unknown' ? '' : '고를 이유를 가이드에서 더 찾아보면 좋아요';
+// 출처는 문장과 섞이지 않게 꼬리표로 띄워요. "짐작"은 "추정"이에요 (2026-12-08 카티 결정)
+const READER_FROM = { guide: '가이드', memo: '내 메모', blogger: '내가 적음', guess: '추정' };
 const READER_SLOTS = [['title', '제목'], ['first_lines', '미리보기 첫 두 줄'], ['cover_photo', '대표 사진']];
 // 추천 제목 셋 (2026-12-06 밤 카티 결정): 하나를 고르고 제목 칸에서 바로 고쳐요. 고르지 않으면 첫째예요.
 // 고칠 자리(가이드에 없는 기간·횟수·숫자, 지어낸 느낌 말)는 예시 문장과 같은 노랑으로 표시하고 "실제와 다르면 고쳐 주세요"를 붙여요.
@@ -525,7 +541,6 @@ const titleSeen = left => (!left ? [] : !left.length ? [h('p', { class: 'hint', 
   : [h('p', { class: 'hint', text: '이 제목으로 보면:' }),
     ...left.map(i => h('p', { class: 'hint title-left', 'data-code': i.code, text: `${i.status === 'missing' ? '고칠 것' : '직접 볼 것'} · ${i.label}: ${i.note}` }))]);
 // PromReader(독자 유형, 2026-12-05): 유형 이름과 축 이름은 서버가 보내요 (이름표는 서버 한 곳). 옛 추천(0.1)에는 없어서 그 줄 없이 그려요
-const PROMREADER = 'PromReader(독자 유형)';
 // 결과 칸 맨 위 (2026-12-05 카티 결정): 네 글자와 쉬운 이름, 네 축의 이름으로 만든 한 줄. 누르면 축마다 까닭 한 줄씩 펼쳐요.
 // 서버가 설명 한 줄을 따로 주지 않아서 한 줄은 받은 축 이름으로만 만들어요 (새 낱말을 짓지 않아요)
 // 이름 다시 붙이기 (2026-12-06 카티 결정): 이 기기에 저장된 추천은 받을 때의 글자와 이름 그대로예요. 서버가 health 답에 같이 준 이름표(지금 이름)로,
@@ -554,18 +569,18 @@ const typeLine = t => {
   const at = k => (t.axes.find(a => a.axis === k) || {}).label;
   return [at('read'), at('time'), at('value')].filter(Boolean).join(' · ') + (at('shape') ? ` · 글 꼴: ${at('shape')}` : '');
 };
-// PromReader 띠 (2026-12-06 카티 결정): 처음에는 이 한 줄만 보여요 (캐릭터, "이 글을 읽을 사람", 쉬운 이름, 네 글자, 축 이름 한 줄).
-// 누르면 축 네 줄과 나머지(inner: 읽을 사람, 고를 이유, 자세히)가 펼쳐져요. 전에는 읽을 사람과 고를 이유가 늘 보였어요
+// PromReader 띠 (2026-12-06 카티 결정): 처음에는 이 한 줄만 보여요 (캐릭터, "이 글을 읽을 사람", 쉬운 이름, 네 기준 이름 한 줄). 누르면 inner가 펼쳐져요.
+// 2026-12-08 카티 결정: 네 글자 코드는 화면에 쓰지 않아요 (캐릭터 그림을 고르는 데만 써요). 기준마다 붙은 까닭과 가이드 문장은 "자세히" 안이에요 (readerAxes)
 const readerType = (t, inner = []) => h('details', { class: 'reader-type-fold', id: 'reader-type-fold' },
   h('summary', { class: 'reader-strip' }, readerFace(t.code),
     h('span', { class: 'reader-strip-text' },
       h('small', { class: 'reader-kicker', text: '이 글을 읽을 사람' }),
-      h('span', { class: 'reader-type', id: 'reader-type' }, h('strong', { text: t.name }), ' ', h('span', { class: 'tag reader-code', text: t.code })),
+      h('span', { class: 'reader-type', id: 'reader-type' }, h('strong', { text: t.name })),
       h('small', { class: 'reader-type-line', id: 'reader-type-line', text: typeLine(t) }))),
-  h('p', { class: 'hint', id: 'reader-label', text: `${PROMREADER} ${t.code}` }),
-  h('ul', { class: 'reader-list', id: 'reader-axes' }, t.axes.map(a => h('li', { 'data-axis': a.axis }, h('strong', { text: `${a.title}: ` }), a.label,
-    h('small', { class: 'why', text: ` ${a.say}` }), a.quote ? h('p', { class: 'hint', text: `가이드 문장: ${a.quote}` }) : null))),
   inner);
+const readerAxes = t => [h('h3', { text: '유형을 이렇게 본 까닭' }),
+  h('ul', { class: 'reader-list', id: 'reader-axes' }, t.axes.map(a => h('li', { 'data-axis': a.axis }, h('strong', { text: `${a.title}: ` }), a.label,
+    h('small', { class: 'why', text: ` ${a.say}` }), a.quote ? h('p', { class: 'hint', text: `가이드 문장: ${a.quote}` }) : null)))];
 // 카드 맨 위의 작은 이름 "글 방향 추천": 띠가 있으면 띠가 그 일을 해서 빼요 (옛 추천에는 띠가 없어요)
 const readerHead = r => (r && r.promreader ? null : h('p', { class: 'hint', text: '글 방향 추천' }));
 function readerShape(t) {
@@ -573,16 +588,21 @@ function readerShape(t) {
   const sizeLine = `전체 ${size.chars.toLocaleString()}자쯤${size.chars_from === 'guide' ? ' (가이드보다 조금 넘게)' : ' (우리 기준)'}`
     + ` · 사진 ${size.photos}장${size.photos_from === 'guide' ? '' : ' (우리 기준)'}`;
   return [
-    h('h3', { text: '글 꼴' }), h('p', { class: 'hint', id: 'reader-size', text: sizeLine }),
-    t.order_locked ? h('p', { class: 'hint', id: 'reader-layout', text: '가이드가 글 차례를 정했어요. 가이드대로 써요.' })
-      : h('ol', { class: 'reader-list', id: 'reader-layout' }, t.layout.map(b => h('li', {}, b.part,
-        h('small', { class: 'why', text: [b.chars ? ` ${b.chars}자쯤` : '', b.photos ? ` 사진 ${b.photos}장` : '', b.locked ? ' 가이드대로' : ''].join('') })))),
-    t.order_locked ? null : h('p', { class: 'hint', text: '블록마다 글자 수는 우리 기준이에요.' }),
-    h('h3', { text: '찍을 사진' }), h('ul', { class: 'reader-list', id: 'reader-shots' }, t.shots.map(s => h('li', {}, `${s.scene} (${s.count}장)`))),
+    t.shots.length ? [h('h3', { text: '찍을 사진' }), h('ul', { class: 'reader-list', id: 'reader-shots' }, t.shots.map(s => h('li', {}, `${s.scene} (${s.count}장)`)))] : null,
     t.notes.length ? h('ul', { class: 'reader-list hint', id: 'reader-shot-notes' }, t.notes.map(n => h('li', { text: n }))) : null,
+    h('h3', { text: '글 꼴' }), h('p', { class: 'hint', id: 'reader-size', text: sizeLine }),
+    t.order_locked ? null : [h('ol', { class: 'reader-list', id: 'reader-layout' }, t.layout.map(b => h('li', {}, b.part,
+        h('small', { class: 'why', text: [b.chars ? ` ${b.chars}자쯤` : '', b.photos ? ` 사진 ${b.photos}장` : '', b.locked ? ' 가이드대로' : ''].join('') })))),
+      h('p', { class: 'hint', text: '블록마다 글자 수는 우리 기준이에요.' })],
   ];
 }
-const readerFrom = s => h('small', { class: 'from', text: READER_FROM[s] || '' });
+// 글 차례 안내 한 줄 (2026-12-08 카티 결정): 가이드가 차례를 정했으면 그 말만 한 번, 아니면 차례를 화살표로 이어 한 줄. 차례마다의 까닭은 "자세히" 안이에요
+const ORDER_LOCKED = '가이드가 글 차례를 정했어요. 가이드대로 써요.';
+const orderLine = (t, end) => (t && t.order_locked) || end.locked
+  ? h('p', { class: 'hint', id: 'reader-order-line', text: (t && t.order_locked) || !end.note ? ORDER_LOCKED : end.note })
+  : end.order.length ? h('p', { class: 'hint', id: 'reader-order-line', text: `글 차례: ${end.order.map(x => x.part).join(' → ')}` }) : null;
+const READER_WORDS_HINT = '키워드를 적으면 검색어도 추천해 드려요';
+const readerFrom = s => (READER_FROM[s] ? h('span', { class: 'tag from', 'data-from': s, text: READER_FROM[s] }) : null);
 // 단계별 확인 시험 (2026-12-05): 시험 기간 이용 열쇠가 있는 블로거에게만 카드 묶음마다 "좋아요"와 "다시 만들기"가 생겨요.
 // 열쇠가 없거나 참여하지 않기로 했으면 steps가 null이라 카드가 전과 같아요. "기타"에는 글칸이 없어요 (글은 받지 않아요)
 const STEP_REASONS = [['fit', '나와 안 맞아요'], ['guide', '가이드와 달라요'], ['plain', '너무 뻔해요'], ['awkward', '말이 어색해요'], ['other', '기타']];
@@ -626,13 +646,12 @@ function stepConsent(steps, redraw, r) {
     button('참여하지 않아요', 'quiet', async e => { const el = e.currentTarget; await steps.decline(); redraw(r, el); }, { id: 'step-no' }), msg);
 }
 // open: "자세히"를 펼친 채로 그려요. 지금은 어느 화면도 쓰지 않아요 (2026-12-06 카티 결정: 초안 결과에서도 접어 둬요. 전에는 초안 결과에서 펼쳤어요)
-// named: 지금 제품 이름이 있는지. 검색어가 비었을 때 "넣고 싶은 키워드를 적어 주세요"는 제품 이름도 없을 때만 보여요 (2026-12-05)
 // places: 내 글과 이을 수 있는 칸 (recPlaces. 점검 결과에서만). 그 칸 앞에 글자표 가·나·다를 붙이고, 누르면 글의 자리로 가요 (2026-12-06)
 // names: PromReader 이름표 (renamed). 저장된 옛 추천에 지금 이름을 다시 붙여요
-function readerResult(r, copy, steps = null, open = false, named = false, places = null, names = null, checkTitle = null) {
+function readerResult(r, copy, steps = null, open = false, places = null, names = null, checkTitle = null) {
   const redraw = (got, el) => {                             // 다시 만든 카드를 그 자리에 다시 그리고 "자세히"를 펼쳐 둬요
     const card = el.closest('#reader-card');
-    card.replaceChildren(...tidy(readerHead(got), readerResult(got, copy, steps, open, named, places, names, checkTitle)));
+    card.replaceChildren(...tidy(readerHead(got), readerResult(got, copy, steps, open, places, names, checkTitle)));
     const more = document.getElementById('reader-more');
     if (more && steps && steps.on()) for (let d = more; d; d = d.parentElement.closest('details')) d.open = true;
   };
@@ -675,58 +694,62 @@ function readerResult(r, copy, steps = null, open = false, named = false, places
     if (!s.lines.length) return null;
     return h('li', { 'data-slot': 'first_lines' }, rec('first_lines'), h('strong', { text: `${name}:` }),
       s.lines.map(x => h('p', { class: 'reader-line', 'data-from': x.from }, x.text.startsWith('[예시]') ? h('mark', { class: 'example', text: x.text }) : x.text,
-        ' ', h('small', { class: 'from', text: x.from === 'guess' ? READER_FROM.guess : '협찬 문구' }))),
+        ' ', h('span', { class: 'tag from', 'data-from': x.from, text: x.from === 'guess' ? READER_FROM.guess : '협찬 문구' }))),
       button('복사하기', 'quiet', e => copy(s.lines.map(x => x.text).join('\n'), e.currentTarget, '복사했어요'), { 'data-copy': 'first_lines' }),
       s.note ? h('p', { class: 'hint', text: s.note }) : null);
   };
   const end = r.read_to_end;
   const who = r.readers[0], why = r.reasons[0];
   const t = renamed(r.promreader || null, names);
-  // 처음에는 PromReader 띠 한 줄만 보여요 (2026-12-06). 띠를 펼치면 맞는 정도와 읽을 사람, 고를 이유 하나. AI가 쓴 긴 문장과 나머지는 한 번 더 펼쳐서 봐요 (#162).
-  // 띠가 없는 옛 추천은 전처럼 두 줄부터 보여요.
-  // open(초안 결과 화면, 2026-12-06 카티 결정): 읽을 사람·고를 이유 두 줄과 "참고용 추천" 한 줄만 띠 아래에 펼쳐 두고 나머지는 접어요. 점검 결과에서는 모두 띠 안이에요
+  // 2026-12-08 카티 결정: 띠를 펼치면 바로 보이는 것은 가설 두 문장, 첫 화면(추천 제목·미리보기·대표 사진), 찍을 사진, 글 꼴의 숫자, 글 차례 한 줄, 직접 확인할 것이에요.
+  // 기준마다의 까닭·가이드 문장, 읽을 사람·고를 이유 목록, 검색어, 차례마다의 까닭은 "자세히" 안이에요. 비어 있는 칸은 그리지 않아요.
+  // 가설 문장이 없는 옛 추천은 읽을 사람과 고를 이유를 한 줄로 보여 줘요. 띠가 없는 옛 추천은 띠 없이 같은 차례예요.
+  // open(초안 결과 화면, 2026-12-06 카티 결정): 가설과 "참고용 추천" 한 줄만 띠 아래에 펼쳐 두고 나머지는 띠 안이에요
   const note = h('p', { class: 'hint', id: 'reader-note', text: '참고용 추천이에요. 가이드가 먼저예요.' });
-  const two = [
-    h('p', { class: 'reader-hypo', id: 'reader-hypo' }, h('small', { class: 'from', text: readerFit(r.hypothesis) }), ' ',
-      who && who.who ? `읽을 사람: ${who.who}${who.situation ? ` (${who.situation})` : ''}` : '글 방향을 아직 못 잡았어요.'),
-    why && why.text ? h('p', { class: 'reader-lead', id: 'reader-lead' }, `고를 이유: ${why.text}`) : null];
+  const fit = readerFit(r.hypothesis);
+  const said = r.hypothesis.sentence || (who && who.who
+    ? [`읽을 사람: ${who.who}${who.situation ? ` (${who.situation})` : ''}`, why && why.text ? `고를 이유: ${why.text}` : ''].filter(Boolean).join(' · ')
+    : '글 방향을 아직 못 잡았어요.');
+  const lead = [
+    h('p', { class: 'reader-hypo', id: 'reader-hypo' }, fit ? [h('span', { class: 'tag reader-fit', text: fit }), ' '] : null, said),
+    !r.search.words.length || (r.hypothesis.links && r.hypothesis.links.search === 'unknown')
+      ? h('p', { class: 'hint', id: 'reader-words-hint', text: READER_WORDS_HINT }) : null];
+  const slots = READER_SLOTS.map(slot).filter(Boolean);
   const out = !!(open && t);
   const rest = [
     stepConsent(steps, redraw, r),
-    ...(out ? [] : two),
+    ...(out ? [] : lead),
+    slots.length ? [h('h3', { text: '첫 화면' }), h('ul', { class: 'reader-list', id: 'reader-click', onclick: e => { const b = e.target.closest('button.n.rec'); if (b) toPlace(b.dataset.rec); } },
+      slots)] : null, bar('click'),
+    t ? readerShape(t) : null,
+    orderLine(t, end),
+    r.to_check.length ? [h('h3', { text: '직접 확인할 것' }), h('p', { class: 'hint', text: '가이드에 없어서 비워 둔 것이에요.' }),
+      h('ul', { class: 'reader-list', id: 'reader-check' }, r.to_check.map(x => h('li', { text: x })))] : null,
     h('details', { class: 'more reader-more', id: 'reader-more' }, h('summary', { text: '자세히' }), ...tidy(
-      t ? readerShape(t) : null,
+      t ? readerAxes(t) : null,
       t ? bar('type') : null,
-      r.hypothesis.sentence ? h('p', { class: 'hint', id: 'reader-sentence', text: r.hypothesis.sentence }) : null,
       r.failed ? h('p', { class: 'hint', id: 'reader-failed', text: `한 번 더 받아도 남은 것: ${r.failed}` }) : null,
-      h('h3', { text: '읽을 사람' }), h('ul', { class: 'reader-list', id: 'reader-who' }, r.readers.map(x => line(`${x.who} · ${x.situation}`, x.source))), bar('who'),
-      h('h3', { text: '고를 이유' }), h('ul', { class: 'reader-list', id: 'reader-why' }, r.reasons.map(x => line(x.text, x.source))), bar('why'),
-      h('h3', { text: '검색어' }), r.search.words.length ? h('ul', { class: 'reader-list', id: 'reader-words' }, r.search.words.map(x => line(x.word, x.source)))
-        : h('p', { class: 'hint', id: 'reader-words', text: named ? READER_NO_WORDS : r.search.note || '가이드에 키워드가 없어요.' }), bar('path'),
-      h('h3', { text: '첫 화면' }), h('ul', { class: 'reader-list', id: 'reader-click', onclick: e => { const b = e.target.closest('button.n.rec'); if (b) toPlace(b.dataset.rec); } },
-        READER_SLOTS.map(slot)), bar('click'),
-      h('h3', { text: '끝까지 읽히는 글 차례' }), end.locked ? h('p', { class: 'hint', id: 'reader-order', text: end.note || '가이드대로 써요.' })
-        : h('ol', { class: 'reader-list', id: 'reader-order' }, end.order.map(x => h('li', {}, x.part, h('small', { class: 'why', text: ` ${x.why}` })))), bar('order'),
-      r.to_check.length ? [h('h3', { text: '가서 확인할 것' }), h('p', { class: 'hint', text: '가이드에 없어서 비워 둔 것이에요.' }),
-        h('ul', { class: 'reader-list', id: 'reader-check' }, r.to_check.map(t => h('li', { text: t })))] : null)),
+      r.readers.length ? [h('h3', { text: '읽을 사람' }), h('ul', { class: 'reader-list', id: 'reader-who' }, r.readers.map(x => line(`${x.who} · ${x.situation}`, x.source)))] : null, bar('who'),
+      r.reasons.length ? [h('h3', { text: '고를 이유' }), h('ul', { class: 'reader-list', id: 'reader-why' }, r.reasons.map(x => line(x.text, x.source)))] : null, bar('why'),
+      r.search.words.length ? [h('h3', { text: '검색어' }), h('ul', { class: 'reader-list', id: 'reader-words' }, r.search.words.map(x => line(x.word, x.source)))] : null, bar('path'),
+      !end.locked && end.order.length ? [h('h3', { text: '끝까지 읽히는 글 차례' }),
+        h('ol', { class: 'reader-list', id: 'reader-order' }, end.order.map(x => h('li', {}, x.part, h('small', { class: 'why', text: ` ${x.why}` }))))] : null, bar('order'))),
     ...(out ? [] : [note]),
   ];
-  return t ? [readerType(t, rest), ...(out ? [...two, note] : [])] : rest;
+  return t ? [readerType(t, rest), ...(out ? [...lead, note] : [])] : rest;
 }
 function readerCard(onReader) {
   const box = h('div', { class: 'suggest reader-card', id: 'reader-card' });
   const done = onReader.got();
-  const named = () => !!(onReader.named && onReader.named());
   const places = () => (onReader.places ? onReader.places() : null);
   const names = () => (onReader.names ? onReader.names() : null);
-  if (done) { box.append(...tidy(readerHead(done), readerResult(done, onReader.copy, onReader.steps, onReader.open, named(), places(), names(), onReader.checkTitle))); return box; }
+  if (done) { box.append(...tidy(readerHead(done), readerResult(done, onReader.copy, onReader.steps, onReader.open, places(), names(), onReader.checkTitle))); return box; }
   // 단추 없이 자동으로 받아요 (2026-12-06 밤 카티 결정). 받는 중이거나 못 받았을 때는 한 줄만 보여요. 아직 부르지 않았으면 카드가 없어요
   const at = onReader.state ? onReader.state() : null;
   if (!at) return null;
   box.append(h('p', { class: 'hint', id: 'reader-hint', role: 'status', text: at.text }));
   return box;
 }
-const READER_NO_WORDS = '키워드 없이 받았어요.';      // 제품 이름이 있는데 칸을 비우고 받았을 때 (2026-12-05)
 
 // "더 많이 눌리게" 묶음은 화면에서 숨겨요 (2026-12-05 카티 결정: 클릭률 서브 엔진으로 옮길 후보). 서버 카드와 아래 코드는 그대로 둬요.
 // 제목 추천 카드는 "추천 제목 받기"(AI)가 달려 있어서 숨기지 않고 묶음 밖에 따로 보여 줘요

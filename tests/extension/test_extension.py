@@ -350,6 +350,10 @@ def run_until(browser: str, profile: Path, ext: Path, ext_id: str, page: str, ar
     return log.read_text(encoding="utf-8", errors="replace")
 
 
+# 점검 결과 요약 한 줄 (2026-12-08 카티 결정: 네 묶음. 사진에서 확인할 것과 더 다듬기는 0이면 빠져요)
+SUMMARY = r"^고칠 것 \d+개 · (사진에서 확인할 것 \d+개 · )?직접 확인할 것 \d+개 · (더 다듬기 \d+개 · )?잘 지킨 것 \d+개"
+
+
 class InBrowser(unittest.TestCase):
     def test_extension_checks_the_same_as_paste(self):
         """지어낸 글쓰기 화면 글을 확장으로 점검하면, 같은 글을 붙여 넣었을 때와 같은 점검 요청이 서버로 가요."""
@@ -421,7 +425,8 @@ class InBrowser(unittest.TestCase):
         self.assertEqual(got["before"]["lead"], "가이드에 맞춘 초안을 AI로 만들어요.")      # 2026-12-07: 두 단추 아래에 하는 일이 한 줄씩 (12/6에는 "누르면 점검과 초안 만들기 중에 골라요.")
         # 결과까지 갔고(서버 요청이 확장에서 그대로 돼요), 가이드의 나머지도 읽었어요
         self.assertEqual((got["view"], got["ai"], got["error"]), ("result", "done", None))
-        self.assertRegex(got["summary"], r"^고칠 것 \d+개 · 직접 볼 것 \d+개 · 잘 지킨 것 \d+개")
+        # 2026-12-08: 사진에서 확인할 것과 더 다듬기는 있을 때만 요약에 들어가요
+        self.assertRegex(got["summary"], SUMMARY)
         self.assertEqual(got["edit"], "다시 확인")
         # 붙여 넣기와 같은 점검 요청 (제목은 글쓰기 화면의 제목 칸에서)
         for key in ("input_mode", "counts_source", "draft_text", "photo_count", "video_count", "has_map", "links", "hashtags", "media", "captions"):
@@ -910,7 +915,7 @@ class InBrowserPhotos(unittest.TestCase):
         for step in (got["thrown"], got["hung"]):
             self.assertEqual((step["photo"], step["msg"], step["hint"]), ("failed", "사진은 확인하지 못했어요", None), step)
             self.assertEqual((step["base"], step["shown"]), ("missing", "missing"))
-            self.assertRegex(step["summary"], r"^고칠 것 \d+개 · 직접 볼 것 \d+개 · 잘 지킨 것 \d+개")
+            self.assertRegex(step["summary"], SUMMARY)
             self.assertTrue(step["same"])
             self.assertEqual(step["server"]["photos"], cut["server"]["photos"])     # 사진을 못 찍었으면 AI에 묻지 않아요
         # 14. 찍는 동안 글을 치면 멈춰요. 블로거가 움직인 화면은 되돌리지 않고, 남긴 것은 없어요

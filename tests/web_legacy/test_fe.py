@@ -1212,17 +1212,20 @@ class DraftBox(unittest.TestCase):
         self.assertNotIn("innerHTML", code)
 
     def test_check_result_is_shown_with_the_ai_draft(self):
-        """초안을 점검기로 본 결과(초안 결과의 left)를 초안 옆에 같이 보여 줘요. 고칠 것과 직접 볼 것만, 쉬운 말로.
-        2026-12-07 카티 결정: 남은 일은 목록 위의 칩이고, 칩을 누르면 그 묶음만 보여요. 0인 칩은 없어요."""
+        """초안을 점검기로 본 결과(초안 결과의 left)를 초안 옆에 같이 보여 줘요. 잘 지킨 것은 빼고, 쉬운 말로.
+        2026-12-07 카티 결정: 남은 일은 목록 위의 칩이고, 칩을 누르면 그 묶음만 보여요. 0인 칩은 없어요.
+        2026-12-08 카티 결정: 고칠 것 · 사진에서 확인할 것 · 직접 확인할 것 · 더 다듬기 네 묶음이고, 묶음 이름은 묶음 제목에만 써요."""
         code = read("draft.js")
         # 남은 [예시](p9)는 초안 결과에서 고칠 것이 아니라 바꿀 곳이에요 (2026-12-06 카티 결정). 상태 값은 그대로이고 화면에서만 따로 보여 줘요
-        self.assertIn("const miss = of('missing').filter(x => x.rule_id !== 'p9'), look = of('hold');", code)
+        self.assertIn("const miss = of('missing').filter(x => x.rule_id !== 'p9'), holds = of('hold');", code)
+        self.assertIn("const groupOf = x => (typeof checkGroup === 'function' ? checkGroup(x, conds) : 'look');", code)      # 나누는 규칙은 점검 결과 화면과 같은 것
         self.assertIn("`바꿀 곳 ${placeSay(where)} · 예시 문장 ${d.examples}곳`", code)
         self.assertIn("basisGroup('principle', x) === 'ours' ? h('span', { class: 'hint', text: ' · 참고 (우리 기준)' })", code)     # 결과 화면과 같은 묶음 이름표
-        self.assertIn("x.status === 'missing' ? '고칠 것' : '직접 볼 것'", code)
+        self.assertNotIn("x.status === 'missing' ? '고칠 것' : '직접 볼 것'", code)                  # 항목 앞에 묶음 이름을 붙이지 않아요
+        self.assertIn("h('strong', { text: x.label }), ours(x), h('br'), x.note);", code)
         self.assertIn("if (!Array.isArray(d.left)) return [reader, tips];", code)
         self.assertIn("groupChips('draft', '남은 일', groups.map(([id, label, cls]) => ({ id, label, cls }))),", code)
-        self.assertIn("groups.map(([id, , , ...kids]) => groupPanel('draft', id, kids)),", code)
+        self.assertIn("groups.map(([id, , , ...kids]) => groupPanel('draft', id, [...kids, id === 'rec' ? null : checked()])))];", code)   # 점검했다는 줄은 추천 묶음에 없어요
         self.assertNotIn("todoStrip", code)
         # 직접 볼 것은 접어 두고 같은 말은 묶어요 (2026-12-06). 묶는 코드는 점검 결과 화면과 같은 것이에요
         self.assertIn("sameNote(look.map(r => ({ r }))).map(same)", code)
@@ -1460,7 +1463,8 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("requestOf(card, { ...memoPart(), ...productPart(tools.product()), previous: { title: d0.title, blocks: d0.blocks } })", code)
         self.assertIn("if (tools.ask && !await tools.ask()) return;", code)                              # 다듬기 전에도 확인 창을 지나요 (금지 경고 등)
         self.assertIn("ask: () => confirmAi({ ...AI_NOTICE_SEEN, memo: true }),", read("app.js"))
-        for gone in ("더 다듬기", "draft-polish", "polished", "fix: d0.fix"):
+        # 없앤 것은 "더 다듬기" 단추예요. 2026-12-08부터 같은 이름의 묶음(우리 기준 알림)은 있어요
+        for gone in ("button('더 다듬기'", "id: 'draft-polish'", "polished", "fix: d0.fix"):
             self.assertNotIn(gone, code, gone)
         self.assertEqual(code.count("button('복사', 'quiet',"), 1)                                       # 복사 단추는 초안 위에 하나
         self.assertNotIn("memoBox", read("app.js") + read("web.js"))                                    # 입력 화면에는 메모 칸이 없어요
@@ -1472,7 +1476,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}),", read("vault.js"))      # 가져오기는 그릴 수 있는 모양만
         self.assertIn("c.aiPrints.filter(p => Array.isArray(p) && p.length > 0 && p.length <= 64 && p.every(Number.isInteger)).slice(0, PRINTS)", read("vault.js"))      # 초안 지문은 숫자 모음만
         self.assertIn("(r.version === '0.1' || r.version === '0.2')", read("vault.js"))      # 옛 추천(0.1)은 PromReader 줄 없이 그려요 (2026-12-05)
-        self.assertNotRegex(read("results.js"), "'(가설|성립|임시|못 세움|추정)")                     # 안에서 쓰는 이름은 화면 글자에 없어요
+        self.assertNotRegex(read("results.js"), "'(가설|성립|임시|못 세움)")                          # 안에서 쓰는 이름은 화면 글자에 없어요 ("추정"은 출처 꼬리표. 2026-12-08 카티 결정)
         self.assertIn("forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; },", code)      # 다른 캠페인으로 가면 화면의 초안과 메모를 잊어요
         self.assertIn("if (typeof Draft === 'object') Draft.forget();", read("web.js"))
         self.assertIn("\"메모로 다듬기\"를 누르면", read("privacy.html"))
@@ -1817,3 +1821,35 @@ class AdviceScreen(unittest.TestCase):
         draft = read("draft.js")
         self.assertIn("id: 'draft-advice'", draft)
         self.assertIn("else tools.copy(t.suggest.text, btn, '복사했어요');", draft)
+
+
+class CheckGroups(unittest.TestCase):
+    """점검 결과 네 묶음 (2026-12-08 카티 결정): 서버 값은 그대로 두고 화면(results.js의 checkGroup)에서 나눠요. 지어낸 조건이에요."""
+
+    def test_four_groups_from_the_values_we_get_now(self):
+        code = read("results.js")
+        part = lambda start, end: code[code.index(start):code.index(end, code.index(start)) + len(end)]
+        conds = [{"id": "c1", "type": "judgment", "label": "음식 사진", "params": {"about": "photo"}},
+                 {"id": "c2", "type": "judgment", "label": "분위기", "params": {}},
+                 {"id": "c3", "type": "judgment", "label": "분위기", "params": {"about": "photo"}}]
+        cases = [
+            ({"status": "missing", "condition_id": "c2"}, "fix"),
+            ({"status": "hold", "condition_id": "c1"}, "photo"),                       # 사진 조건은 번호로 찾아요
+            ({"status": "hold", "condition_id": "c2"}, "look"),
+            ({"status": "hold", "label": "음식 사진", "note": "직접 봐 주세요"}, "photo"),   # 초안 점검: 번호가 없으면 이름이 하나 맞을 때만
+            ({"status": "hold", "label": "분위기", "note": "직접 봐 주세요"}, "look"),       # 이름이 둘 맞으면 직접 확인할 것
+            ({"status": "hold", "rule_id": "p3", "note": "반복돼요"}, "polish"),           # 숫자를 우리가 정한 원칙 점검
+            ({"status": "hold", "rule_id": "p11", "note": "직접 샀다는 말이 있어요"}, "look"),   # 공정위가 걸린 것은 다듬기가 아니에요
+            ({"status": "hold", "rule_id": "p1", "note": "앞에 있는지 못 봤어요"}, "look"),
+            ({"status": "hold", "label": "제목 길이", "note": "이 숫자는 우리 기준이에요"}, "polish"),   # 가이드 조건이 아닌 우리 기준 알림
+            ({"status": "hold", "label": "대가를 숨기는 가이드 태그", "note": "대가를 숨기는 말이라 넣지 않았어요. 우리 기준"}, "look"),
+            ({"status": "kept", "condition_id": "c1"}, None),
+        ]
+        expr = (part("const BASIS_TAGS = {", "};") + "\n" + part("function checkGroup(", "\n}") + "\n"
+                + f"{json.dumps([r for r, _ in cases], ensure_ascii=False)}.map(r => checkGroup(r, {json.dumps(conds, ensure_ascii=False)}))")
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node 없음")
+        done = subprocess.run([node, "-e", f"process.stdout.write(JSON.stringify(eval({json.dumps(expr)})))"], capture_output=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        self.assertEqual(json.loads(done.stdout.decode("utf-8")), [g for _, g in cases])
