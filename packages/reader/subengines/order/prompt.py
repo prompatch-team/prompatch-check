@@ -1,4 +1,4 @@
-"""끝까지 읽기(글 구성): AI에 주는 지시 조각과 답 형식. ai/reader.py가 SYSTEM과 AI_SCHEMA에 이어 붙여요.
+"""끝까지 읽기(글 구성): AI에 주는 지시 조각과 답 형식. packages/reader/reader.py가 SYSTEM과 AI_SCHEMA에 이어 붙여요.
 
 고치면 지시 전체가 바뀌어요. 저장한 AI 답(samples/reader/answers/)은 옛 지시로 받은 것이라, 고친 뒤에는 실제 AI로 다시 봐야 해요
 (AI를 부르기 전에는 늘 먼저 물어요).
