@@ -1304,12 +1304,14 @@ def repeated_words(title: str, names: list[str] | tuple = ()) -> list[str]:
     return twice + [w for n in dict.fromkeys(used) if used.count(n) > 1 for w in title_words(n) if w not in twice]
 
 
-def title_repeats(draft: dict, names: list[str] | tuple = ()) -> list[dict]:
-    """제목에 같은 낱말이 두 번 이상 나오는지 (2026-12-02 저녁 카티 결정). 걸리면 "더 다듬기" 목록과 초안 점검의 "직접 볼 것"에 넣어요.
+def title_repeats(draft: dict, names: list[str] | tuple = (), ours: bool = False) -> list[dict]:
+    """제목에 같은 낱말이 두 번 이상 나오는지 (2026-12-02 저녁 카티 결정). 걸리면 초안 점검 목록에 넣고 화면이 "더 다듬기"로 모아요.
     두 글자 이상 낱말을 뒤의 조사를 떼고 비교해요. names(title_names)를 주면 정한 말끼리 나눈 낱말은 빼요.
+    ours: 초안 점검 목록에 넣을 때 "(우리 기준)"을 붙여요 (2026-12-08 카티 결정: 화면이 "더 다듬기"로 모아요). 추천 제목 받기의 안내는 그대로예요.
     ponytail: 뜻이 같은 다른 낱말("카페"와 "커피집")은 못 봐요"""
     twice = repeated_words(draft.get("title") or "", names)
-    return [{"label": "제목 낱말 반복", "note": f'제목에 "{w}"{rules.josa(w, "ga")} 두 번 나와요. 한 번만 쓰고 읽히는 한 문장으로 고쳐 주세요'} for w in twice]
+    basis = "(우리 기준)" if ours else ""
+    return [{"label": "제목 낱말 반복", "note": f'제목에 "{w}"{rules.josa(w, "ga")} 두 번 나와요{basis}. 한 번만 쓰고 읽히는 한 문장으로 고쳐 주세요'} for w in twice]
 
 
 def memo_copied(draft: dict, memo: str | None = None) -> list[dict]:
@@ -1477,7 +1479,7 @@ def left(result: dict, draft: dict | None = None, conditions: dict | None = None
 
 def extra_notes(draft: dict, conditions: dict, memo: str | None, card: dict | None) -> list[dict]:
     """점검기 밖에서 코드가 찾는 "더 다듬기" 거리: 키워드 많음, 제목 반복·길이 등, 메모 그대로 옮김, 지시문이 샌 말, 태그."""
-    return (too_many(draft, conditions) + title_repeats(draft, title_names(conditions)) + title_notes(draft, conditions, card)
+    return (too_many(draft, conditions) + title_repeats(draft, title_names(conditions), ours=True) + title_notes(draft, conditions, card)
             + memo_copied(draft, memo) + prompt_leaks(draft) + tag_notes(draft, conditions) + blank_notes(conditions))
 
 

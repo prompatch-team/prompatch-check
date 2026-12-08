@@ -406,18 +406,24 @@ const Draft = (() => {
     const left = leftOf(d), of = status => left.filter(x => x.status === status);
     // 숫자를 우리가 정한 항목에는 결과 화면과 같은 이름표를 붙여요 (results.js의 묶음 규칙. 개수는 결과 화면처럼 상태로 세요)
     const ours = x => x.rule_id && typeof basisGroup === 'function' && basisGroup('principle', x) === 'ours' ? h('span', { class: 'hint', text: ' · 참고 (우리 기준)' }) : null;
+    // 묶음 이름(고칠 것·직접 확인할 것 등)은 묶음 제목에만 써요. 항목 앞에 붙이지 않아요 (2026-12-08 카티 결정)
     const item = x => h('li', { 'data-status': x.status, 'data-rule': x.rule_id || null },
-      h('strong', { text: `${x.status === 'missing' ? '고칠 것' : '직접 볼 것'} · ${x.label}` }), ours(x), h('br'), x.note);
-    // 직접 볼 것 (2026-12-06): 점검 결과 화면처럼 한 줄로 접고, 같은 말을 하는 항목은 묶어서 그 말을 한 번만 써요 (results.js의 sameNote). 항목 이름은 하나하나 그대로예요
+      h('strong', { text: x.label }), ours(x), h('br'), x.note);
+    // 직접 확인할 것 (2026-12-06): 점검 결과 화면처럼 한 줄로 접고, 같은 말을 하는 항목은 묶어서 그 말을 한 번만 써요 (results.js의 sameNote). 항목 이름은 하나하나 그대로예요
     const same = list => {
       if (list.length === 1) return item(list[0].r);
       const exact = list.every(e => e.r.note === list[0].r.note);
       return h('li', { class: 'same-note', 'data-status': 'hold' },
-        h('strong', { text: `직접 볼 것 ${list.length}개` }), h('br'), exact ? list[0].r.note : splitNote(list[0].r.note).head[0],
+        h('strong', { text: `같은 말 ${list.length}개` }), h('br'), exact ? list[0].r.note : splitNote(list[0].r.note).head[0],
         h('ul', { class: 'same-labels' }, list.map(e => h('li', { 'data-rule': e.r.rule_id || null }, e.r.label, ours(e.r), exact ? null : [h('br'), h('span', { class: 'hint', text: e.r.note })]))));
     };
     // 차례 (2026-12-06): 고칠 것(있을 때만, 빨강) → 바꿀 곳 → 사진 자리 → 직접 볼 것. 남은 [예시](p9)는 고칠 것이 아니라 바꿀 곳에서 문단으로 보여 줘요
-    const miss = of('missing').filter(x => x.rule_id !== 'p9'), look = of('hold');
+    // 네 묶음 (2026-12-08 카티 결정, results.js의 checkGroup): 초안 점검의 항목에는 조건 번호가 없어서 이름으로 조건을 찾아요
+    const conds = ((tools.doc && tools.doc()) || {}).conditions || [];
+    const groupOf = x => (typeof checkGroup === 'function' ? checkGroup(x, conds) : 'look');
+    const miss = of('missing').filter(x => x.rule_id !== 'p9'), holds = of('hold');
+    const photoHolds = holds.filter(x => groupOf(x) === 'photo'), polish = holds.filter(x => groupOf(x) === 'polish');
+    const look = holds.filter(x => !photoHolds.includes(x) && !polish.includes(x));
     const where = places(d), shots = photos(d);
     // 초안 아래 조언 (2026-12-02 밤): 초안을 점검한 결과의 조언 카드. 제안 제목은 누르면 위 제목과 바꿔요(이 화면 안에서만)
     // "더 많이 눌리게" 카드는 숨겨요 (2026-12-05 카티 결정, 결과 화면과 같아요. 클릭률 서브 엔진으로 옮길 후보). 서버 카드는 그대로예요
@@ -432,7 +438,7 @@ const Draft = (() => {
             else tools.copy(t.suggest.text, btn, '복사했어요');
           }) : null)))) : null;
     if (!Array.isArray(d.left)) return [reader, tips];
-    // 묶음: 고칠 것 / 바꿀 곳 / 사진 자리 / 직접 볼 것 / 추천. 칩의 말은 할 일(todo)과 같아요 (글자 수가 모자라면 "고칠 것"에 붙어요)
+    // 묶음: 고칠 것 / 바꿀 곳 / 사진 자리 / 사진에서 확인할 것 / 직접 확인할 것 / 더 다듬기 / 추천. 칩의 말은 할 일(todo)과 같아요 (글자 수가 모자라면 "고칠 것"에 붙어요)
     const says = Object.fromEntries(todo(d.progress, leftOf(d), placeSay(where)).map(t => [t.key, t.what]));
     const groups = [
       miss.length || says.fix ? ['fix', says.fix || `고칠 것 ${miss.length}개`, 'has-fix',
@@ -445,17 +451,25 @@ const Draft = (() => {
       shots.length ? ['photos', `사진 자리 ${shots.length}곳`, '', h('section', { id: 'draft-photos', 'aria-labelledby': 'draft-photos-title' },
         h('h3', { id: 'draft-photos-title', text: `사진 자리 ${shots.length}곳` }),
         h('ol', { class: 'place-list' }, shots.map(s => h('li', {}, badge('photo', s.n, 'text'), ` ${s.what || '사진'}`))))] : null,
-      look.length ? ['look', `직접 볼 것 ${look.length}개`, '', h('section', { id: 'draft-look', 'aria-labelledby': 'draft-look-title' },
-        h('h3', { id: 'draft-look-title', text: `직접 볼 것 ${look.length}개` }),
+      photoHolds.length ? ['photo-check', `사진에서 확인할 것 ${photoHolds.length}개`, '', h('section', { id: 'draft-photo-check', 'aria-labelledby': 'draft-photo-check-title' },
+        h('h3', { id: 'draft-photo-check-title', text: `사진에서 확인할 것 ${photoHolds.length}개` }),
+        h('ul', { class: 'draft-left' }, sameNote(photoHolds.map(r => ({ r }))).map(same)))] : null,
+      look.length ? ['look', `직접 확인할 것 ${look.length}개`, '', h('section', { id: 'draft-look', 'aria-labelledby': 'draft-look-title' },
+        h('h3', { id: 'draft-look-title', text: `직접 확인할 것 ${look.length}개` }),
         h('ul', { class: 'draft-left' }, sameNote(look.map(r => ({ r }))).map(same)))] : null,
+      polish.length ? ['polish', `더 다듬기 ${polish.length}개`, '', h('section', { id: 'draft-polish-list', 'aria-labelledby': 'draft-polish-title' },
+        h('h3', { id: 'draft-polish-title', text: `더 다듬기 ${polish.length}개` }),
+        h('p', { class: 'hint', text: '가이드 항목이 아니에요. 우리 기준으로 본 참고예요.' }),
+        h('ul', { class: 'draft-left' }, sameNote(polish.map(r => ({ r }))).map(same)))] : null,
       reader || tips ? ['rec', '추천', '', reader, tips] : null].filter(Boolean);
     const todoLeft = groups.some(([id]) => id !== 'rec');
+    // "초안을 그대로 점검한 결과예요" 줄은 점검 묶음에만 붙여요. 추천(글 방향 추천 카드) 묶음에는 없어요 (2026-12-08 카티 결정)
+    const checked = () => h('p', { class: 'hint draft-checked', text: '초안을 그대로 점검한 결과예요. 글을 채운 뒤 "점검하기"로 한 번 더 확인해 주세요.' });
     return [h('section', { class: 'side-group draft-check', id: 'draft-check', 'aria-labelledby': 'draft-check-title', onclick: goBadge },
-      h('h2', { id: 'draft-check-title', class: 'offscreen', text: '초안을 점검한 결과' }),      // 보이는 제목은 뺐어요 (2026-12-07: 칸 전체가 그 결과라서요. 맨 아래 안내 줄이 같은 말을 해요)
-      todoLeft ? null : h('p', { class: 'hint', text: '고칠 것과 직접 볼 것이 없어요.' }),
+      h('h2', { id: 'draft-check-title', class: 'offscreen', text: '초안을 점검한 결과' }),      // 보이는 제목은 뺐어요 (2026-12-07: 칸 전체가 그 결과라서요. 묶음 아래 안내 줄이 같은 말을 해요)
+      todoLeft ? null : [h('p', { class: 'hint', text: '고칠 것과 직접 확인할 것이 없어요.' }), checked()],
       groupChips('draft', '남은 일', groups.map(([id, label, cls]) => ({ id, label, cls }))),
-      groups.map(([id, , , ...kids]) => groupPanel('draft', id, kids)),
-      h('p', { class: 'hint', text: '초안을 그대로 점검한 결과예요. 글을 채운 뒤 "점검하기"로 한 번 더 확인해 주세요.' }))];
+      groups.map(([id, , , ...kids]) => groupPanel('draft', id, [...kids, id === 'rec' ? null : checked()])))];
   }
 
   return { EXAMPLE_MARK, AI_MARK, AI_COPIED, MEMO_MAX, PRODUCT_MAX, guessProduct, productBox, productPart, banned, banReason, BAN_OK, banOk: () => banOk, BAN_WARN,

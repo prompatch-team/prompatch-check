@@ -638,7 +638,8 @@ async function draftAndPrint(request) {
   return d;
 }
 // retry (2026-12-06): 초안을 못 만들었을 때 "다시 만들기". 확인 창은 이 캠페인에서 아직 안 본 것만 떠요 (서버가 금지로 새로 알려 준 캠페인의 경고 등)
-const draftTools = () => ({ copy: copyText, draft: draftAndPrint, event: name => Api.event(name), product: productNow,
+// doc: 초안 점검을 네 묶음으로 나눌 때 조건(사진 조건인지)을 찾아요 (2026-12-08)
+const draftTools = () => ({ copy: copyText, draft: draftAndPrint, event: name => Api.event(name), product: productNow, doc: () => S.doc,
   reader: readerForDraft, redraw: () => { if (S.view === 'draft') render(); },
   // titles: 받은 추천의 제목 셋 (2026-12-06 밤). 초안의 제목 칸에서 하나 골라요. 추천이 없거나 가이드가 제목을 정했으면 비어 있어요
   titles: () => titlesOf(S.reader && S.reader.guide === readerGuide() ? S.reader.result : null),
@@ -1086,7 +1087,7 @@ function aiReader(held = false) {
   const sentWords = () => (S.reader && S.reader.guide === guide ? ((S.reader.result.search || {}).words || []).filter(x => x.source === 'blogger').map(x => x.word) : null);
   const base = () => { const w = sentWords() || readerKeywords(); return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) }; };
   return { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, base),
-    state: () => (S.readerRun && S.readerRun.guide === guide ? S.readerRun : null), named: () => !!productNow().trim(),
+    state: () => (S.readerRun && S.readerRun.guide === guide ? S.readerRun : null),
     places: () => (S.view === 'result' ? recsNow() : null), names: () => Api.readerNames(), open: held,
     // 점검 결과의 추천 제목을 고르거나 고치면 초안의 제목 칸과 같은 길로 그 제목만 코드로 다시 봐요 (2026-12-07 카티 결정. AI로 가지 않아요)
     checkTitle: title => draftTools().checkTitle(title) };
@@ -1386,15 +1387,15 @@ function conditionsList(formLine) {
 }
 
 // AI가 읽은 항목을 코드가 가이드에서 확인하지 못한 것(params.unverified)은 한 카드로 묶어요.
-// 결과가 아니라서 "결과가 이상해요"를 두지 않고, 자세히에는 가이드 문장(못 찾았으면 그렇다고)을 보여 줘요
+// 결과가 아니라서 "결과가 이상해요"를 두지 않아요. 무엇을 볼지는 서버가 항목마다 준 설명 그대로예요 (2026-12-08. 전에는 고정 문구 하나였어요).
+// 하나면 카드의 한 줄이 그 설명이고, 여럿이면 자세히에 항목마다 설명과 가이드 문장(못 찾았으면 그렇다고)을 보여 줘요
 function unreadCard(items, doc) {
-  const quoteOf = r => ((doc.conditions.find(c => c.id === r.condition_id) || {}).guide_quote || {}).text || '';
-  const quotes = [...new Set(items.map(([, r]) => quoteOf(r).trim()))];
+  const quoteOf = r => String(((doc.conditions.find(c => c.id === r.condition_id) || {}).guide_quote || {}).text || '').trim();
   const r = { condition_id: 'unread', status: 'hold', label: `가이드에서 읽지 못한 부분 ${items.length}개`,
-    note: '이건 자동으로 확인하기 어려워요. 가이드를 보고 직접 확인해 주세요.', draft_spans: [] };
+    note: items.length === 1 ? items[0][1].note : '자세히에 항목마다 볼 것을 적었어요.', draft_spans: [] };
   return noteCard('condition', r, { cls: 'note-card look',
-    foot: h('ul', { class: 'unread-quotes', id: 'unread-quotes' },
-      quotes.map(q => h('li', {}, q ? h('q', { class: 'quote', text: q }) : '가이드에서 위치를 찾지 못했어요'))) });
+    foot: h('ul', { class: 'unread-quotes', id: 'unread-quotes' }, items.map(([, x]) => h('li', {}, x.note,
+      ' ', quoteOf(x) ? h('q', { class: 'quote', text: quoteOf(x) }) : h('small', { text: '가이드에서 위치를 찾지 못했어요' })))) });
 }
 
 // 고칠 것: 같은 종류 카드가 2개 넘으면 한 카드로 묶어요 (예: 본문 키워드 2가지). 하나하나는 그 안에 작게.
@@ -1441,7 +1442,11 @@ function viewResult() {
   const holds = inside.filter(([, r]) => r.status === 'hold').sort((a, b) => (a[0] === 'principle') - (b[0] === 'principle'));
   const unverified = new Set(doc.conditions.filter(c => (c.params || {}).unverified).map(c => c.id));
   const unread = holds.filter(([kind, r]) => kind === 'condition' && unverified.has(r.condition_id));
-  const look = holds.filter(x => !unread.includes(x));
+  // 네 묶음 (2026-12-08 카티 결정, results.js의 checkGroup): 사진 조건과 우리 기준 알림을 직접 확인할 것에서 따로 모아요. 서버 값은 그대로예요
+  const rest = holds.filter(x => !unread.includes(x));
+  const photoHolds = rest.filter(([, r]) => checkGroup(r, doc.conditions) === 'photo');
+  const polish = rest.filter(([, r]) => checkGroup(r, doc.conditions) === 'polish');
+  const look = rest.filter(x => !photoHolds.includes(x) && !polish.includes(x));
   const lookCount = look.length + (unread.length ? 1 : 0);
   const pasted = pasteLine(S.info);
   const kept = inside.filter(([, r]) => r.status === 'kept');
@@ -1482,10 +1487,14 @@ function viewResult() {
     const why = await readPost();                    // 누른 지금 편집 중인 글을 다시 읽어요
     return why ? fail(why, 'draft') : start();
   };
-  const sums = [`고칠 것 ${notes.length}개`, `직접 볼 것 ${lookCount}개`, `잘 지킨 것 ${kept.length}개`];
+  const sums = [`고칠 것 ${notes.length}개`, photoHolds.length ? `사진에서 확인할 것 ${photoHolds.length}개` : null, `직접 확인할 것 ${lookCount}개`,
+    polish.length ? `더 다듬기 ${polish.length}개` : null, `잘 지킨 것 ${kept.length}개`].filter(Boolean);
   // 요약 숫자가 칩이에요 (2026-12-07 카티 결정): 누르면 그 묶음만 보여요. 처음에는 고칠 것이에요. 글 아래에 있던 것은 "가이드·키워드"에 있어요
-  const chips = [{ id: 'fix', label: `고칠 것 ${notes.length}`, cls: notes.length ? 'has-fix' : '' }, { id: 'look', label: `직접 볼 것 ${lookCount}` },
-    { id: 'rec', label: '추천' }, { id: 'kept', label: `잘 지킨 것 ${kept.length}` }, { id: 'guide', label: '가이드·키워드' }];
+  // 사진에서 확인할 것과 더 다듬기는 0이면 칩이 없어요 (2026-12-08. 확장 패널이 좁아요)
+  const chips = [{ id: 'fix', label: `고칠 것 ${notes.length}`, cls: notes.length ? 'has-fix' : '' },
+    photoHolds.length ? { id: 'photo-check', label: `사진에서 확인할 것 ${photoHolds.length}` } : null, { id: 'look', label: `직접 확인할 것 ${lookCount}` },
+    polish.length ? { id: 'polish', label: `더 다듬기 ${polish.length}` } : null,
+    { id: 'rec', label: '추천' }, { id: 'kept', label: `잘 지킨 것 ${kept.length}` }, { id: 'guide', label: '가이드·키워드' }].filter(Boolean);
   const tabs = groupChips('result', '결과 묶음', chips);
 
   return [
@@ -1517,19 +1526,27 @@ function viewResult() {
       proofSheet(request, notes, picked && picked[1], openTips(), recsNow()),
       // 오른쪽 칸 (2026-12-07 카티 결정): 칩 → 정확히 보려면 알려 주세요 → 고른 묶음 하나. PC에서는 긴 글을 내려도 따라와요(sticky).
       // 좁은 화면과 확장에서는 "알려 주세요"가 고른 묶음 아래예요: 칩 바로 밑에 고칠 것이 보이게요
-      // 묶음: 고칠 것 / 직접 볼 것 / 추천(글 방향, 검색 조언, 제목) / 잘 지킨 것 / 가이드·키워드(글 아래에 있던 것)
+      // 묶음: 고칠 것 / 사진에서 확인할 것 / 직접 확인할 것 / 더 다듬기 / 추천(글 방향, 검색 조언, 제목) / 잘 지킨 것 / 가이드·키워드(글 아래에 있던 것)
       h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },
         tabs,
         matchMedia(STACKED).matches ? null : needs(),
         groupPanel('result', 'fix', h('section', { class: 'side-group', 'aria-labelledby': 'fix-title' },
           h('h2', { id: 'fix-title', text: `고칠 것 ${notes.length}개` }),
           notes.length ? h('ol', { class: 'notes', id: 'notes' }, byBasis(notes, list => grouped(list, 'fix')))
-            : h('p', { class: 'clean', id: 'notes-empty', text: '고칠 것이 없어요. 직접 볼 것만 확인해 주세요.' }))),
+            : h('p', { class: 'clean', id: 'notes-empty', text: '고칠 것이 없어요. 남은 묶음만 확인해 주세요.' }))),
+        photoHolds.length ? groupPanel('result', 'photo-check', h('section', { class: 'side-group', id: 'photo-check-list', 'aria-labelledby': 'photo-check-title' },
+          h('h2', { id: 'photo-check-title', text: `사진에서 확인할 것 ${photoHolds.length}개` }),
+          h('p', { class: 'hint', text: '사진을 보고 가이드대로 찍었는지 확인해 주세요.' }),
+          h('ol', { class: 'notes', id: 'photo-check' }, grouped(photoHolds.map(([kind, r]) => ({ kind, r, n: null })), 'look')))) : null,
         groupPanel('result', 'look', h('section', { class: 'side-group look-fold', id: 'look-fold', 'aria-labelledby': 'look-title' },
-          h('h2', { id: 'look-title', text: `직접 볼 것 ${lookCount}개` }),
-          lookCount ? [h('p', { class: 'hint', text: '사진 내용처럼 자동으로 세기 어려운 것이에요.' }),
+          h('h2', { id: 'look-title', text: `직접 확인할 것 ${lookCount}개` }),
+          lookCount ? [h('p', { class: 'hint', text: '자동으로 판단하기 어려운 것이에요.' }),
             h('ol', { class: 'notes', id: 'look' }, byBasis(look.map(([kind, r]) => ({ kind, r, n: null })), list => grouped(list, 'look'),
               unread.length ? unreadCard(unread, doc) : null))] : null, bait)),
+        polish.length ? groupPanel('result', 'polish', h('section', { class: 'side-group', id: 'polish-list', 'aria-labelledby': 'polish-title' },
+          h('h2', { id: 'polish-title', text: `더 다듬기 ${polish.length}개` }),
+          h('p', { class: 'hint', text: '가이드 항목이 아니에요. 우리 기준으로 본 참고예요.' }),
+          h('ol', { class: 'notes', id: 'polish' }, grouped(polish.map(([kind, r]) => ({ kind, r, n: null })), 'look')))) : null,
         groupPanel('result', 'rec', (r => r && readerCard(r))(aiReader()),
           h('section', { class: 'side-group recommend', id: 'recommend', 'aria-labelledby': 'recommend-title' },
             h('h2', { id: 'recommend-title', text: '추천' }),
