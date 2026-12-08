@@ -191,7 +191,10 @@ class Rules(unittest.TestCase):
             text = read(name)
             for bad in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "createElement('img')", "new Image"):
                 self.assertFalse(bad in text, f"{name}에 {bad}")
-        self.assertIsNone(re.search(r"<(img|iframe|video|audio|object|embed)\b", read("index.html")))
+        page = read("index.html")
+        self.assertIsNone(re.search(r"<(iframe|video|audio|object|embed)\b", page))
+        # 그림은 랜딩의 우리 그림(assets/) 하나뿐이에요 (리릭님 화면). 붙여 넣은 글의 사진은 넣지 않아요
+        self.assertEqual(re.findall(r"<img\b[^>]*", page), [re.search(r'<img class="landing-preview-reference" src="assets/landing-reference.png"[^>]*', page).group(0)])
         # 스타일에서 불러오는 것은 이 서버에 둔 글꼴(fonts/)뿐이에요 (3단계 디자인, 2026-11-27)
         css = read("style.css")
         self.assertNotIn("@import", css)
@@ -254,7 +257,7 @@ class Rules(unittest.TestCase):
         for tag in ('<meta name="description"', '<meta property="og:title"', '<meta property="og:description"',
                     '<meta property="og:image" content="og-image.png">', '<link rel="icon" href="favicon.svg"'):
             self.assertIn(tag, page)
-        self.assertTrue(re.search(r"<title>PromPatch: [^<]+</title>", page))
+        self.assertTrue(re.search(r"<title>Helpry: [^<]+</title>", page))                 # 서비스 이름 Helpry (리릭님 화면)
         for name in ("og-image.png", "favicon.svg", "404.html"):
             self.assertTrue((FE / name).exists(), name)
         self.assertIn("없는 주소예요", read("404.html"))
@@ -316,7 +319,7 @@ class Rules(unittest.TestCase):
         files = [(brand / n, old) for n in ("prompatch-wordmark.svg", "prompatch-wordmark-dark.svg", "prompatch-symbol.svg",
                                            "prompatch-symbol-dark.svg")]
         files += [(brand / f"prompatch-p-{n}.svg", new) for n in ("symbol", "symbol-small", "app", "app-small", "logo", "logo-dark")]
-        files += [(FE / "favicon.svg", new)]
+        files += [(FE / "favicon.svg", {"#03A94F", "#FFFFFF"})]                         # Helpry 파비콘 (리릭님 화면)
         for f, colors in files:
             text = f.read_text(encoding="utf-8")
             self.assertNotIn("<text", text, f.name)
@@ -325,9 +328,9 @@ class Rules(unittest.TestCase):
             self.assertNotIn("#B3141E", text, f.name)
         for name in ("index.html", "privacy.html", "404.html"):
             page = read(name)
-            self.assertIn('<svg viewBox=', page.split("<!-- 로고: tools/make_logo.py가 넣어요 -->", 1)[1][:20], name)
-            self.assertIn('class="wordmark"', page)
-            self.assertIn('favicon-16.png', page)
+            self.assertIn('<svg viewBox=', page.split("<!-- Helpry 로고 -->", 1)[1][:20], name)        # Helpry 심벌과 이름 글자 (리릭님 화면)
+            self.assertIn('class="brand-symbol"', page)
+            self.assertIn('<span class="brand-name">Helpry</span>', page)
         for name in ("favicon-16.png", "favicon-32.png"):
             self.assertTrue((FE / name).exists(), name)
 
@@ -765,7 +768,7 @@ class PhotoCheck(unittest.TestCase):
 
     def test_words_on_the_screen(self):
         app = read("app.js")
-        for line in ("'사진 확인 중… 화면이 잠깐 움직여요'", "'사진까지 확인하려면 주소창 옆 PromPatch 아이콘을 한 번 눌러 주세요.'", "'사진은 확인하지 못했어요'",
+        for line in ("'사진 확인 중… 화면이 잠깐 움직여요'", "'사진까지 확인하려면 주소창 옆 Helpry 아이콘을 한 번 눌러 주세요.'", "'사진은 확인하지 못했어요'",
                      "켜면 내 글과 글 속 사진이 AI 서비스(Anthropic)로 전송돼요. 사진 속 협찬 표시도 함께 확인해요. 결과는 참고용이에요.'",
                      "\'\"AI로 확인하기\"를 켜면 글 속 사진도 찍어 AI 서비스(Anthropic)로 보내 확인해요. 저장하지 않아요.\'"):
             self.assertEqual(app.count(line), 1, line)
@@ -840,11 +843,11 @@ class GetExtension(unittest.TestCase):
         app = read("app.js")
         steps = app[app.index("const EXT_STEPS = ["):app.index("function getExtension()")]
         order = ["zip 파일을 풀어요", "chrome://extensions", "\"개발자 모드\"를 켜요", "\"압축해제된 확장 프로그램을 로드합니다\"", "푼 폴더를 골라요",
-                 "핀으로 고정", "글쓰기 화면에서 PromPatch 아이콘을 눌러요"]
+                 "핀으로 고정", "글쓰기 화면에서 Helpry 아이콘을 눌러요"]
         at = [steps.index(word) for word in order]
         self.assertEqual(at, sorted(at))
         self.assertEqual(steps.count("',"), 5)                                     # 여섯 줄
-        self.assertIn("패널은 오른쪽 위 X로 닫아요. PromPatch 아이콘을 다시 눌러도 닫히지 않아요.", app)
+        self.assertIn("패널은 오른쪽 위 X로 닫아요. Helpry 아이콘을 다시 눌러도 닫히지 않아요.", app)
 
     def test_server_gives_the_zip_at_that_address(self):
         server = (ROOT / "apps/api" / "server.py").read_text(encoding="utf-8")
@@ -1178,7 +1181,7 @@ class DraftBox(unittest.TestCase):
         self.assertIn("tools.copy(textOf(d), btn, '복사했어요');", shown)                      # 초안 글 그대로 복사해요
         self.assertIn("const [topCopy, ...topSaid] = d ? copier() : [];", shown)        # 복사 단추는 초안 위에 하나예요 (2026-12-06)
         self.assertIn("copied.textContent = AI_COPIED;", shown)                                  # 복사하면 안내를 띄워요
-        self.assertIn("d ? h('p', { class: 'ai-mark', id: 'draft-ai-mark', text: AI_MARK }) : null),", shown)      # 화면의 표시는 그대로 (2026-12-06: 초안 제목 옆)
+        self.assertIn("d ? h('p', { class: 'ai-mark', id: 'draft-ai-mark', text: AI_MARK }) : null,", shown)      # 화면의 표시는 그대로 (2026-12-06: 초안 제목 옆. 리릭님 화면: 그 옆에 복사 단추)
         code = read("draft.js")
         self.assertIn("이 기능은 생성형 AI(Claude)로 초안을 만들어요.", code)                 # 처음 누를 때 먼저 알리는 문구
         for words in ("생성형 AI(Anthropic의 Claude)", "가이드 항목 읽기", "AI로 확인하기", "AI 말투 초안", "AI로 만든 초안이에요"):
@@ -1596,11 +1599,12 @@ class WebShell(unittest.TestCase):
         self.assertIn("      `보관함 ${VAULT.all().length}개`) : null,", app)
         self.assertIn(".shelf[hidden] { display: none; }", css)
         self.assertIn(".vault[hidden] { display: none; }", read("style.css"))               # 확장 패널의 보관함도 같은 단추로 접어요
-        for gone in ("web-toggles", "web-side", "data-open", "data-shelf", "side-menu"):
+        for gone in ("web-toggles", "web-side", "data-shelf", "side-menu"):
             self.assertNotIn(gone, code + css, gone)
+        self.assertIsNone(re.search(r"data-open(?!-)", code + css))                       # 랜딩의 data-open-dashboard·data-open-app은 접기와 상관없어요
         # 결과 화면의 결과 칸(app.js의 .side)과 같은 이름을 웹 틀에서 쓰면 휴대폰에서 결과 칸까지 숨어요 (2026-12-02에 찾은 버그)
-        self.assertIsNone(re.search(r"\.side(?![-\w])", css))
-        self.assertNotIn("sticky", css)                                                     # 붙어 있는 것은 아래 막대 하나예요 (style.css의 .bar)
+        self.assertEqual(re.findall(r"[^{}\n]*\.side(?![-\w])", css), [".draft-proof > .side", "  .draft-proof > .side"])      # 초안 결과 칸을 붙이지 않는 리릭님 규칙뿐 (숨기지 않아요)
+        self.assertEqual(re.findall(r"([^{}\n]*)\{[^}]*sticky", css), [".landing-first .top "])      # 붙어 있는 것은 아래 막대(style.css의 .bar)와 리릭님 화면의 머리 띠뿐이에요
         self.assertIn("h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },", app)
 
     def test_no_try_a_sample_and_no_data_menu_on_the_site(self):
@@ -1653,7 +1657,7 @@ class WebShell(unittest.TestCase):
         self.assertIn("if (got[SHELF_KEY] === false && !matchMedia(NARROW).matches) shelfOpen = false;", app)               # 닫아 둔 것만 기억해서 닫아요 (없으면 열림)
         self.assertIn("'aria-expanded': String(S.view === 'input' && shelfOpen), 'aria-controls': 'vault', onclick: toggleShelf },", app)
         self.assertIn("  if (shelfOpen && box) box.scrollIntoView({ block: 'nearest' });", app)                              # 펴면 보관함이 보이는 자리로 가요
-        self.assertNotIn("new-campaign", web)
+        self.assertNotIn("id: 'new-campaign'", web)                                     # 옛 메뉴의 "새 캠페인 만들기". 대시보드의 "새 캠페인 작성"(data-new-campaign)은 다른 단추예요
         self.assertIn("button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' })", web)
 
     def test_one_flow_without_tabs(self):
@@ -1680,7 +1684,7 @@ class WebShell(unittest.TestCase):
         self.assertIn("const NO_POST = '내 글이 없어서 점검은 할 수 없어요. 글을 넣으면 켜져요.';", app)
         self.assertIn("const view = { input: viewInput, busy: viewBusy, result: viewResult, draft: viewDraft }[S.view];", app)
         # "입력으로 돌아가기": 점검 결과·초안 결과 화면 둘에 있어요. 적은 칸(S.guide, S.draft)은 비우지 않아요
-        self.assertEqual(app.count("    campLine("), 2)                                 # 2026-12-07: 캠페인 줄(campLine) 안에 있어요
+        self.assertEqual(app.count("campLine("), 3)                                     # 2026-12-07: 캠페인 줄(campLine) 안에 있어요 (만드는 곳 하나 + 화면 둘)
         self.assertEqual(app.count("backButton(),"), 1)
         # 칸 이름 옆 이름표는 뺐어요 (2026-12-06 카티 결정). 없어도 되는 칸은 이름에 "(있으면)"을 붙여요
         for src in (app, web, css, read("style.css")):

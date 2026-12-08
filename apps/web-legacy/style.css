@@ -1,4 +1,4 @@
-/* PromPatch 화면: "체험단 다이어리" (시안 나, 2026-11-29 카티 결정. 그 전은 "정돈된 교정지")
+/* Helpry 화면: "체험단 다이어리" (시안 나, 2026-11-29 카티 결정. 그 전은 "정돈된 교정지")
    차가운 회녹색 책상 위에 흰 다이어리 종이. 왼쪽에 캠페인 인덱스 탭(마감 차례로 색 넷), 고른 캠페인은 큰 D-day.
    흔한 생성형 화면을 피하려고: 미색 바탕 대신 회녹색, 둥근 카드·그림자 대신 각진 종이와 선, 알약 단추 대신 각진 먹색 단추.
    빨강은 고칠 것에만, 노랑은 메모에 없는 내용에만, 탭 색은 캠페인 구별에만 써요.
@@ -41,6 +41,10 @@
   --c-brand-press: #15181B;
   --c-brand-wash: #E2E5E8;
   --c-on-brand: #FFFFFF;
+  /* 랜딩 페이지 강조색 */
+  --c-promo: #03A94F;
+  --c-promo-hover: #028C42;
+  --c-promo-wash: #E8F8EE;
   /* 색: 상태 */
   --c-fix: #B4232A;         /* 고칠 것 (빨간 색연필. 원고 위 표시와 번호에만) */
   --c-fix-wash: #F7E1E1;
@@ -131,8 +135,9 @@ details[open] > summary::before { transform: rotate(45deg); vertical-align: 0.3e
 .top-in, main, .foot { max-width: var(--page); margin: 0 auto; padding-left: var(--gutter); padding-right: var(--gutter); }
 .top-in { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); min-height: 64px; }
 .brand { display: inline-flex; align-items: center; gap: var(--s-3); text-decoration: none; color: var(--c-text); }
-/* 로고: 글자 "PromPatch"와 남색 물결 밑줄을 윤곽선(path)으로 그린 SVG (tools/make_logo.py) */
-.wordmark { height: 28px; width: auto; display: block; flex: none; }
+/* Helpry 심벌과 워드마크 */
+.brand-symbol { height: 34px; width: 34px; display: block; flex: none; }
+.brand-name { color: var(--c-text); font-size: 25px; font-weight: 800; letter-spacing: -.045em; line-height: 1; }
 .tagline { color: var(--c-text-2); font-size: var(--t-xs); padding-left: var(--s-3); border-left: 1px solid var(--c-line); }
 /* 예시 모드 안내: 머리 오른쪽에 작게 (제목보다 눈에 덜 띄게) */
 .mode { color: var(--c-text-3); font-size: var(--t-xs); text-align: right; max-width: 30em; }
@@ -142,6 +147,21 @@ main:focus { outline: none; }
 .foot p + p { margin-top: var(--s-1); }
 .notice { color: var(--c-text); }
 .link { color: var(--c-brand); text-underline-offset: 3px; }
+
+/* 작은 섹션 제목에 공통으로 쓰는 강조 라벨 */
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin: 0;
+  padding: var(--s-1) var(--s-3);
+  border-radius: 999px;
+  background: var(--c-promo-wash);
+  color: var(--c-promo-hover);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  line-height: 1.4;
+}
 
 /* ── 버튼: 기본 / 올림 / 누름 / 초점 / 못 누름 / 불러오는 중 ── */
 button { cursor: pointer; }

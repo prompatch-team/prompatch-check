@@ -92,6 +92,7 @@ STATIC = {
     "favicon-16.png": ("favicon-16.png", "image/png"),
     "favicon-32.png": ("favicon-32.png", "image/png"),
     "og-image.png": ("og-image.png", "image/png"),
+    "assets/landing-reference.png": ("assets/landing-reference.png", "image/png"),      # 랜딩 페이지의 편집기 미리보기 그림
     "fonts/Pretendard-Regular.subset.woff2": ("fonts/Pretendard-Regular.subset.woff2", "font/woff2"),
     "fonts/Pretendard-Bold.subset.woff2": ("fonts/Pretendard-Bold.subset.woff2", "font/woff2"),
     "fonts/OFL-Pretendard.txt": ("fonts/OFL-Pretendard.txt", "text/plain; charset=utf-8"),

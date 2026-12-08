@@ -370,7 +370,8 @@ const Draft = (() => {
     return h('section', { class: 'draft-box', id: 'draft-box', 'aria-labelledby': 'draft-box-title', tabindex: '-1' },
       h('div', { class: 'draft-box-head' },
         h('h2', { id: 'draft-box-title', text: banned(doc) ? '초안 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안' }),
-        d ? h('p', { class: 'ai-mark', id: 'draft-ai-mark', text: AI_MARK }) : null),
+        d ? h('p', { class: 'ai-mark', id: 'draft-ai-mark', text: AI_MARK }) : null,
+        topCopy, topSaid),
       busy && h('p', { class: 'banner reading', id: 'draft-busy', role: 'status', text: busy }),
       // 처음 만드는 동안에는 빈 글 모양을 보여 줘요 (2026-12-06. 멈춘 것처럼 보이지 않게). 꾸밈이라 읽어 주지 않아요
       busy && !made ? h('div', { class: 'waiting', id: 'draft-waiting', 'aria-hidden': 'true' }, Array.from({ length: 9 }, () => h('span'))) : null,

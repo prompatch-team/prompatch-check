@@ -17,6 +17,10 @@
     if (plain) dt.setData('text/plain', plain);
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   };
+  // 처음에는 랜딩이 떠요 (리릭님 화면). 블로거처럼 "시작하기" → "계속 작성하기"를 눌러 점검 화면을 열고 시작해요
+  const landingFirst = !!q('.landing') && !q('.landing').hidden && $('main').hidden;
+  if (q('[data-open-dashboard]')) { q('[data-open-dashboard]').click(); q('[data-open-app]').click(); }
+  ok('처음에는 랜딩이 보이고, "시작하기" → "계속 작성하기"로 점검 화면이 열림', landingFirst && q('.landing').hidden && $('dashboard').hidden && !$('main').hidden);
   // 예시 가이드와 원고를 칸에 넣어요 (2026-12-04: 화면의 "예시로 해 보기"는 뺐고, 시험은 예시 데이터(mock-data.js)를 그대로 써요)
   const sample = async id => {
     const s = MOCK.scenarios.find(x => x.id === id);
@@ -627,13 +631,13 @@
       ok('AI 초안 화면 (2026-12-05: 초안 결과 화면): 왼쪽 초안에 "AI로 만든 초안이에요", 노란 [예시] 둘. 오른쪽에 초안을 점검한 결과와 남은 일 칩(고칠 것·바꿀 곳·사진에서 확인할 것·직접 확인할 것·더 다듬기, 0인 사진 자리는 없음. 남은 예시 문장은 고칠 것이 아니라 바꿀 곳). 아래 막대에 메모 칸(더 다듬기 단추는 없음). 경험 확인 목록 없음',
         await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.'
         && S.view === 'draft' && !$('check') && q('.draft-proof > .draft-main').contains($('draft-box')) && $('side').contains($('draft-check'))
-        && !$('draft-box').contains($('draft-check')) && $('back-input').textContent === '입력으로 돌아가기' && !$('to-side')
+        && !$('draft-box').contains($('draft-check')) && $('back-input').textContent === '← 입력으로 돌아가기' && !$('to-side')
         // 남은 일 (2026-12-07 카티 결정): 초안 옆 목록 위의 칩이에요 (좁은 화면에서는 칩만 초안 위). 0인 칩은 없고, 처음에는 첫 칩의 묶음만 보여요
         && !$('draft-progress') && (realMedia('(max-width: 1080px)').matches ? q('.draft-proof > .draft-main').firstElementChild === $('draft-groups') : $('draft-check').contains($('draft-groups'))) && all('#draft-groups .group-chip').map(b => b.dataset.group).join() === 'fix,examples,photo-check,look,polish'
         && all('#draft-groups .group-chip').map(b => b.textContent).join('|') === '고칠 것 1개 · 글 120자 더|바꿀 곳 1문단 · 예시 2곳|사진에서 확인할 것 2개|직접 확인할 것 1개|더 다듬기 1개'
         && chip('fix', 'draft').getAttribute('aria-pressed') === 'true' && groupsShown() === 'fix' && !$('draft-out').textContent.includes('개 반영')
-        && $('draft-box-title').parentElement.contains($('draft-ai-mark')) && $('draft-title').parentElement.contains($('draft-copy'))
-        && all('#draft-box button').filter(x => x.textContent === '복사').length === 1      // AI 표시는 제목 옆, 복사 단추는 초안 위에 하나뿐 (2026-12-06)
+        && $('draft-box-title').parentElement.contains($('draft-ai-mark')) && $('draft-box-title').parentElement.contains($('draft-copy'))
+        && all('#draft-box button').filter(x => x.textContent === '복사').length === 1      // AI 표시와 복사 단추는 초안 머리에, 복사 단추는 하나뿐 (2026-12-06. 리릭님 화면: 복사 단추를 머리로)
         && all('#draft-text mark.example').map(m => m.textContent).join('|') === `${a}|${b}`
         && !!kw && all('#draft-text mark.example strong.keyword').map(s => s.textContent).join('|') === kw && !!$('draft-keyword-keep')      // [예시] 안의 키워드는 굵게, 남겨 달라는 안내
         && $('draft-text').textContent.includes('주차가 불편했어요.') && !all('#draft-text mark').some(m => m.textContent.includes('주차'))      // 메모에서 온 문장은 표시 없이
@@ -801,7 +805,7 @@
         // 만든 초안이 있는 캠페인을 보관함에서 눌러 다시 열면 초안 화면으로 바로 가요 (2026-12-06). 맨 위에 "입력으로 돌아가기"가 있어요
         q('#vault .vault-name[aria-pressed="true"]').click();
         await settle();
-        const again = stays && S.view === 'draft' && !$('draft-open') && $('back-input').textContent === '입력으로 돌아가기' && document.activeElement === $('draft-page-title');
+        const again = stays && S.view === 'draft' && !$('draft-open') && $('back-input').textContent === '← 입력으로 돌아가기' && document.activeElement === $('draft-page-title');
         const shown = S.view === 'draft' && $('draft-text').textContent.includes(me) && $('draft-memo-text').value === '라떼 고소했음' && all('#draft-text mark.example').length === 1;
         $('draft-memo-go').click();
         const reasked = await until(() => !!$('product-ok')) && calls === 1;
@@ -930,7 +934,7 @@
   ok('서식째 붙여 넣으면 무엇을 읽었는지 한 줄로 알려 줌 (사진 2장, 스티커 제외)',
     S.base.input_mode === 'html' && S.base.photo_count === 2 && $('draft-read').textContent.includes('사진 2장'));
   ok('붙여 넣은 서식이 화면에 들어가지 않음 (img·iframe·video 0개, 칸에는 글자만)',
-    !q('img, iframe, video') && !$('draft').value.includes('<') && $('draft').value.includes('업체에서 제품을 받아'));
+    !all('img, iframe, video').some(x => !x.matches('.landing-preview-reference')) && !$('draft').value.includes('<') && $('draft').value.includes('업체에서 제품을 받아'));
   ok('붙여 넣은 서식의 스크립트와 이벤트 속성이 실행되지 않음',
     window.__pasted_script_ran === undefined && !q('[onclick], [onerror], [onload], script:not([src])')
     && !all('a').some(a => (a.getAttribute('href') || '').startsWith('javascript:')));
