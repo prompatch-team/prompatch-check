@@ -458,7 +458,7 @@ function viewInput() {
     : (S.draftStale && S.guide.trim() ? staleLine() : null);
   // 웹: 새 틀이 자리를 잡아요 (같은 칸과 조각을 넘겨요). 아래는 확장 패널의 화면이에요
   if (WEBUI) return [WEBUI.input({ guide, draft, read, draftErr, title, onboard: onboard(), voice: VOICE && VOICE.view(), draftBox,
-    ext: getExtension(), shelf: shelfBox() }), chooseBar(WEBUI.clearButton())];
+    ext: getExtension(), shelf: shelfBox() }), chooseBar()];      // "칸 비우기"는 편집 머리에 있어요 (리릭님 화면)
 
   // 다이어리 화면: 왼쪽은 캠페인 인덱스 탭(보관함), 오른쪽은 종이 한 장 (2026-11-29 시안 나)
   const page = [
@@ -683,7 +683,8 @@ function viewDraft() {
   const box = Draft.view(S.doc, VOICE && VOICE.get(), tools);
   // 오른쪽 칸 (2026-12-07 카티 결정): 남은 일 칩(고칠 것 · 바꿀 곳 · 사진 자리 · 직접 볼 것 · 추천)과 고른 묶음 하나예요. 글 방향 추천과 검색 조언은 "추천"에 있어요
   const side = h('aside', { class: 'margin side', id: 'side', tabindex: '-1', 'aria-label': '초안 확인 결과' },
-    Draft.checkView(tools, reader ? readerCard(reader) : null));
+    box || !(WEBUI && WEBUI.draftCheckEmpty) ? Draft.checkView(tools, reader ? readerCard(reader) : null)
+      : [WEBUI.draftCheckEmpty(), reader ? readerCard(reader) : null]);      // 초안이 없으면 무엇이 생기는지 미리 보여 줘요 (리릭님 화면)
   const chips = box && matchMedia(STACKED).matches ? side.querySelector('.group-chips') : null;      // 좁은 화면: 칩만 초안 위로 옮겨요
   // 화면 제목은 캠페인 이름이에요 (리릭님 시안). 맨 위 줄의 캠페인 이름은 제목과 겹쳐서 빼요. D-day와 마감일 줄은 그대로예요
   const campaign = VAULT && S.campaign ? VAULT.get(S.campaign) : null;
@@ -697,7 +698,7 @@ function viewDraft() {
   return [
     head,
     h('div', { class: 'proof draft-proof' },
-      h('div', { class: 'draft-main' }, chips, box || h('p', { class: 'hint', text: '만든 초안이 없어요.' })),
+      h('div', { class: 'draft-main' }, chips, box || (WEBUI && WEBUI.draftEmpty ? WEBUI.draftEmpty() : h('p', { class: 'hint', text: '만든 초안이 없어요.' }))),
       side),
     // 아래 막대: 경험 메모와 "메모로 다듬기" (2026-12-07)
     Draft.memoBar(),

@@ -1,7 +1,8 @@
-// 웹 화면의 틀 (2026-12-01 새 시안). 웹(index.html)만 이 파일을 불러와요. 크롬 확장 패널은 불러오지 않아서 예전 모양 그대로예요.
+// 웹 화면의 틀 (2026-12-01 새 시안 + 피그마 에디터 개편). 웹(index.html)만 이 파일을 불러와요. 크롬 확장 패널은 불러오지 않아서 예전 모양 그대로예요.
 //
-// - 점검 카드(가이드 | 내 글)와 그 아래 캠페인 보관함 목록을 그려요. 위쪽 탭과 왼쪽 메뉴는 없앴어요 (2026-12-07 카티 결정: 머리의 단추로 옮겼어요. app.js의 topButtons).
-// - 새 기능은 없어요. 칸과 단추는 app.js가 만든 것을 받아서 자리만 잡고, 보관함 일은 vault.js에 맡겨요.
+// - 편집 머리(대시보드로 · 캠페인 이름 · 마감 · 칸 비우기), 점검 카드(가이드 | 내 글), 그 아래 캠페인 보관함 목록과 말투 카드를 그려요 (리릭님 화면).
+//   위쪽 탭과 왼쪽 메뉴는 없앴어요 (2026-12-07 카티 결정: 머리의 단추로 옮겼어요. app.js의 topButtons). 할 일 두 단추는 app.js의 아래 막대(chooseBar)예요.
+// - 랜딩 → 캠페인 대시보드 → 점검 화면으로 여는 일(파일 아래쪽)도 여기에 있어요. 칸과 단추는 app.js가 만든 것을 받아서 자리만 잡고, 보관함 일은 vault.js에 맡겨요.
 // - 그림 파일을 쓰지 않아요. 아이콘은 화면 안에 선으로 그려요 (바깥 주소를 불러오지 않아요).
 // - 알림·프로필·로그인은 없어요. 서버로 보내는 코드와 저장소를 만지는 코드도 여기에 없어요.
 'use strict';
@@ -11,7 +12,7 @@ const PromPatchWeb = (() => {
   let find = '';               // 보관함 목록의 찾는 말 (이 화면이 열려 있는 동안만)
 
   // 아이콘: 24칸 모눈에 선으로 (글자 색을 따라가요)
-  const NS = document.querySelector('svg.brand-symbol, svg.wordmark').namespaceURI; // 그림(SVG) 이름 공간. 현재 로고에서 얻어요
+  const NS = document.querySelector('svg.brand-symbol, svg.wordmark').namespaceURI;      // 그림(SVG) 이름 공간. 머리의 로고에서 얻어요 (주소 글자를 코드에 적지 않아요)
   const PATHS = {
     layers: ['M12 3 3 8l9 5 9-5-9-5Z', 'm3 13 9 5 9-5'],
     database: ['M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3Z', 'M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6', 'M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6'],
@@ -55,8 +56,7 @@ const PromPatchWeb = (() => {
     }
     return files;
   }
-  // "칸 비우기" (점검 카드 안, 2026-12-02: 왼쪽 메뉴의 "새 캠페인 만들기"를 옮겼어요): 고른 캠페인을 내려놓고 가이드 칸과 내 글 칸(제목·본문·사진 수)을 비워요.
-  // 보관함에서 캠페인을 지울 때(forgetSaved)는 내 글을 그대로 둬요
+  // "칸 비우기": 고른 캠페인을 내려놓고 가이드 칸과 내 글 칸(제목·본문·사진 수)을 비워요.
   function clearFields() {
     Object.assign(S, { draft: '', base: null, pasted: null, pasteInfo: null, info: null, scenario: null, extra: fresh() });
     if (typeof Draft === 'object') Draft.forget();
@@ -90,21 +90,28 @@ const PromPatchWeb = (() => {
     search.addEventListener('input', () => { find = search.value; redrawList(); });
     return h('section', { class: 'shelf', id: 'vault', 'aria-labelledby': 'vault-label' },
       h('h2', { id: 'vault-label', text: '캠페인 보관함' }),
-      // 찾기 칸과 개수는 저장한 캠페인이 있을 때만 보여요 (2026-12-06: 빈 보관함에는 안내 한 줄만)
       VAULT.all().length ? [h('label', { class: 'find' }, icon('search'), search),
         h('div', { class: 'shelf-bar' }, h('span', { class: 'hint', id: 'vault-count', text: `총 ${VAULT.all().length}개` }))] : null,
       h('div', { id: 'shelf-body' }, shelfList()),
       h('p', { class: 'hint shelf-note', text: VAULT.keepNote() }));
   }
 
-  // 고른 캠페인의 머리: 이름, 마감일과 주요 항목, D-day. 마감일 고치기·캘린더·지우기는 보관함 카드의 점 셋에 있어요
-  function campHead() {
+  // 에디터 상단 헤더: 대시보드 복귀, 편집 중인 캠페인 제목/마감일, 칸 비우기. 보관함·크롬 확장은 머리의 단추예요 (app.js의 topButtons)
+  function editorHead() {
     const c = S.campaign && VAULT.get(S.campaign);
-    if (!c) return null;
-    const dday = Calendar.dday(c.deadline);
-    return h('div', { class: 'camp-head', id: 'camp-head' },
-      h('div', {}, h('p', { class: 'camp-name', text: c.name }), h('p', { class: 'hint', text: VAULT.lineOf(c) })),
-      dday ? h('p', { class: 'dday', id: 'dday' }, h('small', { text: '리뷰 마감까지' }), dday) : null);
+    const guideTitle = String(S.guide || '').split(/\r?\n/).map(line => line.trim()).find(line => line && !/^[-*#\s]+$/.test(line));
+    const titleText = (c && c.name) || (guideTitle || '').replace(/^#{1,6}\s*/, '').replace(/[\[\]]/g, '').trim() || '새 캠페인 가이드';
+    const dday = c && c.deadline ? Calendar.dday(c.deadline) : '';
+    const dueText = c && c.deadline ? `· ${Calendar.say(c.deadline)} 마감` : '· 마감일 미정';
+    return h('div', { class: 'editor-head', id: 'camp-head' },
+      h('div', { class: 'editor-head-left' },
+        button('← 대시보드', 'link editor-back', showDashboard, { id: 'editor-back' }),
+        h('span', { class: 'editor-badge', text: '편집 중인 캠페인' }),
+        h('h1', { id: 'page-title', class: 'editor-title', tabindex: '-1', text: titleText }),
+        h('span', { class: 'editor-due', text: dueText }),
+        dday ? h('span', { class: 'editor-dday', id: 'dday', text: dday }) : null),
+      h('div', { class: 'editor-head-actions' },
+        button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' })));
   }
 
   // 글자 수 표시: 점검할 때 세는 법과 같게 세요 (가이드는 글자 단위 길이, 내 글은 한 글자씩)
@@ -116,16 +123,14 @@ const PromPatchWeb = (() => {
       out.classList.toggle('over', n > max);
     };
     el.addEventListener('input', say);
-    el.addEventListener('paste', () => setTimeout(say));          // 붙여 넣기는 app.js가 칸을 채운 뒤에 세요
+    el.addEventListener('paste', () => setTimeout(say));
     say();
     return out;
   }
-  // 칸 머리: 그림과 이름. 긴 안내는 뺐어요 (칸 안의 흐린 글이 같은 말을 해요). 이름표는 넣었다가 뺐어요 (2026-12-06 카티 결정): 꼭 넣는 칸은 그림만 짙어요
   const head = (name, id, title, must) => h('div', { class: `w-head${must ? ' must' : ''}` }, h('span', { class: 'w-ico' }, icon(name)),
     h('label', { class: 'w-title', id: `${id}-label`, for: id, text: title }));
 
-  // 사진 수: 블로거가 직접 적는 칸 (결과 화면의 "점검에 필요한 것"과 같은 값). 서식째 붙여 넣어서 이미 셌으면 그 수를 보여 줘요.
-  // 비워 두면 모르는 것으로 둬요 (0으로 보내지 않아요)
+  // 사진 수: 블로거가 직접 적는 칸
   function photoField(draft) {
     const input = h('input', { type: 'number', id: 'post-photos', class: 'num-input', min: '0', inputmode: 'numeric', 'aria-describedby': 'post-photos-help' });
     const help = h('p', { class: 'hint', id: 'post-photos-help' });
@@ -152,9 +157,16 @@ const PromPatchWeb = (() => {
     h('p', { class: 'field-err', id: 'guide-err', role: 'alert', text: fieldError('guide') }),
     VAULT.saveRow(S.campaign));
 
-  // 한 흐름 (2026-12-05 카티 결정: 점검·초안·말투 탭을 없앴어요): "만든 초안 보기"(work가 칸 위에 둬요), 가이드 | 내 글, 점검하기 줄, 쌓인 말투 카드(접힘).
-  // 경험 메모는 초안 아래에서만 받아요 (2026-12-06)
+  // 한 흐름: 가이드 | 내 글(2열), 캠페인 보관함, 쌓인 말투 카드(접힘). 할 일 두 단추는 app.js의 아래 막대예요 (chooseBar. 2026-12-07)
   function flow(p) {
+    // 고른 캠페인이 없으면 가이드 첫 줄을 편집 머리의 제목으로 보여 줘요 (리릭님 화면)
+    p.guide.addEventListener('input', () => {
+      if (S.campaign) return;
+      const line = p.guide.value.split(/\r?\n/).map(s => s.trim()).find(s => s && !/^[-*#\s]+$/.test(s));
+      const titleEl = $('page-title');
+      if (titleEl) titleEl.textContent = (line || '').replace(/^#{1,6}\s*/, '').replace(/[\[\]]/g, '').trim() || '새 캠페인 가이드';
+    });
+
     return [
       h('div', { class: 'pair' },
         guideCard(p),
@@ -169,21 +181,18 @@ const PromPatchWeb = (() => {
       p.voice];
   }
 
-  // 오른쪽: 점검 카드. p: app.js가 만든 칸과 조각들
+  // 작업 영역
   function work(p) {
     return h('div', { class: 'work', id: 'work' },
-      h('div', { class: 'intro' },
-        h('h1', { id: 'page-title', tabindex: '-1', text: '내 글, 캠페인 가이드에 맞게 작성됐을까요?' }),
-        h('p', { class: 'lead', text: '가이드만 넣으면 초안을, 내 글도 넣으면 점검을 받아요.' })),
+      editorHead(),
       S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
       p.onboard,
-      campHead(),
-      p.draftBox,                                    // "만든 초안 보기"는 칸 위에 둬요 (2026-12-06: 캠페인을 다시 열면 바로 보이게)
+      p.draftBox,
       flow(p),
       p.ext);                                         // 크롬 확장 설치 창 (머리의 "크롬 확장 프로그램"을 누르면 떠요)
   }
 
-  // "데이터" 탭: 보관함과 말투 카드를 파일로 옮기거나 지워요 (지금 있는 기능 셋)
+  // "데이터" 탭: 보관함과 말투 카드를 파일로 옮기거나 지워요
   function dataPage() {
     return h('div', { class: 'web-page', id: 'web-data' },
       h('h1', { id: 'page-title', tabindex: '-1', text: '데이터' }),
@@ -194,10 +203,94 @@ const PromPatchWeb = (() => {
         h('p', { class: 'hint', text: '내보낸 파일에는 가이드 글과 만든 초안, 메모가 들어 있어요. 다른 사람에게 보내지 마세요. 파일은 우리 서버로 가지 않아요.' })));
   }
 
+  // 초안이 아직 없을 때 ("빠른 초안 작성" 진입 시): 가짜 초안 대신 실제 백엔드 생성으로 이어지는 빠른 가이드 입력 카드
+  function draftEmpty() {
+    const sample = typeof Api === 'object' && Api.scenarios ? Api.scenarios[0] : null;
+    const err = h('p', { class: 'field-err', id: 'quick-draft-err', role: 'alert',
+      text: Api.mock ? '현재 예시 모드예요. 실제 AI 초안을 만들려면 백엔드 서버 주소로 사이트를 열어 주세요.' : '' });
+    const area = h('textarea', {
+      id: 'quick-draft-guide',
+      class: 'paper-input quick-draft-textarea',
+      rows: '8',
+      maxlength: String(MAX_GUIDE),
+      spellcheck: 'false',
+      placeholder: '체험단 캠페인 가이드를 붙여 넣으면 바로 AI 초안을 만들어요.',
+    });
+    area.value = S.guide || '';
+    area.addEventListener('input', () => {
+      S.guide = area.value;
+      S.formPick = null;
+      err.textContent = '';
+    });
+
+    const fillSample = sample ? button('샘플 가이드 채우기', 'quiet', () => {
+      resetComposer();
+      S.view = 'draft';
+      S.guide = sample.guide || '';
+      area.value = S.guide;
+      err.textContent = Api.mock ? '예시 가이드를 채웠어요. 백엔드 서버 주소로 열면 실제 AI 초안을 만들어요.' : '';
+      area.focus();
+    }, { id: 'quick-draft-sample' }) : null;
+
+    const createBtn = button('AI 초안 만들기', 'primary ws-draft-btn', () => {
+      if (Api.mock) {
+        err.textContent = '예시 모드에서는 AI 초안을 만들 수 없어요. 백엔드 서버 주소로 열어 주세요.';
+        return;
+      }
+      if (!area.value.trim()) {
+        err.textContent = '먼저 캠페인 가이드를 입력하거나 샘플 가이드를 채워 주세요.';
+        area.focus();
+        return;
+      }
+      if (area.value.replace(/\r\n?/g, '\n').length > MAX_GUIDE) {
+        err.textContent = `가이드는 ${MAX_GUIDE.toLocaleString()}자까지 입력할 수 있어요.`;
+        area.focus();
+        return;
+      }
+      S.guide = area.value;
+      if (typeof makeDraft === 'function') return makeDraft();
+    }, { id: 'quick-draft-go' });
+
+    return h('div', { class: 'draft-stack' },
+      h('section', { class: 'draft-box quick-draft-box', id: 'draft-box', 'aria-labelledby': 'draft-box-title' },
+        h('div', { class: 'draft-box-head' },
+          h('h2', { id: 'draft-box-title', text: '초안' }),
+          h('p', { class: 'ai-mark', id: 'draft-ai-mark', text: 'AI 초안 준비' })),
+        h('p', { class: 'hint quick-draft-lead', text: '가이드를 입력하고 “AI 초안 만들기”를 누르면 말투 카드를 반영한 초안과 바꿀 곳·사진 자리가 여기에 생성돼요.' }),
+        area,
+        err,
+        h('div', { class: 'quick-draft-actions' }, fillSample, createBtn)));
+  }
+
+  function draftCheckEmpty() {
+    let cur = 'examples';
+    const tabsInfo = [
+      ['examples', '바꿀 곳', '생성된 초안에서 내 경험으로 바꿔 쓸 [예시] 문단과 문장 수가 여기에 표시돼요.'],
+      ['photos', '사진 자리', '가이드 조건과 본문 흐름에 맞춰 추천된 사진 삽입 위치가 순서대로 표시돼요.'],
+      ['manual', '직접 확인할 것', '가이드 필수 조건 중 작성 후 눈으로 직접 확인해야 할 체크리스트가 표시돼요.'],
+      ['recommend', '추천', '이 글을 읽을 독자 유형(PromReader)과 추천 글 방향이 표시돼요.'],
+    ];
+    const panel = h('div', { class: 'rtab-panel', id: 'draft-result-panel', role: 'tabpanel' });
+    const tabBar = h('div', { class: 'draft-result-tabs', role: 'tablist', 'aria-label': '초안 확인 항목' });
+    const paint = () => {
+      const hit = tabsInfo.find(x => x[0] === cur) || tabsInfo[0];
+      tabBar.replaceChildren(...tabsInfo.map(([key, label]) =>
+        button(label, `result-filter-tab${cur === key ? ' active' : ''}`, () => { cur = key; paint(); },
+          { role: 'tab', 'aria-selected': String(cur === key) })));
+      panel.replaceChildren(
+        h('h2', { id: 'draft-check-title', text: hit[1] }),
+        h('p', { class: 'hint', text: hit[2] }));
+    };
+    paint();
+    return h('section', { class: 'side-group draft-check', id: 'draft-check', 'aria-label': '초안 확인 결과 미리보기' },
+      tabBar,
+      panel,
+      h('p', { class: 'hint', text: '초안을 생성하면 실제 분석 결과로 바로 채워져요.' }));
+  }
+
   return {
     icon, openGuide,
-    // 아래 막대의 "칸 비우기" (app.js의 chooseBar가 두 단추 옆에 둬요)
-    clearButton: () => button('칸 비우기', 'link clear-fields', clearFields, { id: 'clear-fields' }),
+    draftEmpty, draftCheckEmpty,      // 초안이 아직 없을 때 초안 화면의 두 칸 (app.js의 viewDraft)
     shelfView: shelf,          // 보관함 칸 (app.js의 shelfBox가 불러서 펴고 접어요)
     tab: () => tab,
     // 처음 화면 (app.js의 viewInput이 불러요)
@@ -208,7 +301,7 @@ const PromPatchWeb = (() => {
   };
 })();
 
-// 랜딩 → 캠페인 대시보드 → 기존 점검 화면 순서로 열어요.
+// 랜딩 → 캠페인 대시보드 → 에디터 화면 순서로 열어요.
 function refreshDashboard() {
   const list = document.getElementById('dashboard-campaign-list');
   const count = document.getElementById('dashboard-campaign-count');
@@ -280,21 +373,28 @@ function showApp() {
 
 async function openQuickDraft() {
   showApp();
-  // 파일을 직접 열면 Api가 미리 계산한 예시만 돌려줘요. 가짜 초안을 실제 결과처럼 보여주지 않아요.
-  if (typeof Api === 'object' && Api.mock) {
-    S.error = { where: 'top', text: '현재 예시 모드예요. 실제 초안을 만들려면 백엔드 서버 주소로 사이트를 열어 주세요.' };
-    if (typeof show === 'function') show('input', 'form-error');
+  if (typeof Draft === 'object' && Draft.has()) {
+    if (typeof show === 'function') show('draft', 'draft-page-title');
     return;
   }
-  // 현재 가이드가 비어 있으면 최근 캠페인을 열어 초안을 만들어요. 새 캠페인은 별도 단추에서 시작해요.
-  if ((!S.guide || !S.guide.trim()) && typeof VAULT === 'object' && VAULT) {
+  if (typeof VAULT === 'object' && VAULT) {
     await VAULT.load().catch(() => {});
-    const recent = VAULT.all().sort((a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || '')))[0];
-    if (recent && typeof openSaved === 'function') openSaved(recent, false);
+    const all = VAULT.all().sort((a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || '')));
+    const cur = S.campaign ? VAULT.get(S.campaign) : null;
+    const withDraft = (cur && VAULT.made(cur.id) ? cur : null) || all.find(c => VAULT.made(c.id));
+    if (withDraft && typeof openSaved === 'function') {
+      openSaved(withDraft, true);
+      return;
+    }
+    if (!S.guide || !S.guide.trim()) {
+      const recent = all[0];
+      if (recent && typeof openSaved === 'function') openSaved(recent, false);
+    }
   }
-  // 실제 가이드가 있으면 백엔드 초안 생성과 동의 절차로 바로 가요. 저장된 가이드가 없으면 입력 칸에서 시작해요.
-  if (S.guide && S.guide.trim() && typeof makeDraft === 'function') return makeDraft();
-  if (typeof show === 'function') show('input', 'guide');
+  if (typeof Api === 'object' && !Api.mock && S.guide && S.guide.trim() && typeof makeDraft === 'function') {
+    return makeDraft();
+  }
+  if (typeof show === 'function') show('draft', 'draft-page-title');
 }
 
 function resetComposer() {
@@ -331,6 +431,11 @@ function showLanding(sectionId) {
 
 document.querySelectorAll('[data-open-dashboard]').forEach(button => button.addEventListener('click', showDashboard));
 document.querySelectorAll('[data-open-app]').forEach(button => button.addEventListener('click', showApp));
+document.querySelector('.dashboard-tone')?.addEventListener('click', () => {
+  if (typeof show === 'function') show('input', 'voice');
+  const v = document.getElementById('voice');
+  if (v) { v.open = true; v.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+});
 document.querySelector('[data-quick-draft]')?.addEventListener('click', openQuickDraft);
 document.querySelector('[data-new-campaign]')?.addEventListener('click', openNewCampaign);
 document.getElementById('dashboard-search')?.addEventListener('input', refreshDashboard);

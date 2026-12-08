@@ -285,7 +285,7 @@
   // ── 1. 처음 화면: 두 칸과 아래 막대의 두 단추 ──
   // 2026-12-07 카티 결정: 고르는 창 없이, 아래 막대에 두 단추가 늘 있어요. 숫자 칸은 직접 적는 사진 수 하나예요
   ok('처음 화면에는 가이드·원고 두 칸이 있고, 아래 막대에 "가이드 지켰는지 점검하기"와 "초안 만들기" 두 단추가 늘 있음',
-    all('.pair textarea').length === 2 && all('#choose-bar button').map(b => b.id).join() === 'choose-check,choose-draft,clear-fields'
+    all('.pair textarea').length === 2 && all('#choose-bar button').map(b => b.id).join() === 'choose-check,choose-draft' && $('camp-head').contains($('clear-fields'))
     && $('choose-check').textContent === '가이드 지켰는지 점검하기' && $('choose-draft').textContent === '초안 만들기'
     && $('main').lastElementChild === $('choose-bar') && getComputedStyle($('choose-bar')).position === 'sticky' && !$('check')
     && all('.work input[type="number"], .work select').map(i => i.id).join() === 'post-photos');

@@ -1706,9 +1706,10 @@ class WebShell(unittest.TestCase):
         self.assertIn(".bar { position: sticky; bottom: 0;", read("style.css"))              # 할 일 단추는 화면 아래 막대에 붙어 있어요 (웹과 확장 모두, 2026-12-07)
         self.assertIn("main > .bar { grid-column: 1 / -1; }", read("style.css"))
         self.assertIn("const backButton = () => button('입력으로 돌아가기', 'link back-input', () => { S.error = null; show('input', 'guide'); }, { id: 'back-input' });", app)
-        self.assertIn("ext: getExtension(), shelf: shelfBox() }), chooseBar(WEBUI.clearButton())];", app)
+        self.assertIn("ext: getExtension(), shelf: shelfBox() }), chooseBar()];", app)      # "칸 비우기"는 편집 머리에 있어요 (리릭님 화면)
         self.assertIn("  return VAULT ? [shelfBox(), h('div', { class: 'page', id: 'page' }, page), chooseBar()] : [page, chooseBar()];", app)          # 확장 패널도 같은 막대예요
-        self.assertIn("      campHead(),\n      p.draftBox,", web.replace("\r\n", "\n"))     # "만든 초안 보기"는 칸 위에 (2026-12-06), 쌓인 말투 카드는 점검하기 아래
+        self.assertIn("      editorHead(),", web)                                           # 편집 머리 (리릭님 화면)
+        self.assertIn("      p.draftBox,\n      flow(p),", web.replace("\r\n", "\n"))     # "만든 초안 보기"는 칸 위에 (2026-12-06), 쌓인 말투 카드는 점검하기 아래
         self.assertNotIn("p.memo", web)                                                # 경험 메모는 초안 아래에서만 받아요 (2026-12-06)
 
     def test_one_dialog_helper(self):
@@ -1751,7 +1752,7 @@ class WebShell(unittest.TestCase):
 
     def test_photo_count_is_typed_by_the_blogger_and_empty_means_unknown(self):
         code = read("web.js")
-        field = code[code.index("function photoField("):code.index("// 오른쪽: 점검 카드")]
+        field = code[code.index("function photoField("):code.index("  function work(")]
         self.assertIn("S.extra.photo = Number.isFinite(n) && n >= 0 ? n : null;", field)      # 비우면 모르는 것 (0으로 보내지 않아요)
         self.assertIn("input.disabled = counted;", field)                                    # 서식째 붙여 넣어 이미 셌으면 그 수를 보여 줘요
         app = read("app.js")
