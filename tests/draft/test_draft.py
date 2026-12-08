@@ -1069,47 +1069,34 @@ class DraftTags(unittest.TestCase):
         self.assertNotIn("#내돈내산", tags)                          # 대가를 숨기는 말이 든 문장은 tidy가 버려요
         self.assertNotIn("#연남동카페추천", tags)                     # AI가 쓴 태그만 있는 줄은 버려요 (태그 줄은 코드가)
 
-    def test_habit_count_from_guide_and_memo_words_only(self):
-        card = {**CARD, "tags": {"made_from": 3, "count": 5, "long": 1, "end": 1}}
-        tags = self.tags_of(self.made(card))
-        self.assertEqual(len(tags), 5)
-        self.assertIn("#연남동디저트카페", tags)                       # 긴 태그 습관: 가이드 키워드를 이어 붙여요
-        guide_memo = "".join(["연남동디저트카페솔빛베이커리솔빛체험단", self.MEMO.replace(" ", "")])
-        self.assertTrue(all(draft.tag_core(t) in guide_memo for t in tags), tags)      # 가이드·메모에 있는 말뿐이에요
-        self.assertFalse(any(draft.near_same(a, b) for i, a in enumerate(tags[2:]) for b in tags[i + 3:]), tags)
+    def test_only_required_tags_no_made_tags(self):
+        """2026-12-08 카티 결정 (지어낸 가이드·메모): 가이드 필수 태그만 글자 그대로 넣어요.
+        가이드 키워드·표기나 메모 낱말로 태그를 만들지 않고, 말투 카드의 태그 습관 수가 커도 더하지 않아요."""
+        memo = "교재와 더불어 원어민 음원도 함께 제공되는 점이 좋았다. 창가 자리가 넓었어요. 소금빵은 바삭했어요."
+        for long in (0, 1):
+            card = {**CARD, "tags": {"made_from": 3, "count": 10, "long": long, "end": 1}}
+            made = draft.fill_fixed(draft.tidy({"title": "솔빛 베이커리 후기", "blocks": self.BODY}, self.DOC, card, memo), self.DOC, card, memo)
+            self.assertEqual(self.tags_of(made), ["#솔빛베이커리", "#솔빛체험단"], long)
+        no_tag_item = {**self.DOC, "conditions": [c for c in self.DOC["conditions"] if c["type"] != "hashtag"]}
+        card = {**CARD, "tags": {"made_from": 3, "count": 10, "long": 1, "end": 1}}
+        made = draft.fill_fixed(draft.tidy({"title": "후기", "blocks": self.BODY}, no_tag_item, card, memo), no_tag_item, card, memo)
+        self.assertEqual(self.tags_of(made), [])                    # 가이드에 태그 항목이 없으면 태그 줄도 없어요
 
     def test_tag_line_breaks_no_other_item(self):
-        """태그 줄을 넣어도 다른 항목(표기, 금지어 등)이 나빠지지 않아요. 긴 태그·짧은 태그 습관 둘 다, 예시 가이드 둘에서."""
+        """가이드 태그 줄을 넣어도 다른 항목(표기, 금지어 등)이 나빠지지 않아요. 예시 가이드 둘에서."""
         from packages.checker import engine
         rank = {"kept": 0, "hold": 1, "missing": 2}
         for name in ("conditions.example-2.json", "conditions.example-3.json"):
             doc = json.loads((ROOT / "packages/contracts" / name).read_text(encoding="utf-8"))
             doc["conditions"].append(cond("x9", "exact_phrase", allowed="솔빛 베이커리", forbidden=["솔빛베이커리"]))
-            for long in (0, 1):
-                card = {**CARD, "tags": {"made_from": 3, "count": 10, "long": long, "end": 1}}
-                made = draft.fill_fixed(draft.tidy({"title": "솔빛 베이커리 후기", "blocks": self.BODY}, doc, card, self.MEMO), doc, card, self.MEMO)
-                tag_block = [b for b in made["blocks"] if b["kind"] == "text" and draft.TAG_ONLY.fullmatch(b["text"].strip())]
-                without = {**made, "blocks": [b for b in made["blocks"] if b not in tag_block]}
-                after = {r["condition_id"]: r["status"] for r in engine.check(doc, draft.to_request(made, conditions=doc))["results"]}
-                before = {r["condition_id"]: r["status"] for r in engine.check(doc, draft.to_request(without, conditions=doc))["results"]}
-                worse = [k for k in after if rank[after[k]] > rank[before[k]]]
-                self.assertEqual(worse, [], (name, long, [b["text"] for b in tag_block]))
-                self.assertNotIn("#솔빛베이커리", draft.TAG.findall(draft.text_of(made)))     # 쓰면 안 되는 표기는 태그로도 안 써요
-
-    def test_memo_evaluation_words_are_not_tags(self):
-        self.assertEqual(draft.tag_candidates({"conditions": []}, "라떼 고소했음, 직원 친절, 주차는 불편, 창가 자리 넓었음", False),
-                         ["#라떼", "#직원", "#주차", "#창가", "#자리"])
-
-    def test_memo_tags_are_meaningful_nouns_only(self):
-        """2026-12-08 카티 결정 (지어낸 메모): 부사, 조사가 붙은 말, 동사·형용사 조각은 태그로 쓰지 않아요."""
-        memo = "교재와 더불어 원어민 음원도 함께 제공되는 점이 좋았다. 지하철이나 버스에서 유용하게 들었음"
-        self.assertEqual(draft.tag_candidates({"conditions": []}, memo, False), ["#교재", "#원어민", "#음원", "#지하철", "#버스"])
-        # 거르고 남는 말이 없으면 메모에서 태그를 더하지 않아요 (태그 습관 수가 남아도 가이드 태그만)
-        self.assertEqual(draft.tag_candidates({"conditions": []}, "더불어 함께 유용하게 제공되는 점이 좋았다", False), [])
-        card = {**CARD, "tags": {"made_from": 3, "count": 8, "long": 0, "end": 1}}
-        doc = {**self.DOC, "conditions": [c for c in self.DOC["conditions"] if c["type"] == "hashtag"]}
-        made = draft.fill_fixed(draft.tidy({"title": "후기", "blocks": self.BODY}, doc, card), doc, card, "더불어 함께 유용하게 제공되는 점이 좋았다")
-        self.assertEqual(self.tags_of(made), ["#솔빛베이커리", "#솔빛체험단"])
+            made = draft.fill_fixed(draft.tidy({"title": "솔빛 베이커리 후기", "blocks": self.BODY}, doc, CARD, self.MEMO), doc, CARD, self.MEMO)
+            tag_block = [b for b in made["blocks"] if b["kind"] == "text" and draft.TAG_ONLY.fullmatch(b["text"].strip())]
+            without = {**made, "blocks": [b for b in made["blocks"] if b not in tag_block]}
+            after = {r["condition_id"]: r["status"] for r in engine.check(doc, draft.to_request(made, conditions=doc))["results"]}
+            before = {r["condition_id"]: r["status"] for r in engine.check(doc, draft.to_request(without, conditions=doc))["results"]}
+            worse = [k for k in after if rank[after[k]] > rank[before[k]]]
+            self.assertEqual(worse, [], (name, [b["text"] for b in tag_block]))
+            self.assertNotIn("#솔빛베이커리", draft.TAG.findall(draft.text_of(made)))     # 쓰면 안 되는 표기는 태그로도 안 써요
 
     def test_no_habit_means_only_guide_tags(self):
         self.assertEqual(self.tags_of(self.made(CARD)), ["#솔빛베이커리", "#솔빛체험단"])
