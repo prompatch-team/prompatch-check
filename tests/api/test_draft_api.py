@@ -87,7 +87,8 @@ class DraftApi(ServerCase):
         progress = got["progress"]
         self.assertEqual((progress["examples"], progress["photos"]), (got["examples"], 10))         # 사진은 가이드 10장까지 자리를 채워요
         self.assertLessEqual(progress["kept"], progress["items"])        # 글자 수를 코드가 채워서 모두 반영일 수 있어요 (2026-12-02 밤)
-        self.assertEqual(progress["chars_short"], 0)                    # 글자 수는 코드가 채워요
+        # 글자 수는 코드가 예시 문단 틀을 다 쓸 때까지 채워요. 그래도 모자라면 남아요 (2026-12-08: 만든 태그로 채우지 않아요)
+        self.assertTrue(progress["chars_short"] == 0 or pads == len(ai_draft.PAD_SETS["해요"]), (progress["chars_short"], pads))
         self.assertEqual(got["left"][0]["rule_id"], "p9")                # 남은 예시 문장이 맨 앞의 고칠 것이에요
         self.assertNotIn("예시 문장이 남아 있음", [f["label"] for f in got["fix"]])      # AI가 고칠 수 없어서 더 다듬기에는 넣지 않아요
         # 점검기로 본 결과도 같이 와요: 잘 지킨 것이 아닌 항목만. 더 다듬기에 넣는 것은 모두 여기에도 있어요

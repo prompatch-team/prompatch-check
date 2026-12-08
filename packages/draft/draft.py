@@ -108,7 +108,7 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
 - 제목은 아래 [제목]을 따라.
 - 글 첫머리 차례: 협찬 문구(코드가 넣어) → 말투 카드의 인사 → 인사 바로 다음 문단에 이 글의 결론이나 가장 좋았던 점을 한두 문장으로 (예시 문장이야).
   인사가 없으면 결론 문단으로 시작해. 가이드가 첫 문단에 쓸 것이나 글 차례를 정했으면 가이드대로 써.
-- 꼭 넣을 문구는 글자 그대로 한 줄로 써. 쓰면 안 되는 말은 쓰지 마. 이름 표기는 정확히 지켜. #태그는 쓰지 마: 코드가 가이드 태그와 태그 습관대로 글 끝에 넣어.
+- 꼭 넣을 문구는 글자 그대로 한 줄로 써. 쓰면 안 되는 말은 쓰지 마. 이름 표기는 정확히 지켜. #태그는 쓰지 마: 코드가 가이드 태그를 글 끝에 넣어.
 - 협찬 문구는 쓰지 마. 코드가 첫 부분에 넣어 (가이드가 맨 아래라고 했으면 맨 아래에도).
 
 [말투]
@@ -901,7 +901,7 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
     for p in of("hashtag"):
         want = [t for t in p.get("tags") or [] if isinstance(t, str) and t.startswith("#") and not blank_word(t)]      # 빈자리 태그는 넣지 않아요 (#142)
         tags += [t for t in want if t not in have_tags] if p.get("pick") != "any" else ([] if set(have_tags) & set(want) else want[:1])
-    tags = tag_line(tags, have_tags, conditions, card, memo)
+    tags = [t for t in dict.fromkeys(tags) if not denial_tag(t)]     # 가이드 필수 태그만 넣어요. 태그를 만들어 더하지 않아요 (2026-12-08)
     if tags:
         blocks.insert(tail(), text_block(" ".join(dict.fromkeys(tags)), "guide"))
     names = title_names(conditions)                   # 가이드가 제목에 그대로 넣으라고 한 말: 코드가 쪼개거나 바꾸지 않아요 (2026-12-02 밤)
@@ -1163,10 +1163,9 @@ def too_many(draft: dict, conditions: dict) -> list[dict]:
     return out
 
 
-# ── 태그 (2026-12-02 밤 카티 결정) ──
-# 가이드 필수 태그는 글자 그대로, 더 얹는 태그는 가이드·메모의 말에서만 (바깥 데이터 없음), 말투 카드의 태그 습관 수만큼.
-# 대가를 숨기는 태그(#내돈내산 등)와 같은 낱말을 조금씩 바꾼 태그는 넣지 않아요. 태그 줄은 10개까지 (우리 기준)
-TAG_MAX = 10
+# ── 태그 (2026-12-08 카티 결정) ──
+# 가이드 필수 태그만 글자 그대로 넣어요. 가이드 키워드나 메모로 태그를 만들어 더하지 않고, 말투 카드의 태그 습관 수도 쓰지 않아요
+# (메모 낱말로 만든 태그가 뜻 없는 말로 나왔어요). 대가를 숨기는 태그(#내돈내산 등)는 가이드가 정해도 넣지 않아요
 TAG_ONLY = re.compile(r"(?:#[0-9A-Za-z가-힣_]+\s*)+")
 NEAR_SAME = 0.75                                     # 두 태그 글자가 이만큼 겹치면 같은 낱말을 바꾼 것으로 봐요 (우리 기준)
 
@@ -1184,58 +1183,6 @@ def near_same(a: str, b: str) -> bool:
     """같은 낱말을 조금씩 바꾼 태그인지 (#연남동카페 · #연남동카페추천 · #연남카페)."""
     a, b = tag_core(a), tag_core(b)
     return bool(a and b) and (a in b or b in a or difflib.SequenceMatcher(None, a, b).ratio() >= NEAR_SAME)
-
-
-# 메모에서 태그를 고를 때 (2026-12-08 카티 결정): 뜻 있는 이름말(제품, 장소, 특징)만 써요. 부사, 조사가 붙은 말, 동사·형용사 조각은 쓰지 않아요
-# ("#더불어 #함께 #제공되 #유용하게 #지하철이나"가 나온 일). 거르고 남는 말이 없으면 메모에서 태그를 더하지 않아요
-TAG_JOSA = re.compile(r"(이나|이랑|이며|처럼|보다|으로|에서|에게|까지|부터|은|는|이|가|을|를|의|에|도|와|과|로|랑)$")
-NOT_NOUN = {"더불어", "함께", "같이", "정말", "진짜", "너무", "아주", "매우", "조금", "많이", "특히", "그리고", "또한", "그래서", "하지만", "그러나",
-            "그런데", "다시", "바로", "항상", "자주", "가끔", "처음", "이미", "아직", "계속", "직접", "가장", "제일", "모두", "전부", "이렇게",
-            "그렇게", "요즘", "이번", "다음", "우선", "먼저", "나중", "역시", "훨씬", "은근", "생각보다", "그냥", "살짝", "약간", "오늘", "어제",
-            "내일", "덕분", "정도", "때문", "자꾸", "벌써", "여러", "다른", "모든", "어떤", "이런", "그런"}
-VERB_PIECE = re.compile(r"(?:하|되|했|됐|있|없|같)$|(?:하|되|했|됐|있|없|같|스럽|롭|답|싶)(?:[게고는다며면서지니던든요죠네기음]|어|아|여|도록|어서|아서|어요|아요)$"
-                        r"|[롭럽답좋크쉽길짧높낮작많깊]게$|히$")
-SMALL_NOUN = re.compile(r"^[점것수때곳등중데][은는이가을를도에의]$")      # "점이", "것도"처럼 홀로 뜻이 없는 말 + 조사
-
-
-def noun_like(tok: str, word: str) -> bool:
-    """메모 낱말이 태그로 쓸 이름말 같은지. tok는 메모에 쓰인 그대로, word는 뒤의 조사를 뗀 말이에요.
-    ponytail: 형태소 분석 없이 끝 모양으로만 봐요. "보이는"처럼 하·되가 아닌 동사 조각("보이")은 못 거를 수 있어요"""
-    return not (tok in NOT_NOUN or word in NOT_NOUN or VERB_PIECE.search(tok) or VERB_PIECE.search(word) or SMALL_NOUN.match(tok))
-
-
-def tag_candidates(conditions: dict, memo: str | None, long: bool) -> list[str]:
-    """더 얹을 태그 후보: 가이드 말(키워드, 정한 표기) 먼저, 그다음 메모의 이름말. 긴 태그 습관이면 키워드를 이어 붙이고, 아니면 낱말로."""
-    conds = conditions.get("conditions") or []
-    guide = [w for c in conds if c.get("type") in ("keyword_count", "title_keyword") for w in (c.get("params") or {}).get("keywords") or []
-             if isinstance(w, str) and w.strip() and not blank_word(w)]
-    guide += [a for c in conds if c.get("type") == "exact_phrase" for a in [(c.get("params") or {}).get("allowed")]
-              if isinstance(a, str) and a.strip() and not blank_word(a)]
-    words = [w.replace(" ", "") for w in guide] if long else [p for w in guide for p in w.split() if len(p) >= 2]
-    for tok in re.findall(r"[0-9A-Za-z가-힣]+", memo or ""):
-        w = TAG_JOSA.sub("", tok) if len(tok) > 2 else tok
-        if 2 <= len(w) <= 8 and noun_like(tok, w) and not (any(c in tok for c in CLAIMS) or EXPERIENCE.search(tok) or ADVICE.search(tok)
-                                                         or NUMBER.search(w) or SENTENCE_END.search(w)):
-            words.append(w)
-    return list(dict.fromkeys("#" + re.sub(r"[^0-9A-Za-z가-힣_]", "", w) for w in words))
-
-
-def tag_line(required: list[str], have: list[str], conditions: dict, card: dict | None, memo: str | None) -> list[str]:
-    """글 끝 태그 줄에 넣을 태그: 가이드 필수 태그(글자 그대로, 대가를 숨기는 태그는 빼요) + 태그 습관 수까지 가이드·메모 말."""
-    habit = (card or {}).get("tags") or {}
-    conds = conditions.get("conditions") or []
-    bad = [tag_core(w) for c in conds for w in ((c.get("params") or {}).get("forbidden") or []) + ((c.get("params") or {}).get("terms") or [])
-           if c.get("type") in ("exact_phrase", "banned_terms") and isinstance(w, str) and tag_core(w)]
-    out = [t for t in dict.fromkeys(required) if not denial_tag(t)]
-    chosen = list(dict.fromkeys(have + out))
-    target = min(TAG_MAX, int(habit.get("count") or 0))
-    for t in tag_candidates(conditions, memo, (habit.get("long") or 0) >= 0.5):
-        if len(chosen) >= target:
-            break
-        if len(t) > 2 and not denial_tag(t) and not any(near_same(t, x) for x in chosen) and not any(w in tag_core(t) for w in bad):
-            chosen.append(t)
-            out.append(t)
-    return out
 
 
 def tag_notes(draft: dict, conditions: dict | None) -> list[dict]:
