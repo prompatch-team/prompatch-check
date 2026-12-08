@@ -683,6 +683,38 @@ class Browser(unittest.TestCase):
         self.assertGreaterEqual(int(report.group(2)), 30)
 
 
+class CheckGroups(unittest.TestCase):
+    """점검 결과 네 묶음 (2026-12-08 카티 결정): 서버 값은 그대로 두고 화면(results.js의 checkGroup)에서 나눠요. 지어낸 조건이에요."""
+
+    def test_four_groups_from_the_values_we_get_now(self):
+        code = read("results.js")
+        part = lambda start, end: code[code.index(start):code.index(end, code.index(start)) + len(end)]
+        conds = [{"id": "c1", "type": "judgment", "label": "음식 사진", "params": {"about": "photo"}},
+                 {"id": "c2", "type": "judgment", "label": "분위기", "params": {}},
+                 {"id": "c3", "type": "judgment", "label": "분위기", "params": {"about": "photo"}}]
+        cases = [
+            ({"status": "missing", "condition_id": "c2"}, "fix"),
+            ({"status": "hold", "condition_id": "c1"}, "photo"),                       # 사진 조건은 번호로 찾아요
+            ({"status": "hold", "condition_id": "c2"}, "look"),
+            ({"status": "hold", "label": "음식 사진", "note": "직접 봐 주세요"}, "photo"),   # 초안 점검: 번호가 없으면 이름이 하나 맞을 때만
+            ({"status": "hold", "label": "분위기", "note": "직접 봐 주세요"}, "look"),       # 이름이 둘 맞으면 직접 확인할 것
+            ({"status": "hold", "rule_id": "p3", "note": "반복돼요"}, "polish"),           # 숫자를 우리가 정한 원칙 점검
+            ({"status": "hold", "rule_id": "p11", "note": "직접 샀다는 말이 있어요"}, "look"),   # 공정위가 걸린 것은 다듬기가 아니에요
+            ({"status": "hold", "rule_id": "p1", "note": "앞에 있는지 못 봤어요"}, "look"),
+            ({"status": "hold", "label": "제목 길이", "note": "이 숫자는 우리 기준이에요"}, "polish"),   # 가이드 조건이 아닌 우리 기준 알림
+            ({"status": "hold", "label": "대가를 숨기는 가이드 태그", "note": "대가를 숨기는 말이라 넣지 않았어요. 우리 기준"}, "look"),
+            ({"status": "kept", "condition_id": "c1"}, None),
+        ]
+        expr = (part("const BASIS_TAGS = {", "};") + "\n" + part("function checkGroup(", "\n}") + "\n"
+                + f"{json.dumps([r for r, _ in cases], ensure_ascii=False)}.map(r => checkGroup(r, {json.dumps(conds, ensure_ascii=False)}))")
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node 없음")
+        done = subprocess.run([node, "-e", f"process.stdout.write(JSON.stringify(eval({json.dumps(expr)})))"], capture_output=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        self.assertEqual(json.loads(done.stdout.decode("utf-8")), [g for _, g in cases])
+
+
 class PhotoCheck(unittest.TestCase):
     """사진 확인 (2026-12-01): 크롬 확장에서만, "AI로 확인하기"를 켰을 때만 돌아요. 웹과 꺼 둔 사람은 지금과 같아요.
     찍는 흐름 전체는 tests/extension/test_extension.py의 브라우저 시험이 봐요. 여기서는 화면 코드의 약속만 봐요."""
@@ -1821,35 +1853,3 @@ class AdviceScreen(unittest.TestCase):
         draft = read("draft.js")
         self.assertIn("id: 'draft-advice'", draft)
         self.assertIn("else tools.copy(t.suggest.text, btn, '복사했어요');", draft)
-
-
-class CheckGroups(unittest.TestCase):
-    """점검 결과 네 묶음 (2026-12-08 카티 결정): 서버 값은 그대로 두고 화면(results.js의 checkGroup)에서 나눠요. 지어낸 조건이에요."""
-
-    def test_four_groups_from_the_values_we_get_now(self):
-        code = read("results.js")
-        part = lambda start, end: code[code.index(start):code.index(end, code.index(start)) + len(end)]
-        conds = [{"id": "c1", "type": "judgment", "label": "음식 사진", "params": {"about": "photo"}},
-                 {"id": "c2", "type": "judgment", "label": "분위기", "params": {}},
-                 {"id": "c3", "type": "judgment", "label": "분위기", "params": {"about": "photo"}}]
-        cases = [
-            ({"status": "missing", "condition_id": "c2"}, "fix"),
-            ({"status": "hold", "condition_id": "c1"}, "photo"),                       # 사진 조건은 번호로 찾아요
-            ({"status": "hold", "condition_id": "c2"}, "look"),
-            ({"status": "hold", "label": "음식 사진", "note": "직접 봐 주세요"}, "photo"),   # 초안 점검: 번호가 없으면 이름이 하나 맞을 때만
-            ({"status": "hold", "label": "분위기", "note": "직접 봐 주세요"}, "look"),       # 이름이 둘 맞으면 직접 확인할 것
-            ({"status": "hold", "rule_id": "p3", "note": "반복돼요"}, "polish"),           # 숫자를 우리가 정한 원칙 점검
-            ({"status": "hold", "rule_id": "p11", "note": "직접 샀다는 말이 있어요"}, "look"),   # 공정위가 걸린 것은 다듬기가 아니에요
-            ({"status": "hold", "rule_id": "p1", "note": "앞에 있는지 못 봤어요"}, "look"),
-            ({"status": "hold", "label": "제목 길이", "note": "이 숫자는 우리 기준이에요"}, "polish"),   # 가이드 조건이 아닌 우리 기준 알림
-            ({"status": "hold", "label": "대가를 숨기는 가이드 태그", "note": "대가를 숨기는 말이라 넣지 않았어요. 우리 기준"}, "look"),
-            ({"status": "kept", "condition_id": "c1"}, None),
-        ]
-        expr = (part("const BASIS_TAGS = {", "};") + "\n" + part("function checkGroup(", "\n}") + "\n"
-                + f"{json.dumps([r for r, _ in cases], ensure_ascii=False)}.map(r => checkGroup(r, {json.dumps(conds, ensure_ascii=False)}))")
-        node = shutil.which("node")
-        if not node:
-            self.skipTest("node 없음")
-        done = subprocess.run([node, "-e", f"process.stdout.write(JSON.stringify(eval({json.dumps(expr)})))"], capture_output=True, timeout=60)
-        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
-        self.assertEqual(json.loads(done.stdout.decode("utf-8")), [g for _, g in cases])
