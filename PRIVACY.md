@@ -56,3 +56,4 @@
 - Anthropic은 받은 내용을 정해진 기간이 지나면 자동으로 삭제합니다. 보관 기간은 Anthropic 개인정보 정책을 따릅니다. (https://privacy.claude.com/en/articles/7996866)
 
 ## 문의와 삭제 요청 방법
+아직 정하지 않았습니다. 정해지면 이곳에 적겠습니다.
