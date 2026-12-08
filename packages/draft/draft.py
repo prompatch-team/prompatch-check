@@ -1317,8 +1317,19 @@ def memo_copied(draft: dict, memo: str | None = None) -> list[dict]:
     메모 조각(쉼표·줄바꿈으로 나눈 것)과 띄어쓰기·문장 부호를 빼고 똑같은 메모 문장이에요."""
     squash = lambda s: re.sub(r"[\s.,!?~·]+", "", s or "")
     chunks = {squash(c) for c in re.split(r"[,\n·/]+", memo or "") if squash(c)}
-    n = sum(1 for b in draft.get("blocks") or [] for p in b.get("parts") or [] if "memo" in (p.get("from") or []) and squash(unmark(p["text"])) in chunks)
-    return [{"label": "메모를 그대로 옮긴 줄", "note": f"메모를 그대로 옮긴 줄이 {n}곳 있어요. 문장으로 다듬어 주세요"}] if n else []
+    # 몇째 문단인지와 그 줄 앞부분을 같이 알려요 (2026-12-08 카티 결정). 문단은 초안의 글 문단을 위에서부터 세요 (사진 자리는 빼요)
+    texts = [b for b in draft.get("blocks") or [] if b.get("kind") == "text"]
+    found = [(i, unmark(p["text"]).strip()) for i, b in enumerate(texts, 1) for p in b.get("parts") or []
+             if "memo" in (p.get("from") or []) and squash(unmark(p["text"])) in chunks]
+    if not found:
+        return []
+    i, line = found[0]
+    head = line if len(line) <= MEMO_HEAD else line[:MEMO_HEAD] + "…"
+    more = f" 외 {len(found) - 1}곳도" if len(found) > 1 else ""
+    return [{"label": "메모를 그대로 옮긴 줄", "note": f'{i}번째 문단의 "{head}" 줄{more} 메모 그대로예요. 문장으로 다듬어 주세요'}]
+
+
+MEMO_HEAD = 12          # 알림에 보여 줄 줄 앞부분 글자 수 (우리 기준)
 
 
 # 예시 문장에 지시문이 샌 말 (2026-12-02 밤: "입구 쪽 소제목이 따로 필요 없을 만큼…"). 찾으면 "더 다듬기"에 넣어요

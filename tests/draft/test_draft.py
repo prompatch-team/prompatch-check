@@ -327,7 +327,12 @@ class Tidy(unittest.TestCase):
         """메모를 문장으로 다듬지 않고 그대로 옮긴 줄("라떼 고소했음")은 "더 다듬기" 목록에 넣어요. 세기는 [예시] 앞에서도 문장을 나눠요."""
         made = draft.tidy({"title": "", "blocks": [block("text", part("라떼 고소했음", "memo"), part("직원분이 친절했어요.", "memo"),
                                                        part("조명이 은은했어요.", "example"))]}, DOC, CARD, "라떼 고소했음, 직원 친절")
-        self.assertEqual(draft.memo_copied(made, "라떼 고소했음, 직원 친절"), [{"label": "메모를 그대로 옮긴 줄", "note": "메모를 그대로 옮긴 줄이 1곳 있어요. 문장으로 다듬어 주세요"}])
+        # 몇째 문단인지와 그 줄 앞부분을 알려요 (2026-12-08 카티 결정)
+        self.assertEqual(draft.memo_copied(made, "라떼 고소했음, 직원 친절"), [{"label": "메모를 그대로 옮긴 줄", "note": '1번째 문단의 "라떼 고소했음" 줄 메모 그대로예요. 문장으로 다듬어 주세요'}])
+        two = {"title": "", "blocks": [block("photo", part("가게 앞", "example")), block("text", part("안녕하세요.", "card")),
+                                       block("text", part("창가 자리가 넓고 조용했음", "memo"), part("직원 친절", "memo"))]}
+        self.assertEqual(draft.memo_copied(two, "창가 자리가 넓고 조용했음, 직원 친절")[0]["note"],
+                         '2번째 문단의 "창가 자리가 넓고 조용…" 줄 외 1곳도 메모 그대로예요. 문장으로 다듬어 주세요')   # 사진 자리는 문단으로 세지 않아요
         self.assertEqual(draft.memo_copied(made), [])                              # 메모가 없으면 볼 것도 없어요
         from packages.draft import draft_eval
         self.assertEqual(draft_eval.invented("라떼 고소했음 [예시] 조명이 은은해서 차분했어요.", ["분위기·인테리어 묘사"], "라떼 고소했음"), [])

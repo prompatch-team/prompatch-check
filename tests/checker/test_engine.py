@@ -706,7 +706,7 @@ class Principles(unittest.TestCase):
         self.assertEqual(twice["status"], "hold")
         self.assertIn("이어진 두 문장", twice["note"])
         self.assertEqual(rule(run(kw5, req("녹차 좋아요. 맛있어요. 녹차 또.")), "p3")["status"], "kept")
-        self.assertEqual(rule(run([], req("녹차 좋아요.")), "p3")["status"], "hold")
+        self.assertNotIn("p3", [p["rule_id"] for p in run([], req("녹차 좋아요."))["principles"]])     # 가이드에 키워드 횟수가 없으면 해당 없어서 빼요 (2026-12-08)
         # 해시태그 안의 키워드는 반복으로 치지 않아요
         tagged = rule(run(kw5, req("녹차가 맛있어요.\n\n#녹차 #차", hashtags=["#녹차", "#차"])), "p3")
         self.assertEqual((tagged["status"], tagged["draft_spans"]), ("kept", []))
@@ -742,13 +742,13 @@ class Principles(unittest.TestCase):
         cream = cond("title_keyword", {"keywords": ["수분크림"], "pick": "any"})
         name = cond("exact_phrase", {"allowed": "이슬결 수분크림", "forbidden": ["이슬결 보습크림"], "scope": "title_and_body"}, cid="c3")
         shared = "수분크림 후기, 이슬결 수분크림 써 봤어요"
-        self.assertNotIn("제목에", rule(run([cream, name], req(body, title=shared)), "p3")["note"])
+        self.assertNotIn("p3", [p["rule_id"] for p in run([cream, name], req(body, title=shared))["principles"]])   # 반복으로 세지 않으니 볼 것이 없어요
         self.assertIn('제목에 "수분크림"이 2번 나와요', rule(run(cream, req(body, title=shared)), "p3")["note"])      # 표기를 정하지 않았으면 전처럼 세요
         # 가이드의 제목 키워드도 봐요. 본문 키워드 횟수가 가이드에 없어도 제목은 볼 수 있어요
         only_title = rule(run(in_title, req(body, title="부산대 카페 추천, 부산대 카페 달빛정원")), "p3")
         self.assertEqual((only_title["status"], len(only_title["draft_spans"])), ("hold", 2))
         self.assertIn('"부산대 카페"가 2번', only_title["note"])
-        self.assertIn("키워드 횟수가 없어서", rule(run(in_title, req(body, title="부산대 카페 달빛정원")), "p3")["note"])
+        self.assertNotIn("p3", [p["rule_id"] for p in run(in_title, req(body, title="부산대 카페 달빛정원"))["principles"]])   # 반복도 횟수도 없으면 빠져요 (2026-12-08)
         # 긴 키워드 안에 든 짧은 키워드는 따로 세지 않아요
         short = cond("keyword_count", {"keywords": ["카페"], "min": 1, "pick": "any", "scope": "body"}, cid="c3")
         self.assertEqual(rule(run([in_title, short], req("카페에 다녀왔어요.", title="부산대 카페 달빛정원 카페 후기")), "p3")["status"], "kept")
@@ -858,9 +858,9 @@ class Principles(unittest.TestCase):
         def ids(campaign_type):
             doc = {"version": "0.4", "campaign_type": campaign_type, "conditions": []}
             return [p["rule_id"] for p in engine.check(doc, req("글"))["principles"]]
-        self.assertEqual(ids("기자단"), ["p1", "p2", "p3", "p4", "p5", "p6"])
-        self.assertEqual(ids("체험"), ["p1", "p2", "p3", "p4", "p5"])
-        self.assertEqual(ids(None), ["p1", "p2", "p3", "p4", "p5"])
+        self.assertEqual(ids("기자단"), ["p1", "p2", "p4", "p5", "p6"])        # p3은 가이드에 키워드 횟수가 없어서 빠져요 (2026-12-08)
+        self.assertEqual(ids("체험"), ["p1", "p2", "p4", "p5"])
+        self.assertEqual(ids(None), ["p1", "p2", "p4", "p5"])
         doc = {"version": "0.4", "campaign_type": "기자단", "conditions": []}
         self.assertEqual(rule(engine.check(doc, req("글")), "p6")["status"], "hold")
 
@@ -1332,9 +1332,9 @@ class NewCountingRules(unittest.TestCase):
         filled = dict(free, keywords=["말차라떼"])
         self.assertEqual(one("keyword_count", filled, req("말차라떼 말차라떼"))["status"], "missing")
         self.assertEqual(one("keyword_count", filled, req("말차라떼 말차라떼 말차라떼"))["status"], "kept")
-        # 비어 있는 자율 키워드는 p3(과다 반복)에서도 건너뛰어요
+        # 비어 있는 자율 키워드는 p3(과다 반복)에서도 건너뛰어요. 볼 키워드가 없으니 p3이 빠져요 (2026-12-08)
         out = run(cond("keyword_count", free), req("성수 디저트"))
-        self.assertEqual(rule(out, "p3")["status"], "hold")
+        self.assertNotIn("p3", [p["rule_id"] for p in out["principles"]])
 
     def test_title_with_three_keywords_needs_all_and_four_shows_both_readings(self):
         three = {"keywords": ["가나", "다라", "마바"], "pick": "each"}
@@ -2211,3 +2211,22 @@ class TitlePick(unittest.TestCase):
             self.assertEqual("title_pick" in kinds, n != "-2", n)          # -2는 제품명 표기를 제목에 정해서 숨겨요
         said = dict(cond("title_keyword", {"keywords": ["녹차"]}), label="제목에 키워드", guide_quote={"text": "녹차를 제목 및 #태그에 넣어주세요", "start": 0, "end": 18})
         self.assertIsNotNone(self.pick([said]))
+
+
+class NotesSayWhatToCheck(unittest.TestCase):
+    """2026-12-08 카티 결정: 해당 없는 항목은 빼고, 흐린 안내는 무엇을 볼지 한 줄로 (지어낸 조건)."""
+
+    def test_unverified_notice_says_what_to_check(self):
+        def notice(label, quote=None):
+            c = cond("judgment", {"unverified": True}, countable=False)
+            c["label"] = label
+            c["guide_quote"] = {"text": quote, "start": 0, "end": len(quote)} if quote else None
+            return run([c], req("글"))["results"][0]
+        r = notice("자동으로 확인하기 어려운 부분 (본문 키워드)")
+        self.assertEqual((r["status"], r["label"], r["note"]),                       # 이름은 조건 뽑기가 붙인 그대로예요
+                         ("hold", "자동으로 확인하기 어려운 부분 (본문 키워드)", "가이드의 키워드와 횟수가 본문에 맞는지 직접 봐 주세요"))
+        r = notice("자동으로 확인하기 어려운 부분", "매장 안 좌석 사진을 꼭 넣어 주세요")
+        self.assertEqual((r["label"], r["note"]), ("자동으로 확인하기 어려운 부분", '가이드의 "매장 안 좌석 사진을 꼭 넣…" 줄을 내 글과 직접 맞춰 봐 주세요'))
+        r = notice("자동으로 확인하기 어려운 부분")
+        self.assertEqual(r["note"], "가이드를 다시 보고 빠진 조건이 없는지 직접 봐 주세요")
+        self.assertNotIn("자동으로 확인하기 어려", r["note"])
