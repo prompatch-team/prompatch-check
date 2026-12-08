@@ -1332,6 +1332,24 @@ class EnginesAgree(unittest.TestCase):
         spaced = draft.fill_fixed({"title": "하루십분 영어회화 워크북 후기", "blocks": []}, tb.CONDITIONS, None, None, tb.PRODUCT)
         self.assertEqual(spaced["title"], "하루십분 영어회화 워크북 후기")              # 띄어쓰기만 다르면 있는 것으로 봐요 (점검과 같아요)
 
+    def test_main_keyword_goes_to_the_ai_and_code_adds_it_without_a_repeat(self):
+        """2026-12-08 카티 결정: 메인 키워드를 지시문에 보내 AI가 넣게 하고, 빠뜨렸을 때만 코드가 넣어요. 겹치는 낱말은 한 번만 남겨요."""
+        from tests import textbook_case as tb
+        picked = "직장인 영어 독학, 2주 써 본 후기"                                  # 메인 키워드(제품 이름)가 없는 추천 제목
+        reader = {"who": "출퇴근하는 직장인", "situation": "영어를 혼자 시작하려는", "reasons": [], "title": picked}
+        made, prompt_text = self.make("AI가 쓴 제목", reader)
+        self.assertIn(f"<main_keyword>\n{tb.PRODUCT}\n</main_keyword>", prompt_text)
+        self.assertEqual(draft.unmark(made["title"]), f"{tb.PRODUCT} 직장인 독학, 2주 써 본 후기")     # AI가 빠뜨려서 코드가 넣었고 "영어"는 한 번만
+        self.assertEqual(draft.title_repeats(made), [])
+        natural = f"직장인 {tb.PRODUCT}로 독학, 2주 써 본 후기"
+        made, _ = self.make(natural, reader)
+        self.assertEqual(draft.unmark(made["title"]), natural)                      # AI가 넣었으면 그 제목을 그대로 써요
+        made, _ = self.make("AI가 쓴 제목", {**reader, "title": f"{tb.PRODUCT} 2주 후기"})
+        self.assertEqual(draft.unmark(made["title"]), f"{tb.PRODUCT} 2주 후기")        # 고른 제목에 있으면 고른 제목이에요
+        self.assertEqual(draft.title_repeats({"title": f"{tb.PRODUCT} 영어 후기"}, draft.title_names(tb.CONDITIONS))[0]["label"],
+                         "제목 낱말 반복")                                          # 제품 이름이 겹친 반복도 알려요 (빼지 않아요)
+        self.assertEqual(draft.drop_words("직장인 영어, 2주 후기", tb.PRODUCT), "직장인, 2주 후기")
+
     def test_picked_title_words_reach_the_body_once(self):
         """추천 제목의 낱말이 본문에 없으면 점검의 "제목이 말한 내용"에 걸려요. 지시문과 코드가 같은 낱말(promise_gaps)을 봐요."""
         from tests import textbook_case as tb

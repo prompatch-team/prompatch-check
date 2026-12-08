@@ -313,7 +313,7 @@ def thinking_off(model: str) -> dict:
 
 def as_data(text: str) -> str:
     """자료 속의 태그가 우리 태그를 닫고 나오지 못하게 한 칸 띄워요 (프롬프트 주입 막기)."""
-    return re.sub(r"<(/?)\s*(conditions|product|reader|style_card|memo|previous|fix|post|frame|title_habit|title_words)", r"<\1 \2", text, flags=re.IGNORECASE)
+    return re.sub(r"<(/?)\s*(conditions|product|reader|style_card|memo|previous|fix|post|frame|title_habit|title_words|main_keyword)", r"<\1 \2", text, flags=re.IGNORECASE)
 
 
 # 가이드의 빈자리 (#142, 2026-12-04): "#○○맛집", "○○ 후기"처럼 가이드가 채울 말을 비워 둔 낱말은 AI에 보내지 않고,
@@ -438,6 +438,9 @@ CLICK_RULE = """[제목과 첫머리] <reader>의 title은 블로거가 고른 �
 # 추천 제목이 말한 낱말 (2026-12-08). 점검의 "제목이 말한 내용"이 보는 낱말과 같아요 (promise_gaps)
 TITLE_WORDS_RULE = """[제목의 낱말] <title_words>는 제목에 나온 낱말이야. 본문에 한 번 이상 글자 그대로 써서 제목이 말한 것을 본문이 다루게 해.
 숫자가 든 낱말은 겪은 일이라 예시 문장으로 써 (from은 "example")."""
+# 제목에 꼭 넣을 메인 키워드 (2026-12-08 카티 결정: 코드가 앞에 붙이니 길고 낱말이 겹쳤어요). 묶음은 title_musts와 같아요
+MAIN_KEYWORD_RULE = """[메인 키워드] <main_keyword>의 줄마다 말 하나를 제목에 글자 그대로 한 번 넣어 (한 줄에 " / "로 여럿이면 그 가운데 하나).
+고른 추천 제목을 그대로 쓰라고 했어도 이 말이 빠졌으면 넣어. 제목에 이미 있는 낱말과 겹치면 그 낱말은 한 번만 써서 읽히는 한 문장으로 만들어."""
 # PromReader를 받았을 때만 더하는 규칙 (2026-12-05). 없으면(옛 추천) 요청이 전과 같아요
 PROMREADER_RULE = """[글 꼴] <reader>의 type은 이 독자의 유형이고, layout은 코드가 짠 글 꼴(블록 차례, 글자 수 어림, 사진 수)이야. 블록 차례와 분량을 따라 써.
 <conditions>와 말투 카드가 먼저고, 글자 수·사진 수는 어림이야. shots는 찍을 사진 장면이라 사진 자리에 참고만 해."""
@@ -573,6 +576,9 @@ def build_request(conditions: dict, card: dict | None, fix: list[dict] | None = 
             said = promise_gaps(picked, {"blocks": []}, conditions)
             if said:
                 parts.append(TITLE_WORDS_RULE + f"\n<title_words>\n{as_data(', '.join(said))}\n</title_words>")
+    musts = title_musts(conditions, (), product) if not previous and not title_fixed_by_guide(conditions) else []
+    if musts:
+        parts.append(MAIN_KEYWORD_RULE + f"\n<main_keyword>\n{as_data(chr(10).join(' / '.join(g) for g in musts))}\n</main_keyword>")
     if memo and memo.strip():
         parts.append(f"<memo>\n{as_data(memo.strip())}\n</memo>")
     if fix and previous:
@@ -934,7 +940,8 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
             # 2) 제목에 이미 있는 낱말 옆에 모자란 낱말만 끼우기("이슬결 수분크림" + "수분크림 추천" → "이슬결 수분크림 추천"), 3) 안 되면 첫 키워드를 앞에
             # 가이드가 정한 말(제품명 등)을 쪼개는 후보는 버려요. 같은 낱말이 아예 없는 후보를 먼저, 없으면 정한 말끼리만 낱말을 나눈 후보
             body = unmark(draft["title"])
-            cands = [f"{w} {body}" for w in words] + [merge_keyword(body, w) for w in words]
+            # 4) 앞에 붙이고, 제목에 있던 겹치는 낱말을 빼서 한 번만 남기기 (2026-12-08 카티 결정: "하루십분 영어 회화 워크북 직장인 독학…")
+            cands = [f"{w} {body}" for w in words] + [merge_keyword(body, w) for w in words] + [f"{w} {drop_words(body, w)}" for w in words]
             fits = lambda t, strict: bool(t) and keeps_names(t, body, names) and not title_repeats({"title": t}, () if strict else names)
             joined = next((t for t in cands if fits(t, True)), None) or next((t for t in cands if fits(t, False)), None)
             if joined:
@@ -1071,6 +1078,26 @@ def pad_length(draft: dict, conditions: dict, card: dict | None, at) -> None:
         pair, pool = pool[:2], pool[2:]
         parts = [{"text": EXAMPLE_MARK + card_habit(s, card), "from": ["example"], "example": True} for s in pair]
         draft["blocks"].insert(at(), {"kind": "text", "text": " ".join(p["text"] for p in parts), "fixed": True, "parts": parts})
+
+
+def has_musts(title: str, musts: list[list[str]]) -> bool:
+    """제목에 메인 키워드 묶음(title_musts)이 모두 있는지. 띄어쓰기는 빼고 봐요 (제목 다시 점검과 같아요)."""
+    squeeze = lambda t: re.sub(r"\s", "", unmark(t))
+    return all(any(squeeze(w) in squeeze(title) for w in g) for g in musts)
+
+
+def drop_words(title: str, keyword: str) -> str:
+    """제목에서 키워드와 같은 낱말(조사를 뗀 것)을 빼요. 낱말에 붙은 문장 부호는 앞 낱말에 남겨요 ("영어, 2주" → ", 2주"가 앞에 붙어요)."""
+    same = set(title_words(keyword))
+    out: list[str] = []
+    for tok in title.split():
+        m = re.fullmatch(r"([가-힣A-Za-z0-9]{2,})(\W*)", tok)
+        if m and title_words(m.group(1)) and title_words(m.group(1))[0] in same:
+            if m.group(2) and out:
+                out[-1] += m.group(2)
+            continue
+        out.append(tok)
+    return " ".join(out)
 
 
 def merge_keyword(title: str, keyword: str) -> str | None:
@@ -1470,7 +1497,9 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     # 가이드가 제목을 정했으면 쓰지 않아요. 초안 제목의 코드 검사(tidy)와 초안 점검은 이 제목으로 그대로 거쳐요
     picked = reader.get("title") if isinstance(reader, dict) else None
     used_pick = isinstance(picked, str) and bool(picked.strip()) and not previous and isinstance(data, dict) and not title_fixed_by_guide(conditions)
-    if used_pick:
+    # 고른 제목에 메인 키워드가 없고 AI 제목에는 있으면 AI 제목을 써요 (2026-12-08 카티 결정: 지시문대로 AI가 넣은 제목. MAIN_KEYWORD_RULE)
+    musts = title_musts(conditions, (), product)
+    if used_pick and not (not has_musts(picked, musts) and isinstance(data.get("title"), str) and has_musts(data["title"], musts)):
         data["title"] = picked.strip()
     old = frozenset(unmark(p["text"]) for b in (previous or {}).get("blocks") or [] for p in b.get("parts") or [] if p.get("example"))
     # 메모로 다듬을 때는 제목과 문단 수, 사진 자리의 장면 말을 코드가 지켜요 (2026-12-06 밤 카티 결정. 지시문만으로는 제목이 바뀐 적이 있어요.
