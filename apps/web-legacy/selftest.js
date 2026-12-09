@@ -64,8 +64,10 @@
   // 묶음 칩 (2026-12-07): 칩을 누르면 그 묶음만 보여요. shown은 지금 보이는 묶음 이름들이에요
   const chip = (name, view = 'result') => q(`#${view}-groups [data-group="${name}"]`);
   const groupsShown = () => all('#side .group-panel').filter(e => !e.hidden).map(e => e.dataset.panel).join();
-  // 아래 막대에 가리지 않았는지: 그 자리의 아래 끝이 막대의 위 끝보다 위에 있어요
-  const clearOfBar = el => { const bar = q('#main > .bar'); return !!el && (!bar || getComputedStyle(bar).display === 'none' || el.getBoundingClientRect().bottom <= bar.getBoundingClientRect().top + 1); };
+  // 웹의 붙박이 머리 띠(.top)에 가리지 않았는지: 그 자리의 위 끝이 띠의 아래 끝보다 아래에 있어요 (2026-12-09). 띠가 붙어 있지 않으면(확장 패널) 늘 참이에요
+  const clearOfHead = el => { const top = q('.top'); return !top || getComputedStyle(top).position !== 'sticky' || el.getBoundingClientRect().top >= top.getBoundingClientRect().bottom - 1; };
+  // 아래 막대에 가리지 않았는지: 그 자리의 아래 끝이 막대의 위 끝보다 위에 있어요. 위의 머리 띠에도 가리지 않아야 해요 (2026-12-09)
+  const clearOfBar = el => { const bar = q('#main > .bar'); return !!el && (!bar || getComputedStyle(bar).display === 'none' || el.getBoundingClientRect().bottom <= bar.getBoundingClientRect().top + 1) && clearOfHead(el); };
   const A = 'https://example.invalid/';
   const HTML = `<div class="se-component se-text"><p>업체에서 제품을 받아 쓴 글이에요 🍵</p><p>둘째 줄 <a href="${A}a">링크</a></p></div>`
     + `<script>window.__pasted_script_ran = 1</script><p onclick="window.__pasted_script_ran = 1">굵은 <b style="background:url(${A}bg.png)">글</b></p>`
@@ -267,6 +269,34 @@
       && left().textContent.startsWith('직접 볼 것 · 제목 키워드: ') && sent('/api/title-check') === 2 && untouched() && S.res === res && sent('/api/check') === checked);
     render();
     ok('화면을 다시 그려도 고친 추천 제목과 다시 본 결과가 남음', at('reader-title-text').value === '모래알 좌석 후기' && !!left() && untouched());
+    // 대시보드 빠른 초안 (2026-12-09): 골라 둔 캠페인이 있을 때 빠른 초안 칸의 가이드를 고쳐 만들면, 입력 칸처럼 고친 가이드의 캠페인으로 만들어요.
+    // 골라 둔 캠페인은 그대로예요. 초안과 글 방향 추천은 지어낸 실패로 바꿔서 AI로 가지 않아요
+    {
+      const picked = S.campaign, before = JSON.stringify(PromPatchVault.get(picked) || null);
+      const realDraft = Api.draft, realReader = Api.reader;
+      let sentDoc = null;
+      Api.draft = async doc => { sentDoc = doc; throw new Error('지어낸 실패'); };
+      Api.reader = async () => { throw new Error('지어낸 실패'); };
+      Draft.forget();
+      show('draft', 'draft-page-title');
+      await settle();
+      const box = !!$('quick-draft-guide');
+      type($('quick-draft-guide'), two.guide);
+      $('quick-draft-go').click();
+      for (let i = 0; i < 6 && !$('draft-fail'); i++) {
+        await until(() => !!$('draft-fail') || !!$('product-ok') || !!$('ban-ok-go') || !!$('ban-warn-ok') || !!$('ai-notice-ok'));
+        if ($('product-ok')) $('product-ok').click();
+        else if ($('ban-warn-ok')) $('ban-warn-ok').click();
+        else if ($('ban-ok-go')) { if (!$('draft-ban-ok').checked) $('draft-ban-ok').click(); $('ban-ok-go').click(); }
+        else if ($('ai-notice-ok')) $('ai-notice-ok').click();
+        await settle();
+      }
+      const now = S.campaign && PromPatchVault.get(S.campaign);
+      ok('빠른 초안 칸에서 가이드를 고쳐 만들면 골라 둔 캠페인은 그대로이고, 고친 가이드의 캠페인으로 만듦', box && !!picked && !!sentDoc
+        && JSON.stringify(PromPatchVault.get(picked)) === before && S.campaign !== picked && !!now && now.guide === two.guide.replace(/\r\n?/g, '\n'));
+      Api.draft = realDraft;
+      Api.reader = realReader;
+    }
     const local = location.origin;
     ok('우리 서버 말고는 요청이 없음', performance.getEntriesByType('resource').every(e => e.name.startsWith(local)));
     const pass = checks.filter(c => c[1]).length;
@@ -1602,9 +1632,18 @@
     badges()[badges().length - 1].click();
     ok('글의 번호표를 누르면 그 카드가 펼쳐지면서 골라지고, 초점이 카드로 가며 가려진 묶음이면 그 묶음을 보여 줌',
       await until(() => li.classList.contains('on')) && fold.open && document.activeElement === fold.querySelector('summary') && all('#manuscript mark.on').length > 0
-      && groupsShown() === 'fix' && chip('fix').getAttribute('aria-pressed') === 'true');
+      && groupsShown() === 'fix' && chip('fix').getAttribute('aria-pressed') === 'true' && await until(() => clearOfBar(fold.querySelector('summary'))));
     li.querySelector('.pick').click();
-    ok('"글에서 보기"를 누르면 초점이 글의 같은 번호표로 감 (키보드로 오갈 수 있음)', document.activeElement === badges()[0]);
+    ok('"글에서 보기"를 누르면 초점이 글의 같은 번호표로 가고, 간 자리가 머리 띠와 아래 막대에 가리지 않음 (키보드로 오갈 수 있음)',
+      document.activeElement === badges()[0] && await until(() => clearOfBar(badges()[0])));
+    // 붙박이 머리 띠 (2026-12-09): 결과 화면을 내려도 따라오는 결과 칸(넓은 화면)의 위쪽이 띠에 가리지 않아요. 좁은 화면의 결과 칸은 따라오지 않아요
+    // 결과 칸이 따라오는 중간쯤(글과 결과 칸을 담은 칸의 가운데)까지 내려요. 끝까지 내리면 담은 칸이 끝나서 결과 칸도 같이 올라가요
+    const proof = $('side').parentElement.getBoundingClientRect();
+    window.scrollTo(0, scrollY + proof.top + (proof.height - $('side').offsetHeight) / 2);
+    await settle();
+    const sticks = getComputedStyle($('side')).position === 'sticky';
+    ok('결과 화면을 내려도 따라오는 결과 칸의 위쪽이 머리 띠에 가리지 않음', !sticks || (scrollY > 0 && clearOfHead($('side'))));
+    window.scrollTo(0, 0);
     // 좁은 화면의 아래 띠: 고른 항목 한 줄, 앞·뒤, 목록으로
     const total = fixNotes().filter(x => x.n).length, at = fixNotes().filter(x => x.n).findIndex(x => String(x.n) === n);
     const barText = q('#pick-bar .pick-bar-text').textContent;

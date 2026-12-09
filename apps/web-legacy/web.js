@@ -217,9 +217,10 @@ const PromPatchWeb = (() => {
       placeholder: '체험단 캠페인 가이드를 붙여 넣으면 바로 AI 초안을 만들어요.',
     });
     area.value = S.guide || '';
-    area.addEventListener('input', () => {
+    area.addEventListener('input', () => {      // 입력 칸(app.js의 viewInput)처럼: 골라 둔 캠페인의 가이드를 고치면 새 캠페인이에요. 만들 때 고친 가이드를 읽어 넣어요 (2026-12-09)
       S.guide = area.value;
       S.formPick = null;
+      S.campaign = null;
       err.textContent = '';
     });
 

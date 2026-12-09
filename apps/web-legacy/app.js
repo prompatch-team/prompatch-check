@@ -209,7 +209,7 @@ function topButtons() {
     const box = $('voice');
     if (!box) return;
     box.open = true;
-    box.scrollIntoView({ block: 'center' });
+    box.scrollIntoView({ block: 'start' });      // 편 칸이 화면보다 길어도 제목 줄이 띠 밑에 보여요 (2026-12-09. 가운데에 맞추면 제목 줄이 띠에 가렸어요)
     box.querySelector('summary').focus({ preventScroll: true });
   };
   const long = text => h('span', { class: 'long', text });
@@ -270,6 +270,13 @@ function watchBar() {
   document.documentElement.style.setProperty('--bar-h', `${bar ? bar.offsetHeight : 0}px`);
   if (bar && barSize) barSize.observe(bar);
 }
+// 웹의 붙박이 머리 띠(.top) 높이도 재서 알려요 (--top-h, 2026-12-09): 따라오는 결과 칸·보관함과 자리로 갈 때 멈추는 여백이 띠 밑에서 시작해요.
+// 띠가 붙어 있지 않으면(확장 패널) 0이라 그대로예요
+const topBand = document.querySelector('.top');
+const topSize = () => document.documentElement.style.setProperty('--top-h',
+  `${topBand && getComputedStyle(topBand).position === 'sticky' ? Math.ceil(topBand.offsetHeight) : 0}px`);
+topSize();
+if (topBand && typeof ResizeObserver === 'function') new ResizeObserver(topSize).observe(topBand);
 function render() {
   const mode = $('mode');
   mode.hidden = !Api.mock;

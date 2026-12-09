@@ -351,7 +351,7 @@ button.n.rec:focus-visible { border-radius: var(--r-sm); }
 /* 결과·초안 화면은 스크롤 막대 자리를 늘 비워 둬요 (2026-12-06): "직접 볼 것"을 펼쳐 막대가 생겨도 줄 폭이 그대로예요.
    넓은 화면은 따로 내려가는 결과 칸(.side)에, 좁은 화면과 확장 패널은 화면 전체(html)에 막대가 생겨요 */
 html:has(body[data-view="result"]), html:has(body[data-view="draft"]) { scrollbar-gutter: stable; }
-.side { position: sticky; top: var(--s-4); max-height: calc(100vh - var(--s-6) - var(--bar-h, 0px)); overflow-y: auto; scrollbar-gutter: stable; padding: 0 var(--s-1) var(--s-2) 0; }
+.side { position: sticky; top: calc(var(--top-h, 0px) + var(--s-4)); max-height: calc(100vh - var(--s-6) - var(--bar-h, 0px) - var(--top-h, 0px)); overflow-y: auto; scrollbar-gutter: stable; padding: 0 var(--s-1) var(--s-2) 0; }
 .side-group { margin-bottom: var(--s-5); }
 .side-group > h2 { font-size: var(--t-md); margin-bottom: var(--s-2); }
 .side-group > .hint { margin: 0 0 var(--s-2); }
