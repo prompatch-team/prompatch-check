@@ -204,7 +204,7 @@ class Click(unittest.TestCase):
         dog = {**answer()["readers"][0], "who": "반려견과 나가는 사람", "situation": "주말에 쉬고 싶은", "alternative": "반려견 동반 가능한 다른 곳",
                "when": "주문 전 제형을 미리 찾아볼 때"}
         reasons = [{"text": "매일 새로 무친 반찬", "quote": ""}, {"text": "반려견 동반 테라스", "quote": ""}]
-        out = run(Fake(answer(readers=[dog], reasons=reasons)))
+        out = run(Fake(answer(readers=[dog], reasons=reasons)), keywords=["반려견 나들이"])      # 첫 독자와 이어진 검색어가 있어야 "검색창에"를 써요 (#178)
         sentence = out["hypothesis"]["sentence"]
         self.assertIn("대신 반려견 동반 테라스 때문에", sentence)                       # 첫 독자와 이어지는 이유를 써요
         self.assertEqual([r["text"] for r in out["reasons"]], ["반려견 동반 테라스", "매일 새로 무친 반찬"])   # 차례는 USP가 정해요 (첫 독자와 이어지는 이유 먼저, #177)
@@ -212,9 +212,9 @@ class Click(unittest.TestCase):
         ctx = reader.Ctx(conds(), {"guide_text": GUIDE})
         self.assertEqual(out["reasons"], usp_checks.build(answer(readers=[dog], reasons=reasons), ctx))   # 클릭 엔진은 차례를 바꾸지 않아요
         self.assertIn("미리 찾아볼 때 검색창에", sentence)                              # 떼면 "미리 검색창에"로 깨져서 그대로 둬요
-        self.assertIn("평일 점심 전에 검색창에", run(Fake(answer()))["hypothesis"]["sentence"])
+        self.assertIn("평일 점심 전에 검색창에", run(Fake(answer()), keywords=["혼밥 점심"])["hypothesis"]["sentence"])
         ended = {**answer()["readers"][0], "when": "주말 청소 전에 찾아봐요"}
-        self.assertIn("주말 청소 전에 검색창에", run(Fake(answer(readers=[ended])))["hypothesis"]["sentence"])
+        self.assertIn("주말 청소 전에 검색창에", run(Fake(answer(readers=[ended])), keywords=["혼밥 점심"])["hypothesis"]["sentence"])
         self.assertEqual(run(Fake(answer(reasons=reasons)))["hypothesis"]["sentence"].count("반찬 때문에"), 1)   # 겹치는 말이 없으면 첫째예요
 
     def test_hypothesis_uses_the_first_reason_even_when_another_reason_fits_the_first_reader(self):

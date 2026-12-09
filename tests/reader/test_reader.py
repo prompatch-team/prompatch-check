@@ -75,7 +75,8 @@ class Engine(unittest.TestCase):
         self.assertEqual((out["reasons"][0]["source"], out["reasons"][0]["quote"]), ("guide", SIDE_LINE))
         self.assertEqual(out["search"], {"words": [{"word": "시장 백반 맛집", "source": "guide"}, {"word": "혼밥 점심", "source": "blogger"}], "note": None})
         self.assertEqual(out["hypothesis"]["grade"], "holds")
-        self.assertEqual(out["hypothesis"]["sentence"], "점심시간이 짧은 근처 직장인은 평일 점심 전에 검색창에 '시장 백반 맛집'을 쳐 볼 거예요. "
+        # 검색어는 첫 독자(근처 직장인)와 이어진 '혼밥 점심'이에요. '시장 백반 맛집'은 첫 독자의 말과 겹치지 않아요 (감자님 #178 제안)
+        self.assertEqual(out["hypothesis"]["sentence"], "점심시간이 짧은 근처 직장인은 평일 점심 전에 검색창에 '혼밥 점심'을 쳐 볼 거예요. "
                                                          "근처 다른 백반집 대신 매일 새로 무친 반찬 때문에 여기를 고를 거예요.")
         self.assertEqual(out["read_to_end"]["order"][0], reader.DISCLOSURE_PART)       # 협찬 표시는 늘 맨 앞
         self.assertIsNone(out["failed"])
@@ -177,7 +178,7 @@ class Engine(unittest.TestCase):
 
     def test_hypothesis_does_not_repeat_itself(self):
         r = {**answer()["readers"][0], "situation": "반려견을 데리고 다니는", "who": "반려견과 나들이하는 사람", "when": "주말 오전에 찾아볼 때"}
-        out = run(Fake(answer(readers=[r])))
+        out = run(Fake(answer(readers=[r])), keywords=["반려견 나들이"])      # 첫 독자와 이어진 검색어가 있어야 "검색창에"를 써요 (#178)
         self.assertTrue(out["hypothesis"]["sentence"].startswith("반려견과 나들이하는 사람은 주말 오전에 검색창에"))
 
     def test_a_free_alternative_is_the_readers_story_not_a_benefit(self):
@@ -214,6 +215,18 @@ class Engine(unittest.TestCase):
         out = run(Fake(answer(meet="ship")))
         self.assertTrue(out["hypothesis"]["sentence"].endswith("이 제품을 고를 거예요."))
         self.assertEqual((reader.josa("국수", "을를"), reader.josa("직장인", "은는")), ("를", "은"))
+
+    def test_hypothesis_search_word_is_the_one_tied_to_the_first_reader(self):
+        """감자님 #178 제안 반영 (2026-12-09): 가설 문장의 검색어는 첫 독자와 이어진 검색어예요. 없으면 제품 이름과 같은 검색어, 둘 다 없으면 검색어 없이 써요.
+        지어낸 예시: 첫 검색어 '시장 구경 코스'는 둘째 독자(시장 구경 온 사람)와 이어지고, 둘째 검색어 '직장인 점심'이 첫 독자(근처 직장인)와 이어져요."""
+        tied = run(Fake(answer()), conditions=conds("시장 구경 코스", "직장인 점심"))["hypothesis"]["sentence"]
+        self.assertIn("검색창에 '직장인 점심'을 쳐 볼 거예요", tied)
+        self.assertNotIn("시장 구경 코스", tied)
+        named = run(Fake(answer()), conditions=conds("시장 구경 코스", "모래알 백반"), product_name="모래알 백반")["hypothesis"]["sentence"]
+        self.assertIn("검색창에 '모래알 백반'을 쳐 볼 거예요", named)          # 첫 독자와 이어진 검색어가 없으면 제품 이름과 같은 검색어
+        bare = run(Fake(answer()), conditions=conds("시장 구경 코스"))["hypothesis"]["sentence"]
+        self.assertIn("검색해 볼 거예요", bare)                                   # 둘 다 없으면 검색어 없이
+        self.assertNotIn("검색창에", bare)
 
 
 if __name__ == "__main__":
