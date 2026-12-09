@@ -1,7 +1,6 @@
 # 폴더마다 담당이에요
 *                         @kartee-dev
 /apps/api/                @donghwan2928-ops
-/apps/web/                @gimg72407-alt
 /apps/extension/          @kartee-dev
 /packages/extractor/      @hoon5198
 /packages/checker/        @kartee-dev
