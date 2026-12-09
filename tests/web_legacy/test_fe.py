@@ -672,18 +672,20 @@ class Browser(unittest.TestCase):
         chrome = find_chrome()
         if not chrome:
             self.skipTest("크롬을 찾지 못했어요. CHROME 환경 변수에 경로를 넣으면 돌려요")
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
-            done = subprocess.run(
-                [chrome, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={profile}",
-                 "--virtual-time-budget=6000", "--dump-dom", (FE / "index.html").as_uri() + "#selftest"],
-                capture_output=True, timeout=120)
-        dom = done.stdout.decode("utf-8", "replace")
-        failed = [html.unescape(t) for good, t in re.findall(r'<li data-pass="(\w+)">(.*?)</li>', dom) if good != "true"]
-        report = re.search(r'id="selftest"[^>]*>자체 시험 (\d+)/(\d+) 통과<', dom)
-        self.assertIsNotNone(report, "자체 시험 결과가 화면에 나오지 않았어요 (스크립트 오류일 수 있어요)")
-        self.assertEqual(failed, [])
-        self.assertEqual(report.group(1), report.group(2))
-        self.assertGreaterEqual(int(report.group(2)), 30)
+        # 크롬 기본 창(좁은 화면)과 넓은 창 둘 다 돌려요. 결과 칸이 따라오는 것(붙박이 머리 띠에 가리는지)은 넓은 창에서만 보여요 (2026-12-09)
+        for size in ([], ["--window-size=1400,1000"]):
+            with self.subTest(size=size), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+                done = subprocess.run(
+                    [chrome, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={profile}", *size,
+                     "--virtual-time-budget=6000", "--dump-dom", (FE / "index.html").as_uri() + "#selftest"],
+                    capture_output=True, timeout=120)
+                dom = done.stdout.decode("utf-8", "replace")
+                failed = [html.unescape(t) for good, t in re.findall(r'<li data-pass="(\w+)">(.*?)</li>', dom) if good != "true"]
+                report = re.search(r'id="selftest"[^>]*>자체 시험 (\d+)/(\d+) 통과<', dom)
+                self.assertIsNotNone(report, "자체 시험 결과가 화면에 나오지 않았어요 (스크립트 오류일 수 있어요)")
+                self.assertEqual(failed, [])
+                self.assertEqual(report.group(1), report.group(2))
+                self.assertGreaterEqual(int(report.group(2)), 30)
 
 
 class CheckGroups(unittest.TestCase):
@@ -1605,6 +1607,13 @@ class WebShell(unittest.TestCase):
         # 결과 화면의 결과 칸(app.js의 .side)과 같은 이름을 웹 틀에서 쓰면 휴대폰에서 결과 칸까지 숨어요 (2026-12-02에 찾은 버그)
         self.assertEqual(re.findall(r"[^{}\n]*\.side(?![-\w])", css), [".draft-proof > .side", "  .draft-proof > .side"])      # 초안 결과 칸을 붙이지 않는 리릭님 규칙뿐 (숨기지 않아요)
         self.assertEqual(re.findall(r"([^{}\n]*)\{[^}]*sticky", css), [".landing-first .top "])      # 붙어 있는 것은 아래 막대(style.css의 .bar)와 리릭님 화면의 머리 띠뿐이에요
+        # 머리 띠가 붙어 있으니 따라오는 결과 칸과 자리로 가기는 띠 높이(--top-h, app.js가 재요)만큼 띄워요. 빠지면 결과 칸 위쪽과 간 자리가 띠에 가려요 (2026-12-09).
+        # 실제로 가리는지는 화면 자체 시험이 좁은 창과 넓은 창에서 재요 (Browser)
+        self.assertIn("html { scroll-padding-top: calc(var(--top-h, 0px) + var(--s-4)); }", css)
+        self.assertIn(".side { position: sticky; top: calc(var(--top-h, 0px) + var(--s-4)); max-height: calc(100vh - var(--s-6) - var(--bar-h, 0px) - var(--top-h, 0px));",
+                      read("style.css"))
+        self.assertIn("const topBand = document.querySelector('.top');", app)
+        self.assertIn("document.documentElement.style.setProperty('--top-h',", app)
         self.assertIn("h('aside', { class: 'margin side', id: 'side', 'aria-label': '확인 결과' },", app)
 
     def test_no_try_a_sample_and_no_data_menu_on_the_site(self):

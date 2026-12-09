@@ -344,6 +344,8 @@ dialog.get-ext .onboard-steps { margin: 0; }
 /* ── 랜딩 페이지 & 상단 고정 헤더 ── */
 .landing-first .top-in { width: 100%; max-width: 1920px; min-height: 96px; padding-inline: clamp(24px, 5vw, 88px); }
 .landing-first .top { position: sticky; top: 0; z-index: 50; background: rgba(255, 255, 255, .96); backdrop-filter: blur(8px); border-bottom: 1px solid #F2F4F6; }
+/* 붙어 있는 띠에 가리지 않게 (2026-12-09): 자리로 갈 때는 띠 높이(--top-h, app.js가 재요)만큼 띄워서 멈춰요. 따라오는 결과 칸도 띠 밑에 붙어요 (style.css) */
+html { scroll-padding-top: calc(var(--top-h, 0px) + var(--s-4)); }
 .landing-first .brand { flex: none; }
 .marketing-nav { display: flex; align-items: center; gap: var(--s-5); }
 .landing-first .marketing-nav { margin-left: auto; gap: clamp(20px, 3vw, 52px); }
