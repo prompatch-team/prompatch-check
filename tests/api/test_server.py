@@ -542,7 +542,8 @@ class Privacy(ServerCase):
             self.assertEqual((r.status_code, r.headers["content-type"].split(";")[0]), (200, kind), path)
             self.assertEqual(r.headers["x-content-type-options"], "nosniff")
         for path, kind in (("/fonts/Pretendard-Regular.subset.woff2", "font/woff2"), ("/favicon.svg", "image/svg+xml"),
-                           ("/og-image.png", "image/png"), ("/fonts/OFL-Pretendard.txt", "text/plain")):
+                           ("/og-image.png", "image/png"), ("/fonts/OFL-Pretendard.txt", "text/plain"),
+                           ("/assets/landing-reference.png", "image/png")):      # 랜딩 페이지 그림 (리릭님 화면)
             r = self.client.get(path)
             self.assertEqual((r.status_code, r.headers["content-type"].split(";")[0]), (200, kind), path)
         # 화면 폴더에 있어도 화면이 쓰지 않는 파일(selftest.js)과 폴더 밖 파일은 내보내지 않아요
@@ -580,7 +581,7 @@ class Privacy(ServerCase):
                 self.assertNotIn(english, json.dumps(table, ensure_ascii=False))
             # 캐릭터 그림 16장: 이름표의 네 글자마다 한 장씩 있고, 하루만 들고 있게 해요 (글꼴처럼 길게 잡지 않아요)
             codes = sorted("".join(names.AXES[axis][side][0] for axis, side in zip(names.ORDER, key)) for key in names.TYPES)
-            self.assertEqual(sorted(k for k in server.STATIC if k.startswith("assets/")), [f"assets/promreader/{c}.png" for c in codes])
+            self.assertEqual(sorted(k for k in server.STATIC if k.startswith("assets/")), ["assets/landing-reference.png"] + [f"assets/promreader/{c}.png" for c in codes])      # 랜딩 그림 하나 + 캐릭터 그림
             for code in codes:
                 face = self.client.get(f"/assets/promreader/{code}.png")
                 self.assertEqual((face.status_code, face.headers["content-type"], face.headers["cache-control"]), (200, "image/png", "public, max-age=86400"), code)

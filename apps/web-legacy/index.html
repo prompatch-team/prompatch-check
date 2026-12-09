@@ -1,60 +1,192 @@
 <!doctype html>
 <html lang="ko">
+
 <head>
-<meta charset="utf-8">
-<!-- 이 화면은 우리 서버(같은 주소)에만 요청을 보내요. 사진과 다른 곳으로의 연결은 브라우저가 전부 막아요. 글꼴은 이 서버에 둔 것만 써요. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PromPatch: 체험단 글, 내기 전에 가이드와 맞춰 보기</title>
-<meta name="description" content="체험단 가이드와 블로그 글을 붙여 넣으면, 빠진 것과 그 자리를 글 위에 표시해 드려요. 경험은 대신 쓰지 않아요.">
-<meta property="og:type" content="website">
-<meta property="og:locale" content="ko_KR">
-<meta property="og:site_name" content="PromPatch">
-<meta property="og:title" content="PromPatch: 체험단 글, 내기 전에 가이드와 맞춰 보기">
-<meta property="og:description" content="가이드와 블로그 글을 붙여 넣으면 고칠 것을 글 위에 빨간 펜으로 표시해 드려요.">
-<meta property="og:image" content="og-image.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#F5F6F9">
-<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
-<link rel="icon" href="favicon-16.png" sizes="16x16" type="image/png">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="web.css">
+    <meta charset="utf-8">
+    <!-- 이 화면은 우리 서버(같은 주소)에만 요청을 보내요. 사진과 다른 곳으로의 연결은 브라우저가 전부 막아요. 글꼴은 이 서버에 둔 것만 써요. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Helpry: 체험단 글, 내기 전에 가이드와 맞춰 보기</title>
+    <meta name="description" content="체험단 가이드와 블로그 글을 붙여 넣으면, 빠진 것과 그 자리를 글 위에 표시해 드려요. 경험은 대신 쓰지 않아요.">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="ko_KR">
+    <meta property="og:site_name" content="Helpry">
+    <meta property="og:title" content="Helpry: 체험단 글, 내기 전에 가이드와 맞춰 보기">
+    <meta property="og:description" content="가이드와 블로그 글을 붙여 넣으면 고칠 것을 글 위에 빨간 펜으로 표시해 드려요.">
+    <meta property="og:image" content="og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="theme-color" content="#F5F6F9">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="web.css">
 </head>
-<body>
-<header class="top">
-<div class="top-in">
-  <a class="brand" href="index.html" aria-label="PromPatch 처음 화면">
-    <!-- 로고: tools/make_logo.py가 넣어요 --><svg viewBox="0 0 444 90" class="wordmark" aria-hidden="true" focusable="false"><g transform="translate(4 8.0) scale(0.23750) translate(157.4 130.0)"><path fill="#1F4D3A" d="M8.0 0.0L26.8 -70.0C35.7 -103.1 69.7 -130.0 102.9 -130.0L68.0 0.0ZM102.9 -130.0H152.4A95.0 95.0 0 0 1 152.4 60H52.0L68.0 0.0H152.4A35.0 35.0 0 0 0 152.4 -70H86.8Z"/><path fill="#1F4D3A" transform="rotate(180 30 30)" d="M102.9 -130.0H122.4A95.0 95.0 0 0 1 122.4 60H52.0L68.0 0.0H122.4A35.0 35.0 0 0 0 122.4 -70H86.8Z"/><path fill="#FC624A" transform="rotate(180 30 30)" d="M8.0 0.0L26.8 -70.0C35.7 -103.1 69.7 -130.0 102.9 -130.0L68.0 0.0Z"/></g><path fill="#1F4D3A" d="M118 16.8H135.7Q140.8 16.8 144.4 18.7Q148.1 20.6 150 24Q151.9 27.5 151.9 32Q151.9 36.5 149.9 40Q148 43.4 144.3 45.3Q140.6 47.2 135.5 47.2H127.3V62H118ZM134 39.7Q138 39.7 140.1 37.6Q142.2 35.5 142.2 32Q142.2 28.5 140.1 26.5Q138 24.4 134 24.4H127.3V39.7Z M156.4 28.1H165.3V33.9H165.7Q166.6 30.8 168.8 29.2Q171 27.6 173.9 27.6Q175.5 27.6 176.8 27.9V36.1Q176.1 35.9 175 35.8Q173.8 35.6 172.9 35.6Q170.8 35.6 169.2 36.5Q167.5 37.4 166.6 39Q165.6 40.7 165.6 42.7V62H156.4Z M178.7 45.1Q178.7 39.9 180.7 35.9Q182.7 32 186.4 29.8Q190.2 27.6 195.3 27.6Q200.3 27.6 204.1 29.8Q207.9 32 209.9 35.9Q212 39.9 212 45.1Q212 50.3 209.9 54.3Q207.9 58.3 204.1 60.5Q200.3 62.7 195.3 62.7Q190.2 62.7 186.5 60.5Q182.7 58.3 180.7 54.3Q178.7 50.3 178.7 45.1ZM202.5 45.1Q202.5 42.1 201.7 39.7Q200.9 37.4 199.3 36Q197.7 34.7 195.3 34.7Q193 34.7 191.4 36Q189.7 37.4 188.9 39.7Q188 42.1 188 45.1Q188 48.1 188.9 50.5Q189.7 52.8 191.4 54.2Q193 55.5 195.3 55.5Q197.7 55.5 199.3 54.2Q200.9 52.8 201.7 50.5Q202.5 48.2 202.5 45.1Z M216.5 28.1H225.3V34H225.7Q226.8 31 229.2 29.3Q231.7 27.6 235.1 27.6Q238.6 27.6 241.1 29.3Q243.5 31 244.4 34H244.7Q245.8 31.1 248.5 29.3Q251.2 27.6 254.9 27.6Q258.1 27.6 260.5 29Q262.9 30.3 264.3 33Q265.6 35.6 265.6 39.2V62H256.4V41Q256.4 38.2 254.9 36.7Q253.5 35.2 251.1 35.2Q248.5 35.2 247 36.9Q245.6 38.5 245.6 41.2V62H236.6V40.8Q236.6 38.2 235.1 36.8Q233.7 35.2 231.3 35.2Q229.7 35.2 228.5 36Q227.2 36.8 226.5 38.3Q225.7 39.7 225.7 41.6V62H216.5Z M271.7 16.8H289.4Q294.5 16.8 298.1 18.7Q301.8 20.6 303.7 24Q305.6 27.5 305.6 32Q305.6 36.5 303.6 40Q301.7 43.4 298 45.3Q294.3 47.2 289.2 47.2H281V62H271.7ZM287.7 39.7Q291.7 39.7 293.8 37.6Q295.9 35.5 295.9 32Q295.9 28.5 293.8 26.5Q291.7 24.4 287.7 24.4H281V39.7Z M321.1 42.1Q324.5 41.8 329.5 41.6V38.9Q329.4 36.8 328 35.6Q326.6 34.4 324.1 34.4Q321.7 34.4 320.3 35.4Q318.8 36.4 318.4 38.1H309.6Q309.9 35.1 311.7 32.8Q313.5 30.4 316.7 29Q319.9 27.6 324.3 27.6Q328.2 27.6 331.5 28.8Q334.7 30.1 336.7 32.6Q338.7 35.2 338.7 39.1V62H329.9V57.3H329.7Q328.3 59.8 325.9 61.2Q323.4 62.6 319.7 62.6Q316.4 62.6 313.9 61.5Q311.3 60.3 309.9 58.1Q308.4 55.8 308.4 52.5Q308.4 47.2 312 44.8Q315.5 42.4 321.1 42.1ZM322.4 56.2Q324.4 56.2 326.1 55.4Q327.7 54.6 328.6 53.1Q329.5 51.6 329.5 49.9V47.4Q328 47.4 325.9 47.6Q323.7 47.7 322.6 47.8Q320.1 48.1 318.7 49.2Q317.3 50.3 317.3 52.2Q317.3 54.2 318.7 55.2Q320.1 56.2 322.4 56.2Z M362.3 35H356V51.6Q356 53.4 356.8 54.2Q357.6 54.9 359.2 55Q361.2 55 362.8 54.8V62.1Q361.2 62.4 357.9 62.4Q352.7 62.4 349.7 60Q346.7 57.6 346.7 52.9V35H342V28.1H346.7V19.9H356V28.1H362.3Z M365.5 45.1Q365.5 39.9 367.5 36Q369.5 32 373.3 29.8Q377.1 27.6 382.1 27.6Q386.5 27.6 389.8 29.2Q393.2 30.8 395.1 33.7Q397 36.7 397.2 40.5H388.5Q388.1 37.9 386.4 36.4Q384.8 34.8 382.3 34.8Q380 34.8 378.4 36Q376.7 37.2 375.8 39.5Q374.9 41.8 374.9 45Q374.9 48.2 375.8 50.6Q376.7 52.9 378.3 54.1Q380 55.3 382.3 55.3Q384.7 55.3 386.4 53.8Q388.1 52.4 388.5 49.7H397.2Q397 53.5 395.1 56.5Q393.2 59.4 389.9 61Q386.6 62.7 382.1 62.7Q377 62.7 373.3 60.5Q369.5 58.2 367.5 54.3Q365.5 50.3 365.5 45.1Z M410.9 62H401.7V16.8H410.7V34H411Q412.2 31 414.8 29.3Q417.4 27.6 421.2 27.6Q424.7 27.6 427.3 29.2Q430 30.7 431.5 33.6Q432.9 36.4 432.9 40.4V62H423.7V42Q423.7 38.8 422.1 37.1Q420.4 35.3 417.5 35.3Q415.6 35.3 414.1 36.1Q412.6 37 411.8 38.6Q410.9 40.2 410.9 42.4Z"/><path fill="none" stroke="#FC624A" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" d="M277.1 78.0 Q303.3 74.0 329.6 78.0 T382.0 78.0 T434.4 78.0"/></svg><!-- /로고 -->
-    <span class="tagline">체험단 글 교정지</span>
-  </a>
-  <nav class="tabs" id="tabs" aria-label="큰 메뉴"></nav>
-  <p class="mode" id="mode" hidden></p>
-</div>
-</header>
 
+<body class="landing-first">
+    <header class="top">
+        <div class="top-in">
+            <a class="brand" href="index.html" aria-label="Helpry 처음 화면">
+                <!-- Helpry 로고 -->
+<svg viewBox="0 0 38 38" class="brand-symbol" aria-hidden="true" focusable="false">
+  <path d="M8 5h22a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H16l-8 6v-6a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4Z" fill="var(--c-promo)"/>
+  <path d="m22 10 5 5-9 9h-5v-5l9-9Z" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m20 12 5 5" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+</svg><span class="brand-name">Helpry</span><!-- /로고 -->
+                <span class="tagline">체험단 글 교정지</span>
+            </a>
+            <nav class="marketing-nav" aria-label="서비스 소개">
+                <a href="#landing-about">서비스 소개</a>
+                <a href="#landing-features">주요 기능</a>
+                <button class="marketing-nav-link" type="button" data-open-dashboard>리뷰 작성하기</button>
+                <button class="marketing-nav-cta" type="button" data-open-dashboard>시작하기</button>
+            </nav>
+            <nav class="tabs" id="tabs" aria-label="큰 메뉴"></nav>
+            <p class="mode" id="mode" hidden></p>
+        </div>
+    </header>
 
-<main id="main" tabindex="-1"></main>
+    <div class="landing" id="landing-top">
+        <section class="landing-hero" aria-labelledby="landing-title">
+            <div class="landing-wrap">
+                <div class="landing-copy">
+                    <p class="eyebrow">✨ 체험단 글을 위한 가이드 점검 도구</p>
+                    <h1 id="landing-title">네이버 블로그 리뷰,<br>올리기 전에 가이드와 맞춰 봐요</h1>
+                    <p class="landing-lead">가이드 조건과 원고를 비교해 빠진 항목을 확인해요.<br>내 경험은 직접 쓰고, Helpry는 점검을 도와요.</p>
+                    <button class="primary landing-cta" type="button" data-open-dashboard>무료로 시작하기</button>
+                </div>
 
-<footer class="foot">
-  <p class="notice">점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요.</p>
-  <p>붙여 넣은 글은 저장하지 않아요. 가이드와 말투 카드, 만든 초안은 이 브라우저 안에만 두고, 가이드는 항목을 찾으려고 AI 서비스로 보내요. <a class="link" href="privacy.html">개인정보 안내</a></p>
-</footer>
+                <figure class="landing-preview-stage">
+                    <img class="landing-preview-reference" src="assets/landing-reference.png" alt="Helpry 리뷰 편집기 미리보기와 주변의 말풍선, 별점, 하트 장식" />
+                </figure>
+            </div>
+            <div class="landing-wrap landing-proof" aria-label="서비스 특징">
+                <span>숫자로 셀 수 있는 항목은 코드로 확인</span>
+                <span>판단이 필요한 내용은 직접 확인하도록 안내</span>
+                <span>내 경험은 대신 만들어내지 않아요</span>
+            </div>
+        </section>
 
-<script src="analyze.js"></script>
-<script src="mock-data.js"></script>
-<script src="api.js"></script>
-<script src="reader.js"></script>
-<script src="results.js"></script>
-<script src="calendar.js"></script>
-<script src="style.js"></script>
-<script src="draft.js"></script>
-<script src="store.js"></script>
-<script src="vault.js"></script>
-<script src="voice.js"></script>
-<script src="web.js"></script>
-<script src="app.js"></script>
+        <section class="landing-section" id="landing-about" aria-labelledby="landing-about-title">
+            <div class="landing-wrap">
+                <div class="landing-section-heading">
+                    <p class="eyebrow">서비스 소개</p>
+                    <h2 id="landing-about-title">가이드와 원고를 나란히 확인해요</h2>
+                    <p>놓친 조건은 무엇인지, 원고에서 어디를 살펴봐야 하는지 보여 줍니다.</p>
+                </div>
+                <div class="landing-card-grid">
+                    <article class="landing-card">
+                        <span class="landing-card-icon" aria-hidden="true">01</span>
+                        <h3>조건별로 대조</h3>
+                        <p>키워드, 글자 수, 링크처럼 셀 수 있는 항목을 가이드와 비교해요.</p>
+                    </article>
+                    <article class="landing-card">
+                        <span class="landing-card-icon" aria-hidden="true">02</span>
+                        <h3>원고 위치 표시</h3>
+                        <p>고칠 부분과 직접 확인할 부분을 원고에서 찾기 쉽게 보여 줘요.</p>
+                    </article>
+                    <article class="landing-card">
+                        <span class="landing-card-icon" aria-hidden="true">03</span>
+                        <h3>경험은 직접 작성</h3>
+                        <p>개인 경험이나 느낌을 지어내지 않아요. 필요한 부분은 직접 확인하고 고쳐요.</p>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <section class="landing-section landing-features" id="landing-features" aria-labelledby="landing-features-title">
+            <div class="landing-wrap landing-feature-layout">
+                <div class="landing-section-heading landing-section-heading-left">
+                    <p class="eyebrow">이용 방법</p>
+                    <h2 id="landing-features-title">세 단계로 점검해요</h2>
+                    <p>화면 아래의 예시 모드에서 직접 흐름을 살펴볼 수 있어요.</p>
+                    <button class="quiet landing-secondary-cta" type="button" data-open-dashboard>점검 화면으로 이동 <span aria-hidden="true">→</span></button>
+                </div>
+                <ol class="landing-steps">
+                    <li><span>1</span>
+                        <div>
+                            <h3>가이드 붙여 넣기</h3>
+                            <p>체험단에서 받은 가이드 내용을 입력해요.</p>
+                        </div>
+                    </li>
+                    <li><span>2</span>
+                        <div>
+                            <h3>내 원고 붙여 넣기</h3>
+                            <p>작성한 글을 넣고 점검할 내용을 확인해요.</p>
+                        </div>
+                    </li>
+                    <li><span>3</span>
+                        <div>
+                            <h3>결과 확인하기</h3>
+                            <p>빠진 항목과 직접 살펴볼 위치를 확인해요.</p>
+                        </div>
+                    </li>
+                </ol>
+            </div>
+        </section>
+    </div>
+
+    <section class="dashboard-page" id="dashboard" aria-labelledby="dashboard-title" hidden>
+        <div class="dashboard-wrap">
+            <section class="dashboard-banner">
+                <div class="dashboard-banner-head">
+                    <div class="progress-ring" aria-label="준비 단계 0/3"><span>0/3</span></div>
+                    <div class="dashboard-banner-copy">
+                        <h1 id="dashboard-title">첫 캠페인을 시작해 볼까요?</h1>
+                        <p>가이드와 원고를 준비하면 조건을 점검하고 초안 기능을 이용할 수 있어요.</p>
+                    </div>
+                    <button class="primary dashboard-continue" type="button" data-open-app>계속 작성하기</button>
+                </div>
+                <div class="dashboard-benefits">
+                    <article class="dashboard-benefit"><span class="benefit-icon" aria-hidden="true">⌕</span><div><h2>가이드 조건을 찾고</h2><p>필수 키워드와 강조 사항을 확인해요</p></div></article>
+                    <article class="dashboard-benefit"><span class="benefit-icon" aria-hidden="true">≋</span><div><h2>내 글과 대조하고</h2><p>셀 수 있는 항목과 원고 위치를 살펴봐요</p></div></article>
+                    <article class="dashboard-benefit"><span class="benefit-icon" aria-hidden="true">✳</span><div><h2>필요한 부분을 다듬어요</h2><p>내 경험은 직접 쓰고, 초안 도움을 받아요</p></div></article>
+                </div>
+            </section>
+
+            <section class="dashboard-campaigns" aria-labelledby="campaign-list-title">
+                <div class="dashboard-toolbar">
+                    <div class="dashboard-heading"><h2 id="campaign-list-title">내 캠페인 리스트</h2><span id="dashboard-campaign-count">총 0개</span></div>
+                    <div class="dashboard-tools">
+                        <label class="dashboard-search"><span aria-hidden="true">⌕</span><span class="offscreen">캠페인 검색</span><input id="dashboard-search" type="search" placeholder="캠페인 검색"></label>
+                        <button class="quiet dashboard-tone" type="button" data-open-app>내 말투 카드 <strong id="dashboard-tone-count">0장</strong></button>
+                        <button class="primary dashboard-review" type="button" data-open-app>✳&nbsp; AI 초안 · 가이드 리뷰</button>
+                    </div>
+                </div>
+
+                <div class="dashboard-quick-actions" aria-label="빠른 시작">
+                    <button type="button" data-quick-draft><span aria-hidden="true">ϟ</span><strong>빠른 초안 작성</strong></button>
+                    <button type="button" data-new-campaign><span aria-hidden="true">＋</span><strong>새 캠페인 작성</strong></button>
+                    <button type="button" data-load-sample><span aria-hidden="true">↥</span><strong>가이드 샘플 불러오기</strong></button>
+                </div>
+
+                <div class="dashboard-campaign-list" id="dashboard-campaign-list" aria-live="polite">
+                    <p class="dashboard-empty">저장한 캠페인이 없어요. 새 캠페인을 시작해 보세요.</p>
+                </div>
+            </section>
+        </div>
+    </section>
+
+    <main id="main" tabindex="-1" hidden></main>
+
+    <footer class="foot">
+        <p class="notice">점검 결과는 참고용이며 노출·법규 준수를 보장하지 않아요.</p>
+        <p>붙여 넣은 글은 저장하지 않아요. 가이드와 말투 카드, 만든 초안은 이 브라우저 안에만 두고, 가이드는 항목을 찾으려고 AI 서비스로 보내요. <a class="link" href="privacy.html">개인정보 안내</a></p>
+    </footer>
+
+    <script src="analyze.js"></script>
+    <script src="mock-data.js"></script>
+    <script src="api.js"></script>
+    <script src="reader.js"></script>
+    <script src="results.js"></script>
+    <script src="calendar.js"></script>
+    <script src="style.js"></script>
+    <script src="draft.js"></script>
+    <script src="store.js"></script>
+    <script src="vault.js"></script>
+    <script src="voice.js"></script>
+    <script src="web.js"></script>
+    <script src="app.js"></script>
 </body>
+
 </html>

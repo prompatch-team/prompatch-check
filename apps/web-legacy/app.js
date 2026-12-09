@@ -159,7 +159,7 @@ function onboard() {
 // 2026-12-02 카티 결정: 점검하기 아래의 설치 칸을 빼고, 웹 왼쪽 메뉴의 크롬 확장 카드를 누르면 이 창이 떠요 (fe/web.js)
 const EXT_STEPS = ['받은 zip 파일을 풀어요. 푼 폴더는 지우지 말고 그대로 둬요.', '크롬 주소창에 chrome://extensions 를 입력해요.',
   '오른쪽 위의 "개발자 모드"를 켜요.', '"압축해제된 확장 프로그램을 로드합니다"를 누르고 푼 폴더를 골라요.',
-  '주소창 오른쪽 퍼즐 모양을 눌러 PromPatch를 핀으로 고정해요.', '네이버 블로그 글쓰기 화면에서 PromPatch 아이콘을 눌러요.'];
+  '주소창 오른쪽 퍼즐 모양을 눌러 Helpry를 핀으로 고정해요.', '네이버 블로그 글쓰기 화면에서 Helpry 아이콘을 눌러요.'];
 function getExtension() {
   if (SOURCE || Api.mock) return null;
   const box = h('dialog', { class: 'get-ext', id: 'get-ext', 'aria-labelledby': 'get-ext-title' },
@@ -168,7 +168,7 @@ function getExtension() {
     h('a', { class: 'primary', id: 'get-ext-link', href: 'extension.zip', text: '크롬 확장 프로그램 설치' }),
     h('h3', { text: '설치하는 법' }),
     h('ol', { class: 'onboard-steps', id: 'get-ext-steps' }, EXT_STEPS.map(text => h('li', { text }))),
-    h('p', { class: 'hint', text: '패널은 오른쪽 위 X로 닫아요. PromPatch 아이콘을 다시 눌러도 닫히지 않아요.' }),
+    h('p', { class: 'hint', text: '패널은 오른쪽 위 X로 닫아요. Helpry 아이콘을 다시 눌러도 닫히지 않아요.' }),
     button('닫기', 'quiet', () => box.close(), { id: 'get-ext-close' }));
   return box;
 }
@@ -458,7 +458,7 @@ function viewInput() {
     : (S.draftStale && S.guide.trim() ? staleLine() : null);
   // 웹: 새 틀이 자리를 잡아요 (같은 칸과 조각을 넘겨요). 아래는 확장 패널의 화면이에요
   if (WEBUI) return [WEBUI.input({ guide, draft, read, draftErr, title, onboard: onboard(), voice: VOICE && VOICE.view(), draftBox,
-    ext: getExtension(), shelf: shelfBox() }), chooseBar(WEBUI.clearButton())];
+    ext: getExtension(), shelf: shelfBox() }), chooseBar()];      // "칸 비우기"는 편집 머리에 있어요 (리릭님 화면)
 
   // 다이어리 화면: 왼쪽은 캠페인 인덱스 탭(보관함), 오른쪽은 종이 한 장 (2026-11-29 시안 나)
   const page = [
@@ -683,13 +683,22 @@ function viewDraft() {
   const box = Draft.view(S.doc, VOICE && VOICE.get(), tools);
   // 오른쪽 칸 (2026-12-07 카티 결정): 남은 일 칩(고칠 것 · 바꿀 곳 · 사진 자리 · 직접 볼 것 · 추천)과 고른 묶음 하나예요. 글 방향 추천과 검색 조언은 "추천"에 있어요
   const side = h('aside', { class: 'margin side', id: 'side', tabindex: '-1', 'aria-label': '초안 확인 결과' },
-    Draft.checkView(tools, reader ? readerCard(reader) : null));
+    box || !(WEBUI && WEBUI.draftCheckEmpty) ? Draft.checkView(tools, reader ? readerCard(reader) : null)
+      : [WEBUI.draftCheckEmpty(), reader ? readerCard(reader) : null]);      // 초안이 없으면 무엇이 생기는지 미리 보여 줘요 (리릭님 화면)
   const chips = box && matchMedia(STACKED).matches ? side.querySelector('.group-chips') : null;      // 좁은 화면: 칩만 초안 위로 옮겨요
+  // 화면 제목은 캠페인 이름이에요 (리릭님 시안). 맨 위 줄의 캠페인 이름은 제목과 겹쳐서 빼요. D-day와 마감일 줄은 그대로예요
+  const campaign = VAULT && S.campaign ? VAULT.get(S.campaign) : null;
+  const guideTitle = String(S.guide || '').split(/\r?\n/).map(line => line.trim()).find(line => line && !/^[-*#\s]+$/.test(line));
+  const title = campaign && campaign.name || (guideTitle || '').replace(/^#{1,6}\s*/, '').replace(/[\[\]]/g, '').trim()
+    || (S.extra && S.extra.title || '').trim() || '새 캠페인';
+  const head = campLine(h('h1', { id: 'draft-page-title', tabindex: '-1', text: title }));
+  head.classList.add('draft-head');
+  if (head.querySelector('#camp-name')) head.querySelector('#camp-name').remove();
+  head.querySelector('#back-input').textContent = '← 입력으로 돌아가기';
   return [
-    // 화면 제목은 화면 읽기 프로그램과 초점 자리로 남겨요 (보이는 제목은 초안 칸의 "초안"이에요)
-    campLine(h('h1', { id: 'draft-page-title', class: 'offscreen', tabindex: '-1', text: '초안과 점검 결과' })),
+    head,
     h('div', { class: 'proof draft-proof' },
-      h('div', { class: 'draft-main' }, chips, box || h('p', { class: 'hint', text: '만든 초안이 없어요.' })),
+      h('div', { class: 'draft-main' }, chips, box || (WEBUI && WEBUI.draftEmpty ? WEBUI.draftEmpty() : h('p', { class: 'hint', text: '만든 초안이 없어요.' }))),
       side),
     // 아래 막대: 경험 메모와 "메모로 다듬기" (2026-12-07)
     Draft.memoBar(),
@@ -838,7 +847,7 @@ async function runJudge() {
 const PHOTO_PX = { find: 256, read: 1024, show: 512 };     // 긴 쪽 크기. 1차는 작게, 다시 볼 것만 크게
 const PHOTO_BYTES = { find: 45000, read: 280000, show: 45000 };   // 한 장의 바이트 (서버 한도보다 조금 작게)
 const PHOTO_MAX = 40;                                       // 한 번에 보내는 사진 수 (contracts/photo-request)
-const PHOTO_HINT = '사진까지 확인하려면 주소창 옆 PromPatch 아이콘을 한 번 눌러 주세요.';
+const PHOTO_HINT = '사진까지 확인하려면 주소창 옆 Helpry 아이콘을 한 번 눌러 주세요.';
 // 사진 내용 항목: 사진 수 조건에 대상이 있는 것, 사진을 봐야 아는 항목 (ai/photos.py의 subjects와 같아요)
 const isSubject = c => !c.countable && !(c.params || {}).unverified
   && (c.type === 'photo_count' ? !!(c.params || {}).subject && !(c.params || {}).gif : aboutPhoto(c) && !!(c.params || {}).question);

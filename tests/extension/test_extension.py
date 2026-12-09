@@ -894,7 +894,7 @@ class InBrowserPhotos(unittest.TestCase):
 
         # 9. 권한이 없으면(새 사진이 있어 찍어야 할 때): 한 번 찍어 보기만 하고(실패), 화면을 움직이지 않고, 안내 한 줄. 코드 결과는 그대로
         no = got["noPermission"]
-        self.assertEqual((no["photo"], no["hint"], no["msg"]), ("need-icon", "사진까지 확인하려면 주소창 옆 PromPatch 아이콘을 한 번 눌러 주세요.", None))
+        self.assertEqual((no["photo"], no["hint"], no["msg"]), ("need-icon", "사진까지 확인하려면 주소창 옆 Helpry 아이콘을 한 번 눌러 주세요.", None))
         self.assertEqual((shots(off_again, no), moves(off_again, no), stages(off_again, no)), (1, 0, []))
         self.assertEqual((no["base"], no["shown"], no["same"]), ("missing", "missing", True))
         self.assertEqual(got["wrongTab"], "need-icon")
