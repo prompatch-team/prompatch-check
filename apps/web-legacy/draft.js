@@ -242,11 +242,12 @@ const Draft = (() => {
         tools.redraw();
       }
       const reader = readerPart(tools);                // 받은 글 방향 추천을 같이 보냈는지는 만들 때 적어 둬요 (나중에 받아도 바뀌지 않게)
+      // 추천 제목 셋도 보낼 때의 것을 초안에 둬요 (2026-12-11 감자님: 받는 동안이나 뒤에 카드를 다시 만들면 제목 칸과 번호표가 바뀌었어요)
+      const picks = tools.titles ? tools.titles() : [];
       const got = await tools.draft(requestOf(card, { ...productPart(tools.product()), ...reader }));
       if (mine !== turn) return;
       // 추천 제목의 첫째가 초안 제목이에요 (서버가 요청의 reader.title을 제목으로 써요). 그 제목의 고칠 자리를 같이 둬요
-      const first = tools.titles && tools.titles()[0];
-      made = { kind: 'ai', draft: first ? { ...got, title_marks: first.marks } : got, sentReader: !!reader.reader };
+      made = { kind: 'ai', draft: picks.length ? { ...got, title_marks: picks[0].marks, title_picks: picks } : got, sentReader: !!reader.reader };
       tools.event('draft_make');
       tools.keep(made.draft, memo);
     } catch (why) {
@@ -286,7 +287,8 @@ const Draft = (() => {
         const got = await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), previous: { title: d0.title, blocks: d0.blocks } }));
         if (mine !== turn) return;
         // 제목은 지난 초안 그대로라 고칠 자리와 제목을 다시 본 결과도 그대로예요
-        made = { ...made, draft: { ...got, ...(d0.title_marks ? { title_marks: d0.title_marks } : {}), ...(d0.title_left ? { title_left: d0.title_left } : {}) } };
+        made = { ...made, draft: { ...got, ...(d0.title_marks ? { title_marks: d0.title_marks } : {}), ...(d0.title_left ? { title_left: d0.title_left } : {}),
+          ...(d0.title_picks ? { title_picks: d0.title_picks } : {}) } };
         // 메모와 맞는지는 서버의 코드가 지금 메모로만 봐요. 메모에서 지운 경험의 문장은 다시 [예시]가 돼요
         const plain = d => d.blocks.filter(b => b.kind === 'text' && !b.fixed).reduce((n, b) => n + (b.parts || []).filter(p => !p.example).length, 0);
         const added = plain(got) - plain(d0);
@@ -325,7 +327,7 @@ const Draft = (() => {
       h('div', { class: 'draft-title-row' }, h('div', { class: 'draft-title', id: 'draft-title' },
         h('div', { class: 'title-head' }, titled ? badge('ex', titled.n, 'list') : null, h('label', { for: 'draft-title-text', text: '제목' })),
         typeof titlePicker !== 'function' ? titleNow(d).text
-          : titlePicker('draft-title', tools.titles ? tools.titles() : [], titleNow(d), { copy: tools.copy, change: (text, marks, picked) => {
+          : titlePicker('draft-title', d.title_picks || (tools.titles ? tools.titles() : []), titleNow(d), { copy: tools.copy, change: (text, marks, picked) => {
             if (!text) return;
             made = { ...made, draft: { ...made.draft, title: text, title_marks: marks } };
             tools.keep(made.draft, memo);

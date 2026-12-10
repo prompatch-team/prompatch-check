@@ -79,12 +79,27 @@ class Keys(unittest.TestCase):
     def test_table_counts_tester_numbers_only(self):
         rows = [{"p": 1, "stage": None, "action": "join", "reason": None}, {"p": 1, "stage": "who", "action": "like", "reason": None},
                 {"p": 2, "stage": "who", "action": "regen", "reason": "plain"}, {"p": 2, "stage": "click", "action": "regen", "reason": "other"},
+                # 12/11 앞의 기록(첫 화면에 '말이 어색해요')과 새 까닭(제목이 아쉬워요)이 섞여도 표가 깨지지 않아요
+                {"p": 2, "stage": "click", "action": "regen", "reason": "awkward"}, {"p": 3, "stage": "click", "action": "regen", "reason": "title"},
                 {"p": "a1", "stage": "who", "action": "like", "reason": None}, {"p": True, "stage": "who", "action": "like", "reason": None}]
         out = testers.table([json.dumps({"at": "2026-12-05T00:00:00Z", **r}) for r in rows])
         self.assertIn("참가 동의 1명", out)
-        self.assertIn("| who | 2 | 1 | 1 | 0 | 0 | 1 | 0 | 0 |", out)
-        self.assertIn("| click | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 1 |", out)
+        self.assertIn("| 단계 | 참가자 | 좋아요 | 다시 만들기 | fit | guide | plain | awkward | title | preview | other |", out)
+        self.assertIn("| who | 2 | 1 | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |", out)
+        self.assertIn("| click | 2 | 0 | 3 | 0 | 0 | 0 | 1 | 1 | 0 | 1 |", out)
         self.assertIn("| path | 0 | 0 | 0 |", out)
+
+    def test_reasons_per_stage(self):
+        """2026-12-11 감자님: 까닭이 많아 산만했어요. 단계마다 3~4개이고 마지막은 '딱 맞는 까닭이 없어요'(other)예요. 글칸은 없어요."""
+        stages = ai_reader.STAGE_REASONS
+        self.assertEqual(list(stages), [s for s in testers.STAGES if s != "path"])
+        for stage, said in stages.items():
+            self.assertTrue(3 <= len(said) <= 4, stage)
+            self.assertEqual(list(said.items())[-1], ("other", "딱 맞는 까닭이 없어요"), stage)
+            self.assertTrue(all(len(t) <= 40 and t.endswith("요") for t in said.values()), stage)
+            self.assertLessEqual(set(said), set(testers.REASONS), stage)        # 표에 칸이 있어요
+        self.assertEqual(list(stages["click"]), ["title", "preview", "guide", "other"])
+        self.assertEqual(set(ai_reader.REASON_SAID), set(testers.REASONS))      # 서버가 받는 코드마다 AI에 줄 말이 있어요
 
     def test_old_secret_and_link_are_gone(self):
         for path in (".env.example", "apps/api/server.py", "apps/api/testers.py", "apps/web-legacy/app.js", "apps/web-legacy/api.js", "apps/web-legacy/privacy.html"):
@@ -233,17 +248,25 @@ class StepsApi(ServerCase):
         self.assertEqual(self.rows(), [])
 
     def test_redo_changes_one_stage_and_logs_a_number_row(self):
-        r = self.again("click", "plain")
+        r = self.again("click", "title")
         self.assertEqual(r.status_code, 200, r.text)
         got = r.json()
         self.assertEqual(got["click"]["title"]["text"], "시장 백반 맛집 반찬 여섯 가지")
         self.assertEqual(got["readers"], self.old["readers"])
         self.assertIn("<keep>", self.calls[-1]["messages"][0]["content"])
         rows = self.rows()
-        self.assertEqual([(x["p"], x["stage"], x["action"], x["reason"]) for x in rows], [(7, "click", "regen", "plain")])
+        self.assertEqual([(x["p"], x["stage"], x["action"], x["reason"]) for x in rows], [(7, "click", "regen", "title")])
         text = self.steps.read_text(encoding="utf-8")
         for leak in (SECRET_WORD, "card0001", "반찬", self.key):
             self.assertNotIn(leak, text)                                     # 글·카드 값·열쇠는 남기지 않아요
+
+    def test_old_reason_on_another_stage_is_kept(self):
+        """배포 직전에 열어 둔 옛 화면은 첫 화면에도 '너무 뻔해요'(plain)를 보내요. 422로 막지 않고 받아서 그대로 기록해요 (2026-12-11)."""
+        for stage, reason in (("click", "plain"), ("who", "title")):
+            r = self.again(stage, reason)
+            self.assertEqual(r.status_code, 200, (stage, reason, r.text))
+        self.assertIn("블로거가 고른 까닭: 제목이 아쉬워요", self.calls[-1]["messages"][0]["content"])
+        self.assertEqual([(x["p"], x["stage"], x["action"], x["reason"]) for x in self.rows()], [(7, "click", "regen", "plain"), (7, "who", "regen", "title")])
 
     def test_redo_refuses_bad_keys_old_cards_and_the_path_stage(self):
         n = len(self.calls)
@@ -253,6 +276,9 @@ class StepsApi(ServerCase):
         old["version"] = "0.1"
         self.assertEqual(self.again(keep=old).status_code, 422)
         self.assertEqual(self.again(keep={"version": "0.2"}).status_code, 422)
+        # 모르는 까닭 코드는 받지 않아요. 단계에 안 맞아도 표에 있는 코드는 받아요 (test_old_reason_on_another_stage_is_kept)
+        for reason in ("nope", "", "기타"):
+            self.assertEqual(self.again("click", reason).status_code, 422, reason)
         self.assertEqual(len(self.calls), n)                                  # 거절한 요청은 AI를 부르지 않아요
         with mock.patch.dict("os.environ", {testers.SWITCH_ENV: "0"}):
             self.assertEqual(self.again().status_code, 403)                   # 시험 기간이 끝나면 다시 만들기도 없어요

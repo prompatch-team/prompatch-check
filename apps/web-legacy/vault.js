@@ -171,7 +171,9 @@ const PromPatchVault = (() => {
   const madeOk = d => !!d && typeof d.title === 'string' && Number.isInteger(d.examples) && !!d.progress && typeof d.progress === 'object'
     && Array.isArray(d.blocks) && d.blocks.length > 0 && d.blocks.every(b => b && typeof b.kind === 'string' && typeof b.text === 'string'
       && Array.isArray(b.parts) && b.parts.every(p => p && typeof p.text === 'string' && (p.from == null || Array.isArray(p.from))))
-    && said(d.left) && said(d.advice) && (d.advice || []).every(a => a.suggest == null || (typeof a.suggest.text === 'string' && typeof a.suggest.field === 'string'));
+    && said(d.left) && said(d.advice)
+    && (d.title_picks == null || (Array.isArray(d.title_picks) && d.title_picks.every(t => t && typeof t.text === 'string' && Array.isArray(t.marks))))
+    && (d.advice || []).every(a => a.suggest == null || (typeof a.suggest.text === 'string' && typeof a.suggest.field === 'string'));
   const madeOf = c => (c && c.made && madeOk(c.made.result)
     ? { result: c.made.result, memo: typeof c.made.memo === 'string' ? Array.from(c.made.memo).slice(0, MEMO_MAX).join('') : '' } : null);
   async function keepMade(id, result, memo) {
