@@ -1426,3 +1426,11 @@ class NameSlotsAndLockedTitle(unittest.TestCase):
             got = draft.suggest_title(fixed, req)
         self.assertEqual(got["title"], title["title"])
         self.assertNotIn("note", got)
+
+    def test_only_phrases_and_keywords_get_the_name(self):
+        """협찬 문구의 이름 자리는 바꾸지 않아요: 조사가 틀리고("훠궈으로부터") 점검기는 가이드 문구 그대로 찾아요."""
+        from packages.checker import engine
+        doc = {"version": "0.4", "conditions": [cond("d", "disclosure", phrase="[업체명]으로부터 식사를 제공받아 썼어요", position="top")]}
+        with mock.patch.object(draft, "call_llm", lambda r: (json.loads(json.dumps(self.ANSWER)), None)):
+            made = draft.make(doc, None, None, None, None, None, "붉은솥 훠궈")
+        self.assertEqual(engine.check(doc, draft.to_request(made, conditions=doc))["results"][0]["status"], "kept")

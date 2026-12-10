@@ -333,9 +333,17 @@ def named(conditions: dict, product: str | None) -> dict:
     name = product.strip() if isinstance(product, str) else ""
     if not name:
         return conditions
+    # 꼭 넣을 문구와 키워드만 바꿔요. 협찬 문구는 그대로예요: 조사가 틀리고("훠궈으로부터") 점검기는 가이드 문구를 글자 그대로 찾아요
     fill = lambda v: rules.NAME_SLOT.sub(lambda m: name, v) if isinstance(v, str) else v
-    return {**conditions, "conditions": [{**c, "params": {k: [fill(x) for x in v] if isinstance(v, list) else fill(v) for k, v in (c.get("params") or {}).items()}}
-                                         for c in conditions.get("conditions") or []]}
+    out = []
+    for c in conditions.get("conditions") or []:
+        p = dict(c.get("params") or {})
+        if c.get("type") == "required_phrase":
+            p["phrase"] = fill(p.get("phrase"))
+        elif c.get("type") in ("title_keyword", "keyword_count") and isinstance(p.get("keywords"), list):
+            p["keywords"] = [fill(w) for w in p["keywords"]]
+        out.append({**c, "params": p})
+    return {**conditions, "conditions": out}
 
 
 def blank_notes(conditions: dict | None) -> list[dict]:
