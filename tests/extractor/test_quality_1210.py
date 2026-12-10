@@ -96,10 +96,29 @@ class DisclosureSlot(unittest.TestCase):
                    "links": [], "hashtags": [], "media": []}
         return engine.check(doc, request)["results"][0]["status"]
 
+    def note(self, first_line):
+        doc = {"version": "0.4", "conditions": [{"id": "c1", "type": "disclosure", "label": "협찬 문구", "countable": True,
+                                                  "params": {"phrase": self.PHRASE, "position": "top"},
+                                                  "guide_quote": {"text": self.PHRASE, "start": 0, "end": len(self.PHRASE)}}]}
+        request = {"version": "0.4", "input_mode": "text", "counts_source": "user", "title": "이슬결 카페 후기",
+                   "draft_text": first_line + "\n\n라떼를 마셨어요.", "photo_count": 0, "video_count": 0, "has_map": False,
+                   "links": [], "hashtags": [], "media": []}
+        return engine.check(doc, request)["results"][0]["note"]
+
     def test_left_slots_are_not_kept_and_real_names_are(self):
         self.assertEqual(self.status(self.PHRASE), "hold")
-        self.assertEqual(self.status("본 포스팅은 ○○으로부터 음료를 제공받아 작성되었습니다."), "missing")
         self.assertEqual(self.status("본 포스팅은 이슬결 카페로부터 음료를 제공받아 작성되었습니다."), "kept")
+
+    def test_blank_in_the_name_slot_is_the_same_hold(self):
+        """2026-12-10: 초안은 이름을 모르면 이름 자리를 ○○로 채워요. "[매장명]"을 남긴 것과 같은 직접 확인이에요."""
+        for blank in ("○○", "OO"):
+            line = f"본 포스팅은 {blank}으로부터 음료를 제공받아 작성되었습니다."
+            self.assertEqual((self.status(line), self.note(line)), ("hold", self.note(self.PHRASE)), blank)
+        self.assertEqual(self.status("본 포스팅은 ○○로부터 음료를 제공받아 작성되었습니다."), "hold")       # 받침 없는 조사도 같아요
+
+    def test_blank_elsewhere_or_no_phrase_stays_missing(self):
+        self.assertEqual(self.status("본 포스팅은 이슬결 카페로부터 ○○를 제공받아 작성되었습니다."), "missing")
+        self.assertEqual(self.status("라떼가 맛있었어요."), "missing")
 
 
 # 리뷰노트 꼴 (2026-12-10 코디네이터가 가려서 알려 준 칸 모양). 값은 모두 지어낸 것이에요

@@ -127,6 +127,21 @@ def phrase_spans(text: str, phrase: str) -> list[tuple[int, int]]:
     return [m.span() for m in re.finditer(pattern, text) if not any(unfilled(g) for g in m.groups())]
 
 
+SLOT_BLANK = r"(?:" + ANY_SLOT.pattern + r"|[○◯△□]{2,}|ㅇㅇ|(?<![A-Za-z])(?:OO|XX)(?![A-Za-z]))"
+
+
+def slot_left(text: str, phrase: str) -> bool:
+    """가이드 문구를 옮겼는데 이름 자리를 "[매장명]" 그대로나 "○○"로 남겼는지 (2026-12-10. 초안은 이름을 모르면 ○○로 채워요)."""
+    parts = ANY_SLOT.split(phrase)
+    if len(parts) > SLOT_GAPS_MAX + 1:
+        return phrase in text
+    pattern = re.escape(parts[0])
+    for part in parts[1:]:
+        josa = next(((j, alt) for j, alt in SLOT_JOSA if part.startswith(j)), ("", ""))
+        pattern += SLOT_BLANK + josa[1] + re.escape(part[len(josa[0]):])
+    return re.search(pattern, text) is not None
+
+
 # 화면 문구 (docs/plain-words.md): "(지금 N · 가이드 M 이상)" 모양으로 목표 숫자를 같이 보여 줘요.
 # 가이드의 이상·이하를 그대로 써요. "넘게", "보다 많이"로 바꾸지 않아요.
 def now(actual: int, need: int, unit: str, op: str = "이상") -> str:
@@ -1278,7 +1293,7 @@ def rule_disclosure(c, p, d):
     said = f". 가이드 문구대로 썼어요. 다만 공정위는 '{vague}'만으로는 분명하지 않다고 봐요" if vague else ""
     top = [s for s in hits if is_top(d, s)]
     slot = ANY_SLOT.search(phrase) if phrase and not hits else None
-    if slot and phrase in "\n".join(x for x in (d.title, d.text) if x):
+    if slot and slot_left("\n".join(x for x in (d.title, d.text) if x), phrase):
         # 가이드 문구를 이름 자리째 옮겼어요. 고칠 것이 아니라 직접 확인으로 둬요: 초안 고치기에서 AI가 이름을 지어내지 않게 (2026-12-10)
         return result(c, "hold", f"협찬 문구의 {slot.group()}에 실제 이름을 넣어 주세요")
     if hits and wants_bottom(c):           # 가이드가 글 맨 아래라고 했어요. 가이드 항목은 가이드대로 봐요
