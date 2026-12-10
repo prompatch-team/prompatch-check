@@ -832,8 +832,15 @@
           q('#reader-click [data-copy="first_lines"]').click();
           await settle();
           if (realClip) Object.defineProperty(navigator, 'clipboard', realClip); else delete navigator.clipboard;
+          // 복사 단추가 [예시]를 떼는지는 따로 그린 카드에서 봐요 (클립보드 없이 받은 복사 함수로)
+          let spied = '';
+          const lone = document.createElement('div');
+          lone.append(...tidy(readerResult(S.reader.result, t => { spied = t; }, null, true, null, null, null,
+            { blocks: [{ kind: 'text', text: '[예시] 지어낸 첫 문장이에요.', parts: [{ text: '[예시] 지어낸 첫 문장이에요.', from: ['example'], example: true }] }] })));
+          lone.querySelector('[data-copy="first_lines"]').click();
           ok('메모로 다듬은 뒤 글 방향 추천의 미리보기 첫 두 줄은 지금 초안을 따라감 (협찬 줄은 그대로), 복사에는 [예시]가 없음',
-            follows && (!copiedLines || copiedLines === `${top}\n${me}`));
+            follows && (!copiedLines || copiedLines === `${top}\n${me}`) && spied === `${top}\n지어낸 첫 문장이에요.`
+            && lone.querySelector('[data-slot="first_lines"] mark.example').textContent === '[예시] 지어낸 첫 문장이에요.');
           Api.readerOn = realOn;
           S.reader = keepReader;
           render();
