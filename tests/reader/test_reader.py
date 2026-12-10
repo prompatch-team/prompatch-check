@@ -235,5 +235,22 @@ class Engine(unittest.TestCase):
         self.assertGreaterEqual(fake.calls[0]["max_tokens"], 2500)
 
 
+class MeetFixedEverywhere(unittest.TestCase):
+    """2026-12-11 N2: 코드가 바로잡은 만남 방식(meet)을 글 차례·가설·PromReader가 다 같이 써요.
+    배달 표시가 여럿인 가이드에서 AI가 visit을 내도, 글 차례에 들어가는 길·자리·계산이 남지 않아요. 지어낸 가이드예요."""
+    DELIVERY = ("이슬결 반찬 식당 배달 체험\n- 배달 앱으로 주문해 드려요.\n- 배달 온 날 드시고 써 주세요.\n- 배송 받은 포장도 찍어 주세요.\n"
+                "- 방문 후 7일 이내 포스팅해 주세요.")
+    VISIT_PARTS = [{"part": p, "why": "처음 가는 사람이 궁금해해요"} for p in ("들어가는 길", "자리", "주문", "대표 메뉴", "계산")]
+
+    def test_corrected_meet_reaches_the_order(self):
+        for shape in ("story", "criteria", None):              # 한쪽은 글 꼴이 어긋나서 업종 차례(by_shape)로 바뀌어요
+            out = run(Fake(answer(meet="visit", order=self.VISIT_PARTS, shape=shape)), guide=self.DELIVERY, conditions=conds())
+            self.assertEqual(out["promreader"]["industry"]["meet"], "ship")
+            parts = [o["part"] for o in out["read_to_end"]["order"]]
+            for gone in ("들어가는 길", "자리", "계산"):
+                self.assertNotIn(gone, parts, (shape, parts))
+            self.assertIn("대표 메뉴", parts)
+
+
 if __name__ == "__main__":
     unittest.main()

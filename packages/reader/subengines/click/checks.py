@@ -162,6 +162,28 @@ def title_marks(text: str, data: dict, ctx: common.Ctx) -> list[dict]:
     return [{"start": a, "end": b} for a, b in out]
 
 
+# 메인 키워드를 제목 끝에 덩그러니 이어 붙인 꼴 (2026-12-11): 키워드가 맨 끝이고 바로 앞이 구분 기호이거나 문장이 이미 끝났을 때만이에요 (좁게. 우리 기준).
+# 까닭을 붙여 한 번 다시 부르고(check_tacked), 그래도 그러면 그 제목을 빼요. 빼서 셋 밑으로 줄면 그대로 둬요 (recommended)
+TACKED = "이어 붙이지"
+TACK_BEFORE = re.compile(r"(?:[,·|/\-–—]|(?:요|니다|[었았했였]다|한다)[.!?~]*|[!?])$")
+
+
+def tacked(text: str, ctx: common.Ctx) -> str | None:
+    """제목 끝에 이어 붙인 메인 키워드 (없으면 None)."""
+    text = (text or "").rstrip()
+    for w in sorted({w for g in title_musts(ctx) for w in g if w}, key=len, reverse=True):
+        if text.endswith(w) and TACK_BEFORE.search(text[:-len(w)].rstrip()):
+            return w
+    return None
+
+
+def check_tacked(data: dict, ctx: common.Ctx) -> list[str]:
+    """보여 줄 추천 제목에 이어 붙인 꼴이 남았을 때만 다시 불러요. 다시 부르기만 하고 못 넘은 기준으로 세지 않아요 (reader.build)."""
+    if ctx.locked["title"] or not any(tacked(t["text"], ctx) for t in recommended(data, ctx)):
+        return []
+    return [f"title 끝에 메인 키워드를 구분 기호나 끝난 문장 뒤에 {TACKED} 마세요: 키워드를 문장 안에 넣어 한 문장으로 써 주세요"]
+
+
 def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
     """추천 제목 [{text, marks}] (세 개까지). 걸린 제목은 빼요. 제품 사실의 숫자(값·용량)와 지어낸 지역 이름은 빈칸으로, 기간·횟수는 고칠 자리로 둬요.
     반복 낱말은 지우지 않아요 (2026-12-06 밤 카티 결정: 지워서 어색해지는 것보다 반복이 나아요). 두 번까지는 그대로 두고, 세 번 넘으면 그 제목을 빼요 (too_many)."""
@@ -174,6 +196,9 @@ def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
                 or any(common.squeeze(text) == common.squeeze(t["text"]) for t in out)):
             continue
         out.append({"text": text, "marks": title_marks(text, data, ctx)})
+    clean = [t for t in out if not tacked(t["text"], ctx)]      # 키워드를 끝에 이어 붙인 제목은 빼요. 셋 밑으로 줄면 그대로 둬요 (2026-12-11)
+    if len(clean) >= TITLES_MAX:
+        out = clean
     # 질문형은 하나만 남겨 맨 뒤(셋째)에 둬요 (2026-12-06 밤 카티 결정. 실제 AI가 질문형을 둘 쓰거나 첫째에 쓰기도 해요).
     # 나머지 자리는 보통 제목으로 채우고, 보통 제목이 모자랄 때만 받은 질문형을 그대로 더 써요. 고르지 않았을 때의 제목(첫째)은 보통 제목이에요
     asks = [t for t in out if is_question(t["text"])]

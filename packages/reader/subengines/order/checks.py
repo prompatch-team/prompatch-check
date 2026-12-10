@@ -122,6 +122,8 @@ def build(data: dict, ctx: common.Ctx) -> dict:
         shape = off_shape(data, ctx) if order else None
         if shape:
             order = by_shape(shape, ctx, data.get("meet"))       # 글 꼴 카드와 같은 꼴로
+        if data.get("meet") in ("ship", "online"):               # 받아서 쓰면 가서 쓸 때만 있는 자리를 빼요 (글 꼴 카드와 같아요. 2026-12-11 N2)
+            order = [o for o in order if o["part"] not in promreader.VISIT_ONLY]
         order = [DISCLOSURE_PART, *fit(order, ctx.conditions)[:7]] if order else []
     read_to_end = {"order": order, "locked": bool(ctx.locked["order"]), "note": ctx.locked["order"]}
     return read_to_end

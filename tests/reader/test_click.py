@@ -320,3 +320,39 @@ class GuideTitleLock1210(unittest.TestCase):
         self.assertTrue(out["click"]["title"]["locked"])
         self.assertEqual(out["click"]["titles"], [])
         self.assertNotIn("같은 낱말이 너무 많아서", str(out))
+
+
+class TackedKeyword1211(unittest.TestCase):
+    """2026-12-11: 추천 제목 끝에 메인 키워드를 구분 기호나 끝난 문장 뒤에 덩그러니 붙인 꼴이 나왔어요.
+    까닭을 붙여 한 번 다시 부르고, 그래도 그러면 그 제목을 빼요. 빼서 셋 밑으로 줄면 그대로 둬요. 지어낸 가이드예요."""
+
+    ctx = reader.Ctx(conds("시장 백반 맛집"), {"guide_text": GUIDE})
+    good = ["점심시간이 짧은 직장인의 시장 백반 맛집", "시장 백반 맛집, 반찬 여섯 가지가 매일 바뀔까요?"]
+
+    def test_only_the_narrow_shape_counts(self):
+        for title in ("반찬 여섯 가지 매일 새로, 시장 백반 맛집", "점심 한 상 금방 나와요 시장 백반 맛집", "반찬 여섯 가지 | 시장 백반 맛집",
+                      "혼밥도 편해요! 시장 백반 맛집", "반찬 여섯 가지 · 시장 백반 맛집"):
+            self.assertEqual(checks.tacked(title, self.ctx), "시장 백반 맛집", title)
+        for title in ("시장 백반 맛집에서 반찬 여섯 가지 점심", "점심시간이 짧은 직장인의 시장 백반 맛집", "반찬 여섯 가지 시장 백반 맛집",
+                      "시장 백반 맛집, 반찬 여섯 가지가 매일 바뀔까요?", "바다 보이는 시장 백반 맛집"):
+            self.assertIsNone(checks.tacked(title, self.ctx), title)
+
+    def test_tacked_title_is_asked_again_then_dropped_only_if_three_remain(self):
+        bad = "반찬이 매일 바뀌어요, 시장 백반 맛집"
+        fake = Fake(answer(more_titles=[bad, self.good[1]]), answer(more_titles=["반찬이 매일 바뀌는 시장 백반 맛집", self.good[1]]))
+        out = run(fake)
+        self.assertEqual(len(fake.calls), 2)
+        self.assertIn("이어 붙이지", fake.calls[1]["messages"][0]["content"].split("<fix>")[1])
+        self.assertNotIn(bad, [t["text"] for t in out["click"]["titles"]])
+        self.assertIsNone(out["failed"])
+        # 다시 불러도 그러면: 빼면 셋 밑이라 그대로 둬요 (못 넘은 기준으로 적지 않아요)
+        still = Fake(answer(more_titles=[bad, self.good[1]]))
+        out = run(still)
+        self.assertEqual((len(still.calls), len(out["click"]["titles"]), out["failed"]), (2, 3, None))
+        # 넷을 받아 깨끗한 셋이 남으면 다시 부르지 않고 그 제목만 빼요
+        four = Fake(answer(more_titles=[bad, self.good[0], self.good[1]]))
+        out = run(four)
+        self.assertEqual(len(four.calls), 1)
+        self.assertNotIn(bad, [t["text"] for t in out["click"]["titles"]])
+        self.assertEqual(len(out["click"]["titles"]), 3)
+
