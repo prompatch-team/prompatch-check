@@ -84,7 +84,7 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
 
 [메모] <memo>가 있으면 블로거가 직접 막 적은 경험이야.
 - 메모에 적힌 경험은 살려서 자연스러운 문장으로 써. 메모를 그대로 옮겨 적지 마 ("라떼 고소했음" → "라떼가 고소했어요"). 그 문장의 from에는 "memo"를 적어.
-- 메모 한 줄을 부풀리지 마. 메모에 없는 맛, 가격, 분위기, 효과, 직원, 시간 같은 것을 메모 문장에 덧붙이지 마. 메모에 없는 경험이 필요한 자리는 예시로 따로 써.
+- 메모 한 줄을 부풀리지 마. 메모에 없는 맛, 가격, 분위기, 느낌, 평가, 효과, 직원, 시간 같은 것을 메모 문장에 덧붙이지 마. 메모에 없는 경험이나 느낌이 필요한 자리는 예시로 따로 한 문장으로 써.
 - <memo>가 없으면 이 칸은 없는 거야.
 
 [대가] 이 글은 업체에서 제품이나 서비스를 받고 쓰는 협찬 글이야. "내돈내산", "광고 아님", "협찬 아님", "제 돈으로 샀어요"처럼
@@ -284,6 +284,15 @@ def blank_regions(text: str, known: str, once: bool = False) -> str:
 MEMO_STOP = {"정말", "진짜", "너무", "아주", "조금", "그리", "그래", "하지", "다만", "저는", "제가", "오늘", "이번", "그냥", "살짝", "약간", "생각",
              "있었", "있어", "했어", "했고", "해서", "같아", "같았", "입니", "이에", "예요", "에요", "이었", "였어", "되었", "됐어", "보니", "느낌"}
 MEMO_LINE = re.compile(r"[\n.!?]+")     # 메모를 줄로 나누는 곳 (메모 한 줄 = 경험 하나로 봐요)
+STEM_END = set("게음어아았었고서니며면다요기함")       # 두 글자 낱말의 둘째 글자가 어미면 첫 글자로 맞춰요 ("넓게"와 "넓음". 2026-12-10 2회차 #3)
+
+
+def memo_key(word: str) -> str:
+    """메모 대조에 쓰는 낱말 열쇠: 앞 두 글자, 둘째 글자가 어미면 첫 글자 + "~"."""
+    k = word[:2]
+    return k[0] + "~" if len(k) == 2 and k[1] in STEM_END and k not in MEMO_STOP else k
+
+
 MEMO_LINE_HITS = 3                      # 메모 한 줄의 내용 낱말이 이만큼 든 문장은 메모로 쓴 문장이에요 (우리 기준)
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 TAG = re.compile(r"(?<![\w&/#])#\w+")
@@ -779,9 +788,9 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
                     if isinstance(v, str) and v.strip()} | ({product.strip()} if product and product.strip() else set()), key=len, reverse=True)
     style_lines = [s for s in ((card or {}).get("opening"), (card or {}).get("closing")) if s]
     memo_text = " ".join((memo or "").split())
-    memo_all = {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", memo_text)}
+    memo_all = {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", memo_text)}
     memo_keys = memo_all - MEMO_STOP
-    memo_lines = [k for k in ({w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", line)} - MEMO_STOP for line in MEMO_LINE.split(memo or "")) if k]
+    memo_lines = [k for k in ({memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", line)} - MEMO_STOP for line in MEMO_LINE.split(memo or "")) if k]
     memo_numbers = set(NUMBER.findall(memo_text))
     # 지역 이름은 가이드 항목(가이드 문장 포함), 메모, 말투 카드 인사·마무리에 있는 것만 아는 이름이에요
     known_places = " ".join([json.dumps(conditions.get("conditions") or [], ensure_ascii=False), memo_text, *style_lines, product or "", guide or ""])      # 가이드 글도 (2026-12-10)
@@ -827,19 +836,19 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         # 메모에 없는 아쉬운 말이 든 문장은 메모 낱말을 빌려도 지어낸 경험이에요 (2026-12-10 감사: "조금 짠 꼬치도 있어서…")
         if any(w in sentence and w not in memo_text for w in MEMO_DOWN):
             return False
-        keys = [w[:2] for w in words if w[:2] not in MEMO_STOP]
+        keys = [memo_key(w) for w in words if w[:2] not in MEMO_STOP]
         hits = sum(1 for k in keys if k in memo_keys)
         # 메모 한 줄을 담은 문장 (2026-12-10 카티 결정: 메모로 쓴 문장에 [예시]가 남았어요): 그 줄의 내용 낱말이 셋 이상, 그 줄의 절반 이상 들고
         # 문장 낱말의 절반 이상이 메모 낱말이면, 메모에 없는 평가 낱말이 하나 있거나 지난 예시 문장 그대로여도 메모의 말이에요.
         # 메모 낱말 한두 개만 빌린 문장은 아래 전 규칙대로 봐요 (지어낸 경험이 [예시]를 잃지 않게)
-        mine = {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", sentence)}
+        mine = {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", sentence)}
         covers = max((len(line & mine) for line in memo_lines if len(line & mine) * 2 >= len(line)), default=0)
-        new_claims = sum(1 for word in words if word[:2] not in memo_keys for w in CLAIMS if w in word and w not in memo_text)
+        new_claims = sum(1 for word in words if memo_key(word) not in memo_keys for w in CLAIMS if w in word and w not in memo_text)
         if covers >= MEMO_LINE_HITS and hits * 2 >= len(keys) and new_claims <= 1:
             return True
         # 다듬은 뒤에도 글자 그대로 남은 지난 예시 문장은 낱말이 모두 메모에 있을 때만 메모의 말이에요 (2026-12-06 실제 AI에서 본 일:
         # 메모의 "두기 편했음" 한 낱말로, 손대지 않은 예시 "생각보다 쓰기 편했어요"의 표시가 떨어졌어요)
-        if sentence in old_examples and any(w[:2] not in memo_all for w in words):
+        if sentence in old_examples and any(memo_key(w) not in memo_all for w in words):
             return False
         # 평가 낱말은 메모에 있어야 해요. 메모 낱말 안에 든 것("불편했어요"의 "편했")은 메모의 말이에요
         if new_claims:

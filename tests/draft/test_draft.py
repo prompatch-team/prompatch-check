@@ -1951,3 +1951,14 @@ class Quality1210q(unittest.TestCase):
         sides = {"read": "full", "time": "save", "value": "worth", "shape": "story"}
         parts = [x["part"] for x in promreader.assemble(ind, sides, {"version": "0.4", "conditions": []}, {}, "", "", True, guide)["layout"]]
         self.assertFalse(promreader.VISIT_ONLY & set(parts), parts)
+
+    def test_memo_words_match_across_endings(self):
+        """메모 낱말은 어미가 달라도 맞춰요 ("넉넉함"과 "넉넉하게", "있음"과 "있어서"). 메모 내용으로 쓴 문장에 [예시]가 남았어요 (2026-12-10 2회차 #3·#4).
+        메모에 없는 이야기로 지은 문장은 그대로 [예시]예요."""
+        memo = "안내문에 자전거 거치대 넉넉함\n창가 좌석 사진 있음"
+        doc = {"version": "0.4", "conditions": []}
+        mark = lambda s: draft.tidy({"title": "", "blocks": [block("text", part(s, "memo"))]}, doc, None, memo)["blocks"][0]["parts"][0]["example"]
+        self.assertFalse(mark("안내문을 보니 자전거 거치대가 넉넉하게 있어서 편했어요."))
+        self.assertFalse(mark("창가 좌석 사진이 있었어요."))
+        self.assertTrue(mark("사장님이 직접 구운 빵을 나눠 주셔서 고마웠어요."))
+        self.assertIn("메모에 없는 경험이나 느낌이 필요한 자리는 예시로 따로", draft.SYSTEM_PROMPT)
