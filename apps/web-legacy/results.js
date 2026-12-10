@@ -689,8 +689,14 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
       h('p', { class: 'hint', text: s.note || '가이드대로 써요.' }));
     if (s.locked) return h('li', { 'data-slot': key }, rec(key), h('strong', { text: `${name}: ` }), s.note || '가이드대로 써요.');
     // 추천 제목 셋 (2026-12-06 밤): 점검 결과에서는 여기서 고르고 고쳐서 복사해요. 초안 결과에서는 셋을 보여 주기만 하고 고르기는 초안의 제목 칸에서 해요 (2026-12-10)
-    if (key === 'title' && open && titlesOf(r).length) return h('li', { 'data-slot': key }, rec(key), h('strong', { text: `${name}:` }),
-      titlesOf(r).map(t => h('p', { class: 'reader-line' }, markedText(t.text, t.marks))), h('p', { class: 'hint', text: '초안의 제목 칸에서 골라요.' }));
+    // 초안을 만든 뒤 이 단계를 다시 만들었으면 초안의 제목 칸은 그대로라서(2026-12-11) 새 제목은 복사해서 써요
+    if (key === 'title' && open && titlesOf(r).length) {
+      const apart = !!(draft && draft.title_picks) && draft.title_picks.map(t => t.text).join('\n') !== titlesOf(r).map(t => t.text).join('\n');
+      return h('li', { 'data-slot': key }, rec(key), h('strong', { text: `${name}:` }),
+        titlesOf(r).map(t => h('p', { class: 'reader-line' }, markedText(t.text, t.marks),
+          apart ? [' ', button('복사하기', 'quiet', e => copy(t.text, e.currentTarget, '복사했어요'), { 'data-copy': 'title' })] : null)),
+        h('p', { class: 'hint', text: apart ? '새로 받은 제목이에요. 초안 제목은 그대로예요.' : '초안의 제목 칸에서 골라요.' }));
+    }
     const picks = key === 'title' && !open ? titlesOf(r) : [];
     if (picks.length) {
       // 고르거나 고치면 그 제목만 코드로 다시 봐요 (2026-12-07. AI로 가지 않아요). 처음 보이는 첫째는 고른 것이 아니라서 보지 않아요.

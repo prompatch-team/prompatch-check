@@ -1476,6 +1476,72 @@
         Api.draft = realDraft;
         await toInput();
       }
+      // 2026-12-11 감자님: 초안 결과에서 "첫 화면"만 다시 만들었는데 왼쪽 초안의 제목이 바뀌고 번호표가 ①부터 다시 붙었어요.
+      // 다시 만들기는 오른쪽 카드의 그 단계만 바꿔요. 고른 제목과 초안, 바꿀 곳 번호표는 그대로예요
+      let draftKept = false;
+      {
+        const realDraft = Api.draft, realReader = Api.reader, keptReader = S.reader;
+        const titled = JSON.parse(JSON.stringify(fake));
+        titled.click.title = slot('[예시] 지어낸 백반, 두 번 가 본 점심');
+        titled.click.titles = [{ text: '지어낸 백반, 두 번 가 본 점심', marks: [{ start: 8, end: 11 }] },
+          { text: '세 번 가 본 지어낸 백반 점심', marks: [{ start: 0, end: 3 }] }, { text: '지어낸 백반은 왜 점심에 붐빌까?', marks: [] }];
+        openSaved({ ...saved, id: 'ctitle1', reader: titled });
+        await check();
+        await settle();
+        const a = '[예시] 반찬이 맛있었어요.', b = '[예시] 다시 가고 싶어요.';
+        let release = null;
+        const gate = new Promise(r => { release = r; });
+        Api.draft = async () => { await gate; return { version: '0.6', model: 'claude-sonnet-5-5', title: titled.click.titles[0].text, examples: 2,
+          blocks: [{ kind: 'text', text: a, parts: [{ text: a, from: ['example'], example: true }] },
+            { kind: 'text', text: b, parts: [{ text: b, from: ['example'], example: true }] }],
+          progress: { items: 1, kept: 1, examples: 2, chars_short: 0, photos: 0 }, left: [] }; };
+        let round = 0;
+        Api.reader = async () => {
+          round += 1;
+          const next = JSON.parse(JSON.stringify(titled));
+          next.click.title = slot(`새로 받은 제목 ${round}-1`);
+          next.click.titles = [1, 2, 3].map(i => ({ text: `새로 받은 제목 ${round}-${i}`, marks: [] }));
+          return next;
+        };
+        $('draft-go-result').click();
+        for (let i = 0; i < 4 && S.view !== 'draft'; i++) {
+          await until(() => S.view === 'draft' || !!$('product-ok') || !!$('ban-ok-go') || !!$('ban-warn-ok') || !!$('ai-notice-ok'));
+          if ($('product-ok')) $('product-ok').click();
+          else if ($('ban-warn-ok')) $('ban-warn-ok').click();
+          else if ($('ban-ok-go')) { if (!$('draft-ban-ok').checked) $('draft-ban-ok').click(); $('ban-ok-go').click(); }
+          else if ($('ai-notice-ok')) $('ai-notice-ok').click();
+          await settle();
+        }
+        // 초안을 쓰는 동안 첫 화면을 다시 만들어요 (초안 결과 화면에는 그동안에도 카드가 있어요)
+        await until(() => !!q('[data-redo="click"]'));
+        tap('[data-redo="click"]');
+        tap('[data-step="click"] [data-reason="other"]');
+        await until(() => $('reader-card').textContent.includes('새로 받은 제목 1-1'));
+        release();
+        await until(() => !!$('draft-title-pick-1'));
+        const look = () => JSON.stringify([$('draft-title-text') && $('draft-title-text').value, all('#draft-out button.n.ex').map(x => x.textContent),
+          !!q('#draft-title .title-head button.n.ex'), all('#draft-title-picks input').map(x => x.checked), all('#draft-title-picks label').map(x => x.textContent)]);
+        const oldTitles = titled.click.titles.map(t => t.text);
+        const whileMaking = look() === JSON.stringify([oldTitles[0], ['1', '2', '3'], true, [true, false, false], oldTitles]);
+        // 초안을 받은 뒤 둘째 제목을 고르고 다시 만들어요. 다시 그려도 고른 제목과 추천 셋, 번호표가 그대로예요
+        const pick = $('draft-title-pick-1');
+        if (pick) { pick.checked = true; pick.dispatchEvent(new Event('change')); }
+        await settle();
+        const before = look();
+        tap('[data-redo="click"]');
+        tap('[data-step="click"] [data-reason="other"]');
+        await until(() => $('reader-card').textContent.includes('새로 받은 제목 2-1'));
+        render();
+        await settle();
+        // 카드의 새 제목은 초안 제목 칸에 없어서 복사 단추와 한 줄 안내가 붙어요
+        const card = $('reader-card').textContent.includes('새로 받은 제목 2-1') && all('#reader-click [data-slot="title"] [data-copy="title"]').length === 3
+          && q('#reader-click [data-slot="title"] .hint').textContent === '새로 받은 제목이에요. 초안 제목은 그대로예요.';
+        draftKept = whileMaking && card && before === JSON.stringify([oldTitles[1], ['1', '2', '3'], true, [false, true, false], oldTitles]) && look() === before;
+        Api.draft = realDraft;
+        Api.reader = realReader;
+        S.reader = keptReader;
+        await toInput();
+      }
       Object.assign(S, { role: 'tester', testerOk: true });
       openSaved({ ...saved, id: 'cold02', reader: oldCard });
       await check();
@@ -1484,6 +1550,7 @@
       ok('단계별 확인: 열쇠가 없거나 참여 안 하면 카드가 같고 요청이 없으며, 참가 열쇠는 동의한 뒤에만 좋아요·다시 만들기(단계마다 5번), 관리자 열쇠는 묻지 않고 횟수 없음',
         quiet && asking && joined && liked && redone && capped && admin && oldNone);
       ok('단계별 확인: 초안 결과 화면에서도 단계 여섯 곳(첫 화면·유형·읽을 사람·고를 이유·검색어·글 차례)에 단추가 보이고 띠와 자세히가 펼쳐져 있음', draftSteps);
+      ok('단계별 확인: 초안 결과에서 첫 화면을 다시 만들어도 오른쪽 카드만 바뀌고, 고른 제목·제목 칸의 추천 셋·바꿀 곳 번호표는 그대로', draftKept);
       Api.step = realStep;
       Object.assign(S, { role: null, testerOk: null });
       Api.readerOn = realOn;
