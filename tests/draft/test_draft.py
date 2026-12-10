@@ -1434,3 +1434,81 @@ class NameSlotsAndLockedTitle(unittest.TestCase):
         with mock.patch.object(draft, "call_llm", lambda r: (json.loads(json.dumps(self.ANSWER)), None)):
             made = draft.make(doc, None, None, None, None, None, "붉은솥 훠궈")
         self.assertEqual(engine.check(doc, draft.to_request(made, conditions=doc))["results"][0]["status"], "kept")
+
+
+class Followups1210(unittest.TestCase):
+    """2026-12-10 시험 날 감사에서 본 일. 가이드·가게·제품 이름은 모두 지어낸 것이에요."""
+    ANSWER = {"title": "구름정원 다녀온 후기", "blocks": [block("text", part("생각보다 편했어요.", "example"))]}
+
+    def made(self, doc, card=None, product=None, answer=None):
+        with mock.patch.object(draft, "call_llm", lambda r: (json.loads(json.dumps(answer or self.ANSWER)), None)):
+            return draft.make(doc, card, None, None, None, None, product)
+
+    def test_a_title_the_guide_gives_word_for_word_is_the_draft_title(self):
+        """"아래 제목을 그대로 써 주세요"는 가이드가 제목을 정한 것이에요: 초안 제목은 그 제목 그대로, 대괄호 습관도 붙이지 않아요."""
+        given = "성수 카페 추천 구름정원 카페 루프탑 디저트 후기"
+        doc = {"version": "0.4", "conditions": [{**cond("t", "title_keyword", keywords=[given], pick="any"),
+                                                 "guide_quote": {"text": "아래 제목을 그대로 써 주세요", "start": 0, "end": 15}}]}
+        self.assertTrue(draft.title_fixed_by_guide(doc))
+        card = {**CARD, "title": {"made_from": 3, "bracket": 1.0, "bracket_kinds": ["분야"]}}
+        self.assertEqual(self.made(doc, card, "구름정원 카페")["title"], given)
+        # 같은 항목이어도 "그대로"가 없으면 지금처럼 키워드로 봐요
+        loose = {"version": "0.4", "conditions": [cond("t", "title_keyword", keywords=["성수 카페 추천"], pick="any")]}
+        self.assertFalse(draft.title_fixed_by_guide(loose))
+
+    def test_unclear_all_or_one_title_keywords_need_only_one_in_the_title(self):
+        """pick both(모두인지 하나인지 모름): 추천 제목과 초안 제목에는 하나만 있어도 돼요. 모두 앞에 붙이지 않아요."""
+        words = ["달빛동 가족 외식", "달빛동 고깃집", "달빛 회식 장소", "달빛동 단체석"]
+        doc = {"version": "0.4", "conditions": [cond("t", "title_keyword", keywords=words, pick="both")]}
+        self.assertEqual(draft.title_musts(doc), [words])
+        title = self.made(doc, None, "붉은솥 훠궈", {"title": "달빛동 고깃집 붉은솥 다녀온 후기", "blocks": self.ANSWER["blocks"]})["title"]
+        self.assertEqual(draft.unmark(title), "달빛동 고깃집 붉은솥 다녀온 후기")
+        title = self.made(doc, None, "붉은솥 훠궈", {"title": "붉은솥 다녀온 후기", "blocks": self.ANSWER["blocks"]})["title"]
+        self.assertEqual(sum(w in title for w in words), 1, title)
+        req = {"version": "0.1", "title": None, "text": "붉은솥에 다녀왔어요. 달빛동 고깃집이에요."}
+        with mock.patch.object(draft, "call_llm", lambda r: ({"title": "달빛동 고깃집 붉은솥 후기"}, {})):
+            self.assertEqual(draft.suggest_title(doc, req)["title"], "달빛동 고깃집 붉은솥 후기")
+        # 모두 넣으라고 한 키워드(each)는 그대로 모두예요
+        each = {"version": "0.4", "conditions": [cond("t", "title_keyword", keywords=words[:2], pick="each")]}
+        self.assertEqual(draft.title_musts(each), [[words[0]], [words[1]]])
+        title = self.made(each, None, "붉은솥 훠궈", {"title": "붉은솥 다녀온 후기", "blocks": self.ANSWER["blocks"]})["title"]
+        self.assertTrue(all(w in title for w in words[:2]), title)
+
+    def test_the_product_name_and_a_title_keyword_sharing_a_word_is_not_a_repeat(self):
+        """제목 키워드 "보습 립밤"과 확인한 제품 이름 "달빛 컬러 립밤"이 "립밤"을 나눠도 제목 낱말 반복으로 세지 않아요 (초안 만들 때와 같아요)."""
+        doc = {"version": "0.4", "conditions": [cond("t", "title_keyword", keywords=["보습 립밤", "달빛"], pick="each")]}
+        made = {"title": "[보습 립밤] 달빛 컬러 립밤 써 본 후기", "blocks": []}
+        repeat = lambda **kw: [n for n in draft.extra_notes(made, doc, None, None, **kw) if n["label"] == "제목 낱말 반복"]
+        self.assertTrue(repeat())                                       # 제품 이름을 모르면 지금처럼 알려요
+        self.assertFalse(repeat(product="달빛 컬러 립밤"))
+        self.assertFalse([n for n in draft.left({"results": [], "principles": []}, made, doc, None, None, product="달빛 컬러 립밤") if "반복" in n["label"]])
+        made["title"] = "달빛 컬러 립밤 립밤 후기"                          # 정한 말 밖에서 또 나오면 그대로 알려요
+        self.assertTrue(repeat(product="달빛 컬러 립밤"))
+
+    def test_no_padding_sentence_about_downsides_when_the_guide_bans_negative_content(self):
+        """가이드가 부정적인 내용을 빼 달라고 하면 글자 수를 채우는 [예시] 문장에도 아쉬운 점 말을 넣지 않아요 (가이드가 먼저)."""
+        ban = {**cond("j", "judgment", countable=False, question="부정적 이야기를 넣었는가"),
+               "label": "부정적 이야기 금지", "guide_quote": {"text": "글에는 부정적인 이야기를 넣지 말아 주세요.", "start": 0, "end": 23}}
+        doc = {"version": "0.4", "conditions": [cond("l", "length", min=900, count_spaces=False), ban]}
+        self.assertTrue(draft.bans_cons(doc))
+        self.assertNotIn("아쉬운", draft.text_of(self.made(doc)))
+        self.assertIn("아쉬운", draft.text_of(self.made({"version": "0.4", "conditions": doc["conditions"][:1]})))
+        for said in ("부정적인 후기는 금지예요!", "단점이 적혀 있으면 페널티가 있어요."):
+            self.assertTrue(draft.bans_cons({"conditions": []}, said), said)
+        for said in ("단점도 숨기지 말고 솔직하게 써 주세요.", "아쉬운 점도 적어 주세요.", "불만 사항은 운영팀에 먼저 알려 주세요."):
+            self.assertFalse(draft.bans_cons({"conditions": []}, said), said)
+
+
+class PromptLines1210(unittest.TestCase):
+    """2026-12-10 감사: 기자단 초안이 써 본 것처럼 쓰였고, 부정적인 내용을 빼 달라는 가이드에도 아쉬운 점 문단이 있었어요. 가이드는 지어낸 것이에요."""
+
+    def test_press_campaigns_are_told_not_to_write_as_if_used(self):
+        press = {**DOC, "campaign_type": "기자단"}
+        self.assertIn(draft.PRESS_RULE, draft.build_request(press, None)["messages"][0]["content"])
+        self.assertNotIn(draft.PRESS_RULE, draft.build_request(DOC, None)["messages"][0]["content"])
+
+    def test_no_downside_paragraph_when_the_guide_bans_negative_content(self):
+        ban = {**cond("j", "judgment", countable=False, question="부정적 이야기를 넣었는가"), "label": "부정적 이야기 금지"}
+        doc = {**DOC, "conditions": [*DOC["conditions"], ban]}
+        self.assertIn(draft.NO_CONS_RULE, draft.build_request(doc, None)["messages"][0]["content"])
+        self.assertNotIn(draft.NO_CONS_RULE, draft.build_request(DOC, None)["messages"][0]["content"])
