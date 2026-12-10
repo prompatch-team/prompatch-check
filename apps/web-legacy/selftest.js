@@ -1368,7 +1368,9 @@
       S.testerOk = null;
       render();
       await settle();
-      const asking = !!$('step-consent') && !q('#reader-card [data-step]');
+      const asking = !!$('step-consent') && !q('#reader-card [data-step]')
+        && $('reader-card').firstElementChild === $('step-consent') && $('reader-type-fold').open      // 동의 묻기는 카드 맨 위, 띠는 펼친 채 (2026-12-10)
+        && !!plain && !plain.includes('open=""');                                 // 열쇠가 없을 때는 전처럼 접혀 있어요
       $('step-join').click();
       await until(() => !!q('#reader-card [data-step]'));
       const joined = stepCalls.length === 1 && JSON.stringify(stepCalls[0]) === '{"action":"join"}' && !$('step-consent')

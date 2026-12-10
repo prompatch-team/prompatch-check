@@ -712,8 +712,9 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
       ? h('p', { class: 'hint', id: 'reader-words-hint', text: READER_WORDS_HINT }) : null];
   const slots = READER_SLOTS.map(slot).filter(Boolean);
   const out = !!(open && t);
+  // 동의를 아직 묻는 중이면 동의 묻기를 카드 맨 위에 두고 띠를 펼쳐 둬요 (2026-12-10: 접힌 띠 안에 있어서 안 보였어요). 참여 안 함·열쇠 없음은 그대로예요
+  const consent = stepConsent(steps, redraw, r);
   const rest = [
-    stepConsent(steps, redraw, r),
     ...(out ? [] : lead),
     slots.length ? [h('h3', { text: '첫 화면' }), h('ul', { class: 'reader-list', id: 'reader-click', onclick: e => { const b = e.target.closest('button.n.rec'); if (b) toPlace(b.dataset.rec); } },
       slots)] : null, bar('click'),
@@ -732,7 +733,7 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
         h('ol', { class: 'reader-list', id: 'reader-order' }, end.order.map(x => h('li', {}, x.part, h('small', { class: 'why', text: ` ${x.why}` }))))] : null, bar('order'))),
     ...(out ? [] : [note]),
   ];
-  return t ? [readerType(t, rest, testing), ...(out ? [...lead, note] : [])] : rest;
+  return [consent, ...(t ? [readerType(t, rest, testing || !!consent), ...(out ? [...lead, note] : [])] : rest)];
 }
 function readerCard(onReader) {
   const box = h('div', { class: 'suggest reader-card', id: 'reader-card' });
