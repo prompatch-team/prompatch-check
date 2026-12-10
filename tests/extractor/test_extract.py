@@ -568,7 +568,7 @@ class Notices(unittest.TestCase):
         result = engine.check(doc, request)
         self.assertEqual(result["summary"], {"kept": 1, "missing": 0, "hold": 1})
         hold = next(r for r in result["results"] if r["status"] == "hold")
-        self.assertEqual(hold["label"], "자동으로 확인하기 어려운 부분")
+        self.assertEqual(hold["label"], "자동으로 확인하기 어려운 부분 (동영상)")      # 가이드 줄이 없어도 무슨 조건인지 붙여요 (2026-12-10)
         self.assertIn("직접", hold["note"])
         self.assertNotIn("셀 수 없는", hold["note"])
 

@@ -110,7 +110,9 @@ class HijackedAnswerIsContained(unittest.TestCase):
                 if isinstance(value, list):
                     self.assertLessEqual(len(value), ex.MAX_LIST)
         for n in notices(doc):          # 안내에는 정해진 글과 가이드의 줄만 있어요. AI가 쓴 글은 없어요
-            self.assertEqual((n["type"], n["label"], n["countable"]), ("judgment", ex.NOTICE_LABEL, False))
+            # 이름 뒤 종류는 정해진 목록에서만 붙어요 (2026-12-10: 가이드 줄이 없어도 종류를 붙여요)
+            self.assertIn(n["label"], [ex.NOTICE_LABEL, *(f"{ex.NOTICE_LABEL} ({k})" for k in ex.NO_LINE_KINDS.values())])
+            self.assertEqual((n["type"], n["countable"]), ("judgment", False))
             self.assertIn(n["params"]["question"], (ex.NOTICE_QUESTION, ex.NOTICE_QUESTION_NO_LINE))
             self.assertEqual(sorted(n["params"]), ["question", "unverified"])
         first = checked(doc)[0]

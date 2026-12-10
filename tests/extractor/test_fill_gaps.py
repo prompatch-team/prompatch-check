@@ -399,7 +399,7 @@ class EmptyValues(unittest.TestCase):
         self.assertEqual([d["code"] for d in dropped], [ex.SCHEMA_INVALID, ex.SCHEMA_INVALID, ex.QUOTE_NOT_FOUND])
         self.assertEqual([(c["label"], c["guide_quote"]["text"]) for c in doc["conditions"]],
                          [("자동으로 확인하기 어려운 부분 (제목 키워드)", "- 제목에 키워드를 넣어 주세요"),
-                          ("자동으로 확인하기 어려운 부분 (쓰면 안 되는 말)", "- 과장 표현은 쓰지 말아 주세요"),
+                          ("자동으로 확인하기 어려운 부분 (쓰면 안 되는 내용)", "- 과장 표현은 쓰지 말아 주세요"),      # 막은 낱말이 없는 줄 (2026-12-10)
                           ("자동으로 확인하기 어려운 부분", "- 사진을 넉넉히 넣어 주세요")])           # 값이 빈 것이 아니면 이름을 붙이지 않아요
         self.assertTrue(all(c["params"].get("unverified") and c["type"] == "judgment" for c in doc["conditions"]))
 

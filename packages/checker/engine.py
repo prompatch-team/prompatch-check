@@ -111,16 +111,20 @@ SLOT_GAPS_MAX = 2
 
 
 def phrase_spans(text: str, phrase: str) -> list[tuple[int, int]]:
-    """가이드 문구가 든 자리. 문구 속 이름 자리는 아무 이름과 맞고, 바로 뒤 조사는 받침에 따라 달라도 돼요 (2026-12-10)."""
+    """가이드 문구가 든 자리. 문구 속 이름 자리는 아무 이름과 맞고, 바로 뒤 조사는 받침에 따라 달라도 돼요 (2026-12-10).
+    이름 자리를 채우지 않고 "[매장명]"·"○○"를 그대로 둔 곳은 문구가 든 자리가 아니에요 (2026-12-10 품질 점검 #3)."""
     parts = ANY_SLOT.split(phrase)
-    # 이름 자리마다 되짚기가 30배씩 늘어요. 셋부터는 글자 그대로 찾아요 (긴 글에서 서버가 멈추지 않게. 2026-12-10)
-    if len(parts) == 1 or len(parts) > SLOT_GAPS_MAX + 1:
+    if len(parts) == 1:
         return [(s, s + len(phrase)) for s in find_all(text, phrase)]
+    # 이름 자리마다 되짚기가 30배씩 늘어요. 셋부터는 찾지 않아요 (긴 글에서 서버가 멈추지 않게. 글자 그대로 있으면 채우지 않은 것이에요)
+    if len(parts) > SLOT_GAPS_MAX + 1:
+        return []
     pattern = re.escape(parts[0])
     for part in parts[1:]:
         josa = next(((j, alt) for j, alt in SLOT_JOSA if part.startswith(j)), ("", ""))
-        pattern += r"[^\n]{1,30}?" + josa[1] + re.escape(part[len(josa[0]):])
-    return [m.span() for m in re.finditer(pattern, text)]
+        pattern += r"([^\n]{1,30}?)" + josa[1] + re.escape(part[len(josa[0]):])
+    unfilled = lambda gap: ANY_SLOT.fullmatch(gap.strip()) or GUIDE_BLANK.search(gap)
+    return [m.span() for m in re.finditer(pattern, text) if not any(unfilled(g) for g in m.groups())]
 
 
 # 화면 문구 (docs/plain-words.md): "(지금 N · 가이드 M 이상)" 모양으로 목표 숫자를 같이 보여 줘요.
@@ -1273,6 +1277,10 @@ def rule_disclosure(c, p, d):
     vague = unclear_only(phrase) if phrase else None
     said = f". 가이드 문구대로 썼어요. 다만 공정위는 '{vague}'만으로는 분명하지 않다고 봐요" if vague else ""
     top = [s for s in hits if is_top(d, s)]
+    slot = ANY_SLOT.search(phrase) if phrase and not hits else None
+    if slot and phrase in "\n".join(x for x in (d.title, d.text) if x):
+        # 가이드 문구를 이름 자리째 옮겼어요. 고칠 것이 아니라 직접 확인으로 둬요: 초안 고치기에서 AI가 이름을 지어내지 않게 (2026-12-10)
+        return result(c, "hold", f"협찬 문구의 {slot.group()}에 실제 이름을 넣어 주세요")
     if hits and wants_bottom(c):           # 가이드가 글 맨 아래라고 했어요. 가이드 항목은 가이드대로 봐요
         return bottom_result(c, d, hits, "협찬 문구가")
     if position is None and hits:
@@ -1367,21 +1375,23 @@ CHECK_WHAT = {"제목 키워드": "가이드의 제목 키워드가 제목에 �
               "이름 표기": "가이드가 정한 이름 표기를 지켰는지 직접 봐 주세요",
               "쓰면 안 되는 말": "가이드가 막은 말을 쓰지 않았는지 직접 봐 주세요",
               "꼭 넣을 문구": "가이드의 꼭 넣을 문구를 넣었는지 직접 봐 주세요",
-              "협찬 문구": "가이드의 협찬 문구를 넣었는지 직접 봐 주세요"}
+              "협찬 문구": "가이드의 협찬 문구를 넣었는지 직접 봐 주세요",
+              "글 내용": "가이드에서 글 내용을 정한 줄을 직접 다시 봐 주세요",
+              "글 밖 조건": "가이드에서 글 밖 조건을 정한 줄을 직접 다시 봐 주세요"}
 QUOTE_HEAD = 15          # 종류를 모를 때 보여 줄 가이드 줄 앞부분 글자 수 (우리 기준)
 
 
 def unverified(cond: dict) -> dict:
     """확인하지 못해 남긴 안내 조건: 설명을 무엇을 볼지 한 줄로 바꿔요. 이름은 조건 뽑기가 붙인 그대로 둬요 (packages/extractor의 약속)."""
     m = re.search(r"\(([^()]+)\)\s*$", cond.get("label") or "")
-    kind = m.group(1).strip() if m else ""
+    kind = m.group(1).split(":")[0].strip() if m else ""          # "쓰면 안 되는 말: 최고, 1등"처럼 막은 낱말이 붙기도 해요 (2026-12-10)
     quote = " ".join(((cond.get("guide_quote") or {}).get("text") or "").split())
     if kind in CHECK_WHAT:
         return result(cond, "hold", CHECK_WHAT[kind])
     if quote:
         head = quote if len(quote) <= QUOTE_HEAD else quote[:QUOTE_HEAD] + "…"
         return result(cond, "hold", f'가이드의 "{head}" 줄을 내 글과 직접 맞춰 봐 주세요')
-    return result(cond, "hold", "가이드를 다시 보고 빠진 조건이 없는지 직접 봐 주세요")
+    return result(cond, "hold", "코드가 확인하지 못한 가이드 항목이 있어요. 가이드를 다시 봐 주세요")
 
 
 def judge(cond: dict, d: Draft) -> dict:
