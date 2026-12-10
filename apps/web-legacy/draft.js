@@ -411,12 +411,13 @@ const Draft = (() => {
     // 묶음 이름(고칠 것·직접 확인할 것 등)은 묶음 제목에만 써요. 항목 앞에 붙이지 않아요 (2026-12-08 카티 결정)
     const item = x => h('li', { 'data-status': x.status, 'data-rule': x.rule_id || null },
       h('strong', { text: x.label }), ours(x), h('br'), x.note);
-    // 직접 확인할 것 (2026-12-06): 점검 결과 화면처럼 한 줄로 접고, 같은 말을 하는 항목은 묶어서 그 말을 한 번만 써요 (results.js의 sameNote). 항목 이름은 하나하나 그대로예요
+    // 직접 확인할 것 (2026-12-06): 점검 결과 화면처럼 한 줄로 접고, 같은 말을 하는 항목은 묶어서 그 말을 한 번만 써요 (results.js의 sameNote). 항목 이름은 하나하나 그대로예요.
+    // 묶음 이름("같은 말 N개")은 쓰지 않고 그 말 한 번과 항목 이름만 보여 줘요 (2026-12-10)
     const same = list => {
       if (list.length === 1) return item(list[0].r);
       const exact = list.every(e => e.r.note === list[0].r.note);
       return h('li', { class: 'same-note', 'data-status': 'hold' },
-        h('strong', { text: `같은 말 ${list.length}개` }), h('br'), exact ? list[0].r.note : splitNote(list[0].r.note).head[0],
+        exact ? list[0].r.note : splitNote(list[0].r.note).head[0],
         h('ul', { class: 'same-labels' }, list.map(e => h('li', { 'data-rule': e.r.rule_id || null }, e.r.label, ours(e.r), exact ? null : [h('br'), h('span', { class: 'hint', text: e.r.note })]))));
     };
     // 차례 (2026-12-06): 고칠 것(있을 때만, 빨강) → 바꿀 곳 → 사진 자리 → 직접 볼 것. 남은 [예시](p9)는 고칠 것이 아니라 바꿀 곳에서 문단으로 보여 줘요
@@ -465,13 +466,13 @@ const Draft = (() => {
         h('ul', { class: 'draft-left' }, sameNote(polish.map(r => ({ r }))).map(same)))] : null,
       reader || tips ? ['rec', '추천', '', reader, tips] : null].filter(Boolean);
     const todoLeft = groups.some(([id]) => id !== 'rec');
-    // "초안을 그대로 점검한 결과예요" 줄은 점검 묶음에만 붙여요. 추천(글 방향 추천 카드) 묶음에는 없어요 (2026-12-08 카티 결정)
-    const checked = () => h('p', { class: 'hint draft-checked', text: '초안을 그대로 점검한 결과예요. 글을 채운 뒤 "점검하기"로 한 번 더 확인해 주세요.' });
+    // "초안을 그대로 점검한 결과예요" 줄은 맨 위에 한 번만 둬요 (2026-12-10. 전에는 점검 묶음마다 붙였어요)
+    const checked = h('p', { class: 'hint draft-checked', text: '초안을 그대로 점검한 결과예요. 글을 채운 뒤 "점검하기"로 한 번 더 확인해 주세요.' });
     return [h('section', { class: 'side-group draft-check', id: 'draft-check', 'aria-labelledby': 'draft-check-title', onclick: goBadge },
       h('h2', { id: 'draft-check-title', class: 'offscreen', text: '초안을 점검한 결과' }),      // 보이는 제목은 뺐어요 (2026-12-07: 칸 전체가 그 결과라서요. 묶음 아래 안내 줄이 같은 말을 해요)
-      todoLeft ? null : [h('p', { class: 'hint', text: '고칠 것과 직접 확인할 것이 없어요.' }), checked()],
+      todoLeft ? null : h('p', { class: 'hint', text: '고칠 것과 직접 확인할 것이 없어요.' }), checked,
       groupChips('draft', '남은 일', groups.map(([id, label, cls]) => ({ id, label, cls }))),
-      groups.map(([id, , , ...kids]) => groupPanel('draft', id, [...kids, id === 'rec' ? null : checked()])))];
+      groups.map(([id, , , ...kids]) => groupPanel('draft', id, kids)))];
   }
 
   return { EXAMPLE_MARK, AI_MARK, AI_COPIED, MEMO_MAX, PRODUCT_MAX, guessProduct, productBox, productPart, banned, banReason, BAN_OK, banOk: () => banOk, BAN_WARN,

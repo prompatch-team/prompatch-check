@@ -16,6 +16,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from packages.reader import reader as ai_reader
+
 from packages.checker import engine
 from tools import make_analyze, make_mock
 
@@ -1267,7 +1269,9 @@ class DraftBox(unittest.TestCase):
         self.assertIn("h('strong', { text: x.label }), ours(x), h('br'), x.note);", code)
         self.assertIn("if (!Array.isArray(d.left)) return [reader, tips];", code)
         self.assertIn("groupChips('draft', '남은 일', groups.map(([id, label, cls]) => ({ id, label, cls }))),", code)
-        self.assertIn("groups.map(([id, , , ...kids]) => groupPanel('draft', id, [...kids, id === 'rec' ? null : checked()])))];", code)   # 점검했다는 줄은 추천 묶음에 없어요
+        self.assertIn("groups.map(([id, , , ...kids]) => groupPanel('draft', id, kids)))];", code)   # 점검했다는 줄은 맨 위에 한 번만 (2026-12-10)
+        self.assertEqual(code.count("text: '초안을 그대로 점검한 결과예요"), 1)
+        self.assertNotIn("같은 말 ${", code)                                                # 묶음 이름 "같은 말 N개"는 쓰지 않아요 (2026-12-10)
         self.assertNotIn("todoStrip", code)
         # 직접 볼 것은 접어 두고 같은 말은 묶어요 (2026-12-06). 묶는 코드는 점검 결과 화면과 같은 것이에요
         self.assertIn("sameNote(look.map(r => ({ r }))).map(same)", code)
@@ -1517,7 +1521,9 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("...readerForTitle() });", app)
         self.assertIn("...(readerOk(c.reader) ? { reader: c.reader } : {}), ...(madeOf(c) ? { made: madeOf(c) } : {}),", read("vault.js"))      # 가져오기는 그릴 수 있는 모양만
         self.assertIn("c.aiPrints.filter(p => Array.isArray(p) && p.length > 0 && p.length <= 64 && p.every(Number.isInteger)).slice(0, PRINTS)", read("vault.js"))      # 초안 지문은 숫자 모음만
-        self.assertIn("(r.version === '0.1' || r.version === '0.2')", read("vault.js"))      # 옛 추천(0.1)은 PromReader 줄 없이 그려요 (2026-12-05)
+        self.assertIn("['0.1', '0.2', ai_reader.VERSION].includes(r.version)".replace("ai_reader.VERSION", repr(ai_reader.VERSION)), read("vault.js"))      # 옛 추천(0.1)은 PromReader 줄 없이 그려요 (2026-12-05). 지금 서버 판도 가져와요 (2026-12-10)
+        # 단계 단추는 서버가 다시 만들기로 받는 판일 때만 (2026-12-10: 서버가 0.3을 내는데 화면은 0.2만 봐서 단추가 안 보였어요)
+        self.assertIn(f"r.version !== '{ai_reader.VERSION}') return null;", read("results.js"))
         self.assertNotRegex(read("results.js"), "'(가설|성립|임시|못 세움|추정)")                     # 안에서 쓰는 이름은 화면 글자에 없어요
         self.assertIn("forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; },", code)      # 다른 캠페인으로 가면 화면의 초안과 메모를 잊어요
         self.assertIn("if (typeof Draft === 'object') Draft.forget();", read("web.js"))
