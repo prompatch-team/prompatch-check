@@ -388,8 +388,11 @@ def make_condition(guide: str, rc: dict) -> dict:
         raise Drop(QUOTE_NOT_FOUND, "인용 문구가 가이드 원문에 없어요")
     start, end = found
     quote = guide[start:end]
-    if quote.strip() == "키워드":
+    if quote.strip().lstrip("-•·*").strip() == "키워드":
         raise Drop(MISSION_KEYWORD_LINE, '리뷰어 미션의 "키워드" 줄은 위의 키워드 조건과 같은 조건이에요')
+    if kind == "required_phrase" and mission_name(_text(rc, "phrase")):
+        # "- 지도 첨부" 같은 미션 이름은 글에 넣을 문구가 아니에요. 고정 칸이나 다른 조건이 읽어요 (2026-12-10 품질 점검 #11)
+        raise Drop(MISSION_KEYWORD_LINE, "미션 이름 줄은 글에 넣을 문구가 아니에요")
     if kind == "required_phrase" and re.fullmatch(r"#[^\s#]+(\s+#[^\s#]+)*", _text(rc, "phrase")):
         # "#태그"만 든 필수 문구("#가 #나")는 해시태그 조건이에요
         kind, rc = "hashtag", {**rc, "tags": _text(rc, "phrase").split(), "pick": "each"}
@@ -1185,6 +1188,66 @@ def add_no_cons(guide: str, kept: list[dict]) -> None:
                      "guide_quote": {"text": guide[start:end], "start": start, "end": end}, "source": "rule"})
 
 
+# ── 지시 줄·협찬 설명·제목의 이름 (2026-12-10 품질 점검 #11·#13·#22) ──
+# ponytail: 낱말 목록으로만 봐요 (우리 기준). 목록 밖 꼴은 전처럼 AI 답 그대로예요
+VISIT_DO = re.compile(r"주문|시켜|예약|체크\s*인|체크\s*아웃|입실|퇴실|방문\s*(?:전|시|때)|전화")
+POST_ASK = re.compile(r"본문|글에|글\s*안|포스팅|리뷰에|후기에|원고|작성|적어|써\s*주|언급|넣어|담아|소개|문구")
+VISIT_LABEL = "방문 때 할 일"
+# 문구가 서술어 없이 끝나고 바로 뒤에 "임을", "이라는"이 오면 가이드가 내용을 설명한 말이에요 ("…받은 상품임을 알려 주세요")
+DESCRIBED = re.compile(r"\s*['\"‘’“”」』]?\s*(?:임을|이라는|라는|이란|이라고|라고|인\s*것을)")
+PREDICATE_END = re.compile(r"(?:다|요|죠|음|함|니다)[.!~]?\s*$")
+TITLE_NAME_WORDS = r"상품명|제품명|매장명|업체명|가게명|브랜드명|상호명?|업장명|가게\s*이름|매장\s*이름|상품\s*이름|제품\s*이름"
+TITLE_NAME = re.compile(rf"제목[^\n]{{0,15}}?(?P<a>{TITLE_NAME_WORDS})|(?P<b>{TITLE_NAME_WORDS})[^\n]{{0,15}}?제목")
+TITLE_NAME_ASK = re.compile(r"필수|꼭|반드시|넣|포함|기재|적어|들어가|빠지지")
+TITLE_NAME_NOT = re.compile(r"넣지|쓰지|적지|말아|마세요|금지|빼\s*주|제외|경우|다면|시에는")      # "언급할 경우"는 넣으라는 말이 아니에요
+
+
+def mission_name(phrase: str) -> bool:
+    """미션 칸의 짧은 줄 이름("지도 첨부", "공정위 표기", "15장 이상")인지."""
+    item = phrase.strip().lstrip("-•·*").strip()
+    return item == "키워드" or any(p.fullmatch(item) for p, _ in RN_MISSIONS + RP_MISSIONS)
+
+
+def visit_lines_outside(guide: str, kept: list[dict]) -> None:
+    """방문 때 할 일·예약 때 할 말·체크인 시간 줄에서 AI가 낸 꼭 넣을 문구는 글 밖 조건이에요 (#11). 글에 넣으라는 말이 있으면 그대로예요."""
+    lines = _guide_lines(guide)
+    for c in kept:
+        if c["type"] != "required_phrase" or c["params"].get("scope") == "title" or c.get("source") == "rule":
+            continue
+        line = _line_of(lines, c["guide_quote"]["start"]) or c["guide_quote"]["text"]
+        if VISIT_DO.search(line) and not POST_ASK.search(line):
+            c.update(type="outside_draft", countable=False, params={"what": VISIT_LABEL})
+
+
+def described_disclosure(guide: str, kept: list[dict]) -> None:
+    """협찬 문구가 서술어 없는 조각이고 가이드가 "…임을 알려 주세요"로 설명한 말이면 글자 그대로 찾지 않아요 (#13)."""
+    lines = _guide_lines(guide)
+    for c in kept:
+        phrase = c["params"].get("phrase") if c["type"] == "disclosure" else None
+        if not phrase or PREDICATE_END.search(phrase):
+            continue
+        line = _line_of(lines, c["guide_quote"]["start"]) or c["guide_quote"]["text"]
+        at = line.find(phrase)
+        if at >= 0 and DESCRIBED.match(line[at + len(phrase):]):
+            c["params"]["phrase"] = None
+
+
+def add_title_name(guide: str, kept: list[dict]) -> None:
+    """제목에 상품명·가게 이름을 꼭 넣으라는 줄을 제목 항목으로 (#22). 이름은 점검이 몰라서 직접 확인이에요 (engine의 SLOT_NOTE)."""
+    for start, end, text in _guide_lines(guide):
+        m = TITLE_NAME.search(text)
+        if not m or not TITLE_NAME_ASK.search(text) or TITLE_NAME_NOT.search(text) or len(text) > MAX_QUOTE:
+            continue
+        word = re.sub(r"\s*이름$", "명", m["a"] or m["b"]).replace(" ", "")
+        word = word + "명" if word == "상호" else word
+        if any(word in " ".join(c["params"].get("keywords") or [c["params"].get("phrase") or ""]) for c in kept
+               if c["type"] in ("title_keyword", "required_phrase", "exact_phrase")):
+            continue
+        kept.append({"id": "", "type": "title_keyword", "label": f"제목에 {word}", "countable": True,
+                     "params": {"keywords": [word], "pick": "any"},
+                     "guide_quote": {"text": guide[start:end], "start": start, "end": end}, "source": "rule"})
+
+
 # ── 가이드 안에서 말이 다른 곳 (10단계): 하나를 고르지 않고 "확인해 주세요"로 보여 줘요 ──
 CONFLICT = "가이드 안에서 말이 달라요"
 MISSION_LINK = re.compile(r"링크.{0,20}(필수|삽입|넣어|첨부|포함)")
@@ -1670,7 +1733,10 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
     if DROP_SAME_LINE_JUDGMENT:
         drop_same_line_judgments(guide, kept, dropped)
     drop_noise_judgments(kept, dropped)
+    visit_lines_outside(guide, kept)         # 방문 때 할 일 줄의 꼭 넣을 문구는 글 밖 조건으로 (협찬 바로잡기보다 먼저: "체험단"이 든 말이 많아요)
     fill_gaps(guide, kept, dropped)          # 협찬 문구 바로잡기 → 협찬 표시·글자 수 메우기 (코드가 가이드 원문에서)
+    described_disclosure(guide, kept)        # "…임을 알려 주세요"의 조각은 글자 그대로 찾지 않아요
+    add_title_name(guide, kept)              # 제목에 상품명·가게 이름을 넣으라는 줄
     add_notices(guide, kept, dropped, blocks)
     gangnam_guideline_outside(guide, kept, shape)
     add_payback(guide, kept)                 # 사고 나서 돌려받는 캠페인이면 그 줄을 "원고 밖" 항목으로 (점검이 인용에서 알아봐요)
