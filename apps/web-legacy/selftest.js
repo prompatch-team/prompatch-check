@@ -1444,6 +1444,13 @@
         && /^[0-9a-f]{16}$/.test(r.card) && r.keep.version === '0.3' && !('text' in r) && S.reader.redos.click === 1
         && !!q('[data-redo="click"]') && q('[data-redo="click"]').textContent === '다시 만들기 (남은 4번)' && $('reader-more').open
         && JSON.stringify(stepCalls.map(x => x.action)) === '["join","like"]' && redoWords;
+      // 다시 만든 뒤 지난번과 달라진 것에만 "새로"가 붙고, 화면을 다시 그려도 남아요 (2026-12-11 감자님)
+      const freshOnce = all('#reader-card .tag.new').length === 1 && !!q('#reader-click [data-slot="cover_photo"] .tag.new')
+        && q('#reader-card .tag.new').textContent === '새로';
+      render();
+      await settle();
+      ok('단계별 확인: 다시 만든 뒤 지난번과 달라진 항목(여기서는 대표 사진)에만 "새로"가 붙고, 다시 그려도 남음',
+        freshOnce && all('#reader-card .tag.new').length === 1 && !!q('#reader-click [data-slot="cover_photo"] .tag.new'));
       S.reader.redos = { ...S.reader.redos, click: 5 };
       render();
       await settle();
@@ -1533,6 +1540,8 @@
         await until(() => $('reader-card').textContent.includes('새로 받은 제목 2-1'));
         render();
         await settle();
+        ok('단계별 확인: 첫 화면을 다시 만들면 지난번과 다른 추천 제목마다 "새로"가 붙음 (2026-12-11)',
+          all('#reader-click [data-slot="title"] .tag.new').length === 3 && all('#reader-card .tag.new').length === 3);
         // 카드의 새 제목은 초안 제목 칸에 없어서 복사 단추와 한 줄 안내가 붙어요
         const card = $('reader-card').textContent.includes('새로 받은 제목 2-1') && all('#reader-click [data-slot="title"] [data-copy="title"]').length === 3
           && q('#reader-click [data-slot="title"] .hint').textContent === '새로 받은 제목이에요. 초안 제목은 그대로예요.';

@@ -520,7 +520,7 @@ function markedText(text, marks) {
   return out;
 }
 // id: 칸 이름의 앞머리, titles: 고를 제목들(없으면 제목 칸만), now: { text, marks } 지금 제목,
-// at: { change(text, marks, picked) 고르거나 고쳤을 때, copy(text, button, done) }
+// at: { change(text, marks, picked) 고르거나 고쳤을 때, copy(text, button, done), fresh(text) 다시 만든 카드의 "새로" 표시 (없어도 돼요) }
 function titlePicker(id, titles, now, at) {
   let marks = now.marks || [];
   const input = h('input', { type: 'text', id: `${id}-text`, class: 'title-input', autocomplete: 'off', maxlength: '100', 'aria-describedby': `${id}-fix` });
@@ -546,7 +546,7 @@ function titlePicker(id, titles, now, at) {
         const again = document.getElementById(radio.id);      // 화면을 다시 그렸으면 고른 칸으로 초점을 되돌려요
         if (again && again !== radio) again.focus();
       });
-      return h('label', { for: radio.id }, radio, h('span', {}, markedText(t.text, t.marks)));
+      return h('label', { for: radio.id }, radio, h('span', {}, at.fresh ? at.fresh(t.text) : null, markedText(t.text, t.marks)));
     })) : null;
   return h('div', { class: 'title-pick', id: `${id}-pick` },
     h('div', { class: 'title-line' }, input, button('제목 복사', 'quiet', e => at.copy(input.value.trim(), e.currentTarget, '복사했어요'), { id: `${id}-copy` })),
@@ -597,8 +597,8 @@ const readerType = (t, inner = [], open = false) => h('details', { class: 'reade
       h('span', { class: 'reader-type', id: 'reader-type' }, h('strong', { text: t.name })),
       h('small', { class: 'reader-type-line', id: 'reader-type-line', text: typeLine(t) }))),
   inner);
-const readerAxes = t => [h('h3', { text: '유형을 이렇게 본 까닭' }),
-  h('ul', { class: 'reader-list', id: 'reader-axes' }, t.axes.map(a => h('li', { 'data-axis': a.axis }, h('strong', { text: `${a.title}: ` }), a.label,
+const readerAxes = (t, fresh = () => null) => [h('h3', { text: '유형을 이렇게 본 까닭' }),
+  h('ul', { class: 'reader-list', id: 'reader-axes' }, t.axes.map(a => h('li', { 'data-axis': a.axis }, fresh(a), h('strong', { text: `${a.title}: ` }), a.label,
     h('small', { class: 'why', text: ` ${a.say}` }), a.quote ? h('p', { class: 'hint', text: `가이드 문장: ${a.quote}` }) : null)))];
 // 카드 맨 위의 작은 이름 "글 방향 추천": 띠가 있으면 띠가 그 일을 해서 빼요 (옛 추천에는 띠가 없어요)
 const readerHead = r => (r && r.promreader ? null : h('p', { class: 'hint', text: '글 방향 추천' }));
@@ -626,6 +626,10 @@ const READER_WORDS_HINT = '키워드를 적으면 검색어도 추천해 드려�
 // 단계별 확인 시험 (2026-12-05): 시험 기간 이용 열쇠가 있는 블로거에게만 카드 묶음마다 "좋아요"와 "다시 만들기"가 생겨요.
 // 열쇠가 없거나 참여하지 않기로 했으면 steps가 null이라 카드가 전과 같아요. "기타"에는 글칸이 없어요 (글은 받지 않아요)
 const STEP_REASONS = [['fit', '나와 안 맞아요'], ['guide', '가이드와 달라요'], ['plain', '너무 뻔해요'], ['awkward', '말이 어색해요'], ['other', '기타']];
+// 다시 받은 추천 → 그 앞 추천 (2026-12-11 감자님: 무엇이 달라졌는지 보이게). 지난번과 다른 항목에 "새로"를 붙여요.
+// 화면을 다시 그려도 같은 추천이면 남고, 기기에는 저장하지 않아요 (보관함에서 다시 열면 없어요)
+const REDONE = new WeakMap();
+const NEW_TAG = () => [h('span', { class: 'tag changed new', text: '새로' }), ' '];
 // 서버(apps/api/server.py의 redo_job)가 다시 만들기로 받는 추천 판(packages/reader/reader.py의 VERSION)일 때만 단추를 그려요
 function stepBar(steps, stage, r, redraw) {
   if (!steps || !steps.on() || r.version !== '0.3') return null;
@@ -645,7 +649,7 @@ function stepBar(steps, stage, r, redraw) {
       const el = e.currentTarget;
       reasons.hidden = true;
       msg.textContent = '다시 만들고 있어요';
-      try { redraw(await steps.redo(stage, key), el); } catch (err) { msg.textContent = err.message; }
+      try { const got = await steps.redo(stage, key); REDONE.set(got, r); redraw(got, el); } catch (err) { msg.textContent = err.message; }
     }, { 'data-reason': key })));
   const again = button(left === null ? '다시 만들기' : `다시 만들기 (남은 ${left}번)`, 'quiet', () => { reasons.hidden = !reasons.hidden; },
     { 'data-redo': stage, disabled: left !== null && left <= 0 });
@@ -678,6 +682,14 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
   const bar = stage => stepBar(steps, stage, r, redraw);
   const testing = !!(steps && steps.on());
   const line = text => h('li', { text });
+  // 다시 만든 카드면 앞 추천과 견줘서 지난번에 없던 항목에 "새로"를 붙여요 (2026-12-11)
+  const was = REDONE.get(r) || null, wasClick = (was && was.click) || {};
+  const before = { title: [wasClick.title && wasClick.title.text], titles: was ? titlesOf(was).map(t => t.text) : [],
+    cover_photo: [wasClick.cover_photo && wasClick.cover_photo.text], lines: previewLines((wasClick.first_lines || {}).lines || [], draft).map(x => x.text),
+    who: was ? was.readers.map(readerWho) : [], why: was ? was.reasons.map(x => x.text) : [], order: was ? was.read_to_end.order.map(x => x.part) : [],
+    axes: was && was.promreader ? renamed(was.promreader, names).axes.map(a => `${a.axis}:${a.label}`) : [] };
+  const fresh = (text, list) => (was && !list.includes(text) ? NEW_TAG() : null);
+  const freshLine = (text, list) => h('li', {}, fresh(text, list), text);
   const rec = key => (places && places.has(key) ? [recBadge(key, 'text'), ' '] : null);
   const slot = ([key, name]) => {
     const s = r.click[key];
@@ -693,7 +705,7 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
     if (key === 'title' && open && titlesOf(r).length) {
       const apart = !!(draft && draft.title_picks) && draft.title_picks.map(t => t.text).join('\n') !== titlesOf(r).map(t => t.text).join('\n');
       return h('li', { 'data-slot': key }, rec(key), h('strong', { text: `${name}:` }),
-        titlesOf(r).map(t => h('p', { class: 'reader-line' }, markedText(t.text, t.marks),
+        titlesOf(r).map(t => h('p', { class: 'reader-line' }, fresh(t.text, before.titles), markedText(t.text, t.marks),
           apart ? [' ', button('복사하기', 'quiet', e => copy(t.text, e.currentTarget, '복사했어요'), { 'data-copy': 'title' })] : null)),
         h('p', { class: 'hint', text: apart ? '새로 받은 제목이에요. 초안 제목은 그대로예요.' : '초안의 제목 칸에서 골라요.' }));
     }
@@ -713,11 +725,11 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
         (document.getElementById('reader-title-seen') || seen).replaceChildren(...titleSeen(left));
       };
       return h('li', { 'data-slot': key }, rec(key), h('label', { for: 'reader-title-text' }, h('strong', { text: `${name}` })), ' ',
-        titlePicker('reader-title', picks, now, { copy, change }), seen);
+        titlePicker('reader-title', picks, now, { copy, change, fresh: text => fresh(text, before.titles) }), seen);
     }
     if (!s.text) return null;
     const text = s.text.startsWith('[예시]') ? h('mark', { class: 'example', text: s.text }) : s.text;
-    return h('li', { 'data-slot': key }, rec(key), h('strong', { text: `${name}: ` }), text, ' ',
+    return h('li', { 'data-slot': key }, rec(key), h('strong', { text: `${name}: ` }), fresh(s.text, before[key] || []), text, ' ',
       key === 'cover_photo' ? null : button('복사하기', 'quiet', e => copy(s.text, e.currentTarget, '복사했어요'), { 'data-copy': key }),
       s.note ? h('p', { class: 'hint', text: s.note }) : null);
   };
@@ -727,7 +739,7 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
     const lines = previewLines(s.lines, draft);
     if (!lines.length) return null;
     return h('li', { 'data-slot': 'first_lines' }, rec('first_lines'), h('strong', { text: `${name}:` }),
-      lines.map(x => h('p', { class: 'reader-line', 'data-from': x.from }, x.text.startsWith('[예시]') ? h('mark', { class: 'example', text: x.text }) : x.text)),
+      lines.map(x => h('p', { class: 'reader-line', 'data-from': x.from }, fresh(x.text, before.lines), x.text.startsWith('[예시]') ? h('mark', { class: 'example', text: x.text }) : x.text)),
       button('복사하기', 'quiet', e => copy(previewCopy(lines), e.currentTarget, '복사했어요'), { 'data-copy': 'first_lines' }),
       s.note ? h('p', { class: 'hint', text: s.note }) : null);
   };
@@ -759,14 +771,14 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
     r.to_check.length ? [h('h3', { text: '직접 확인할 것' }), h('p', { class: 'hint', text: '가이드에 없어서 비워 둔 것이에요.' }),
       h('ul', { class: 'reader-list', id: 'reader-check' }, r.to_check.map(x => h('li', { text: x })))] : null,
     h('details', { class: 'more reader-more', id: 'reader-more', open: testing ? '' : null }, h('summary', { text: '자세히' }), ...tidy(
-      t ? readerAxes(t) : null,
+      t ? readerAxes(t, a => fresh(`${a.axis}:${a.label}`, before.axes)) : null,
       t ? bar('type') : null,
       r.failed ? h('p', { class: 'hint', id: 'reader-failed', text: `한 번 더 받아도 남은 것: ${r.failed}` }) : null,
-      r.readers.length ? [h('h3', { text: '읽을 사람' }), h('ul', { class: 'reader-list', id: 'reader-who' }, r.readers.map(x => line(readerWho(x))))] : null, bar('who'),
-      r.reasons.length ? [h('h3', { text: '고를 이유' }), h('ul', { class: 'reader-list', id: 'reader-why' }, r.reasons.map(x => line(x.text)))] : null, bar('why'),
+      r.readers.length ? [h('h3', { text: '읽을 사람' }), h('ul', { class: 'reader-list', id: 'reader-who' }, r.readers.map(x => freshLine(readerWho(x), before.who)))] : null, bar('who'),
+      r.reasons.length ? [h('h3', { text: '고를 이유' }), h('ul', { class: 'reader-list', id: 'reader-why' }, r.reasons.map(x => freshLine(x.text, before.why)))] : null, bar('why'),
       r.search.words.length ? [h('h3', { text: '검색어' }), h('ul', { class: 'reader-list', id: 'reader-words' }, r.search.words.map(x => line(x.word)))] : null, bar('path'),
       !end.locked && end.order.length ? [h('h3', { text: '끝까지 읽히는 글 차례' }),
-        h('ol', { class: 'reader-list', id: 'reader-order' }, end.order.map(x => h('li', {}, x.part, h('small', { class: 'why', text: ` ${x.why}` }))))] : null, bar('order'))),
+        h('ol', { class: 'reader-list', id: 'reader-order' }, end.order.map(x => h('li', {}, fresh(x.part, before.order), x.part, h('small', { class: 'why', text: ` ${x.why}` }))))] : null, bar('order'))),
     ...(out ? [] : [note]),
   ];
   return [consent, ...(t ? [readerType(t, rest, testing || !!consent), ...(out ? [...lead, note] : [])] : rest)];
