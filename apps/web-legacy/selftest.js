@@ -1372,7 +1372,8 @@
       $('step-join').click();
       await until(() => !!q('#reader-card [data-step]'));
       const joined = stepCalls.length === 1 && JSON.stringify(stepCalls[0]) === '{"action":"join"}' && !$('step-consent')
-        && all('#reader-card [data-step]').length === 6 && !q('[data-step="path"] [data-redo]') && S.testerOk === true;
+        && all('#reader-card [data-step]').length === 6 && !q('[data-step="path"] [data-redo]') && S.testerOk === true
+        && $('reader-type-fold').open && $('reader-more').open;                 // 참여를 누른 뒤 다시 그린 카드도 띠와 자세히가 펼쳐져 있어요 (2026-12-10)
       const tap = sel => { const b = q(sel); if (b) b.click(); };          // 단추가 없으면 멈추지 않고 아래 확인이 실패해요
       tap('[data-like="path"]');
       await settle();
@@ -1405,6 +1406,7 @@
         && $('reader-type-fold').open && $('reader-more').open;                 // 시험 중이면 띠와 자세히가 처음부터 펼쳐져 있어요 (2026-12-10)
       // 초안 결과 화면에서도 단계 여섯 곳에 단추가 생겨요 (2026-12-10: 서버가 0.3을 내서 단추가 안 보였어요)
       let draftSteps = false;
+      Object.assign(S, { role: 'tester', testerOk: true });              // 초안 결과 화면은 동의한 참가 열쇠로 봐요 (블로거가 겪은 길)
       {
         const realDraft = Api.draft;
         Api.draft = async () => { throw new Error('지어낸 실패'); };
