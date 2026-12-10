@@ -293,6 +293,7 @@ def memo_key(word: str) -> str:
     return k[0] + "~" if len(k) == 2 and k[1] in STEM_END and k not in MEMO_STOP else k
 
 
+FILLER = {"편이", "편인", "느낌", "부분"}       # 메모 대조에서 내용 낱말로 세지 않는 말 ("딱딱한 편이라")
 MEMO_LINE_HITS = 3                      # 메모 한 줄의 내용 낱말이 이만큼 든 문장은 메모로 쓴 문장이에요 (우리 기준)
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 TAG = re.compile(r"(?<![\w&/#])#\w+")
@@ -709,10 +710,11 @@ def place_memo(new: dict, previous: dict) -> None:
     count(new)
 
 
-def kept_shape(new: dict, previous: dict) -> bool:
-    """메모로 다듬은 초안이 지난 초안보다 문단·사진 자리가 줄지 않았는지. 코드가 넣은 것(협찬 문구, 키워드 예시 문단 등)은 빼고 세요."""
+def kept_shape(new: dict, previous: dict, cut_blocks: int = 0) -> bool:
+    """메모로 다듬은 초안이 지난 초안보다 문단·사진 자리가 줄지 않았는지. 코드가 넣은 것(협찬 문구, 키워드 예시 문단 등)은 빼고 세요.
+    cut_blocks: tidy가 규칙대로 통째로 뺀 글 문단 수 (부정 금지 가이드의 아쉬운 점 문단 등). 줄어든 것으로 세지 않아요 (2026-12-11 N1)."""
     n = lambda draft, kind: sum(1 for b in draft.get("blocks") or [] if b.get("kind") == kind and not b.get("fixed"))
-    return all(n(new, kind) >= n(previous, kind) for kind in ("text", "photo"))
+    return n(new, "text") + cut_blocks >= n(previous, "text") and n(new, "photo") >= n(previous, "photo")
 
 
 def build_request(conditions: dict, card: dict | None, fix: list[dict] | None = None,
@@ -775,8 +777,9 @@ def call_llm(request: dict) -> tuple[dict, dict | None]:
 
 
 def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = None, product: str | None = None,
-         old_examples: frozenset[str] = frozenset(), told: str = "", guide: str | None = None) -> dict:
+         old_examples: frozenset[str] = frozenset(), told: str = "", guide: str | None = None, cut: dict | None = None) -> dict:
     """AI가 준 초안을 코드로 확인해요. [예시] 표시를 코드가 정하고(AI 말을 믿지 않아요), 효능을 단정하는 문장은 빼요.
+    cut: 주면 규칙대로 뺀 것을 세어 둬요 ({"blocks": 통째로 빠진 글 문단 수, "chars": 뺀 문장 글자 수}). 다듬기 견줌에서 빼요 (2026-12-11 N1).
     old_examples: 메모로 다듬을 때, 지난 초안에서 [예시]였던 문장들 (표시 뺀 글자). guide: 가이드 글 (부정 금지를 보는 데만. AI로 보내지 않아요)."""
     guide_text = json.dumps(brief(conditions), ensure_ascii=False)
     # 가이드 값에 있는 숫자만 아는 숫자예요 (항목 번호 "c2"의 2나 말투 카드의 숫자는 글에 쓸 숫자가 아니에요)
@@ -789,6 +792,9 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
     memo_text = " ".join((memo or "").split())
     memo_all = {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", memo_text)}
     memo_keys = memo_all - MEMO_STOP
+    # 아쉬운 쪽 메모 줄의 낱말 (앞 두 글자). from_memo가 아쉬운 말을 바꿔 쓴 문장을 알아보는 데 써요 (2026-12-11 A2)
+    memo_down_lines = [{w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", line)} - MEMO_STOP for line in MEMO_LINE.split(memo or "")
+                       if leaning(line) == "down" or any(w in line for w in MEMO_DOWN)]
     memo_stems = {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", memo_text)} - MEMO_STOP      # 메모 한 줄 규칙에만 써요
     memo_lines = [k for k in ({memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", line)} - MEMO_STOP for line in MEMO_LINE.split(memo or "")) if k]
     memo_numbers = set(NUMBER.findall(memo_text))
@@ -833,8 +839,14 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         words = re.findall(r"[가-힣A-Za-z0-9]{2,}", rest)
         if ADVICE.search(rest) and not ADVICE.search(memo_text):
             return False
+        # 메모의 아쉬운 줄을 담은 문장이면 아쉬운 말을 바꿔 써도 메모의 말이에요 (2026-12-11 A2: "불편했음" → "아쉬웠어요").
+        # 좁게 봐요: 가이드 낱말을 뺀 문장에서, 그 줄(내용 낱말 둘 이상)의 아쉬운 말 밖 낱말이 모두 있고, 문장에 메모 밖 내용 낱말이 없을 때만
+        down = lambda k: any(d.startswith(k) or k.startswith(d[:2]) for d in MEMO_DOWN)
+        mine2 = {w[:2] for w in words if w[:2] not in MEMO_STOP and w[:2] not in FILLER}
+        down_line = any(len(line) >= 2 and core and core <= mine2 and not {k for k in mine2 - memo_keys if not down(k)}
+                        for line in memo_down_lines for core in [{k for k in line if not down(k)}])
         # 메모에 없는 아쉬운 말이 든 문장은 메모 낱말을 빌려도 지어낸 경험이에요 (2026-12-10 감사: "조금 짠 꼬치도 있어서…")
-        if any(w in sentence and w not in memo_text for w in MEMO_DOWN):
+        if not down_line and any(w in sentence and w not in memo_text for w in MEMO_DOWN):
             return False
         keys = [w[:2] for w in words if w[:2] not in MEMO_STOP]
         hits = sum(1 for k in keys if k in memo_keys)
@@ -846,7 +858,8 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         # 메모 낱말 한두 개만 빌린 문장은 아래 전 규칙대로 봐요 (지어낸 경험이 [예시]를 잃지 않게)
         mine = {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", sentence)}
         covers = max((len(line & mine) for line in memo_lines if len(line & mine) * 2 >= len(line)), default=0)
-        new_claims = sum(1 for word in words if word[:2] not in memo_keys for w in CLAIMS if w in word and w not in memo_text)
+        new_claims = sum(1 for word in words if word[:2] not in memo_keys for w in CLAIMS if w in word and w not in memo_text
+                         and not (down_line and any(d in word for d in MEMO_DOWN)))
         if covers >= MEMO_LINE_HITS and stem_hits * 2 >= len(stems) and new_claims <= 1:
             return True
         # 다듬은 뒤에도 글자 그대로 남은 지난 예시 문장은 낱말이 모두 메모에 있을 때만 메모의 말이에요 (2026-12-06 실제 AI에서 본 일:
@@ -871,6 +884,11 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         return " ".join(EMOJI.sub(keep, sentence).split())
 
     blocks, photos = [], 0
+
+    def gone(sentence: str) -> None:
+        if cut is not None and sentence:
+            cut["chars"] += len(sentence) + 1
+
     said: list[str] = []                              # 앞에서 쓴 문장 (같은 사실을 두 번 쓴 문장을 빼요)
     no_cons = bans_cons(conditions, guide or "")
     wanted =[c["params"].get("min") for c in brief(conditions) if c["type"] == "photo_count" and isinstance(c["params"].get("min"), int)]
@@ -905,24 +923,30 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
                 blocks.append({"kind": kind, "text": url, "parts": []})
             continue
         out = []
+        cut_before = cut["chars"] if cut is not None else 0
         for at, p in enumerate(parts):
             sentence = blank_facts(blank_regions(calm(unmark(" ".join(p["text"].split()))), known_places), known_facts)
             if BRACKET_SLOT.search(sentence):
                 sentence = fill_slots(sentence, product)      # 가이드의 이름 자리가 그대로 왔어요 (2026-12-10 2회차 #2): 이름이나 ○○으로
             blanked = BLANK_MARK in sentence          # 빈칸이 든 문장(지역 이름, 제품 사실)은 늘 [예시]예요 (고치기 요청으로 다시 온 것도)
             if not sentence or EFFICACY.search(without_terms(sentence)) or DENIAL.search(sentence) or TAG_ONLY.fullmatch(sentence):
+                gone(sentence)
                 continue                              # 이모지뿐이던 문장, 효능을 단정하는 문장, 대가를 받지 않았다는 문장 (예시로도 쓰지 않아요)
             source = [s for s in p.get("from") or [] if isinstance(s, str) and s in SOURCES]
             if BODY_CHANGE.search(without_terms(sentence)) and not {"guide", "style"} & set(source) and not from_memo(sentence):
+                gone(sentence)
                 continue                              # 몸이 바뀌었다는 예시 문장 (2026-12-10 감사 #25)
             if no_cons and not {"guide", "style"} & set(source) and leaning(sentence) == "down":
+                gone(sentence)
                 continue                              # 가이드가 부정적인 내용을 막았어요: 메모의 아쉬운 점도 빼요 (2026-12-10. 뺀 메모 줄은 memo_cons_notes가 알려요)
             if not is_head(sentence) and not {"guide", "style"} & set(source) and any(same_fact(sentence, s) for s in said):
+                gone(sentence)
                 continue                              # 같은 사실 문장을 두 번 썼어요: 뒤의 것을 빼요 (2026-12-10 2회차 #11)
             said.append(sentence)
             if not blanked and plain(sentence, [s for s in source if s != "memo"]):
                 out.append({"text": sentence, "from": [s for s in source if s != "memo"], "example": False})
-            elif is_head(sentence):
+            elif is_head(sentence) or (len(parts) == 1 and len(sentence) <= LEAD_IN_MAX and LEAD_IN.search(sentence) and not PROMISE.search(sentence)):
+                # 혼자 한 문단인 짧은 안내 줄("○○부터 살펴볼게요")도 AI가 소제목 자리에 쓴 것이에요 (2026-12-11 A3: [예시] 조각이 되어 앞 문단에 붙었어요)
                 if conditions.get("campaign_type") == "기자단" and PRESS_CONS_HEAD.match(sentence.strip()) and sentence.strip() not in f"{guide_lines(conditions)} {guide or ''}":
                     sentence = "알아 둘 점"               # 소개 글이라 독자가 미리 볼 점으로 (2026-12-10 2회차 #12)
                 # 소제목은 늘 [예시] 없이 (2026-12-10 카티 결정: "아쉬운 점", "4~8인 단체석"이 [예시] 문단이 되어 바꿀 곳 번호를 받았어요)
@@ -931,6 +955,8 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
                 out.append({"text": habit(sentence), "from": ["memo"], "example": False})       # 메모와 맞는 문장 (코드가 대조했어요)
             else:
                 out.append({"text": EXAMPLE_MARK + habit(sentence), "from": ["example"], "example": True})
+        if cut is not None and parts and not out and cut["chars"] > cut_before:
+            cut["blocks"] += 1                        # 문장이 모두 규칙대로 빠진 문단
         # 소제목은 어디에 있든 한 줄짜리 문단으로 떼요 (2026-12-02 첫머리, 2026-12-10 앞 문단 끝에 붙은 소제목도)
         run_parts: list[dict] = []
         for p in out + [None]:
@@ -1014,6 +1040,11 @@ def same_fact(a: str, b: str) -> bool:
     core = lambda s: re.sub(r"[^가-힣A-Za-z0-9]", "", unmark(s))
     head = lambda s: core(s.split(",")[0]) if "," in s and re.search(r"○|\d", s.split(",")[0]) else ""
     return len(head(a)) >= 6 and head(a) == head(b)
+
+
+LEAD_IN = re.compile(r"(?:볼게요|볼까요|살펴볼게요|소개할게요|소개해 드릴게요|알아볼게요|정리할게요|정리해 볼게요)[.!~]?$")      # 문단을 여는 안내 끝말 (우리 기준)
+PROMISE = re.compile(r"(?:^|\s)(?:또|다시|다음에|꼭)(?:\s|$)|(?:가|와|먹어|써|들러|해|마셔|입어|발라)\s+볼게요")      # 다짐 줄("다음에 또 가 볼게요")은 소제목이 아니에요 (2026-12-11)
+LEAD_IN_MAX = 20                                       # 소제목으로 보는 안내 줄의 길이 끝 (우리 기준)
 
 
 def is_head(text: str) -> bool:
@@ -1147,7 +1178,8 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
             spaced = respace(draft["title"], words)      # 메인 키워드 묶음(제품 이름 등)은 띄어쓰기를 빼고 맞춰 봐서 그대로 둬요
             if keeps_names(unmark(spaced), unmark(draft["title"]), names):      # 확인한 이름을 쪼개지 않을 때만
                 draft["title"] = spaced
-        missing = [w for w in words if (squeeze(w) not in squeeze(draft["title"]) if p.get("loose") else w not in draft["title"])]
+        # 띄어쓰기만 다른 같은 말이 있으면 있는 것으로 봐요 (2026-12-11 A5: respace가 확인한 이름을 지키려고 멈춘 뒤 붙여 쓴 키워드를 앞에 또 붙였어요)
+        missing = [w for w in words if squeeze(w) not in squeeze(draft["title"])]
         if p.get("pick") == "each":                   # 모두인지 하나인지 모르면(both) 하나만 넣어요 (2026-12-10, title_musts와 같아요)
             add = []
             for w in missing:                         # 앞에 붙이기 전에 제목 안 겹치는 낱말 옆에 끼워요 (2026-12-10: 키워드를 이어 붙인 제목)
@@ -1224,11 +1256,25 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None)
     used: list[str] = []
     fresh = lambda s: s and ok(s) and not any(s in u or u in s for u in used)
     scene_of = lambda b: ((PHOTO_AT.match(b["text"].strip()) or re.match("", "")).groups() or [None])[0] or ""
+    # 같은 장면을 두 번 쓴 자리는 비워서 다음 후보를 받아요 (2026-12-11 A9). 가이드 사진 대상은 여러 장이어도 그대로예요.
+    # 같은지는 띄어쓰기와 끝말(모습·사진 등)만 뺀 말로 봐요. 더 구체적인 장면("세면대 옆 수건장")은 되풀이가 아니에요
+    same = lambda s: re.sub(r"\s", "", re.sub(r"\s*(?:모습|사진|장면|컷)$", "", s))
+    seen: set[str] = set()
+    again: dict[int, str] = {}
+    for b in blocks:
+        bare = scene_of(b).removeprefix(f"{COVER} - ") if b["kind"] == "photo" else ""
+        if bare and bare not in subjects and same(bare) in seen:
+            b["text"] = "[사진]"
+            again[id(b)] = bare
+        elif bare:
+            seen.add(same(bare))
+    blanks = 0                                        # 한 문단 밑에서 이어 나온 빈칸 장면 수
     empty = sum(1 for b in blocks if b["kind"] == "photo" and not scene_of(b))
     used += [scene_of(b) for b in blocks if b["kind"] == "photo" and scene_of(b)]
     n = 0
     for i, b in enumerate(blocks):
         if b["kind"] != "photo":
+            blanks = 0
             continue
         n += 1
         scene = scene_of(b)
@@ -1237,6 +1283,11 @@ def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None)
             must = [s for s in subjects if fresh(s)]
             head = "" if NOT_SCENE.search(head) else unmark(head)
             scene = next((s for s in ([*must, head] if empty <= len(must) else [head, *must]) + told if fresh(s)), "")
+            if not scene and id(b) in again:
+                # 다음 후보가 없으면 빈칸 장면 (블로거가 채워요). 한 문단 밑에서 둘을 넘으면 앞 장면을 다른 쪽에서 찍게 해요 (장면 말을 지어내지 않아요)
+                other = [f"{again[id(b)]} {a}" for a in ("다른 각도", "가까이에서") if f"{again[id(b)]} {a}" not in used]
+                scene = other[0] if blanks >= 2 and other else f"{BLANK_MARK} 장면"
+                blanks += scene.startswith(BLANK_MARK)
             empty -= 1
             if n == 1 and scene not in subjects:
                 scene = f"{COVER} - {scene}" if scene else COVER        # 첫 사진은 대표로 보여 줄 사진 (2026-12-02 밤)
@@ -1335,11 +1386,11 @@ def body_chars(draft: dict, conditions: dict) -> int:
 SHRINK_MAX = 0.15       # 가이드 글자 수가 없을 때 다듬은 초안이 줄어도 되는 끝 (우리 기준)
 
 
-def length_shrank(new: dict, old: dict, conditions: dict) -> bool:
+def length_shrank(new: dict, old: dict, conditions: dict, cut_chars: int = 0) -> bool:
     """다듬은 초안이 글자 수에서 줄었는지 (2026-12-11 3회차: 다듬기가 가이드 글자 수 아래로 줄였어요. 우리 기준).
     지난 초안이 가이드 글자 수를 넘었으면 다듬은 것도 넘어야 해요. 가이드 글자 수가 없거나 지난 초안이 이미 모자랐으면 15% 넘게 줄면 안 돼요."""
     need = length_need(conditions)
-    was, now = body_chars(old, conditions), body_chars(new, conditions)
+    was, now = body_chars(old, conditions), body_chars(new, conditions) + cut_chars      # 규칙대로 뺀 글자는 줄어든 것으로 세지 않아요 (2026-12-11 N1)
     if need and was >= need[0]:
         return now < need[0]
     return now < was * (1 - SHRINK_MAX)
@@ -1426,9 +1477,12 @@ def merge_keyword(title: str, keyword: str) -> str | None:
     if len(parts) != 2:
         return None
     first, second = parts
-    if second in title.split() and first not in title:
+    words = title.split()
+    # 제목 끝이나 구분 기호 바로 뒤에 키워드 낱말만 이어 붙이지 않아요 (2026-12-11 A5). 그때는 None이라 앞에 붙여요
+    after_mark = lambda w: words.index(w) > 0 and re.fullmatch(r"[|·:/~,\-]+", words[words.index(w) - 1]) is not None
+    if second in words and first not in title and not after_mark(second):
         return title.replace(second, keyword, 1)
-    if first in title.split() and second not in title:
+    if first in words and second not in title and words[-1] != first:
         return title.replace(first, keyword, 1)
     return None
 
@@ -1922,14 +1976,15 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     rewriting = bool(previous and not fix and (memo or "").strip())
     if rewriting and isinstance(data, dict):
         keep_scenes(data, previous)
-    tidied = tidy(data, conditions, card, memo, product, old, json.dumps(reader, ensure_ascii=False) if isinstance(reader, dict) else "", guide_text)
+    cut = {"blocks": 0, "chars": 0}
+    tidied = tidy(data, conditions, card, memo, product, old, json.dumps(reader, ensure_ascii=False) if isinstance(reader, dict) else "", guide_text, cut)
     if rewriting:
         place_memo(tidied, previous)
-    if rewriting and not kept_shape(tidied, previous):
+    if rewriting and not kept_shape(tidied, previous, cut["blocks"]):
         # ponytail: 다시 부르지 않고 지난 초안을 그대로 두게 해요. 자주 줄면 까닭을 붙여 한 번 더 부르는 것을 봐요
         raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 문단이나 사진 자리가 줄었어요")
     draft = fill_fixed(tidied, conditions, card, memo, product, reader.get("shots") if isinstance(reader, dict) else None, locked)
-    if rewriting and length_shrank(draft, previous, conditions):
+    if rewriting and length_shrank(draft, previous, conditions, cut["chars"]):
         raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 글자 수가 줄었어요")      # 지난 초안과 같은 단계(코드가 채운 뒤)에서 견줘요
     if rewriting and keyword_short(draft, conditions) > keyword_short(previous, conditions):
         # 다듬다가 키워드가 빠졌어요 (2026-12-10 2회차 #1: 3번에서 2번으로). 지난 초안과 같은 단계(코드가 채운 뒤)에서 견줘요
