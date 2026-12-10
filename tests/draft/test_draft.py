@@ -2032,3 +2032,101 @@ class Quality1210q(unittest.TestCase):
         self.assertEqual(made["title"], "솔바람찻집 솔잎라떼 한 잔 기록")
         named = draft.fill_fixed({"version": "0.4", "title": "솔바람 찻집 본점 한 잔 기록", "blocks": [], "examples": 0}, doc, None, None, "솔바람 찻집 본점")
         self.assertIn("솔바람 찻집 본점", named["title"])                   # 확인한 이름은 쪼개지 않아요
+
+
+class Quality1211(unittest.TestCase):
+    """2026-12-11 4회차 뒤 고친 것."""
+
+    def test_rewrite_keeps_working_when_the_guide_bans_the_memo_downside(self):
+        """부정 금지 가이드에서 메모의 아쉬운 점 문단을 규칙대로 빼도 다듬은 초안을 버리지 않아요 (N1).
+        뺀 메모 줄은 초안 결과의 알림으로 같이 가요."""
+        doc = {"version": "0.4", "conditions": [{**cond("j", "judgment", countable=False), "label": "단점 빼기",
+                                                 "guide_quote": {"text": "단점은 빼고 써 주세요.", "start": 0, "end": 12}}]}
+        guide = "단점은 빼고 써 주세요."
+        self.assertTrue(draft.bans_cons(doc, guide))
+        t = lambda *s: block("text", *[part(x, "example") for x in s])
+        pic = lambda: block("photo", part("찻잔", "example"))
+        first = {"title": "x", "blocks": [t("물레방아 찻집은 개울 옆에 있어요."), pic(), t("대추차가 진했어요."), pic(), t("창가 자리가 밝았어요.")]}
+        again = {"title": "x", "blocks": [t("물레방아 찻집은 개울 옆에 있어요."), pic(), t("대추차가 진했어요."), pic(), block("text", part("의자가 딱딱해서 아쉬웠어요.", "memo"))]}
+        memo = "의자가 딱딱해서 아쉬웠음"
+        with mock.patch.object(draft, "call_llm", lambda r: (json.loads(json.dumps(first)), None)):
+            made = draft.make(doc, None, guide_text=guide)
+        with mock.patch.object(draft, "call_llm", lambda r: (json.loads(json.dumps(again)), None)):
+            redone = draft.make(doc, None, None, made, None, memo, guide_text=guide)
+        self.assertNotIn("딱딱", draft.text_of(redone))
+        notes = draft.left({"results": [], "principles": []}, redone, doc, memo, None, None, guide)
+        self.assertTrue([n for n in notes if n["label"] == "메모의 아쉬운 점" and "가이드가 부정적인 내용을 막았어요" in n["note"]], notes)
+
+    def test_title_keyword_is_not_added_again_or_tacked_on_the_end(self):
+        """제목에 같은 이름·키워드가 띄어쓰기만 다르게 있으면 다시 붙이지 않아요. 키워드를 제목 끝이나 구분 기호 뒤에 이어 붙이지 않아요 (A5)."""
+        doc = {"version": "0.4", "conditions": [cond("t", "title_keyword", keywords=["물레방아찻집본점"], pick="any")]}
+        made = draft.fill_fixed({"version": "0.4", "title": "물레방아 찻집 본점 대추차 한 잔", "blocks": [], "examples": 0}, doc, None, None, "물레방아 찻집 본점")
+        self.assertEqual(made["title"], "물레방아 찻집 본점 대추차 한 잔")      # 확인한 이름을 쪼개지 않고, 붙여 쓴 키워드도 앞에 덧붙이지 않아요
+        self.assertIsNone(draft.merge_keyword("물레방아 찻집 대추차", "대추차 추천"))        # 끝에 이어 붙이기
+        self.assertIsNone(draft.merge_keyword("물레방아 찻집 | 대추차 맛", "생강 대추차"))    # 구분 기호 바로 뒤
+        self.assertEqual(draft.merge_keyword("물레방아 대추차 한 잔", "대추차 추천"), "물레방아 대추차 추천 한 잔")
+
+    def test_same_photo_scene_is_not_used_twice(self):
+        """한 초안 안에서 같은 사진 장면을 다시 쓰지 않아요: 다음 후보로, 없으면 ○○ 장면 (A9). 가이드 사진 대상은 여러 장이어도 그대로예요."""
+        blocks = [{"kind": "photo", "text": "[사진 1: 대추차 한 잔]", "parts": []}, {"kind": "photo", "text": "[사진 2: 찻집 마당]", "parts": []},
+                  {"kind": "photo", "text": "[사진 3: 찻집 마당]", "parts": []}, {"kind": "photo", "text": "[사진 4: 대추차 한 잔]", "parts": []}]
+        draft.name_photos(blocks, {"conditions": []}, [{"scene": "창가 자리"}])
+        scenes = [b["text"] for b in blocks]
+        self.assertEqual(scenes[2], "[사진 3: 창가 자리]")
+        self.assertEqual(scenes[3], "[사진 4: ○○ 장면]")
+        guided = [{"kind": "photo", "text": "[사진 1: 메뉴판]", "parts": []}, {"kind": "photo", "text": "[사진 2: 메뉴판]", "parts": []}]
+        draft.name_photos(guided, {"conditions": [cond("p", "photo_count", min=2, subject="메뉴판")]})
+        self.assertEqual([b["text"] for b in guided], ["[사진 1: 메뉴판]", "[사진 2: 메뉴판]"])
+
+    def test_photo_scene_repeat_is_only_the_same_words(self):
+        """되풀이는 띄어쓰기와 끝말(모습·사진)만 뺀 장면 말이 같을 때만이에요. 더 구체적인 장면은 그대로 둬요 (A9 다시).
+        한 문단 밑에서 빈칸 장면이 둘을 넘으면 남은 자리는 앞 장면 말에 "다른 각도"를 붙여요."""
+        p = lambda s: {"kind": "photo", "text": f"[사진 1: {s}]", "parts": []}
+        blocks = [p("세면대"), p("세면대 옆 수건장"), p("세면대 모습")]
+        draft.name_photos(blocks, {"conditions": []})
+        self.assertEqual([b["text"] for b in blocks], ["[사진 1: 세면대]", "[사진 2: 세면대 옆 수건장]", "[사진 3: ○○ 장면]"])
+        run = [p("돌담길")] * 1 + [p("돌담길") for _ in range(4)]
+        draft.name_photos(run, {"conditions": []})
+        self.assertEqual([b["text"] for b in run], ["[사진 1: 돌담길]", "[사진 2: ○○ 장면]", "[사진 3: ○○ 장면]",
+                                                    "[사진 4: 돌담길 다른 각도]", "[사진 5: 돌담길 가까이에서]"])
+
+    def test_memo_downside_said_in_other_words_is_still_memo(self):
+        """메모의 아쉬운 줄을 다른 아쉬운 말로 옮긴 문장은 메모 문장이에요 (A2: "불편했음"을 "아쉬웠어요"로 써서 [예시]가 남았어요).
+        메모에 없는 아쉬운 점을 덧붙인 문장과, 아쉬운 줄이 아닌 메모에 아쉬운 말을 붙인 문장은 그대로 [예시]예요."""
+        doc = {"version": "0.4", "conditions": []}
+        mark = lambda s, memo: draft.tidy({"title": "", "blocks": [block("text", part(s, "memo"))]}, doc, None, memo)["blocks"][0]["parts"][0]["example"]
+        self.assertFalse(mark("의자가 딱딱한 편이라 아쉬웠어요.", "의자가 딱딱해서 불편했음"))
+        self.assertTrue(mark("의자가 딱딱하고 음악이 시끄러워 아쉬웠어요.", "의자가 딱딱해서 불편했음"))
+        self.assertTrue(mark("향은 은은한데 양이 적어 아쉬웠어요.", "향은 은은함"))
+        self.assertTrue(mark("대추차 잔이 작고 의자가 딱딱해서 아쉬웠어요.", "의자가 딱딱해서 불편했음"))      # 메모 밖 낱말이 섞이면 [예시]
+        keyed = {"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["물레방아 찻집"], min=1, pick="any")]}
+        self.assertTrue(draft.tidy({"title": "", "blocks": [block("text", part("물레방아 찻집은 딱딱해서 아쉬웠어요.", "memo"))]}, keyed, None,
+                                   "물레방아 찻집 의자 딱딱함 불편")["blocks"][0]["parts"][0]["example"])      # 가이드 키워드는 겹침으로 세지 않아요
+
+    def test_lead_in_heading_line_is_kept_as_a_heading(self):
+        """AI가 소제목 자리에 쓴 짧은 안내 줄("메뉴판부터 살펴볼게요")은 소제목으로 봐요: [예시]·번호 없이, 앞 문단에 붙이지 않아요 (A3).
+        혼자 떨어진 경험 문장은 전처럼 [예시]로 앞 문단에 붙어요."""
+        doc = {"version": "0.4", "conditions": []}
+        t = lambda *s: block("text", *[part(x, "example") for x in s])
+        made = draft.fill_fixed(draft.tidy({"title": "x", "blocks": [t("찻집은 개울 옆에 있어요.", "마당이 넓었어요."), t("메뉴판부터 살펴볼게요."),
+                                                                      t("대추차를 시켰어요.", "생강차도 있었어요."), t("다음에 또 올게요.")]}, doc, None), doc, None)
+        texts = [b["text"] for b in made["blocks"] if not b.get("fixed")]
+        self.assertIn("메뉴판부터 살펴볼게요.", texts)
+        self.assertTrue(any(x.endswith("[예시] 다음에 또 올게요.") and "생강차" in x for x in texts), texts)
+
+    def test_memo_downside_sentence_has_no_example_mark(self):
+        """메모의 아쉬운 점으로 쓴 문장은 [예시] 없이 남아요 (A1 고정: 3회차에 [예시]로 남았어요). 부정 금지가 없는 캠페인이에요."""
+        doc = {"version": "0.4", "conditions": []}
+        mark = lambda s, memo: draft.tidy({"title": "", "blocks": [block("text", part(s, "memo"))]}, doc, None, memo)["blocks"][0]["parts"][0]["example"]
+        self.assertFalse(mark("의자가 딱딱해서 조금 불편했어요.", "의자가 딱딱해서 불편했음"))
+        self.assertFalse(mark("주차 자리가 좁아서 불편했어요.", "주차 자리 좁아서 불편함\n대추차 진함"))
+        self.assertTrue(mark("주차 자리가 좁고 직원도 별로라서 실망했어요.", "주차 자리 좁아서 불편함"))      # 메모에 없는 아쉬운 말("별로", "실망")은 [예시]
+
+    def test_promise_line_ending_in_bolgeyo_is_not_a_heading(self):
+        """혼자 한 문단인 다짐 줄("다음에 또 가 볼게요", "직접 써 볼게요")은 소제목이 아니에요: [예시]가 남아요 (A3 좁힘)."""
+        doc = {"version": "0.4", "conditions": []}
+        mark = lambda s: draft.tidy({"title": "", "blocks": [block("text", part("찻집은 개울 옆에 있어요.", "example")), block("text", part(s, "example"))]},
+                                    doc, None)["blocks"][-1]["parts"][-1]["example"]
+        for s in ("다음에 또 가 볼게요.", "다시 와 볼게요.", "꼭 들러 볼게요.", "생강차도 먹어 볼게요.", "남은 건 집에서 써 볼게요."):
+            self.assertTrue(mark(s), s)
+        self.assertFalse(mark("메뉴판부터 살펴볼게요."))
