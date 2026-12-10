@@ -458,7 +458,7 @@ STAGE_NAMES = {"who": "읽을 사람", "why": "고를 이유", "path": "들어�
 STAGE_PROBLEMS = {"who": ("readers", "quote"), "why": ("reasons", "quote"), "click": ("title", "first_lines", "cover_photo"), "order": ("order",), "type": ()}
 # 단계마다 고르는 까닭 (2026-12-11 감자님: 다섯 개가 산만했어요. 단계마다 3~4개이고 글칸은 없어요). 서버는 단계에 맞는 코드만 받아요.
 # 화면(apps/web-legacy/results.js의 STEP_REASONS)과 같은 말이에요. 옛 기록의 코드(plain, awkward)도 쓰는 단계가 있어서 표에 그대로 세요
-STAGE_REASONS = {"who": {"fit": "내 독자와 달라요", "guide": "가이드와 달라요", "other": "딱 맞는 까닭이 없어요"},
+STAGE_REASONS = {"who": {"fit": "읽을 사람이 달라요", "guide": "가이드와 달라요", "other": "딱 맞는 까닭이 없어요"},
                  "why": {"plain": "이유가 너무 뻔해요", "fit": "내 경험과 달라요", "guide": "가이드와 달라요", "other": "딱 맞는 까닭이 없어요"},
                  "click": {"title": "제목이 아쉬워요", "preview": "미리보기가 아쉬워요", "guide": "가이드와 달라요", "other": "딱 맞는 까닭이 없어요"},
                  "order": {"awkward": "차례가 어색해요", "guide": "가이드와 달라요", "other": "딱 맞는 까닭이 없어요"},

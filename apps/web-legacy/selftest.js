@@ -1550,6 +1550,9 @@
         // 카드의 새 제목은 초안 제목 칸에 없어서 복사 단추와 한 줄 안내가 붙어요
         const card = $('reader-card').textContent.includes('새로 받은 제목 2-1') && all('#reader-click [data-slot="title"] [data-copy="title"]').length === 3
           && q('#reader-click [data-slot="title"] .hint').textContent === '새로 받은 제목이에요. 초안 제목은 그대로예요.';
+        // 초안 결과에서는 미리보기 줄이 초안을 따라가서 "미리보기가 아쉬워요"가 없어요 (다시 만들어도 보이는 것이 같아요)
+        const noPreview = !q('[data-step="click"] [data-reason="preview"]') && !!q('[data-step="click"] [data-reason="title"]');
+        ok('단계별 확인: 초안 결과의 첫 화면 까닭에는 "미리보기가 아쉬워요"가 없음 (미리보기 줄이 초안을 따라가요)', noPreview);
         draftKept = whileMaking && card && before === JSON.stringify([oldTitles[1], ['1', '2', '3'], true, [false, true, false], oldTitles]) && look() === before;
         Api.draft = realDraft;
         Api.reader = realReader;

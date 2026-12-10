@@ -628,7 +628,7 @@ const READER_WORDS_HINT = '키워드를 적으면 검색어도 추천해 드려�
 // 까닭은 단계마다 3~4개예요 (2026-12-11 감자님: 다섯 개가 산만하고 "기타"를 눌러야 하나 고민됐어요). 서버(packages/reader/reader.py의 STAGE_REASONS)와 같은 코드·말이에요
 const STEP_OTHER = ['other', '딱 맞는 까닭이 없어요'];
 const STEP_REASONS = {
-  who: [['fit', '내 독자와 달라요'], ['guide', '가이드와 달라요'], STEP_OTHER],
+  who: [['fit', '읽을 사람이 달라요'], ['guide', '가이드와 달라요'], STEP_OTHER],
   why: [['plain', '이유가 너무 뻔해요'], ['fit', '내 경험과 달라요'], ['guide', '가이드와 달라요'], STEP_OTHER],
   click: [['title', '제목이 아쉬워요'], ['preview', '미리보기가 아쉬워요'], ['guide', '가이드와 달라요'], STEP_OTHER],
   order: [['awkward', '차례가 어색해요'], ['guide', '가이드와 달라요'], STEP_OTHER],
@@ -639,7 +639,8 @@ const STEP_REASONS = {
 const REDONE = new WeakMap();
 const NEW_TAG = () => [h('span', { class: 'tag changed new', text: '새로' }), ' '];
 // 서버(apps/api/server.py의 redo_job)가 다시 만들기로 받는 추천 판(packages/reader/reader.py의 VERSION)일 때만 단추를 그려요
-function stepBar(steps, stage, r, redraw) {
+// skip: 이 화면에서 빼는 까닭 코드 (초안 결과에서는 미리보기 줄이 초안을 따라가서 preview를 빼요. 2026-12-11)
+function stepBar(steps, stage, r, redraw, skip = []) {
   if (!steps || !steps.on() || r.version !== '0.3') return null;
   const msg = h('small', { class: 'hint step-msg' });
   const like = button('좋아요', 'quiet', async e => {
@@ -653,7 +654,7 @@ function stepBar(steps, stage, r, redraw) {
   if (stage === 'path') return h('div', { class: 'step-bar', 'data-step': stage }, like, msg);        // 검색어는 코드가 정해서 다시 만들 것이 없어요
   const left = steps.left(stage);
   const reasons = h('div', { class: 'step-reasons', hidden: true }, h('small', { class: 'hint', text: '어디가 아쉬웠나요?' }),
-    STEP_REASONS[stage].map(([key, text]) => button(text, 'quiet', async e => {
+    STEP_REASONS[stage].filter(([key]) => !skip.includes(key)).map(([key, text]) => button(text, 'quiet', async e => {
       const el = e.currentTarget;
       reasons.hidden = true;
       msg.textContent = '다시 만들고 있어요';
@@ -687,7 +688,7 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
     const card = el.closest('#reader-card');
     card.replaceChildren(...tidy(readerHead(got), readerResult(got, copy, steps, open, places, names, checkTitle, draft)));
   };
-  const bar = stage => stepBar(steps, stage, r, redraw);
+  const bar = stage => stepBar(steps, stage, r, redraw, draft ? ['preview'] : []);
   const testing = !!(steps && steps.on());
   const line = text => h('li', { text });
   // 다시 만든 카드면 앞 추천과 견줘서 지난번에 없던 항목에 "새로"를 붙여요 (2026-12-11)
