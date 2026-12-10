@@ -1771,15 +1771,17 @@ def cache_dir_for(guide_file: Path) -> Path:
     return PRIVATE_CACHE_DIR if "private" in Path(guide_file).resolve().parts else CACHE_DIR
 
 
-def cache_path(cache_dir: Path, guide: str) -> Path:
-    key = hashlib.sha256("\n".join((model_name(), PROMPT_VERSION, guide)).encode("utf-8")).hexdigest()[:32]
+def cache_path(cache_dir: Path, guide: str, form: str | None = None) -> Path:
+    """열쇠는 AI에 실제로 가는 글(코드가 칸을 가린 글)과 모델·지시문 버전이에요. 가리는 코드가 바뀌면 다시 불러요 (2026-12-10 품질 점검)."""
+    sent = build_request(guide, form)["messages"][0]["content"]
+    key = hashlib.sha256("\n".join((model_name(), PROMPT_VERSION, sent)).encode("utf-8")).hexdigest()[:32]
     return Path(cache_dir) / f"{key}.json"
 
 
-def cached(cache_dir: Path | None, guide: str) -> dict | None:
+def cached(cache_dir: Path | None, guide: str, form: str | None = None) -> dict | None:
     if cache_dir is None:
         return None
-    path = cache_path(cache_dir, guide)
+    path = cache_path(cache_dir, guide, form)
     return json.loads(path.read_text(encoding="utf-8"))["raw"] if path.exists() else None
 
 
@@ -1789,11 +1791,11 @@ def extract(guide: str, *, llm=None, cache_dir: Path | None = None, guide_id: st
     같은 가이드·모델·프롬프트면 cache_dir의 결과를 쓰고 API를 다시 부르지 않아요.
     cache_dir가 없으면 아무것도 파일에 남기지 않아요.
     """
-    raw = cached(cache_dir, guide)
+    raw = cached(cache_dir, guide, form)
     if raw is None:
         raw = llm(guide) if llm else call_llm(guide, form) if form else call_llm(guide)
         if cache_dir is not None:
-            path = cache_path(cache_dir, guide)
+            path = cache_path(cache_dir, guide, form)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps({"model": model_name(), "prompt": PROMPT_VERSION, "raw": raw},
                                        ensure_ascii=False, indent=2), encoding="utf-8")

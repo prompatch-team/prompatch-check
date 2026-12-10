@@ -438,6 +438,17 @@ class CacheAndApi(unittest.TestCase):
                 ex.extract(GUIDE, llm=llm, cache_dir=Path(tmp))
             self.assertEqual(llm.calls, 3)          # 모델이 바뀌어도 다시 불러요
 
+    def test_cache_follows_what_the_ai_sees(self):
+        """2026-12-10 품질 점검: 열쇠가 가이드 원문이라 가리는 코드가 바뀌어도 옛 답을 썼어요. AI에 가는 글(가린 글)이 바뀌면 다시 불러요."""
+        llm = fake([said("photo_count", "사진은 12장 이상 올려 주세요.", min=12)])
+        with tempfile.TemporaryDirectory() as tmp:
+            ex.extract(GUIDE, llm=llm, cache_dir=Path(tmp))
+            with mock.patch.object(ex, "masked", lambda guide, form=None: ex.FIXED_MARK + "\n" + guide):
+                ex.extract(GUIDE, llm=llm, cache_dir=Path(tmp))
+            self.assertEqual(llm.calls, 2)
+            ex.extract(GUIDE, llm=llm, cache_dir=Path(tmp))
+            self.assertEqual(llm.calls, 2)          # 가린 글이 같으면 저장한 답을 써요
+
     def test_without_cache_dir_nothing_is_written_or_printed(self):
         out, err = io.StringIO(), io.StringIO()
         before = set(ROOT.rglob("*.json"))
