@@ -103,6 +103,22 @@ TITLE_UNKNOWN = "제목을 몰라서 아직 못 봤어요. 제목을 적어 주�
 # 점검 요청에는 제품 이름이 없어서 직접 확인으로 둬요. 초안은 블로거가 확인한 이름으로 바꿔요 (packages/draft/draft.py의 named)
 NAME_SLOT = re.compile(r"[\[(【<{]?(?<![가-힣])(?:매장|제품|업체|상호|브랜드|가게|상품|업장)명[\])】>}]?")
 SLOT_NOTE = "가이드의 {slot}은 이름을 넣을 자리예요. 실제 이름을 넣었는지 직접 확인해 주세요"
+# 협찬 문구·표기에서는 괄호로 감싼 "[출판사명]" 같은 말도 이름 자리로 봐요 (2026-12-10. 초안이 이름을 채우는 NAME_SLOT은 그대로)
+ANY_SLOT = re.compile(NAME_SLOT.pattern + r"|[\[【<{][가-힣]{1,6}명[\]】>}]")
+SLOT_JOSA = (("으로", "(?:으로|로)"), ("로", "(?:으로|로)"), ("과", "[과와]"), ("와", "[과와]"), ("이", "[이가]"), ("가", "[이가]"),
+             ("은", "[은는]"), ("는", "[은는]"), ("을", "[을를]"), ("를", "[을를]"))
+
+
+def phrase_spans(text: str, phrase: str) -> list[tuple[int, int]]:
+    """가이드 문구가 든 자리. 문구 속 이름 자리는 아무 이름과 맞고, 바로 뒤 조사는 받침에 따라 달라도 돼요 (2026-12-10)."""
+    parts = ANY_SLOT.split(phrase)
+    if len(parts) == 1:
+        return [(s, s + len(phrase)) for s in find_all(text, phrase)]
+    pattern = re.escape(parts[0])
+    for part in parts[1:]:
+        josa = next(((j, alt) for j, alt in SLOT_JOSA if part.startswith(j)), ("", ""))
+        pattern += r"[^\n]{1,30}?" + josa[1] + re.escape(part[len(josa[0]):])
+    return [m.span() for m in re.finditer(pattern, text)]
 
 
 # 화면 문구 (docs/plain-words.md): "(지금 N · 가이드 M 이상)" 모양으로 목표 숫자를 같이 보여 줘요.
@@ -1032,6 +1048,9 @@ def rule_exact_phrase(c, p, d):
     if bad:
         return result(c, "missing", f"표기를 바꿔 주세요. {quoted(bad_found)}{josa(bad_found[0], 'ro') if len(bad_found) == 1 else ''} "
                       f"쓴 곳이 {len(bad)}곳 있어요" + (f'. 가이드 표기는 "{allowed}"예요' if allowed else ""), bad)
+    slot = ANY_SLOT.search(allowed) if isinstance(allowed, str) else None
+    if slot:                         # "[출판사명]"은 글자 그대로 쓸 표기가 아니에요 (2026-12-10)
+        return result(c, "hold", SLOT_NOTE.format(slot=slot.group()))
     if unknown:
         return result(c, "hold", TITLE_UNKNOWN)
     good = [span(f, s, s + len(allowed)) for f, t in texts for s in find_all(t, allowed)] if allowed else []
@@ -1108,8 +1127,8 @@ def disclosure_hits(d: Draft, guide_phrases: list[str], use_terms: bool) -> list
     hits = []
     for phrase in guide_phrases:
         if d.title is not None:
-            hits += [span("title", s, s + len(phrase)) for s in find_all(d.title, phrase)]
-        hits += [body_span(s, s + len(phrase)) for s in find_all(d.text, phrase)]
+            hits += [span("title", s, e) for s, e in phrase_spans(d.title, phrase)]
+        hits += [body_span(s, e) for s, e in phrase_spans(d.text, phrase)]
     if use_terms:
         for term in phrases.DISCLOSURE_TERMS:
             if d.title is not None and term in d.title:
@@ -2260,8 +2279,8 @@ def check(conditions: dict, request: dict) -> dict:
     d.banner_asks = [(q.get("start", 0), q.get("end", 0), q.get("text") or "") for c in conds if (c.get("params") or {}).get("banner") == "top"
                      for q in [c.get("guide_quote") or {}]]
     # 본문에서 가이드가 정한 협찬 문구가 있는 자리 (키워드 횟수 결과에 "협찬 문구 안 N번 포함"을 붙일 때 써요)
-    d.disclosure_ranges = [(s, s + len(ph)) for c in countable(conds, "disclosure") for ph in [c["params"].get("phrase")]
-                           if isinstance(ph, str) and ph.strip() for s in find_all(d.text, ph)]
+    d.disclosure_ranges = [r for c in countable(conds, "disclosure") for ph in [c["params"].get("phrase")]
+                           if isinstance(ph, str) and ph.strip() for r in phrase_spans(d.text, ph)]
     results = [judge(c, d) for c in conds]
     principles = [p for p in (p1(conds, d), p2(conds, d), p3(conds, d), p4(conds, d), p5(d)) if p]      # 해당 없는 원칙(None)은 빼요
     if conditions.get("campaign_type") == "기자단":

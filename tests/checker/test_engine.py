@@ -2263,3 +2263,25 @@ class NameSlotsAndLockedTitle(unittest.TestCase):
         self.assertTrue([p for p in run([words], req("글", title=title))["principles"] if p["rule_id"] == "p10"])     # 우리 기준 알림
         fixed = run([words, cond("required_phrase", {"phrase": "방문 후기", "scope": "title"}, cid="r")], req("글", title=title))
         self.assertFalse([p for p in fixed["principles"] if p["rule_id"] == "p10"])
+
+    def test_name_slot_in_the_disclosure_phrase_matches_the_real_name(self):
+        """2026-12-10: 협찬 문구 속 "[매장명]"을 진짜 이름으로 바꿔 쓰면 "가이드 문구와 같지 않아요"로 고칠 것이 됐어요."""
+        p = {"phrase": "본 포스팅은 [매장명]으로부터 식사를 제공받아 작성되었습니다.", "position": "top"}
+        for name in ("붉은솥", "노을카페"):                     # 받침이 없으면 "로부터"예요
+            text = f"본 포스팅은 {name}{'으로' if name == '붉은솥' else '로'}부터 식사를 제공받아 작성되었습니다.\n\n훠궈를 먹었어요."
+            out = run(cond("disclosure", p), req(text, title="훠궈 후기"))
+            self.assertEqual(out["results"][0]["status"], "kept", name)
+            self.assertEqual(rule(out, "p1")["status"], "kept", name)
+        left = run(cond("disclosure", p), req(p["phrase"] + "\n\n훠궈를 먹었어요.", title="훠궈 후기"))["results"][0]
+        self.assertEqual(left["status"], "kept")                  # 가이드 문구 그대로인 초안도 전처럼 지킴이에요 (tests/draft의 이름 자리 시험)
+        other = run(cond("disclosure", p), req("붉은솥에서 협찬을 받았어요.\n\n훠궈를 먹었어요.", title="훠궈 후기"))["results"][0]
+        self.assertEqual(other["status"], "missing")              # 문구가 다르면 그대로 고칠 것이에요
+
+    def test_name_slot_spelling_is_held_not_kept(self):
+        """2026-12-10: 표기 "[출판사명]"을 글자 그대로 쓴 글이 "썼어요"(지킴)가 됐어요."""
+        for text in ("[출판사명]의 교재예요.", "한입출판의 교재예요."):
+            got = one("exact_phrase", {"allowed": "[출판사명]", "forbidden": []}, req(text, title="교재 후기"))
+            self.assertEqual(got["status"], "hold", text)
+            self.assertIn("이름", got["note"])
+        bad = one("exact_phrase", {"allowed": "[출판사명]", "forbidden": ["한입 출판"]}, req("한입 출판의 교재예요.", title="교재 후기"))
+        self.assertEqual(bad["status"], "missing")                # 쓰면 안 되는 표기는 그대로 봐요
