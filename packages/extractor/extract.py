@@ -866,7 +866,7 @@ EACH_UP_TO = 3                  # 가이드가 아무 말 없을 때 제목 키�
 # 제목 키워드 기준을 가이드 문장으로 정해요 (2026-11-27 카티 결정)
 #   "선택", "택1", "~ 중", "1개 이상" 같은 말 → 하나 이상(any) / [필수] 표시 → 필수 키워드 전부(each)
 #   아무 말 없이 3개 이하 → 전부(each) / 아무 말 없이 4개 이상 → 두 해석을 같이 보여 줘요(both, "가이드 기준 확인 필요")
-CHOOSE = re.compile(r"선택|택\s*\d|(?:^|(?<=[\s,)\]]))중(?=$|\s|\d|에서|하나|한\s*개)|(?:1|한)\s*개\s*(?:이상|만)|하나\s*(?:이상|만)")
+CHOOSE = re.compile(r"선택|택\s*\d|골라|고를|고른|(?:^|(?<=[\s,)\]]))중(?=$|\s|\d|에서|하나|한\s*개)|(?:1|한)\s*개\s*(?:이상|만)|하나\s*(?:이상|만)")
 REQUIRED = "[필수]"
 
 
@@ -898,10 +898,10 @@ def body_rule(text: str, keywords: list[str]) -> str:
         return "any"
     if SUM_WORDS.search(text):
         return "sum"
+    if CHOOSE.search(text):          # "하나를 골라 세 번"은 고르는 말이 먼저예요 (2026-12-10)
+        return "any"
     if EACH_WORDS.search(text):
         return "each"
-    if CHOOSE.search(text):
-        return "any"
     return "both"
 
 
@@ -918,7 +918,12 @@ def quote_text(guide: str, cond: dict) -> str:
 
 def apply_body_rule(guide: str, cond: dict) -> None:
     """AI가 뽑은 본문 키워드 조건(고정 칸 밖): 가이드 문장으로 기준을 정해요."""
-    pick = body_rule(quote_text(guide, cond), cond["params"]["keywords"])
+    # 인용 줄의 말을 먼저 봐요. 거기에 기준이 없을 때만 위아래 줄을 봐요 (아래 태그 줄의 "전부"를 끌어오지 않게. 2026-12-10)
+    keywords, spans = cond["params"]["keywords"], [cond["guide_quote"], *cond.get("extra_quotes", [])]
+    own = "\n".join(text for s, e, text in _guide_lines(guide) if any(s < q["end"] and q["start"] < e for q in spans))
+    pick = body_rule(own, keywords)
+    if pick == "both":
+        pick = body_rule(quote_text(guide, cond), keywords)
     cond["params"]["pick"] = pick
     if pick == "both" and "가이드 기준 확인 필요" not in cond["label"]:
         cond["label"] = f"{cond['label']} (가이드 기준 확인 필요)"

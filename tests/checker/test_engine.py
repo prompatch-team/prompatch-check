@@ -2212,6 +2212,20 @@ class TitlePick(unittest.TestCase):
         said = dict(cond("title_keyword", {"keywords": ["녹차"]}), label="제목에 키워드", guide_quote={"text": "녹차를 제목 및 #태그에 넣어주세요", "start": 0, "end": 18})
         self.assertIsNotNone(self.pick([said]))
 
+    def test_hidden_when_the_guide_says_write_this_title_as_is(self):
+        """2026-12-10: "아래 제목을 그대로 써 주세요"를 못 알아봐서 제목 추천 틀이 나왔어요."""
+        title = "솔빛 베이커리 연남동 소금빵 후기"
+        said = dict(cond("title_keyword", {"keywords": [title]}), guide_quote={"text": "아래 제목을 그대로 써 주세요", "start": 0, "end": 15})
+        self.assertIsNone(self.pick([said], title=title))
+
+    def test_shown_when_the_title_line_only_lists_word_kinds(self):
+        """2026-12-10: "제목:" 뒤에 넣을 낱말 종류만 적은 줄은 제목을 정한 게 아니에요."""
+        said = dict(cond("title_keyword", {"keywords": ["연남동 카페", "소금빵"], "pick": "any"}),
+                    guide_quote={"text": "제목: 브랜드 이름, 키워드 하나 골라서", "start": 0, "end": 21})
+        self.assertIsNotNone(self.pick([said]))
+        fixed = dict(said, guide_quote={"text": "제목: 솔빛 베이커리 소금빵 후기", "start": 0, "end": 18})
+        self.assertIsNone(self.pick([fixed]))                      # 제목 글자를 적은 줄은 그대로 숨겨요
+
 
 class NotesSayWhatToCheck(unittest.TestCase):
     """2026-12-08 카티 결정: 해당 없는 항목은 빼고, 흐린 안내는 무엇을 볼지 한 줄로 (지어낸 조건)."""
@@ -2263,3 +2277,34 @@ class NameSlotsAndLockedTitle(unittest.TestCase):
         self.assertTrue([p for p in run([words], req("글", title=title))["principles"] if p["rule_id"] == "p10"])     # 우리 기준 알림
         fixed = run([words, cond("required_phrase", {"phrase": "방문 후기", "scope": "title"}, cid="r")], req("글", title=title))
         self.assertFalse([p for p in fixed["principles"] if p["rule_id"] == "p10"])
+
+    def test_name_slot_in_the_disclosure_phrase_matches_the_real_name(self):
+        """2026-12-10: 협찬 문구 속 "[매장명]"을 진짜 이름으로 바꿔 쓰면 "가이드 문구와 같지 않아요"로 고칠 것이 됐어요."""
+        p = {"phrase": "본 포스팅은 [매장명]으로부터 식사를 제공받아 작성되었습니다.", "position": "top"}
+        for name in ("붉은솥", "노을카페"):                     # 받침이 없으면 "로부터"예요
+            text = f"본 포스팅은 {name}{'으로' if name == '붉은솥' else '로'}부터 식사를 제공받아 작성되었습니다.\n\n훠궈를 먹었어요."
+            out = run(cond("disclosure", p), req(text, title="훠궈 후기"))
+            self.assertEqual(out["results"][0]["status"], "kept", name)
+            self.assertEqual(rule(out, "p1")["status"], "kept", name)
+        left = run(cond("disclosure", p), req(p["phrase"] + "\n\n훠궈를 먹었어요.", title="훠궈 후기"))["results"][0]
+        self.assertEqual(left["status"], "kept")                  # 가이드 문구 그대로인 초안도 전처럼 지킴이에요 (tests/draft의 이름 자리 시험)
+        other = run(cond("disclosure", p), req("붉은솥에서 협찬을 받았어요.\n\n훠궈를 먹었어요.", title="훠궈 후기"))["results"][0]
+        self.assertEqual(other["status"], "missing")              # 문구가 다르면 그대로 고칠 것이에요
+
+    def test_many_name_slots_stay_fast(self):
+        """이름 자리가 많은 문구로 서버가 오래 멈추지 않아요 (이름 자리 셋부터는 글자 그대로 찾아요)."""
+        import time
+        phrase = "[매장명]" * 8 + "협찬"
+        started = time.perf_counter()
+        engine.phrase_spans("가" * 20000, phrase)
+        engine.phrase_spans("가" * 20000, "[매장명][매장명]협찬")     # 둘까지는 이름과 맞춰요
+        self.assertLess(time.perf_counter() - started, 1)
+
+    def test_name_slot_spelling_is_held_not_kept(self):
+        """2026-12-10: 표기 "[출판사명]"을 글자 그대로 쓴 글이 "썼어요"(지킴)가 됐어요."""
+        for text in ("[출판사명]의 교재예요.", "한입출판의 교재예요."):
+            got = one("exact_phrase", {"allowed": "[출판사명]", "forbidden": []}, req(text, title="교재 후기"))
+            self.assertEqual(got["status"], "hold", text)
+            self.assertIn("이름", got["note"])
+        bad = one("exact_phrase", {"allowed": "[출판사명]", "forbidden": ["한입 출판"]}, req("한입 출판의 교재예요.", title="교재 후기"))
+        self.assertEqual(bad["status"], "missing")                # 쓰면 안 되는 표기는 그대로 봐요
