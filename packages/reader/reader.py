@@ -307,7 +307,7 @@ def user_message(ctx: Ctx, fix: list[str] | None = None, redo: dict | None = Non
              "<preview>\n맨 위 협찬 줄(코드가 넣음):\n" + as_data("\n".join(ctx.sponsor)) + f"\n네가 쓸 줄 수: {0 if ctx.locked['first'] else ctx.free_lines}\n</preview>"]
     if redo:
         parts.append("<keep>\n" + as_data(json.dumps(kept(redo["old"], redo["stage"]), ensure_ascii=False)) + "\n</keep>")
-        parts.append("<redo>\n" + as_data(f"단계: {STAGE_NAMES[redo['stage']]}\n블로거가 고른 까닭: {STAGE_REASONS[redo['stage']][redo['reason']]}\n앞 답: "
+        parts.append("<redo>\n" + as_data(f"단계: {STAGE_NAMES[redo['stage']]}\n블로거가 고른 까닭: {STAGE_REASONS[redo['stage']].get(redo['reason']) or REASON_SAID[redo['reason']]}\n앞 답: "
                                            + json.dumps(kept(redo["old"], None)[STAGE_NAMES[redo["stage"]]], ensure_ascii=False)) + "\n</redo>")
     if fix:
         parts.append("<fix>\n" + as_data("\n".join(f"- {p.lstrip(FACT)}" for p in fix)) + "\n</fix>")
@@ -463,6 +463,9 @@ STAGE_REASONS = {"who": {"fit": "읽을 사람이 달라요", "guide": "가이�
                  "click": {"title": "제목이 아쉬워요", "preview": "미리보기가 아쉬워요", "guide": "가이드와 달라요", "other": "딱 맞는 까닭이 없어요"},
                  "order": {"awkward": "차례가 어색해요", "guide": "가이드와 달라요", "other": "딱 맞는 까닭이 없어요"},
                  "type": {"fit": "나와 안 맞아요", "guide": "가이드와 달라요", "other": "딱 맞는 까닭이 없어요"}}
+# 옛 화면이 그 단계에 없는 코드를 보낼 때 AI에 줄 말 (서버는 표에 있는 코드면 받아요. 2026-12-11)
+REASON_SAID = {"fit": "나와 안 맞아요", "guide": "가이드와 달라요", "plain": "너무 뻔해요", "awkward": "말이 어색해요",
+               "title": "제목이 아쉬워요", "preview": "미리보기가 아쉬워요", "other": "딱 맞는 까닭이 없어요"}
 REDO_MAX = 5                              # 단계마다 다섯 번까지 (서버도 세요)
 
 

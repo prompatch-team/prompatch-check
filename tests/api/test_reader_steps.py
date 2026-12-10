@@ -99,6 +99,7 @@ class Keys(unittest.TestCase):
             self.assertTrue(all(len(t) <= 40 and t.endswith("요") for t in said.values()), stage)
             self.assertLessEqual(set(said), set(testers.REASONS), stage)        # 표에 칸이 있어요
         self.assertEqual(list(stages["click"]), ["title", "preview", "guide", "other"])
+        self.assertEqual(set(ai_reader.REASON_SAID), set(testers.REASONS))      # 서버가 받는 코드마다 AI에 줄 말이 있어요
 
     def test_old_secret_and_link_are_gone(self):
         for path in (".env.example", "apps/api/server.py", "apps/api/testers.py", "apps/web-legacy/app.js", "apps/web-legacy/api.js", "apps/web-legacy/privacy.html"):
@@ -259,6 +260,14 @@ class StepsApi(ServerCase):
         for leak in (SECRET_WORD, "card0001", "반찬", self.key):
             self.assertNotIn(leak, text)                                     # 글·카드 값·열쇠는 남기지 않아요
 
+    def test_old_reason_on_another_stage_is_kept(self):
+        """배포 직전에 열어 둔 옛 화면은 첫 화면에도 '너무 뻔해요'(plain)를 보내요. 422로 막지 않고 받아서 그대로 기록해요 (2026-12-11)."""
+        for stage, reason in (("click", "plain"), ("who", "title")):
+            r = self.again(stage, reason)
+            self.assertEqual(r.status_code, 200, (stage, reason, r.text))
+        self.assertIn("블로거가 고른 까닭: 제목이 아쉬워요", self.calls[-1]["messages"][0]["content"])
+        self.assertEqual([(x["p"], x["stage"], x["action"], x["reason"]) for x in self.rows()], [(7, "click", "regen", "plain"), (7, "who", "regen", "title")])
+
     def test_redo_refuses_bad_keys_old_cards_and_the_path_stage(self):
         n = len(self.calls)
         self.assertEqual(self.again(key="Zz9Zz9Zz").status_code, 403)
@@ -267,9 +276,9 @@ class StepsApi(ServerCase):
         old["version"] = "0.1"
         self.assertEqual(self.again(keep=old).status_code, 422)
         self.assertEqual(self.again(keep={"version": "0.2"}).status_code, 422)
-        # 단계에 맞는 까닭만 받아요 (2026-12-11): 첫 화면에는 '너무 뻔해요'가 없고, 읽을 사람에는 '제목이 아쉬워요'가 없어요
-        for stage, reason in (("click", "plain"), ("click", "awkward"), ("who", "title"), ("order", "preview")):
-            self.assertEqual(self.again(stage, reason).status_code, 422, (stage, reason))
+        # 모르는 까닭 코드는 받지 않아요. 단계에 안 맞아도 표에 있는 코드는 받아요 (test_old_reason_on_another_stage_is_kept)
+        for reason in ("nope", "", "기타"):
+            self.assertEqual(self.again("click", reason).status_code, 422, reason)
         self.assertEqual(len(self.calls), n)                                  # 거절한 요청은 AI를 부르지 않아요
         with mock.patch.dict("os.environ", {testers.SWITCH_ENV: "0"}):
             self.assertEqual(self.again().status_code, 403)                   # 시험 기간이 끝나면 다시 만들기도 없어요
