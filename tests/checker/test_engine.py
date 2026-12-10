@@ -2205,10 +2205,11 @@ class TitlePick(unittest.TestCase):
 
     def test_shown_when_the_guide_only_asks_for_keywords_in_the_title(self):
         # "제목 및 #태그에 넣어주세요"는 제목 모양을 정한 게 아니에요. 예시 가이드 셋 모두 카드가 나와야 해요
+        # 제품명 표기를 제목에 정한 -2도 나와요: 표기는 그 말을 넣으라는 뜻일 뿐이에요 (2026-12-10 코디네이터 판단. 전에는 숨겼어요)
         for n in ("-2", "-3", "-4"):
             doc = json.loads((ROOT / "packages/contracts" / f"conditions.example{n}.json").read_text(encoding="utf-8"))
             kinds = [t["kind"] for t in engine.check(doc, req("본문이에요.", title="다녀온 날 후기"))["tips"]]
-            self.assertEqual("title_pick" in kinds, n != "-2", n)          # -2는 제품명 표기를 제목에 정해서 숨겨요
+            self.assertIn("title_pick", kinds, n)
         said = dict(cond("title_keyword", {"keywords": ["녹차"]}), label="제목에 키워드", guide_quote={"text": "녹차를 제목 및 #태그에 넣어주세요", "start": 0, "end": 18})
         self.assertIsNotNone(self.pick([said]))
 
@@ -2268,14 +2269,19 @@ class NameSlotsAndLockedTitle(unittest.TestCase):
         title = "훠궈 맛집 붉은솥 훠궈 방문 후기"
         free = run([words], req("훠궈를 먹었어요.", title=title))
         self.assertIn("제목에", rule(free, "p3")["note"])           # 제목을 정하지 않은 가이드에서는 알려요 (우리 기준)
-        fixed = run([words, cond("required_phrase", {"phrase": "붉은솥 방문 후기", "scope": "title"}, cid="r")], req("훠궈를 먹었어요.", title=title))
+        # 꼭 넣을 문구는 제목을 정한 게 아니라서 그대로 알려요 (2026-12-10 코디네이터 판단). 가이드가 제목을 적었으면 알리지 않아요
+        phrase = run([words, cond("required_phrase", {"phrase": "붉은솥 방문 후기", "scope": "title"}, cid="r")], req("훠궈를 먹었어요.", title=title))
+        self.assertIn("제목에", rule(phrase, "p3")["note"])
+        fixed = run([words], req("훠궈를 먹었어요.", title=title, guide_text=f"제목: {title}"))
         self.assertFalse([p for p in fixed["principles"] if p["rule_id"] == "p3" and "제목에" in p["note"]])
 
     def test_no_keyword_list_notice_when_the_guide_fixed_the_title(self):
         words = cond("title_keyword", {"keywords": ["훠궈", "역삼 맛집", "붉은솥"], "pick": "any"}, cid="k")
         title = "붉은솥 훠궈 역삼 맛집 방문 후기"
         self.assertTrue([p for p in run([words], req("글", title=title))["principles"] if p["rule_id"] == "p10"])     # 우리 기준 알림
-        fixed = run([words, cond("required_phrase", {"phrase": "방문 후기", "scope": "title"}, cid="r")], req("글", title=title))
+        phrase = run([words, cond("required_phrase", {"phrase": "방문 후기", "scope": "title"}, cid="r")], req("글", title=title))
+        self.assertTrue([p for p in phrase["principles"] if p["rule_id"] == "p10"])          # 꼭 넣을 문구만으로는 잠그지 않아요 (2026-12-10)
+        fixed = run([words], req("글", title=title, guide_text=f"제목: {title}"))
         self.assertFalse([p for p in fixed["principles"] if p["rule_id"] == "p10"])
 
     def test_name_slot_in_the_disclosure_phrase_matches_the_real_name(self):

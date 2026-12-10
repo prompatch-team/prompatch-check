@@ -144,6 +144,7 @@ class Draft:
         self.req = request
         # 강남맛집 방식으로 세는 키워드들 (check가 조건을 보고 채워요). 이 키워드는 횟수·반복·제목 키워드를 모두 같은 낱말만으로 봐요
         self.exact_words: set[str] = set()
+        self.title_locked = False                    # 가이드가 제목을 정했는지 (check가 title_lock으로 채워요)
         # 자모가 나뉜 한글(NFD)은 합친 글자(NFC)로 바꿔 찾고 세요. 길이가 달라지니 원래 위치로 돌아갈 표를 둬요.
         self.title, self.title_map = nfc(request.get("title"))      # 제목 None = 모름
         draft, self.body_map = nfc(request["draft_text"])
@@ -1553,7 +1554,7 @@ def p3(conds, d):
     label = "같은 키워드 반복 없음"
     # 제목 안의 되풀이: 고치라고 하지 않고 "직접 볼 것"으로만 알려요 (횟수 기준이 우리 기준이라서).
     # 가이드가 제목을 정했으면 알리지 않아요 (2026-12-10: 가이드가 먼저. 블로거가 고칠 수 없는 제목이에요)
-    in_title = [] if title_fixed(conds) else title_repeats(conds, d)
+    in_title = [] if d.title_locked else title_repeats(conds, d)
     title_spans = [span("title", s, s + len(k)) for k, hits in in_title for s in hits]
     title_note = ""
     if in_title:
@@ -1794,7 +1795,7 @@ def guide_words(conds: list[dict]) -> list[str]:
 
 def p10(conds, d):
     """제목이 키워드 나열 같은지 (2026-12-02 밤). 걸릴 때만 "직접 볼 것"으로 나와요. 몇 개부터인지는 우리 기준이에요."""
-    if not d.title or title_fixed(conds):          # 가이드가 정한 제목은 알리지 않아요 (2026-12-10)
+    if not d.title or d.title_locked:          # 가이드가 정한 제목은 알리지 않아요 (2026-12-10)
         return None
     rest, found = d.title, 0
     for w in guide_words(conds) + sorted(d.tag_area, key=len, reverse=True):
@@ -1843,7 +1844,8 @@ GUIDE_TITLE = re.compile(r"제목")
 # "아래 제목을 그대로"는 제목을 정한 것, "제목:" 뒤에 넣을 낱말 종류만 적은 줄("브랜드 이름, 키워드 하나 골라서")은 아니에요 (2026-12-10)
 TITLE_SHAPE = re.compile(r"제목.{0,20}(형식|양식|틀|말머리|시작|끝나|끝맺|\[|\+|순서)|제목[은을를이]?\s*(?:아래\s*|위\s*)?그대로"
                          r"|제목\s*[:：](?![^\n]*(?:이름|키워드|골라|고를|고른|선택|포함|자유))")
-WORD_ITEMS = ("title_keyword", "keyword_count", "hashtag")
+# 꼭 넣을 문구·표기도 "제목에 이 말을 넣어 주세요"일 뿐이라 같이 봐요 (2026-12-10 코디네이터 판단: 제목 조언이 다시 나와요)
+WORD_ITEMS = ("title_keyword", "keyword_count", "hashtag", "required_phrase", "exact_phrase")
 GUIDE_OPENING = re.compile(r"첫\s*(문단|줄|문장|부분)|도입|서두|시작\s*(부분|문단)|인사")
 GUIDE_COVER = re.compile(r"대표\s*(사진|이미지)|썸네일|첫\s*(번째\s*)?(사진|이미지)")
 NUM_UNIT = re.compile(r"\d[\d,.]*\s?(?:원|분|시간|일|주|개월|년|개|가지|곳|번|장|명|층|kg|g|ml|mL|%|cm|평)")
@@ -1961,16 +1963,44 @@ def title_frame(conds: list[dict], habit: dict | None) -> str:
     return " ".join(dict.fromkeys(out)) if out else "○○"
 
 
-def title_fixed(conds: list[dict]) -> bool:
-    """가이드가 제목 글자를 정했는지 (제목 범위의 꼭 넣을 문구·표기)."""
-    return any(c["params"].get("scope") == "title" for c in conds if c["type"] in ("exact_phrase", "required_phrase") and c.get("countable"))
+# ── 가이드가 제목을 정했나 (2026-12-10): 초안·독자 엔진·점검이 모두 title_lock 하나로 봐요. 같은 가이드면 늘 같은 답이에요 ──
+GUIDE_BLANK = re.compile(r"[○◯△□]{2,}|ㅇㅇ|(?<![A-Za-z])(?:OO|XX)(?![A-Za-z])|" + NAME_SLOT.pattern)      # 가이드의 빈자리 (블로거가 채울 몫)
+TITLE_GIVEN = r"제목\s*(?:은|는|을|를|이)?\s*(?:아래\s*|위\s*)?그대로"      # "아래 제목을 그대로 써 주세요", "제목은 아래 그대로"
+# "제목:" 뒤에 넣을 낱말 종류(키워드, 이름, 상품명, 택 N개, +, 포함, 자유)만 적은 줄은 정한 제목이 아니에요
+TITLE_KINDS = r"키워드|이름|(?:상품|제품|매장|업체|상호|브랜드|가게|업장)명|택\s*\d|선택|골라|고르|고를|고른|포함|자유|\+"
+# "제목:" 뒤가 글자 수·숫자 기준뿐인 줄("30자 이내", "25~35자")도 정한 제목이 아니에요
+TITLE_SIZE = r"(?=[^\n]*\d)[\d\s~\-–,./()자글이내상하외정도미만초과사까지]+$"
+# ponytail: 가이드 줄의 낱말로만 봐요 (우리 기준). 돌려 말한 가이드는 놓쳐요. 놓치면 낱말을 늘려요
+TITLE_LOCK = re.compile(r"제목\s*(?:은|는|:|：)?\s*(?:형식|양식|틀|예시|고정|그대로)|" + TITLE_GIVEN
+                        + r"|제목\s*[:：]\s*(?![^\n]*(?:" + TITLE_KINDS + r"))(?!" + TITLE_SIZE + r")\S")
+
+
+def title_lock(conditions: dict | list | None, guide_text: str | None = None) -> dict:
+    """가이드가 제목을 정했는지: {"locked": bool, "title": 글자 그대로 쓰라고 한 제목 또는 None}.
+    제목 전체를 정한 것만 잡아요 (2026-12-10 코디네이터 판단): 그대로 쓰라고 한 제목 키워드 항목,
+    가이드 글 줄과 항목에 딸린 가이드 문장의 "제목 형식·양식·틀·고정·그대로"와 "제목:" 뒤에 정한 제목.
+    가이드 글이 없으면 항목과 그 가이드 문장만 봐요 (초안 점검처럼 가이드 글 대신 항목 문장을 받아도 같은 답이에요).
+    꼭 넣을 문구·표기는 범위가 제목이어도 잠그지 않아요: 그 말이 들어가야 한다는 뜻일 뿐이에요 (쪼개지 않는 규칙은 따로 있어요).
+    제목 글자는 항목에서만 줘요: 가이드 글의 "제목:" 줄은 잠그기만 해요 ("제목: 30자 이내"가 제목이 되지 않게)."""
+    conds = (conditions.get("conditions") if isinstance(conditions, dict) else conditions) or []
+    title = None
+    for c in conds:
+        words = [w for w in (c.get("params") or {}).get("keywords") or [] if isinstance(w, str) and w.strip() and not GUIDE_BLANK.search(w)]
+        if (c.get("type") == "title_keyword" and c.get("countable") is not False and len(words) == 1
+                and re.search(TITLE_GIVEN, (c.get("guide_quote") or {}).get("text") or "")):
+            title = words[0].strip()
+            break
+    quotes = [q.get("text") for c in conds for q in [c.get("guide_quote") or {}, *(c.get("extra_quotes") or [])] if isinstance(q, dict)]
+    text = "\n".join([guide_text or "", *(q for q in quotes if isinstance(q, str))])
+    lines = any(TITLE_LOCK.search(ln) for ln in text.splitlines())
+    return {"locked": bool(title or lines), "title": title}
 
 
 def advice(conds: list[dict], d: Draft) -> list[dict]:
     """조언 카드 (내 글에 맞춘 것만). 판정을 바꾸지 않아요. 가이드와 부딪히면 그 카드는 내지 않아요 (가이드가 먼저).
     suggest가 있으면 화면이 "이렇게 바꿔 볼 수도 있어요"로 보여 주고, 블로거가 누를 때만 바꿔 넣어요."""
     out = []
-    title_rule = (title_fixed(conds) or guide_says([c for c in conds if c["type"] not in WORD_ITEMS], GUIDE_TITLE)
+    title_rule = (d.title_locked or guide_says([c for c in conds if c["type"] not in WORD_ITEMS], GUIDE_TITLE)
                   or guide_says([c for c in conds if c["type"] in WORD_ITEMS], TITLE_SHAPE))
 
     def add(kind, group, grade, label, note, spans=(), suggest=None):
@@ -2274,10 +2304,12 @@ def flat_holds(conds: list[dict], results: list[dict], principles: list[dict], d
 
 # ── 전체 ─────────────────────────────────────────────────────────────────
 
-def check(conditions: dict, request: dict) -> dict:
-    """조건 목록(conditions 0.4)과 점검 요청(check-request 0.4)을 받아 점검 결과(check-result 0.4)를 돌려줘요."""
+def check(conditions: dict, request: dict, title_guide: str | None = None) -> dict:
+    """조건 목록(conditions 0.4)과 점검 요청(check-request 0.4)을 받아 점검 결과(check-result 0.4)를 돌려줘요.
+    title_guide: 제목을 정했는지 볼 가이드 글 (없으면 요청의 guide_text). 초안 점검은 p8에 항목 문장만 싣고, 제목은 가이드 글 전체로 봐요."""
     d = Draft(request)
     conds = conditions.get("conditions") or []
+    d.title_locked = title_lock(conds, request.get("guide_text") if title_guide is None else title_guide)["locked"]
     d.exact_words = exact_words(conds)
     # 가이드가 맨 위 배너를 요구한 줄들 (rule_disclosure가 배너와 문구를 각각 요구했는지 볼 때 써요)
     d.banner_asks = [(q.get("start", 0), q.get("end", 0), q.get("text") or "") for c in conds if (c.get("params") or {}).get("banner") == "top"

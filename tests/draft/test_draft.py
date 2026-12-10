@@ -425,17 +425,18 @@ class Tidy(unittest.TestCase):
         answer = {"title": "AI가 쓴 제목", "blocks": [block("text", part("자리가 넓었어요.", "example"))]}
         reader = {"who": "근처 직장인", "situation": "점심시간이 짧은", "reasons": [], "title": "하늘계단 카페, 2주 다녀 본 창가 자리"}
 
-        def title(doc, told=None):
+        def title(doc, told=None, guide=None):
             with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(answer)), None)):
-                return draft.make(doc, None, None, None, None, None, None, told)["title"]
+                return draft.make(doc, None, None, None, None, None, None, told, guide_text=guide)["title"]
 
         self.assertEqual(draft.unmark(title(DOC, reader)), "하늘계단 카페, 2주 다녀 본 창가 자리")
         # 추천이 없으면 AI가 쓴 제목이에요. 메인 키워드(가이드 본문 키워드의 첫째)는 점검과 같게 코드가 넣어요 (2026-12-08)
         self.assertEqual(draft.unmark(title(DOC)), "하늘계단 카페 AI가 쓴 제목")
         self.assertNotIn("내돈내산", title(DOC, {**reader, "title": "하늘계단 카페 내돈내산 후기"}))   # 초안 제목의 코드 검사를 그대로 거쳐요
-        fixed = json.loads(json.dumps(DOC))
-        fixed["conditions"].append(cond("c99", "required_phrase", phrase="가을 신메뉴", scope="title"))
-        self.assertNotIn("2주 다녀 본", title(fixed, reader))                        # 가이드가 제목을 정했으면 가이드가 먼저예요
+        phrase = json.loads(json.dumps(DOC))
+        phrase["conditions"].append(cond("c99", "required_phrase", phrase="가을 신메뉴", scope="title"))
+        self.assertIn("2주 다녀 본", title(phrase, reader))                          # 꼭 넣을 문구는 제목을 정한 게 아니에요 (2026-12-10)
+        self.assertNotIn("2주 다녀 본", title(DOC, reader, "제목: 하늘계단 카페 가을 신메뉴 후기"))      # 가이드가 제목을 정했으면 가이드가 먼저예요
 
     def test_made_up_product_numbers_become_blanks(self):
         """가이드·메모에 없는 값·용량의 숫자는 코드가 ○○로 바꿔요 (2026-12-06 밤 카티 결정). 아는 숫자와 겪은 일의 숫자(시간, 기간)는 그대로예요."""
@@ -957,8 +958,9 @@ class TitleHabit(unittest.TestCase):
         self.assertIn("내 제목 40~56자", notes[0]["note"])
         self.assertIn("우리 기준", notes[0]["note"])
         self.assertIn("보통 45~55자", draft.title_notes(short, self.DOC)[0]["note"])              # 카드가 없으면 업종 기본 틀
-        fixed = {**self.DOC, "conditions": self.DOC["conditions"] + [cond("r", "required_phrase", phrase="하늘계단 카페 후기", scope="title")]}
-        self.assertEqual(draft.title_notes(short, fixed), [])                                      # 가이드가 제목 글자를 정하면 말하지 않아요
+        phrase = {**self.DOC, "conditions": self.DOC["conditions"] + [cond("r", "required_phrase", phrase="하늘계단 카페 후기", scope="title")]}
+        self.assertEqual([n["label"] for n in draft.title_notes(short, phrase)], ["제목 길이"])     # 꼭 넣을 문구만으로는 제목을 정한 게 아니에요 (2026-12-10)
+        self.assertEqual(draft.title_notes(short, self.DOC, guide_text="제목: 망원동 하늘계단 카페 후기"), [])     # 가이드가 제목을 정하면 말하지 않아요
 
     def test_cover_photo_steps_back_for_a_guide_scene(self):
         doc = {**self.DOC, "conditions": self.DOC["conditions"] + [cond("p", "photo_count", min=1, subject="가게 외관")]}
@@ -1420,10 +1422,13 @@ class NameSlotsAndLockedTitle(unittest.TestCase):
         fixed = {"version": "0.4", "conditions": [cond("r", "required_phrase", phrase="붉은솥 방문 후기", scope="title")]}
         title = {"title": "붉은솥 방문 후기 붉은솥 훠궈", "blocks": []}
         self.assertTrue(draft.title_repeats(title, draft.title_names(fixed)))          # 반복은 있어요
-        self.assertFalse([n for n in draft.extra_notes(title, fixed, None, None) if n["label"] == "제목 낱말 반복"])
+        # 꼭 넣을 문구만으로는 제목을 정한 게 아니라서 알려요 (2026-12-10 코디네이터 판단). 가이드가 제목을 적었으면 알리지 않아요
+        self.assertTrue([n for n in draft.extra_notes(title, fixed, None, None) if n["label"] == "제목 낱말 반복"])
+        guide = f"제목: {title['title']}"
+        self.assertFalse([n for n in draft.extra_notes(title, fixed, None, None, guide_text=guide) if n["label"] == "제목 낱말 반복"])
         req = {"version": "0.1", "title": None, "text": "붉은솥 훠궈에 다녀왔어요. 붉은솥 방문 후기예요."}
         with mock.patch.object(draft, "call_llm", lambda r: ({"title": title["title"]}, {})):
-            got = draft.suggest_title(fixed, req)
+            got = draft.suggest_title(fixed, req, guide_text=guide)
         self.assertEqual(got["title"], title["title"])
         self.assertNotIn("note", got)
 

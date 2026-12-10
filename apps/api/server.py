@@ -432,10 +432,11 @@ def judged_ban(conditions: dict, guide_text) -> dict | None:
     return next((b for b in (field, again) if b and b.get("banned") is True), field or again)
 
 
-def require_ai_allowed(conditions: dict, req: dict, route: str) -> None:
+def require_ai_allowed(conditions: dict, req: dict, route: str) -> str | None:
     """AI 초안·추천 제목을 만들기 전에: 금지인데 경고를 확인하지 않았으면 422(금지로 본 까닭 ai_ban도 같이), 알 수 없으면 422.
     2026-12-04 밤 카티 결정: 금지여도 블로거가 화면의 경고를 보고 "알겠습니다"를 눌렀으면(ban_ack) 만들어요. 알 수 없을 때는 눌렀어도 만들지 않아요.
-    가이드 글과 확인 칸은 요청에서 빼요 (AI 쪽으로 넘기지 않고, 저장하거나 기록하지 않아요)."""
+    가이드 글과 확인 칸은 요청에서 빼요 (AI 쪽으로 넘기지 않고, 저장하거나 기록하지 않아요).
+    뺀 가이드 글을 돌려줘요: 가이드가 제목을 정했는지 보는 데만 써요 (2026-12-10, 독자 엔진과 같은 답)."""
     guide_text = req.pop("guide_text", None)
     ack = req.pop("ban_ack", None) is True
     if len(guide_text or "") > MAX_GUIDE:
@@ -444,6 +445,7 @@ def require_ai_allowed(conditions: dict, req: dict, route: str) -> None:
     if ban is None or (ban["banned"] and not ack):
         log_event("refused", code="AI_BAN_UNKNOWN" if ban is None else "AI_BANNED", **({} if route == "draft" else {"route": route}))
         raise Problem(422, AI_BAN_UNKNOWN) if ban is None else Problem(422, AI_BANNED, {"ai_ban": ban})
+    return guide_text
 
 
 def checked(route: str, conditions: dict, req: dict) -> dict:
@@ -665,7 +667,7 @@ async def api_draft(request: Request):
             + sum(len(f["label"]) + len(f["note"]) for f in req.get("fix") or []))
     if sent > DRAFT_MAX_PREVIOUS:                                    # 지난 초안도 AI로 가는 글이라 한도를 둬요
         raise Problem(413, "고칠 초안이 너무 길어요.")
-    require_ai_allowed(conditions, req, "draft")
+    guide_text = require_ai_allowed(conditions, req, "draft")
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 AI 초안을 만들 수 없어요.")       # 저장된 응답 모드에는 AI가 없어요
     fixing = bool(req.get("fix") and req.get("previous"))
@@ -678,17 +680,18 @@ async def api_draft(request: Request):
         made = await _in_thread(ai_draft.make, conditions, req.get("style_card"),
                                 req.get("fix") if fixing else None, req.get("previous") if fixing or rewriting else None, None, req.get("memo"),
                                 req.get("product_name"),         # 블로거가 확인한 제품 이름 (#142). 기록에 남기지 않아요
-                                req.get("reader") if reader_on() else None)      # 받은 글 방향 추천 (#155). 스위치가 꺼져 있으면 보내지 않아요. 기록에 남기지 않아요
+                                req.get("reader") if reader_on() else None,      # 받은 글 방향 추천 (#155). 스위치가 꺼져 있으면 보내지 않아요. 기록에 남기지 않아요
+                                guide_text=guide_text)           # 가이드가 제목을 정했는지만 봐요 (AI로 보내지 않아요)
     except ai_client.AIError as why:
         log_event("ai_error", route="draft", code=why.code, ai_ms=ms(started))
         if why.code == ai_draft.MEMO_SHRUNK:              # 다듬은 초안의 문단·사진 자리가 줄었어요. 화면은 지난 초안을 그대로 둬요 (2026-12-06)
             raise Problem(502, "다듬은 초안에서 문단이 줄어서 쓰지 않았어요. 다시 눌러 주세요.") from None
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
     # 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검해요. 가이드 글 전체는 받지 않아서, 항목에 딸린 가이드 문장으로 봐요 (AI로 더 보내는 것은 없어요)
-    result = engine.check(conditions, ai_draft.to_request(made, conditions=conditions))
+    result = engine.check(conditions, ai_draft.to_request(made, conditions=conditions), title_guide=guide_text)
     made["progress"] = ai_draft.progress(made, result)
-    made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"))       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
-    made["left"] = ai_draft.left(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"))        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
+    made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
+    made["left"] = ai_draft.left(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
     made["advice"] = ai_draft.advice(result)       # 조언 카드 (업계 조언. 판정이 아니에요. 2026-12-02 밤)
     cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
     # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 조건 뽑기 모델의 값으로 계산해요)
@@ -714,7 +717,7 @@ async def api_title(request: Request):
     require_shape("conditions", conditions, "조건 목록")
     require_shape("title-request", req, "제목 요청")
     require_small(conditions)
-    require_ai_allowed(conditions, req, "title")
+    guide_text = require_ai_allowed(conditions, req, "title")
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 AI 제목을 만들 수 없어요.")
     if not allow("draft", request, me):
@@ -723,7 +726,8 @@ async def api_title(request: Request):
     started = time.perf_counter()
     try:
         # 받은 글 방향 추천 (#162): 스위치가 꺼져 있으면 AI로 보내지 않아요. 기록에 남기지 않아요
-        made = await _in_thread(ai_draft.suggest_title, conditions, req if reader_on() else {k: v for k, v in req.items() if k != "reader"})
+        made = await _in_thread(ai_draft.suggest_title, conditions, req if reader_on() else {k: v for k, v in req.items() if k != "reader"},
+                                guide_text=guide_text)
     except ai_client.AIError as why:
         log_event("ai_error", route="title", code=why.code, ai_ms=ms(started))
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
@@ -1049,6 +1053,6 @@ def static(name: str):
     return FileResponse(FE / file, media_type=kind)
 
 
-async def _in_thread(fn, *args):
+async def _in_thread(fn, *args, **kw):
     import anyio
-    return await anyio.to_thread.run_sync(fn, *args)
+    return await anyio.to_thread.run_sync(lambda: fn(*args, **kw))

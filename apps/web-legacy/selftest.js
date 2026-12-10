@@ -145,10 +145,11 @@
     ok('처음 화면 제목 칸에 적은 제목으로 제목 키워드를 판정함', S.res.request.title === two.request.title
       && msTitle() === two.request.title && !!key('condition:c1') && !key('condition:c1').classList.contains('hold') && !$('need-title'));
     // 점검하면 글 방향 추천을 자동으로 받아요 (2026-12-06 밤. 시험 서버의 독자 엔진은 가짜 답이에요). 추천이 와도 블로거가 적은 제목은 그대로예요.
-    // 예시 가이드 2는 가이드가 제목을 정해서 추천 제목 셋이 없어요
-    ok('글 방향 추천이 와도 적은 제목 그대로 판정하고, 제목 줄 앞에 추천 번호표만 붙음', await until(() => !!S.reader && !!q('#ms-title [data-rec="title"]'))
+    // 예시 가이드 2의 제품명 표기는 제목을 정한 게 아니라서 추천 제목도 와요 (2026-12-10 코디네이터 판단). 그래도 적은 제목은 그대로예요
+    // 추천 제목이 가이드 조건(제품명 표기 등)에 걸려 모두 빠지면 번호표도 없어요 (recPlaces. 서버 시험의 가짜 독자 엔진이 그래요)
+    ok('글 방향 추천이 와도 적은 제목 그대로 판정하고, 제목 줄 앞에 추천 번호표만 붙음', await until(() => !!S.reader && !!q('#ms-title [data-rec="title"]') === recPlaces(S.res.request, S.reader.result).has('title'))
       && msTitle() === two.request.title && S.extra.title === two.request.title && S.res.request.title === two.request.title
-      && !key('condition:c1').classList.contains('hold') && !$('reader-title-picks'));
+      && !key('condition:c1').classList.contains('hold'));
     ok('서버가 알아본 가이드 형식을 작게 보여 줌', $('form-line').textContent.startsWith('리뷰플레이스 가이드로 읽었어요'));
     ok('첫 결과·전체 결과까지 걸린 시간을 숫자로 서버에 남김', await until(() =>
       performance.getEntriesByType('resource').some(e => e.name.endsWith('/api/timing'))));
@@ -1499,7 +1500,7 @@
       && $('look-fold').lastElementChild === $('bait-line') && !$('edit-side') && [...$('result-bar').children].map(e => e.id).join() === 'edit,draft-go-result,reset'
       && $('main').lastElementChild === $('result-bar') && getComputedStyle($('result-bar')).position === 'sticky'
       && chip('look').textContent === `직접 확인할 것 ${lookN}` && $('look-title').textContent === `직접 확인할 것 ${lookN}개` && $('recommend-title').textContent === '추천'
-      && all('#recommend > details.advice').length === 1 && !!$('advice-search') && !$('advice-click') && all('#recommend > details.advice').every(d => !d.open);
+      && all('#recommend > details.advice').length === 2 && !!$('advice-search') && !!$('advice-title') && !$('advice-click') && all('#recommend > details.advice').every(d => !d.open);      // 예시 2도 제목 추천 틀이 나와요 (2026-12-10)
     chip('look').click();
     const picked = groupsShown() === 'look' && chip('look').getAttribute('aria-pressed') === 'true' && chip('fix').getAttribute('aria-pressed') === 'false'
       && chip('look').getAttribute('aria-controls') === 'group-look' && await until(() => clearOfBar($('look-title')));
