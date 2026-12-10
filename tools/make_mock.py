@@ -37,7 +37,7 @@ def scenarios() -> list[dict]:
     out = []
     for sid, name, guide_file, doc, dropped, request in (
         ("sample-1", "예시 1: 카페 방문 가이드", "guide-sample.md", doc1, [], req1),
-        ("sample-2", "예시 2: 리뷰플레이스 형식 가이드", "guide-sample-2.md", doc2, dropped2, GOOD2),
+        ("sample-2", "예시 2: 어느 체험단 형식 가이드", "guide-sample-2.md", doc2, dropped2, GOOD2),
         ("sample-3", "예시 3: 화장품 배송 가이드", "guide-04.md", doc3, [], req3),
         ("sample-4", "예시 4: 확인하지 못한 조건이 있는 가이드", "guide-05.md", doc4, dropped4, req4),
     ):

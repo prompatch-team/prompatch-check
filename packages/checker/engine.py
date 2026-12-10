@@ -161,7 +161,7 @@ class Draft:
 
     def __init__(self, request: dict):
         self.req = request
-        # 강남맛집 방식으로 세는 키워드들 (check가 조건을 보고 채워요). 이 키워드는 횟수·반복·제목 키워드를 모두 같은 낱말만으로 봐요
+        # 태그 칸까지 세는 방식의 키워드들 (check가 조건을 보고 채워요). 이 키워드는 횟수·반복·제목 키워드를 모두 같은 낱말만으로 봐요
         self.exact_words: set[str] = set()
         self.title_locked = False                    # 가이드가 제목을 정했는지 (check가 title_lock으로 채워요)
         # 자모가 나뉜 한글(NFD)은 합친 글자(NFC)로 바꿔 찾고 세요. 길이가 달라지니 원래 위치로 돌아갈 표를 둬요.
@@ -186,7 +186,7 @@ class Draft:
         lines = draft.split("\n")
         skip = viewer_skip(lines)
         self.viewer_lines = sum(_key(lines[i]) not in EDITOR_LINES for i in skip)    # 편집 화면 줄과 겹치면 편집 화면 줄로만 세요        # 글만 붙여 넣었을 때만: 글쓰기 화면 블록의 동영상 제목·링크 카드 설명·지도 장소 이름과 주소 (서식이 있으면 구조로 이미 빠져요)
-        # 맨 아래 태그 칸 (강남맛집 키워드 횟수에만 써요, 2026-11-28). 요청의 tag_area(서식에서 찾았거나 블로거가 적은 것)와,
+        # 맨 아래 태그 칸 (태그 칸까지 세는 키워드 횟수에만 써요, 2026-11-28). 요청의 tag_area(서식에서 찾았거나 블로거가 적은 것)와,
         # 보기 화면 줄 빼기로 뺀 줄 중 "#태그"로만 된 줄을 합쳐요(같은 태그는 한 번). "+11"처럼 접힌 태그는 글자가 없어서 수만 알아요
         tags = [w for i in sorted(skip) if (k := _key(lines[i])) and all(w.startswith("#") for w in k.split()) for w in k.split()]
         given = [nfc(t)[0] for t in request.get("tag_area") or [] if isinstance(t, str) and t.strip()]
@@ -697,7 +697,7 @@ FREE_EMPTY = "자율 키워드를 적어 주시면 함께 셀게요"
 def rule_keyword_count(c, p, d):
     need = number(p["min"])
     if p.get("free") is True and not p.get("keywords"):
-        # 강남맛집 자율 키워드: 블로거가 조건표에 적어야 셀 수 있어요
+        # 가이드라인 칸 형식의 자율 키워드: 블로거가 조건표에 적어야 셀 수 있어요
         return result(c, "hold", FREE_EMPTY, (), need, None, "회")
     keywords = strs(p["keywords"])
     if p.get("scope") == "title_body_tags":
@@ -737,7 +737,7 @@ def rule_keyword_count(c, p, d):
             status = "hold"
         return result(c, status, note + body_front_note(d, spans), spans, need, actual, "회")
     if p.get("pick") == "sum":
-        # 레뷰 "본문 키워드 중 1개 이상을 선택하여 총 5회 이상": 고른 키워드의 합계로 세요
+        # 미션 칩 형식 "본문 키워드 중 1개 이상을 선택하여 총 5회 이상": 고른 키워드의 합계로 세요
         actual = sum(len(v) for v in per.values())
         spans = [s for v in per.values() for s in v]
         ok = actual >= need
@@ -791,7 +791,7 @@ def rule_keyword_count(c, p, d):
     return result(c, "kept" if ok else "missing", note + body_front_note(d, spans), spans, need, actual, "회")
 
 
-# 강남맛집 키워드 (2026-11-28 카티 확정, 실제 글 검수 통과로 확인): 제목 + 본문(본문 해시태그 포함) + 맨 아래 태그 칸을
+# 태그 칸까지 세는 키워드 (2026-11-28 카티 확정, 실제 글 검수 통과로 확인): 제목 + 본문(본문 해시태그 포함) + 맨 아래 태그 칸을
 # 합쳐, 정확히 같은 낱말만 세요. 다른 업체는 rule_keyword_count의 원래 방식(포함 세기, 태그 칸 뺌) 그대로예요.
 PARTICLES = ("에서", "으로", "은", "는", "이", "가", "을", "를", "도", "의", "에", "로", "와", "과")
 TAG_AREA_ASK = "블로그 아래 태그 칸에 넣은 태그를 적어 주시면 함께 셀게요"
@@ -812,7 +812,7 @@ def word_hits(text: str, k: str) -> list[int]:
 
 
 def exact_words(conds: list[dict]) -> set[str]:
-    """강남맛집 방식(제목 + 본문 + 태그 칸, 같은 낱말만)으로 세는 키워드들 (2026-12-01).
+    """태그 칸까지 세는 방식(제목 + 본문 + 태그 칸, 같은 낱말만)으로 세는 키워드들 (2026-12-01).
     횟수만 같은 낱말로 세고 반복 검사와 제목 키워드는 글자가 들어 있으면 세던 것을, 세 검사 모두 같은 기준으로 맞춰요."""
     out: set[str] = set()
     for c in conds:
@@ -823,7 +823,7 @@ def exact_words(conds: list[dict]) -> set[str]:
 
 
 def keyword_hits(d: Draft, text: str, k: str) -> list[int]:
-    """키워드 자리. 강남맛집 방식 키워드는 같은 낱말만, 그 밖에는 글자가 들어 있으면 세요."""
+    """키워드 자리. 태그 칸까지 세는 방식의 키워드는 같은 낱말만, 그 밖에는 글자가 들어 있으면 세요."""
     return word_hits(text, k) if k in d.exact_words else find_all(text, k)
 
 
@@ -850,7 +850,7 @@ def attached_note(found: tuple[str, str]) -> str:
 
 def tag_scope_where(d: Draft, k: str) -> tuple[list[dict], list[dict], int]:
     """(제목 위치, 본문 위치, 태그 칸 횟수). 태그 칸은 원고 밖이라 위치 없이 횟수만이에요.
-    본문 #해시태그와 태그 칸에 같은 태그가 있어도 따로 세요. 강남맛집 기준이 그래요 (검수를 통과한 실제 글의 정답과 같아요.
+    본문 #해시태그와 태그 칸에 같은 태그가 있어도 따로 세요. 이 형식의 기준이 그래요 (검수를 통과한 실제 글의 정답과 같아요.
     2026-12-01에 한 번만 세게 바꿨다가 실제 사례 비교가 어긋나서 되돌렸어요)."""
     return ([span("title", s, s + len(k)) for s in word_hits(d.title or "", k)],
             [body_span(s, s + len(k)) for s in word_hits(d.text, k)],
@@ -954,7 +954,7 @@ def count_rule(key: str, name: str, unit: str):
         elif seen and seen != actual:
             source += f". 내 글의 \"대표사진\" 줄은 {seen}개라서 서로 달라요"
         if key == "photo_count" and p.get("include_video") is True:
-            # 강남맛집 "동영상을 포함하여 사진은 최소 15장": 동영상도 장수에 넣어요
+            # 가이드라인 칸 형식 "동영상을 포함하여 사진은 최소 15장": 동영상도 장수에 넣어요
             video = d.req.get("video_count")
             if video is None:
                 return result(c, "hold", "동영상도 함께 세는데 동영상 수를 몰라요. 동영상 수를 알려 주시면 볼게요",
@@ -995,7 +995,7 @@ def rule_map(c, p, d):
     spans = [body_span(last, last + len("[지도]"))]
     rule = "지도 뒤에 글 문단이 없으면 하단으로 봐요 (해시태그 줄, 주소 줄, 사진 줄은 글로 안 봐요)"
     if d.text_after(last):
-        if p.get("strict") is False:      # 강남맛집: 위치가 달라도 검수를 통과한 글이 있어서 확인해 주세요로 (2026-11-28)
+        if p.get("strict") is False:      # 가이드라인 칸 형식: 위치가 달라도 검수를 통과한 글이 있어서 확인해 주세요로 (2026-11-28)
             return result(c, "hold", f"지도 뒤에 글이 더 있어요. \"하단\"이 맞는지 가이드를 확인해 주세요. {rule}", spans)
         return result(c, "missing", f"지도를 글 맨 아래로 옮겨 주세요. 지금은 지도 뒤에 글이 더 있어요. {rule}", spans)
     return result(c, "kept", f"지도가 글 맨 아래에 있어요. {rule}", spans)
@@ -1603,7 +1603,7 @@ def p3(conds, d):
     for k, need in limits.items():
         # 해시태그 안의 키워드는 반복으로 치지 않아요 (가이드가 태그에 넣으라고 한 것일 수 있어요).
         # 가이드가 정한 문구와 협찬 표시 문장 안의 키워드도 치지 않아요 (가이드가 시킨 대로 쓴 것이에요)
-        # 같은 낱말만 세는 키워드(강남맛집 방식)는 반복도 같은 낱말만 봐요. 횟수에 안 들어간 붙여 쓴 말을 반복으로 세지 않아요
+        # 같은 낱말만 세는 키워드(태그 칸까지 세는 방식)는 반복도 같은 낱말만 봐요. 횟수에 안 들어간 붙여 쓴 말을 반복으로 세지 않아요
         hits = [s for s in keyword_hits(d, d.text, k) if not in_hashtag(d.text, s) and not any(a <= s < b for a, b in free)]
         if most is None or len(hits) > most[1]:
             most = (k, len(hits), need)
@@ -2177,7 +2177,7 @@ def short_keywords(c: dict, r: dict, d: Draft) -> tuple[list[tuple[str, int]], l
     keywords = list(dict.fromkeys(p["keywords"]))
     if c["type"] == "title_keyword":
         return [(k, 1) for k in keywords if not keyword_hits(d, d.title, k)], [("title", d.title)]
-    if p.get("scope") == "title_body_tags":       # 강남맛집: 판정과 같이 제목 + 본문 + 태그 칸, 같은 낱말만
+    if p.get("scope") == "title_body_tags":       # 태그 칸까지 세는 방식: 판정과 같이 제목 + 본문 + 태그 칸, 같은 낱말만
         texts = ([("title", d.title)] if d.title is not None else []) + [("body", d.text)]
         counts = {k: (lambda t, b, g: len(t) + len(b) + g)(*tag_scope_where(d, k)) for k in keywords}
     else:

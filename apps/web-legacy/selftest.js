@@ -231,16 +231,16 @@
     await go();
     ok('원고만 고쳐 다시 점검하면 조건을 다시 뽑지 않고 적은 제목도 남음', await until(() => S.view === 'result' && S.res.request.draft_text.includes('덧붙인'))
       && extracts() === calls && S.res.request.title === '바다숲녹차 후기');
-    // 강남맛집 키워드(제목 + 본문 + 태그 칸): 붙여 넣은 글에 태그 칸이 없으면 판단 보류 + 태그 입력칸. 적은 태그는 tag_area로 (지어낸 키워드)
+    // 태그 칸까지 세는 키워드(제목 + 본문 + 태그 칸): 붙여 넣은 글에 태그 칸이 없으면 판단 보류 + 태그 입력칸. 적은 태그는 tag_area로 (지어낸 키워드)
     S.doc.conditions.push({ id: 'c98', type: 'keyword_count', label: '제목·본문·태그 칸에 지정 키워드 1회 이상', countable: true,
       params: { keywords: ['지어낸태그말'], min: 1, pick: 'any', scope: 'title_body_tags' }, guide_quote: { ...quote } });
     check();
-    ok('강남맛집: 태그 칸이 없으면 판단 보류 + 태그 칸 입력칸', await until(() => S.view === 'result' && !S.checking && row('c98'))
+    ok('태그 칸까지 세는 키워드: 태그 칸이 없으면 판단 보류 + 태그 칸 입력칸', await until(() => S.view === 'result' && !S.checking && row('c98'))
       && row('c98').classList.contains('hold') && !!$('need-tags')
       && row('c98').textContent.includes('태그 칸에 넣은 태그를 적어 주시면'));
     type($('need-tags'), '#지어낸태그말');
     $('recheck').click();
-    ok('강남맛집: 적은 태그는 tag_area로 가고 지킴', await until(() => S.view === 'result' && !S.checking
+    ok('태그 칸까지 세는 키워드: 적은 태그는 tag_area로 가고 지킴', await until(() => S.view === 'result' && !S.checking
       && (S.res.request.tag_area || []).includes('#지어낸태그말')) && row('c98').classList.contains('kept'));
     // 추천 제목 (2026-12-07 카티 결정): 블로거가 제목을 적었어도 점검 결과에 추천 제목 셋을 보여 줘요. 고르기 전에는 적은 제목을 건드리지 않아요.
     // 고르거나 고치면 그 제목만 코드로 다시 봐서 추천 카드 안에만 보여 줘요 (적은 제목과 내 글 점검 결과는 그대로). 예시 가이드 1은 제목이 자유예요
@@ -1076,7 +1076,7 @@
   await ready();
   ok('AI 결과가 오면 이어 붙이고 읽는 중 안내가 사라짐', S.aiState === 'done' && !$('ai-status') && S.doc.conditions.length > firstCount);
   ok('교정지가 보이고 예시 그대로라 안내가 없음', S.view === 'result' && !$('mock-banner'));
-  ok('가이드 형식은 묻지 않고 작게 보여 줌 ("리뷰플레이스 가이드로 읽었어요 · 바꾸기")',
+  ok('가이드 형식은 묻지 않고 작게 보여 줌 ("○○ 가이드로 읽었어요 · 바꾸기")',
     $('form-line').textContent === '리뷰플레이스 가이드로 읽었어요 · 바꾸기' && !$('form-pick')
     && $('conds-list').contains($('form-line')) && !$('conds-list').open && !q('.result-head .form-line:not(#due-line):not(#paste-line)'));      // 2026-12-06: 접힌 가이드 항목 칸 안
   ok('결과 화면에 false, null 같은 글자가 새어 나오지 않음', !stray());

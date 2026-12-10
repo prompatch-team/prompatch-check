@@ -512,7 +512,7 @@ async def api_extract(request: Request):
     log_event("extract", ai_ms=ms(started), **tokens(ai_extract.last_usage), **condition_counts(doc["conditions"]),
               dropped=ai_extract.drop_counts(dropped))
     require_shape("conditions", doc, "조건 목록")
-    # form: 가이드 형식(reviewplace, revu, gangnam, reviewnote, 모르면 null). 화면이 "레뷰 가이드로 읽었어요"처럼 보여 줘요
+    # form: 가이드 형식 코드(extract.FORM_MARKS의 키, 모르면 null). 화면이 "○○ 가이드로 읽었어요"처럼 보여 줘요
     return with_reader({"conditions": doc, "dropped": dropped, "form": shown_form(form, guide)})
 
 

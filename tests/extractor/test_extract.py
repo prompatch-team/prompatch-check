@@ -635,7 +635,7 @@ def rule_made(doc: dict) -> list[dict]:
 
 
 class FixedFields(unittest.TestCase):
-    """리뷰플레이스 고정 칸은 코드가 직접 읽어요 (AI 결과의 안전망)."""
+    """리뷰어 미션 칸 형식의 고정 칸은 코드가 직접 읽어요 (AI 결과의 안전망)."""
 
     def read(self, name: str) -> str:
         return (ROOT / "samples" / name).read_text(encoding="utf-8")
@@ -647,7 +647,7 @@ class FixedFields(unittest.TestCase):
         # 고정 칸은 읽지 않아요. 글자 수 줄과 협찬 표시 줄은 어느 가이드에서나 코드가 원문에서 메워요 (2026-12-03, tests/extractor/test_fill_gaps.py).
         # 협찬 표시는 "제공받아 작성한 글입니다 문구를 넣어 주세요"처럼 협찬 문구라는 말 없이 요구해도 메워요 (2026-12-04 밤)
         self.assertEqual([(c["type"], c["source"]) for c in doc["conditions"]], [("length", "rule"), ("disclosure", "rule")])
-        # 칸 이름이 하나뿐이면 리뷰플레이스 모양으로 보지 않아요
+        # 칸 이름이 하나뿐이면 이 형식으로 보지 않아요
         self.assertEqual(ex.read_fixed("리뷰어 미션\n링크 삽입\n1,000자 이상"), [])
 
     def test_code_alone_reads_the_fixed_fields_of_every_sample(self):
@@ -800,7 +800,7 @@ class FixedFields(unittest.TestCase):
 
 
 
-# 10단계: 레뷰·강남맛집 고정 틀 (지어낸 가이드. 실제 가이드의 칸 모양만 따랐어요)
+# 10단계: 미션 칩 형식·가이드라인 칸 형식 고정 틀 (지어낸 가이드. 실제 가이드의 칸 모양만 따랐어요)
 REVU = "\n".join([
     "제공 내역\t", "- 솔바람 녹차 30포", "캠페인 미션\t", "", "키워드", "", "링크 삽입", "", "1000자 이상", "", "15장 이상", "",
     "동영상 첨부", "", "1. 아침마다 솔바람 녹차를 마신다는 내용.", "2. 패키지와 우린 차를 함께 찍어 주세요.",
@@ -852,7 +852,7 @@ class FixedForms(unittest.TestCase):
         self.assertEqual((by["length"]["params"]["min"], by["photo_count"]["params"]["min"], by["video_count"]["params"]["min"]),
                          (1000, 15, 1))
         self.assertEqual([c["type"] for c in doc["conditions"]].count("outside_draft"), 1)    # 추가 안내사항 6줄은 하나로
-        self.assertIsNone(doc["platform"])                       # 조건 목록의 platform 값은 그대로 (리뷰플레이스만)
+        self.assertIsNone(doc["platform"])                       # 조건 목록의 platform 값은 그대로 (리뷰어 미션 칸 형식만)
         self.assertEqual(validate("conditions", doc), [])
 
     def test_revu_contradictions_are_shown_not_resolved(self):
@@ -870,7 +870,7 @@ class FixedForms(unittest.TestCase):
         doc = rule_doc(GANGNAM)
         by = {c["type"]: c for c in doc["conditions"]}
         self.assertEqual(by["title_keyword"]["params"], {"keywords": ["솔바람찻집", "성수카페", "성수디저트"], "pick": "any"})
-        # 강남맛집 규칙(블로거 확인): 지정 키워드 중 1개 이상이 3회 이상 + 자율 키워드(블로거가 적음) 3회 이상
+        # 가이드라인 칸 형식의 규칙(블로거 확인): 지정 키워드 중 1개 이상이 3회 이상 + 자율 키워드(블로거가 적음) 3회 이상
         fixed, free = [c for c in doc["conditions"] if c["type"] == "keyword_count"]
         self.assertEqual(fixed["params"], {"keywords": ["솔바람찻집", "성수카페", "성수디저트"], "min": 3, "pick": "any", "scope": "title_body_tags"})
         self.assertEqual(free["params"], {"keywords": [], "min": 3, "pick": "each", "scope": "title_body_tags", "free": True})
@@ -1119,7 +1119,7 @@ class FormDetection(unittest.TestCase):
         self.assertEqual([ex.detect_form(g) for g in (REVU, GANGNAM, sample2, general)], ["revu", "gangnam", "reviewplace", None])
 
     def test_reviewnote_by_banner_address_or_guide_words(self):
-        """2026-11-27: 리뷰노트는 이름·공정위 배너 주소·"강조사항" 칸 중 두 가지로 알아봐요. 하나뿐이면 일반 가이드예요.
+        """2026-11-27: 강조사항 칸 형식은 이름·공정위 배너 주소·"강조사항" 칸 중 두 가지로 알아봐요. 하나뿐이면 일반 가이드예요.
         고정 칸은 아직 몰라서 코드가 읽는 조건이 없어요 (지어낸 글)."""
         by_banner = "강조사항\n1. 교재 사진을 올려 주세요.\n공정위 배너: https://reviewnote.cloud/gongjeong/v1/example.png"
         by_words = "리뷰노트 캠페인 가이드\n강조사항\n1. 직접 써 본 느낌을 적어 주세요."
@@ -1172,7 +1172,7 @@ class BodyRule(unittest.TestCase):
 
 
 class FixedSentences(unittest.TestCase):
-    """업체 양식의 고정 문장(강남맛집 스폰서 배너 최상단)은 코드가 읽고 AI에는 가려요 (2026-11-27)."""
+    """업체 양식의 고정 문장(가이드라인 칸 형식의 스폰서 배너 최상단)은 코드가 읽고 AI에는 가려요 (2026-11-27)."""
 
     def test_banner_top_is_read_by_code(self):
         (banner,) = [c for c in rule_doc(GANGNAM)["conditions"] if c["label"] == ex.BANNER_LABEL]
