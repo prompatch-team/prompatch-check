@@ -62,9 +62,10 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
   블로거가 사실에 맞게 바꾸기 쉽게 구체적으로 써 (한 일의 순서, 그때 든 생각 같은 겪은 일은 그럴듯하게 채워도 돼).
 - 제품·가게의 사실은 지어내지 마. 성분, 원료, 용량, 무게, 가격, 구성(들어 있는 것과 개수), 메뉴 이름, 영업 시간, 위치, 인증·수상 같은 것은
   <conditions>, <memo>, <product>에 있는 것만 써 (글 방향 추천을 받았으면 거기에 있는 것도). 거기에 없는데 그 자리가 필요하면 빈칸 "○○"로 남겨
-  ("○○원이었어요", "성분은 ○○이에요", "○○를 주문했어요"). 예시는 겪은 일과 느낌에만 써. 빈칸이 든 문장의 from도 "example"이야.
+  (가격·성분·메뉴 이름 낱말 자리만 ○○로). 예시는 겪은 일과 느낌에만 써. 빈칸이 든 문장의 from도 "example"이야.
 - 가게와 제품의 모습도 사실이야. 가게의 위치, 가는 길, 가는 데 걸린 시간과 거리, 제품과 용기의 색, 생김새는 <conditions>, <memo>, <product>에 있는 것만 써.
-  거기에 없으면 지어내지 말고 빈칸 "○○"로 남겨 ("역에서 ○○쯤 걸렸어요", "가게는 ○○에 있어요", "용기는 ○○ 모양이에요", "색은 ○○이에요").
+  거기에 없으면 지어내지 말고 그 낱말 자리만 빈칸 "○○"로 남겨. 빈칸 문장은 글에 그 내용이 꼭 있어야 할 때만 써.
+  배달·택배로 받은 캠페인이면 가게 위치·가는 길 문장은 쓰지 마 (<memo>나 글 꼴이 받은 것이라고 말해).
   그것을 보고 든 느낌("찾기 쉬웠어요", "손에 잘 잡혔어요")은 예시로 써도 돼.
 - 빈칸이 든 문장도 블로그 글의 문장으로 써. 글을 어떻게 쓸지 설명하는 문장("~를 옮겨 적을 예정이에요")은 쓰지 마.
 - 동네, 역, 도시 같은 지역 이름은 <conditions>와 <memo>에 있는 것만 써. 없으면 지어내지 말고 지역 이름 없이 써 ("집 근처", "퇴근길에"처럼).
@@ -98,17 +99,21 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
 
 [가이드]
 - <conditions>의 항목을 처음부터 지켜. 항목마다 "how"에 지키는 법을 적어 뒀어.
-- 글자 수: 글자 수 항목이 있으면 그 글자 수를 조금 넘게 써 (공백을 빼고 세는지는 항목 값대로). 글자 수 항목이 없으면 본문을 600자쯤 써.
+- 글자 수: 글자 수 항목이 있으면 아래 [글자 수]를 따라 그 글자 수를 넘게 써. 코드가 모자란 글자를 채워 주지 않아. 글자 수 항목이 없으면 본문을 600자쯤 써.
+  늘리려고 같은 말을 되풀이하지 말고, 문단마다 겪은 일의 장면이나 예시 문장을 하나씩 더해.
 - 소제목: 본문이 600자를 넘으면 소제목 줄을 2~3개 둬. 소제목은 짧은 한 줄짜리 문단이야.
 - 키워드: "how"가 "하나를 골라"면 키워드 하나를 정해서 그 하나만 정해진 횟수 이상 써. 같은 키워드를 이어진 두 문장에 연달아 쓰지 말고,
   한 문단에 한 번쯤, 글 전체에 고르게 나눠. 본문에는 정해진 횟수 이상 쓰되, 그 두 배는 넘지 마 (제목과 태그는 따로 세).
   키워드는 따로 떨어진 한 줄로 넣지 말고 앞뒤 문장 흐름 안에 자연스럽게 넣어. 키워드가 든 문장도 말투 카드의 끝맺음을 따라.
+  한 문장에 키워드를 둘 이상 몰아넣지 마. "○○나 △△를 찾는 분들께", "○○ 고민하는 분께"처럼 키워드를 늘어놓으려고 만든 문장도 쓰지 마.
+  횟수는 코드가 채워 주지 않아: 겪은 일을 말하는 여러 문장에 하나씩 나눠 넣어.
   횟수가 정해져 있지 않은 키워드는 본문에 두세 번까지만 써. 키워드를 넣으려고
   "…추천 글을 쓰기 전", "…을 말씀드리자면" 같은 어색한 말을 만들지 마.
 - 제목은 아래 [제목]을 따라.
 - 글 첫머리 차례: 협찬 문구(코드가 넣어) → 말투 카드의 인사 → 인사 바로 다음 문단에 이 글의 결론이나 가장 좋았던 점을 한두 문장으로 (예시 문장이야).
   인사가 없으면 결론 문단으로 시작해. 가이드가 첫 문단에 쓸 것이나 글 차례를 정했으면 가이드대로 써.
-- 꼭 넣을 문구는 글자 그대로 한 줄로 써. 쓰면 안 되는 말은 쓰지 마. 이름 표기는 정확히 지켜. #태그는 쓰지 마: 코드가 가이드 태그를 글 끝에 넣어.
+- 꼭 넣을 문구는 글자 그대로 써. 문구가 문장이면 그 문장을 어울리는 문단 안에 넣고, 가게·제품 이름 같은 낱말이면 그 말이 든 자연스러운 문장으로 써.
+  따로 떨어진 한 줄로 두지 마 (가이드가 자리를 정했으면 가이드대로). 쓰면 안 되는 말은 쓰지 마. 이름 표기는 정확히 지켜. #태그는 쓰지 마: 코드가 가이드 태그를 글 끝에 넣어.
 - 협찬 문구는 쓰지 마. 코드가 첫 부분에 넣어 (가이드가 맨 아래라고 했으면 맨 아래에도).
 
 [말투]
@@ -134,7 +139,7 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
 [제목] title에 제목 하나를 써. 부딪히면 이 차례로 지켜: 1) 가이드가 제목에 넣으라고 한 말과 정한 표기 2) 아래 "넘지 않을 선"
   3) <style_card>의 제목 습관 4) 기본 틀.
 - <style_card>에 "제목 습관"이 있으면 그 짜임과 길이를 그대로 따라: 조각 차례, 대괄호와 그 안에 넣는 것의 종류, 끝의 괄호,
-  키워드를 이어 붙이는 수와 자리, 느낌표·물음표·이모지, 구분 기호, 끝맺음. 이번 캠페인의 키워드, 제품·가게 이름, 내용만 바꿔 끼워.
+  키워드를 넣는 수와 자리, 느낌표·물음표·이모지, 구분 기호, 끝맺음. 이번 캠페인의 키워드, 제품·가게 이름, 내용만 바꿔 끼워.
 - 제목 습관이 없으면 업종에 맞는 기본 틀을 써 (길이는 띄어쓰기 포함):
   기본 틀에서는 핵심 키워드를 앞쪽(맨 앞이나 대괄호 바로 뒤)에 둬. 제목 습관이 키워드를 뒤에 두면 습관대로 둬.
   맛집·카페: [업종. 지역 이름은 <conditions>나 <memo>에 있을 때만] 핵심 키워드 + 가게 이름 + 메뉴·자리 같은 구체적인 것 + 좋았던 점 + 글 종류. 45~55자.
@@ -142,7 +147,8 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
   교육: [분야] 핵심 키워드 + 누구에게 + 어떻게 + 결과 + 학원·강의 이름 + 글 종류. 50~70자.
   그 밖: [분야] 핵심 키워드 + 구체적인 것 + 좋았던 점 + 이름 + 글 종류. 40~55자.
 - 넘지 않을 선:
-  키워드와 이름을 이어 붙여도 읽히는 한 문장으로 써. 낱말만 쉼표로 늘어놓지 마.
+  키워드와 이름을 모두 넣어야 해도 읽히는 한 문장으로 써. 낱말만 쉼표로 늘어놓지 마.
+  키워드 둘을 쉼표나 띄어쓰기만으로 나란히 붙이지 마: 그 사이에 뜻을 잇는 말을 두거나 문장의 다른 자리에 넣어.
   이어 붙이는 말은 <conditions>와 <memo>에 있는 말에서만 골라. 없는 말을 지어내 키워드처럼 붙이지 마.
   지역 이름(동네, 역, 도시)은 <conditions>나 <memo>에 있을 때만 써. 없으면 대괄호에도 지역을 넣지 마.
   같은 낱말을 두 번 쓰지 마. 대괄호 안 낱말도 제목 뒤쪽에 다시 쓰지 마.
@@ -269,6 +275,8 @@ def blank_regions(text: str, known: str, once: bool = False) -> str:
 # 메모와 맞는지 볼 때 세지 않는 흔한 낱말의 앞 두 글자 (우리 기준)
 MEMO_STOP = {"정말", "진짜", "너무", "아주", "조금", "그리", "그래", "하지", "다만", "저는", "제가", "오늘", "이번", "그냥", "살짝", "약간", "생각",
              "있었", "있어", "했어", "했고", "해서", "같아", "같았", "입니", "이에", "예요", "에요", "이었", "였어", "되었", "됐어", "보니", "느낌"}
+MEMO_LINE = re.compile(r"[\n.!?]+")     # 메모를 줄로 나누는 곳 (메모 한 줄 = 경험 하나로 봐요)
+MEMO_LINE_HITS = 3                      # 메모 한 줄의 내용 낱말이 이만큼 든 문장은 메모로 쓴 문장이에요 (우리 기준)
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 TAG = re.compile(r"(?<![\w&/#])#\w+")
 # 협찬 문구가 가이드에 정해져 있지 않을 때 넣는 고정 문구. apps/web-legacy/app.js의 DISCLOSURE_EXAMPLE과 같아요 (AI가 만들지 않아요)
@@ -276,27 +284,10 @@ DISCLOSURE_EXAMPLE = "본 포스팅은 업체로부터 제품 또는 서비스�
 # 협찬을 알리는 말 (2026-12-02 저녁): 가이드 협찬 문구에 이 말이 하나라도 있으면 분명한 문구로 보고 가이드 문구 한 줄만 넣어요.
 # 하나도 없을 때('체험단'·'체험 후기'만)만 고정 문구를 위에 한 줄 더 넣어요. "체험단에 지원해"의 '지원'은 세지 않아요 ('지원받'만)
 SPONSOR_WORDS = re.compile(r"제공\s*받|지원\s*받|협찬|원고료|소정|무상|후원|대가|광고|파트너스|수수료")
-# 말투 카드의 문장 끝에 따라 고르는 키워드 예시 틀 (2026-12-02 저녁: 해요체 한 줄만 따로 떨어져 있었어요)
-KEYWORD_EXAMPLE_SETS = {
-    "해요": ("{w} 찾다가 알게 됐어요.", "{w} 고를 때 참고가 되면 좋겠어요.", "{w} 고민하는 분께 제 경험을 적어 봐요."),
-    "음": ("{w} 찾다가 알게 됨.", "{w} 고를 때 참고되면 좋겠음.", "{w} 고민하는 사람한테 적어 둠."),
-    "다": ("{w} 찾다가 알게 됐다.", "{w} 고를 때 참고가 되면 좋겠다.", "{w} 고민하는 사람에게 적어 둔다."),
-    "니다": ("{w} 찾다가 알게 되었습니다.", "{w} 고를 때 참고가 되면 좋겠습니다.", "{w} 고민하는 분께 제 경험을 적어 봅니다."),
-}
-# 글자 수가 가이드에 모자랄 때 코드가 더하는 [예시] 문장 (2026-12-02 밤 카티 결정: 초안은 가이드 글자 수를 늘 넘게).
-# 숫자·효능·업종(가게·제품·수업) 특징 없이 어느 캠페인에나 맞고 바꿔 쓰기 쉬운 말만. 두 문장씩 한 문단으로, 차례로 써요.
-# 열두 문장(약 230자)을 다 써도 모자라면 "더 다듬기"에 글자 수가 들어가서 AI가 [예시]로 채워요
-PAD_SETS = {
-    "해요": ("처음에는 조금 낯설었지만 금방 익숙해졌어요.", "생각했던 것과 비슷한 점도, 다른 점도 있었어요.", "직접 겪어 보니 미리 알았으면 좋았을 점도 보였어요.", "궁금했던 점을 하나씩 확인해 볼 수 있었어요.", "사진으로 남겨 두니 나중에 다시 보기 좋았어요.", "주변 사람에게도 이야기해 주고 싶어졌어요.", "시간이 지나서 떠올려도 기억에 남을 것 같아요.", "다음에는 다른 방법으로도 경험해 보고 싶어요.", "고민하는 분께 제 경험이 작은 참고가 되면 좋겠어요.", "기대했던 부분은 대부분 채워졌어요.", "아쉬운 점도 솔직하게 적어 두려고 해요.", "전체적으로 다시 찾고 싶은 경험이었어요."),
-    "음": ("처음엔 조금 낯설었는데 금방 익숙해짐.", "생각했던 것과 비슷한 점도, 다른 점도 있었음.", "직접 겪어 보니 미리 알았으면 좋았을 점도 보임.", "궁금했던 점을 하나씩 확인해 볼 수 있었음.", "사진으로 남겨 두니 나중에 다시 보기 좋았음.", "주변 사람한테도 얘기해 주고 싶어짐.", "시간이 지나서 떠올려도 기억에 남을 듯.", "다음엔 다른 방법으로도 해 보고 싶음.", "고민하는 사람한테 작은 참고가 되면 좋겠음.", "기대했던 부분은 대부분 채워졌음.", "아쉬운 점도 솔직하게 적어 둠.", "전체적으로 또 찾고 싶은 경험이었음."),
-    "다": ("처음에는 조금 낯설었지만 금방 익숙해졌다.", "생각했던 것과 비슷한 점도, 다른 점도 있었다.", "직접 겪어 보니 미리 알았으면 좋았을 점도 보였다.", "궁금했던 점을 하나씩 확인해 볼 수 있었다.", "사진으로 남겨 두니 나중에 다시 보기 좋았다.", "주변 사람에게도 이야기해 주고 싶어졌다.", "시간이 지나서 떠올려도 기억에 남을 것 같다.", "다음에는 다른 방법으로도 경험해 보고 싶다.", "고민하는 사람에게 작은 참고가 되면 좋겠다.", "기대했던 부분은 대부분 채워졌다.", "아쉬운 점도 솔직하게 적어 두려고 한다.", "전체적으로 다시 찾고 싶은 경험이었다."),
-    "니다": ("처음에는 조금 낯설었지만 금방 익숙해졌습니다.", "생각했던 것과 비슷한 점도, 다른 점도 있었습니다.", "직접 겪어 보니 미리 알았으면 좋았을 점도 보였습니다.", "궁금했던 점을 하나씩 확인해 볼 수 있었습니다.", "사진으로 남겨 두니 나중에 다시 보기 좋았습니다.", "주변 사람에게도 이야기해 주고 싶어졌습니다.", "시간이 지나서 떠올려도 기억에 남을 것 같습니다.", "다음에는 다른 방법으로도 경험해 보고 싶습니다.", "고민하는 분께 작은 참고가 되면 좋겠습니다.", "기대했던 부분은 대부분 채워졌습니다.", "아쉬운 점도 솔직하게 적어 두려고 합니다.", "전체적으로 다시 찾고 싶은 경험이었습니다."),
-}
 # 소제목으로 보는 글: 마침표·물음표 같은 끝이 없고 30자 안인 한 줄 (우리 기준). AI가 소제목을 다음 문장들과 한 문단에 넣을 때가 있어서 따로 떼요
 HEAD_MAX = 30
-SENTENCE_END = re.compile(r"[.!?…~]$|[요다죠음함임됨듯]$")      # 음슴체 끝("~임", "~됨", "~듯")도 문장 끝이에요
-# 키워드 횟수가 모자랄 때 코드가 넣는 예시 문장 (고정 틀. 블로거가 바꿔 써요). 같은 틀이 이어지지 않게 차례로 써요
-KEYWORD_EXAMPLES = KEYWORD_EXAMPLE_SETS["해요"]
+SENTENCE_END = re.compile(r"[.!?…~]$|[요다죠음함임됨듯]$|[ㅋㅎㅠㅜ네]$")      # 음슴체 끝("~임", "~됨", "~듯"), 웃음·"~네"도 문장 끝이에요
+
 
 last_usage: dict | None = None
 last_model: str | None = None
@@ -333,7 +324,7 @@ def named(conditions: dict, product: str | None) -> dict:
     name = product.strip() if isinstance(product, str) else ""
     if not name:
         return conditions
-    # 꼭 넣을 문구와 키워드만 바꿔요. 협찬 문구는 그대로예요: 조사가 틀리고("훠궈으로부터") 점검기는 가이드 문구를 글자 그대로 찾아요
+    # 꼭 넣을 문구와 키워드만 바꿔요. 협찬 문구는 여기서 바꾸지 않고 disclosure_lead가 조사까지 맞춰 채워요 (fill_slots. 점검기는 이름 자리를 아무 이름과 맞다고 봐요)
     fill = lambda v: rules.NAME_SLOT.sub(lambda m: name, v) if isinstance(v, str) else v
     out = []
     for c in conditions.get("conditions") or []:
@@ -357,7 +348,9 @@ def blank_notes(conditions: dict | None) -> list[dict]:
             words += p.get("tags") or []
         elif c.get("type") == "exact_phrase":
             words.append(p.get("allowed"))
-    return [{"label": "가이드의 빈자리", "note": f'가이드의 "{w}"에 빈자리가 있어요. 채울 말을 정해 직접 넣어 주세요'}
+    # 이름 자리("매장명")는 이름을 넣을 자리라고 알려요 (2026-12-10 감사 #21: 빈자리라고 했어요). 확인한 이름이 있으면 named()가 이미 채워요
+    return [{"label": "가이드의 빈자리", "note": f'가이드의 "{w}"는 이름을 넣을 자리예요. 가게·제품 이름을 직접 넣어 주세요' if rules.NAME_SLOT.search(w)
+             else f'가이드의 "{w}"에 빈자리가 있어요. 채울 말을 정해 직접 넣어 주세요'}
             for w in dict.fromkeys(w for w in words if blank_word(w))]
 
 
@@ -426,7 +419,7 @@ def title_habit_lines(habits: dict) -> list[str]:
     said = [f'길이 {size["min"]}~{size["max"]}자 (보통 {size.get("median") or size["min"]}자, 띄어쓰기 포함)' if size.get("min") and size.get("max") else "",
             ("대괄호 [ ]로 시작" + (f' (안에 넣는 것: {", ".join(habits["bracket_kinds"])})' if habits.get("bracket_kinds") else "")) if often(habits.get("bracket")) else "",
             f'조각 차례: {" → ".join(habits["order"])}' if habits.get("order") else "",
-            f'키워드를 {habits["keywords"]}개 이어 붙임' if habits.get("keywords") else "",
+            f'키워드 {habits["keywords"]}개를 문장 안에 넣음' if habits.get("keywords") else "",
             ("핵심 키워드를 앞에 둠" if often(habits.get("keyword_front")) else "핵심 키워드를 앞에 두지 않음") if habits.get("keyword_front") is not None else "",
             "끝에 괄호 ( )" if often(habits.get("paren_end")) else "",
             f'구분 기호 {" ".join(habits.get("separators") or [])}' if habits.get("separators") else "",
@@ -460,14 +453,23 @@ TITLE_WORDS_RULE = """[제목의 낱말] <title_words>는 제목에 나온 낱�
 숫자가 든 낱말은 겪은 일이라 예시 문장으로 써 (from은 "example")."""
 # 제목에 꼭 넣을 메인 키워드 (2026-12-08 카티 결정: 코드가 앞에 붙이니 길고 낱말이 겹쳤어요). 묶음은 title_musts와 같아요
 MAIN_KEYWORD_RULE = """[메인 키워드] <main_keyword>의 줄마다 말 하나를 제목에 글자 그대로 한 번 넣어 (한 줄에 " / "로 여럿이면 그 가운데 하나).
-고른 추천 제목을 그대로 쓰라고 했어도 이 말이 빠졌으면 넣어. 제목에 이미 있는 낱말과 겹치면 그 낱말은 한 번만 써서 읽히는 한 문장으로 만들어."""
+고른 추천 제목을 그대로 쓰라고 했어도 이 말이 빠졌으면 넣어. 제목에 이미 있는 낱말과 겹치면 그 낱말은 한 번만 써서 읽히는 한 문장으로 만들어.
+다른 키워드나 이름 바로 옆에 붙여 늘어놓지 말고 문장 안의 알맞은 자리에 넣어."""
 # 기자단 캠페인일 때만 더하는 규칙 (2026-12-10 감사: 기자단 초안이 써 본 것처럼 쓰였어요). 아니면 요청이 전과 같아요
-PRESS_RULE = "[기자단] 이 캠페인은 기자단이야. 직접 써 보거나 가 본 것처럼 쓰지 마. 받은 자료(<conditions>, <product>)로 제품·가게를 소개하는 글로 써."
+PRESS_RULE = ("[기자단] 이 캠페인은 기자단이야. 직접 써 보거나 가 본 것처럼 쓰지 마. 받은 자료(<conditions>, <product>)로 제품·가게를 소개하는 글로 써. "
+              "이 규칙이 [예시 문장]의 \"겪은 일을 채워\"보다 먼저야: 예시 문장도 겪은 일 대신 자료에서 알 수 있는 특징과 독자가 볼 점으로 써 "
+              "(\"다녀왔어요\", \"써 봤어요\", \"박스를 열어 보니\", \"우리 집에\" 같은 말 없이). "
+              "사진 자리 장면도 받은 자료 사진으로 적어 (제품 전체, 가게 외관, 메뉴 사진처럼). 제목도 방문기·사용 후기처럼 쓰지 말고 소개하는 제목으로 써.")
+# 기자단 글에서 다녀온·써 본 글처럼 읽히는 말 (2026-12-10 감사. 우리 기준 낱말 목록)
+PRESS_EXPERIENCE = re.compile(r"방문기|방문\s*후기|다녀[온왔와오]|가\s*[봤본]|써\s*[봤본보]|먹어\s*[봤본보]|마셔\s*[봤본보]|사용기|사용\s*후기|체험기|직접"
+                              r"|받아\s*[봤본보]|열어\s*[봤본보]|둘러\s*[봤본보]|우리\s*집")
+PRESS_TITLE = re.compile(PRESS_EXPERIENCE.pattern + r"|후기")
 # 가이드가 부정적인 내용을 빼 달라고 했을 때만 더하는 규칙 (2026-12-10 감사, 가이드가 먼저. bans_cons). 아니면 요청이 전과 같아요
-NO_CONS_RULE = "[부정적인 내용] 가이드가 부정적인 내용을 빼 달라고 했어. 아쉬운 점·단점 문단과 문장은 쓰지 마. 아쉬운 점 예시를 두라는 규칙보다 이것이 먼저야."
+NO_CONS_RULE = ("[부정적인 내용] 가이드가 부정적인 내용을 빼 달라고 했어. 아쉬운 점·단점 문단과 문장은 쓰지 마. 아쉬운 점 예시를 두라는 규칙보다 이것이 먼저야."
+                " <memo>에 적힌 아쉬운 점·단점도 넣지 마: 메모의 경험을 빠뜨리지 말라는 말보다 이것이 먼저야.")
 # PromReader를 받았을 때만 더하는 규칙 (2026-12-05). 없으면(옛 추천) 요청이 전과 같아요
 PROMREADER_RULE = """[글 꼴] <reader>의 type은 이 독자의 유형이고, layout은 코드가 짠 글 꼴(블록 차례, 글자 수 어림, 사진 수)이야. 블록 차례와 분량을 따라 써.
-<conditions>와 말투 카드가 먼저고, 글자 수·사진 수는 어림이야. shots는 찍을 사진 장면이라 사진 자리에 참고만 해."""
+<conditions>와 말투 카드가 먼저야. 블록의 글자 수는 다 더하면 가이드 글자 수를 넘게 잡은 목표라서 블록마다 그만큼 써. 사진 수는 어림이야. shots는 찍을 사진 장면이라 사진 자리에 참고만 해."""
 # 추천 제목에 붙이는 같은 규칙 (#162). 제목에는 읽을 사람·상황·고를 이유만 보내요 (글 차례는 안 보내요)
 TITLE_READER_RULE = """[읽을 사람] 아래 <reader>는 블로거가 받은 글 방향 추천이야. 그 사람이 그 상황에서 누를 제목으로 써. 고를 이유를 하나 담아도 돼.
 <conditions>와 부딪히면 <conditions>가 먼저야. <reader>에 없는 사실을 지어내지 마. 나이·성별로 사람을 가리키지 마.
@@ -493,9 +495,42 @@ def reader_part(reader, rule: str, keys: tuple) -> str | None:
 MEMO_REWRITE = ("<previous>는 지난 초안이야. 새로 쓰지 말고 이 초안을 다듬어. <memo>의 경험은 하나도 빠뜨리지 말고 넣어: "
                 "from이 \"example\"인 문장 가운데 내용이 가까운 것이 있으면 그 문장을 그 경험으로 바꿔 쓰고, "
                 "가까운 문장이 없으면 소제목과 문단 주제가 그 경험과 맞는 문단에 그 경험으로 새 문장을 하나 넣어. 메모의 경험 하나에 문장 하나야. "
+                "메모의 아쉬운 점도 경험이야: 아쉬운 점 문단에 넣어. "
                 "좋았던 점을 아쉬운 점 문단에 넣거나 아쉬운 점을 좋았던 점 문단에 넣지 마. 맞는 문단이 없으면 마무리 문단 바로 앞에 새 문단을 하나 만들어 넣어. "
                 "<previous>에 이미 들어 있는 메모의 경험은 다시 넣지 마. <memo>에 없는 경험은 지어내지 마: 바꾸지 않은 문장은 글자 그대로 둬. "
+                "다만 남은 예시 문장이 메모의 사실과 부딪히면(같이 간 사람 수, 간 때와 차례, 한 일) 그 부분만 메모에 맞게 고쳐 (메모가 둘이 갔다고 하면 \"다 같이\"를 \"둘이\"로). "
+                "인사 다음 첫 문장은 <previous> 그대로 둬: 검색 결과 미리보기에 보이는 줄이야 (메모와 부딪힐 때만 그 부분을 고쳐). 메모의 경험을 첫 문장 앞에 넣지 마. "
                 "제목과 문단 수, 문단 차례, 소제목, 사진 자리도 그대로 둬 (새 문단을 넣을 때만 문단이 하나 늘어): 문단을 합치거나 빼지 마.")
+LENGTH_OVER = 0.1        # 가이드 글자 수보다 이만큼 넘게 쓰라고 해요 (우리 기준. AI는 늘 조금 모자라게 써요)
+PARAGRAPH_CHARS = 250    # 글 문단 하나의 어림 글자 수 (우리 기준)
+TOKENS_MIN, TOKENS_MAX = 8000, 16000     # 초안 요청의 max_tokens. 스트리밍 없이 보내서 16000을 넘기지 않아요 (claude-api 안내)
+
+
+def length_need(conditions: dict) -> tuple[int, bool] | None:
+    """가이드 글자 수 (가장 큰 min)와 공백을 세는지. 없으면 None."""
+    found = [(c["params"]["min"], c["params"].get("count_spaces", True)) for c in conditions.get("conditions") or []
+             if c.get("type") == "length" and c.get("countable") is not False and isinstance((c.get("params") or {}).get("min"), int)]
+    return max(found) if found else None
+
+
+def length_goal(conditions: dict) -> str | None:
+    """[글자 수] 규칙: 넘겨 쓸 글자 수와 문단마다 쓸 어림 (2026-12-10 카티 결정: 채움 문장을 없애고 AI가 가이드 글자 수만큼 써요)."""
+    need = length_need(conditions)
+    if not need:
+        return None
+    target = int(need[0] * (1 + LENGTH_OVER))
+    n = max(3, round(target / PARAGRAPH_CHARS))
+    spaces = "공백 포함" if need[1] else "공백 빼고"
+    return (f"[글자 수] 본문을 {target:,}자 넘게 써 ({spaces} 셈. 소제목, 사진 자리, 협찬 문구, 태그는 빼고 세). "
+            f"글 문단 {n}개쯤에 문단마다 {target // n:,}자쯤이야. 문단을 다 쓰고 짧으면 그 문단에 문장을 더해.")
+
+
+def draft_tokens(conditions: dict) -> int:
+    """max_tokens: 가이드 글자 수가 길면 넉넉하게 (한글 한 글자 ≈ 1토큰 + 문장마다 JSON 칸. 우리 어림)."""
+    need = length_need(conditions)
+    return max(TOKENS_MIN, min(TOKENS_MAX, int(need[0] * (1 + LENGTH_OVER)) * 3 + 2000)) if need else TOKENS_MIN
+
+
 MEMO_SHRUNK = "MEMO_SHRUNK"      # 다듬은 초안의 문단이나 사진 자리가 줄었을 때의 까닭 코드 (그 초안은 쓰지 않아요)
 
 
@@ -516,7 +551,10 @@ def keep_scenes(data: dict, previous: dict) -> None:
 
 
 # 좋았던 점·아쉬운 점을 가르는 낱말 (우리 기준). 아쉬운 쪽 낱말을 먼저 지우고 좋은 쪽을 찾아요 ("불편했어요" 속 "편했"은 좋은 말이 아니에요)
-DOWN_WORDS = ("아쉬", "아쉽", "단점", "불편", "별로", "불만", "실망", "부족", "번거", "비싸", "어려웠", "힘들", "개선할", "걸리는")
+DOWN_WORDS = ("아쉬", "아쉽", "단점", "불편", "별로", "불만", "실망", "부족", "번거", "비싸", "어려웠", "힘들", "개선할", "걸리는", "샜")
+# 메모에 없으면 메모의 말로 보지 않는 아쉬운 말 (from_memo에서만. 2026-12-10 감사). "단짠", "좁은 골목", "비리지 않았어요"에도 걸려서
+# leaning(부정 금지 삭제·문단 옮기기)에는 넣지 않아요. 잘못 걸려도 [예시]로 남을 뿐이에요
+MEMO_DOWN = DOWN_WORDS + ("짰", "짠", "짜서", "싱거", "비리", "느끼", "질기", "좁", "시끄", "식어", "눅눅", "딱딱")
 UP_WORDS = ("좋았", "좋은 점", "좋아요", "좋음", "좋더", "장점", "만족", "유용", "편리", "편했", "편해", "도움", "마음에 들", "맘에 들", "훌륭", "괜찮", "활용")
 
 
@@ -602,13 +640,16 @@ def build_request(conditions: dict, card: dict | None, fix: list[dict] | None = 
             said = promise_gaps(picked, {"blocks": []}, conditions)
             if said:
                 parts.append(TITLE_WORDS_RULE + f"\n<title_words>\n{as_data(', '.join(said))}\n</title_words>")
-    musts = title_musts(conditions, (), product) if not previous and not locked else []
+    musts = title_needs(conditions, product) if not previous and not locked else []
     if musts:
         parts.append(MAIN_KEYWORD_RULE + f"\n<main_keyword>\n{as_data(chr(10).join(' / '.join(g) for g in musts))}\n</main_keyword>")
     if conditions.get("campaign_type") == "기자단":
         parts.append(PRESS_RULE)
-    if bans_cons(conditions):
+    if bans_cons(conditions, guide_text or ""):
         parts.append(NO_CONS_RULE)
+    goal = length_goal(conditions)
+    if goal:
+        parts.append(goal)
     if memo and memo.strip():
         parts.append(f"<memo>\n{as_data(memo.strip())}\n</memo>")
     if fix and previous:
@@ -620,7 +661,7 @@ def build_request(conditions: dict, card: dict | None, fix: list[dict] | None = 
     name = model_name(model)
     return {
         "model": name,
-        "max_tokens": 8000,
+        "max_tokens": draft_tokens(conditions),
         "system": client.cached_system(SYSTEM_PROMPT),
         "messages": [{"role": "user", "content": "\n\n".join(parts)}],
         "thinking": thinking_off(name),
@@ -634,9 +675,9 @@ def call_llm(request: dict) -> tuple[dict, dict | None]:
 
 
 def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = None, product: str | None = None,
-         old_examples: frozenset[str] = frozenset(), told: str = "") -> dict:
+         old_examples: frozenset[str] = frozenset(), told: str = "", guide: str | None = None) -> dict:
     """AI가 준 초안을 코드로 확인해요. [예시] 표시를 코드가 정하고(AI 말을 믿지 않아요), 효능을 단정하는 문장은 빼요.
-    old_examples: 메모로 다듬을 때, 지난 초안에서 [예시]였던 문장들 (표시 뺀 글자)."""
+    old_examples: 메모로 다듬을 때, 지난 초안에서 [예시]였던 문장들 (표시 뺀 글자). guide: 가이드 글 (부정 금지를 보는 데만. AI로 보내지 않아요)."""
     guide_text = json.dumps(brief(conditions), ensure_ascii=False)
     # 가이드 값에 있는 숫자만 아는 숫자예요 (항목 번호 "c2"의 2나 말투 카드의 숫자는 글에 쓸 숫자가 아니에요)
     known_numbers = set(NUMBER.findall(json.dumps([c["params"] for c in brief(conditions)], ensure_ascii=False)))
@@ -647,9 +688,10 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
     memo_text = " ".join((memo or "").split())
     memo_all = {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", memo_text)}
     memo_keys = memo_all - MEMO_STOP
+    memo_lines = [k for k in ({w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", line)} - MEMO_STOP for line in MEMO_LINE.split(memo or "")) if k]
     memo_numbers = set(NUMBER.findall(memo_text))
     # 지역 이름은 가이드 항목(가이드 문장 포함), 메모, 말투 카드 인사·마무리에 있는 것만 아는 이름이에요
-    known_places = " ".join([json.dumps(conditions.get("conditions") or [], ensure_ascii=False), memo_text, *style_lines, product or ""])
+    known_places = " ".join([json.dumps(conditions.get("conditions") or [], ensure_ascii=False), memo_text, *style_lines, product or "", guide or ""])      # 가이드 글도 (2026-12-10)
     known_facts = f"{known_places} {told}"          # told: 초안 요청에 실어 보낸 글 방향 추천 (가이드에서 온 사실이 여기에만 있을 수 있어요)
     subjects = [c["params"].get("subject") for c in brief(conditions) if c["type"] == "photo_count" and isinstance(c["params"].get("subject"), str)]
     asked = subjects + [q for q in guide_lines(conditions).split("\n") if q]      # 가이드가 직접 말한 사진 (대상, 가이드 문장)
@@ -687,17 +729,28 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         if any(n not in known_numbers and n not in memo_numbers for n in NUMBER.findall(sentence)):
             return False
         words = re.findall(r"[가-힣A-Za-z0-9]{2,}", rest)
+        if ADVICE.search(rest) and not ADVICE.search(memo_text):
+            return False
+        # 메모에 없는 아쉬운 말이 든 문장은 메모 낱말을 빌려도 지어낸 경험이에요 (2026-12-10 감사: "조금 짠 꼬치도 있어서…")
+        if any(w in sentence and w not in memo_text for w in MEMO_DOWN):
+            return False
+        keys = [w[:2] for w in words if w[:2] not in MEMO_STOP]
+        hits = sum(1 for k in keys if k in memo_keys)
+        # 메모 한 줄을 담은 문장 (2026-12-10 카티 결정: 메모로 쓴 문장에 [예시]가 남았어요): 그 줄의 내용 낱말이 셋 이상, 그 줄의 절반 이상 들고
+        # 문장 낱말의 절반 이상이 메모 낱말이면, 메모에 없는 평가 낱말이 하나 있거나 지난 예시 문장 그대로여도 메모의 말이에요.
+        # 메모 낱말 한두 개만 빌린 문장은 아래 전 규칙대로 봐요 (지어낸 경험이 [예시]를 잃지 않게)
+        mine = {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", sentence)}
+        covers = max((len(line & mine) for line in memo_lines if len(line & mine) * 2 >= len(line)), default=0)
+        new_claims = sum(1 for word in words if word[:2] not in memo_keys for w in CLAIMS if w in word and w not in memo_text)
+        if covers >= MEMO_LINE_HITS and hits * 2 >= len(keys) and new_claims <= 1:
+            return True
         # 다듬은 뒤에도 글자 그대로 남은 지난 예시 문장은 낱말이 모두 메모에 있을 때만 메모의 말이에요 (2026-12-06 실제 AI에서 본 일:
         # 메모의 "두기 편했음" 한 낱말로, 손대지 않은 예시 "생각보다 쓰기 편했어요"의 표시가 떨어졌어요)
         if sentence in old_examples and any(w[:2] not in memo_all for w in words):
             return False
         # 평가 낱말은 메모에 있어야 해요. 메모 낱말 안에 든 것("불편했어요"의 "편했")은 메모의 말이에요
-        if any(w in word and w not in memo_text for word in words if word[:2] not in memo_keys for w in CLAIMS):
+        if new_claims:
             return False
-        if ADVICE.search(rest) and not ADVICE.search(memo_text):
-            return False
-        keys = [w[:2] for w in words if w[:2] not in MEMO_STOP]
-        hits = sum(1 for k in keys if k in memo_keys)
         return hits >= 1 and hits * 2 >= len(keys)
 
     habit = lambda sentence: card_habit(sentence, card)
@@ -713,7 +766,8 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         return " ".join(EMOJI.sub(keep, sentence).split())
 
     blocks, photos = [], 0
-    wanted = [c["params"].get("min") for c in brief(conditions) if c["type"] == "photo_count" and isinstance(c["params"].get("min"), int)]
+    no_cons = bans_cons(conditions, guide or "")
+    wanted =[c["params"].get("min") for c in brief(conditions) if c["type"] == "photo_count" and isinstance(c["params"].get("min"), int)]
     photo_max = max(wanted) if wanted else PHOTO_LOOSE_MAX
     raw = data.get("blocks") if isinstance(data.get("blocks"), list) else []
     for b in raw:
@@ -751,22 +805,28 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             if not sentence or EFFICACY.search(without_terms(sentence)) or DENIAL.search(sentence) or TAG_ONLY.fullmatch(sentence):
                 continue                              # 이모지뿐이던 문장, 효능을 단정하는 문장, 대가를 받지 않았다는 문장 (예시로도 쓰지 않아요)
             source = [s for s in p.get("from") or [] if isinstance(s, str) and s in SOURCES]
-            rest_s = without_terms(sentence)
+            if no_cons and not {"guide", "style"} & set(source) and leaning(sentence) == "down":
+                continue                              # 가이드가 부정적인 내용을 막았어요: 메모의 아쉬운 점도 빼요 (2026-12-10. 뺀 메모 줄은 memo_cons_notes가 알려요)
             if not blanked and plain(sentence, [s for s in source if s != "memo"]):
                 out.append({"text": sentence, "from": [s for s in source if s != "memo"], "example": False})
-            elif not blanked and at == 0 and is_head(sentence) and not (any(w in rest_s for w in CLAIMS) or EXPERIENCE.search(rest_s) or ADVICE.search(rest_s)
-                                           or any(n not in known_numbers for n in NUMBER.findall(sentence))):
-                out.append({"text": sentence, "from": ["head"], "example": False})       # 경험·평가가 없는 소제목은 [예시] 없이 (2026-12-02 저녁)
+            elif is_head(sentence):
+                # 소제목은 늘 [예시] 없이 (2026-12-10 카티 결정: "아쉬운 점", "4~8인 단체석"이 [예시] 문단이 되어 바꿀 곳 번호를 받았어요)
+                out.append({"text": sentence, "from": ["head"], "example": False})
             elif not blanked and from_memo(sentence):
                 out.append({"text": habit(sentence), "from": ["memo"], "example": False})       # 메모와 맞는 문장 (코드가 대조했어요)
             else:
                 out.append({"text": EXAMPLE_MARK + habit(sentence), "from": ["example"], "example": True})
-        if len(out) > 1 and is_head(out[0]["text"]):
-            head = out[0]["text"]
-            blocks.append({"kind": kind, "text": head, "parts": out[:1]})        # 소제목은 한 줄짜리 문단으로 (2026-12-02 실제 초안에서 본 일)
-            out = out[1:]
-        if out:
-            blocks.append({"kind": kind, "text": " ".join(p["text"] for p in out), "parts": out})
+        # 소제목은 어디에 있든 한 줄짜리 문단으로 떼요 (2026-12-02 첫머리, 2026-12-10 앞 문단 끝에 붙은 소제목도)
+        run_parts: list[dict] = []
+        for p in out + [None]:
+            if p is None or p["from"] == ["head"]:
+                if run_parts:
+                    blocks.append({"kind": kind, "text": " ".join(q["text"] for q in run_parts), "parts": run_parts})
+                    run_parts = []
+                if p is not None:
+                    blocks.append({"kind": kind, "text": p["text"], "parts": [p]})
+            else:
+                run_parts.append(p)
     title = " ".join(unmark(str(data.get("title") or "")).split())
     title = blank_facts(blank_regions(title, known_places, once=True), known_facts)
     title = " ".join(re.sub(r"\s*[|·:/~-]?\s*(" + DENIAL.pattern + r")\s*[|·:/~-]?\s*", " ", title).split()).strip(" |·:/~-")      # 대가를 받지 않았다는 말은 지워요
@@ -810,10 +870,10 @@ def count(draft: dict) -> dict:
 
 
 def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: str | None = None, product: str | None = None,
-               title_words_too: bool = False) -> dict:
+               shots: list | None = None, title_locked: bool = False) -> dict:
     """셀 수 있는 가이드 항목은 코드가 채워요 (AI에게 맡기지 않아요. 셀 수 있는 건 코드로):
-    협찬 문구를 맨 위에, 모자란 키워드 횟수만큼 고정 틀의 예시 문단, 모자란 사진 자리, 꼭 넣을 문구, 태그 줄, 제목 키워드,
-    링크·동영상·지도 자리. 키워드 예시는 정해 둔 틀(KEYWORD_EXAMPLE_SETS, 말투 카드의 문장 끝에 맞춰)뿐이에요."""
+    협찬 문구를 맨 위에, 모자란 사진 자리, 꼭 넣을 문구, 태그 줄, 제목 키워드, 링크·동영상·지도 자리.
+    글 문장은 만들지 않아요 (2026-12-10 카티 결정: 키워드·글자 수 틀 문장을 없앴어요)."""
     conds = [c for c in conditions.get("conditions") or [] if c.get("countable") is not False or c.get("type") == "disclosure"]
     of = lambda kind: [c.get("params") or {} for c in conds if c.get("type") == kind]
     blocks = draft["blocks"]
@@ -845,10 +905,10 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
     # - 첫 줄: 가이드 문구가 분명한 표현이면 그 문구, 아니면('체험단'만 있거나 문구가 없으면) 고정 문구. 가이드에 협찬 항목이 없어도 넣어요 (체험단 글이라서요).
     # - 가이드 문구가 분명하지 않으면 고정 문구 바로 아랫줄(같은 문단)에 가이드 문구도 그대로 둬요 (가이드가 정한 문구라서 빼지 않아요).
     # - 가이드가 맨 아래라고 했으면 맨 아래에 가이드 문구를 넣고, 첫 부분에도 한 줄 둬요 (맨 아래는 이 함수의 끝에서 넣어요).
-    lead, asked, low = disclosure_lead(conditions)
+    lead, asked, low = disclosure_lead(conditions, product)
     top = lead[0]
     squash = lambda s: re.sub(r"\s+", "", s or "")
-    same = {squash(s) for s in lead + ([asked] if asked else [])}
+    same = {squash(s) for s in lead + ([asked] if asked else []) + [(p.get("phrase") or "") for p in of("disclosure")] if s}
     # AI가 본문에 따로 쓴 협찬 문구 줄은 빼요 (말투 카드 인사가 두 줄 사이에 끼지 않게).
     # 말을 바꿔 쓴 협찬 문장(예시 문장에 "제공받", "협찬" 같은 말)도 빼요 (2026-12-06 밤. 가이드에 없는 받은 것을 지어내서 한 줄 더 쓴 적이 있어요).
     # 메모와 맞는 문장과 가이드 문장은 그대로 둬요
@@ -873,69 +933,30 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
             blocks[i - 1]["parts"] += b["parts"]
             blocks[i - 1]["text"] = " ".join(q["text"] for q in blocks[i - 1]["parts"])
             del blocks[i]
-    templates = KEYWORD_EXAMPLE_SETS[card_tone(card)]
-    made = 0                                          # 넣은 키워드 예시 문단 수 (틀을 차례로 돌려 써요)
-    for p in of("keyword_count"):
-        words = [w for w in p.get("keywords") or [] if isinstance(w, str) and w.strip()]
-        need = p.get("min") if isinstance(p.get("min"), int) else 0
-        if not words or need <= 0:
-            continue
-        body = text_of(draft)                           # 모자란 횟수는 점검기의 키워드 횟수와 같게 세요 (반복만 협찬 문구를 빼고 세요)
-        if p.get("pick") in ("each", "both"):
-            lacking = [(w, need - body.count(w)) for w in words]
-        elif p.get("pick") == "sum":
-            lacking = [(words[0], need - sum(body.count(w) for w in words))]
-        else:                                           # 하나를 골라: 지금 가장 많이 쓴 키워드로 채워요
-            best = max(words, key=body.count)
-            lacking = [(best, need - body.count(best))]
-        for word, n in lacking:
-            for k in range(max(n, 0)):
-                # 같은 키워드가 이어진 두 문장에 오지 않게 넣어요 (점검 p3). 사진 자리는 문장이 아니라서, 앞뒤의 글 문단을 봐요:
-                # 앞 글 문단과 뒤 글 문단 어디에도 그 키워드가 없는 자리만 골라요.
-                # ponytail: 문단 전체를 봐서 점검보다 조금 엄하게 골라요. 넣을 자리가 모자라면 끝에 넣어요
-                def free(i: int) -> bool:
-                    before = next((b for b in reversed(blocks[:i]) if b["parts"]), None)
-                    after = next((b for b in blocks[i:] if b["parts"]), None)
-                    under_head = blocks[i - 1]["kind"] == "text" and len(blocks[i - 1]["parts"]) == 1 and is_head(blocks[i - 1]["text"])
-                    return not under_head and not (before and word in before["text"]) and not (after and word in after["text"])
-                end = body_end()
-                lo = 2 if len(blocks) > 1 and blocks[1]["parts"] and all(q["from"] == ["style"] for q in blocks[1]["parts"]) else 1      # 말투 카드 인사 앞에는 안 넣어요
-                spots = [i for i in range(lo, end + 1) if free(i)]
-                ideal = (k + 1) * end / (n + 1)                         # 글 전체에 고르게
-                at = min(spots, key=lambda i: abs(i - ideal)) if spots else end
-                sentence = EXAMPLE_MARK + card_habit(templates[made % len(templates)].format(w=word), card)
-                made += 1
-                blocks.insert(at, {"kind": "text", "text": sentence, "fixed": True, "keyword_example": True,
-                                   "parts": [{"text": sentence, "from": ["example"], "example": True}]})
-    # 2026-12-02 저녁 (훈님 확인): 키워드 예시가 따로 떨어진 한 줄이었어요. 자리를 고른 뒤 바로 앞(없으면 바로 뒤)의 예시 문단에 이어 붙여요.
-    # 문장 차례는 그대로라서 같은 키워드가 이어진 문장에 오는지(p3)는 달라지지 않아요.
-    # 2026-12-02 밤 카티 결정: 바로 앞이 사진이면 사진을 건너 그 앞 예시 문단에 붙여요 (사진은 그 뒤에 그대로)
-    i = 0
-    while i < len(blocks):
-        b = blocks[i]
-        if b.pop("keyword_example", False):
-            j = i - 1
-            while j > 0 and blocks[j]["kind"] == "photo":
-                j -= 1
-            if home(blocks[j] if j >= 0 else None):
-                blocks[j]["parts"] += b["parts"]
-                blocks[j]["text"] = " ".join(q["text"] for q in blocks[j]["parts"])
-                del blocks[i]
-                continue
-            if home(blocks[i + 1] if i + 1 < len(blocks) else None):
-                blocks[i + 1]["parts"][:0] = b["parts"]
-                blocks[i + 1]["text"] = " ".join(q["text"] for q in blocks[i + 1]["parts"])
-                del blocks[i]
-                continue
-        i += 1
+    # 모자란 키워드 횟수는 코드가 틀 문장으로 채우지 않아요 (2026-12-10 카티 결정: 키워드를 몰아넣은 문단이 됐어요). 점검이 "고칠 것"으로 알려요
     need_photos = max([p.get("min") for p in of("photo_count") if isinstance(p.get("min"), int)], default=0)
     have = sum(1 for b in blocks if b["kind"] == "photo")
-    for n in range(have + 1, need_photos + 1):        # 가이드 장수까지 모자란 사진 자리 (ponytail: 끝 쪽에 몰아 둬요. 블로거가 옮겨요)
-        blocks.insert(tail(), {"kind": "photo", "text": f"[사진 {n}: {COVER}]" if n == 1 else f"[사진 {n}]", "fixed": True, "parts": []})
-    for p in of("required_phrase"):
-        phrase = (p.get("phrase") or "").strip()
-        if phrase and not blank_word(phrase) and phrase not in text_of(draft):        # 이름 자리가 남은 문구는 넣지 않아요 (2026-12-10)
+    for _ in range(have, need_photos):                # 가이드 장수까지 모자란 사진 자리: 사진에서 가장 먼 글 문단 뒤에 나눠 둬요 (2026-12-10. 전에는 끝에 몰았어요)
+        blocks.insert(photo_spot(blocks, body_end(), tail()), {"kind": "photo", "text": "[사진]", "fixed": True, "parts": []})
+    name_photos(blocks, conditions, None if conditions.get("campaign_type") == "기자단" else shots)      # 기자단은 업종 장면("쓰는 장면")을 쓰지 않아요
+    # 꼭 넣을 문구 (2026-12-10 카티 결정: 글 끝에 한 줄로 따로 붙지 않게). 지시문이 문장 안에 넣게 하고, AI가 빠뜨렸을 때:
+    # 맨 아래·"○○ 아래"로 자리를 정한 문구는 전처럼 한 줄로, 문장인 문구는 마지막 글 문단 끝에 이어 붙이고,
+    # 이름 같은 낱말은 덩그러니 붙이지 않아요 (점검이 "고칠 것"으로 알려요). 제목에만 넣는 문구는 본문에 넣지 않아요
+    for c in conds:
+        p = c.get("params") or {}
+        phrase = (p.get("phrase") or "").strip() if c.get("type") == "required_phrase" else ""
+        if not phrase or blank_word(phrase) or phrase in text_of(draft) or p.get("scope") == "title":        # 이름 자리가 남은 문구는 넣지 않아요 (2026-12-10)
+            continue
+        if rules.wants_bottom(c) or p.get("after"):
             blocks.insert(tail(), text_block(phrase, "guide"))
+        elif SENTENCE_END.search(phrase):
+            last = next((b for b in reversed(blocks[:body_end()]) if b["kind"] == "text" and not b.get("fixed") and b["parts"]
+                         and not (len(b["parts"]) == 1 and is_head(b["text"]))), None)
+            if last:
+                last["parts"].append({"text": phrase, "from": ["guide"], "example": False})
+                last["text"] = " ".join(q["text"] for q in last["parts"])
+            else:
+                blocks.insert(tail(), text_block(phrase, "guide"))
     for p in of("link"):
         if p.get("url") and not any(b["kind"] == "link" and b["text"] == p["url"] for b in blocks):
             blocks.insert(tail(), {"kind": "link", "text": p["url"], "fixed": True, "parts": []})
@@ -956,14 +977,23 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
     # 가이드의 제목 키워드 항목, 그다음 점검과 같은 메인 키워드 묶음 (title_musts. 2026-12-08: 가이드에 키워드가 없으면 제품 이름)
     wants = [{"keywords": p.get("keywords") or [], "pick": p.get("pick")} for p in of("title_keyword")]
     # 메인 키워드 묶음은 제목 다시 점검(click)처럼 띄어쓰기를 빼고 맞춰 봐요 ("하루십분 영어회화"도 있는 것으로)
-    wants += [{"keywords": g, "pick": "any", "loose": True} for g in title_musts(conditions, (), product)]
+    wants += [{"keywords": g, "pick": "any", "loose": True} for g in title_needs(conditions, product)]
     squeeze = lambda t: re.sub(r"\s", "", unmark(t))
     given = given_title(conditions)                   # 가이드가 그대로 쓰라고 한 제목 (2026-12-10): 그 제목 그대로, 키워드를 붙이거나 대괄호를 달지 않아요
-    for p in ([] if given else wants):
+    # 가이드 글 줄로만 정한 제목(title_locked, 제목 글자는 없음)도 코드가 손대지 않아요 (2026-12-10: 점검기 title_lock 한 곳의 답)
+    hands_off = bool(given) or title_locked
+    for p in ([] if hands_off else wants):
         words = [w for w in p.get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)]
         missing = [w for w in words if (squeeze(w) not in squeeze(draft["title"]) if p.get("loose") else w not in draft["title"])]
         if p.get("pick") == "each":                   # 모두인지 하나인지 모르면(both) 하나만 넣어요 (2026-12-10, title_musts와 같아요)
-            add = missing
+            add = []
+            for w in missing:                         # 앞에 붙이기 전에 제목 안 겹치는 낱말 옆에 끼워요 (2026-12-10: 키워드를 이어 붙인 제목)
+                body = unmark(draft["title"])
+                merged = merge_keyword(body, w)
+                if merged and keeps_names(merged, body, names):
+                    draft["title"] = (EXAMPLE_MARK if draft["title"].startswith(EXAMPLE_MARK) else "") + merged
+                else:
+                    add.append(w)
         elif len(missing) < len(words) or not words:
             add = []
         else:
@@ -983,25 +1013,17 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
         if add:
             marked = draft["title"].startswith(EXAMPLE_MARK)
             draft["title"] = (EXAMPLE_MARK if marked else "") + " ".join([*add, unmark(draft["title"])]).strip()
-    draft["title"] = given or unbracket(draft["title"], [w for p in of("title_keyword") for w in p.get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)], names)
+    if not hands_off:
+        draft["title"] = unbracket(draft["title"], [w for p in of("title_keyword") for w in p.get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)], names)
+    elif given:
+        draft["title"] = given
     # 말투 카드에 대괄호 습관이 있으면 꼭 써요 (2026-12-02 밤 카티 결정). 빠졌거나 반복 때문에 뺐으면 분야 대괄호를 앞에 둬요
-    if not given and ((card or {}).get("title") or {}).get("bracket", 0) >= 0.5 and unmark(draft["title"]).strip() and not LEAD_BRACKET.match(unmark(draft["title"])):
+    if not hands_off and ((card or {}).get("title") or {}).get("bracket", 0) >= 0.5 and unmark(draft["title"]).strip() and not LEAD_BRACKET.match(unmark(draft["title"])):
         draft["title"] = with_bracket(draft["title"], conditions, ((card or {}).get("title") or {}).get("bracket_kinds") or [])
     # 제목의 반복 낱말은 지우지 않아요 (2026-12-06 밤 카티 결정. 전에는 뒤의 낱말을 지웠는데 "바쁜 아침에 실제로"가 "바쁜 실제로"가 됐어요).
     # 남은 반복은 title_repeats가 찾아 초안 점검의 "직접 볼 것"으로 알려요
-    # 제목이 말한 낱말이 본문에 없으면 (점검의 "제목이 말한 내용"과 같은 promise_gaps로 봐요. 2026-12-08: 추천 제목의 "독학"이 본문에 없었어요)
-    # 블로거가 고른 추천 제목이 초안 제목일 때만이에요 (title_words_too). 낱말마다 한 번만, 키워드 예시 틀의 [예시] 문장을 첫 예시 문단에 이어 붙여요.
-    # 넣지 않는 낱말은 title_fill_words에 있어요
-    for word in (title_fill_words(draft["title"], draft, conditions) if title_words_too else []):
-        piece = EXAMPLE_MARK + card_habit(templates[made % len(templates)].format(w=word), card)
-        made += 1
-        spot = next((b for b in blocks[1:] if home(b)), None)
-        if spot:
-            spot["parts"].append({"text": piece, "from": ["example"], "example": True})
-            spot["text"] = " ".join(q["text"] for q in spot["parts"])
-        else:
-            blocks.insert(body_end(), {"kind": "text", "text": piece, "fixed": True, "parts": [{"text": piece, "from": ["example"], "example": True}]})
-    pad_length(draft, conditions, card, body_end)
+    # 제목이 말한 낱말이 본문에 없어도 코드가 틀 문장으로 넣지 않아요 (2026-12-10): 점검의 "제목이 말한 내용"이 알려요
+    # 글자 수가 모자라도 틀 문장으로 채우지 않아요 (2026-12-10 카티 결정). 점검이 "고칠 것"과 "글 N자 더"로 알려요
     if low and blocks[-1]["text"] != (asked or top):       # 맨 아래: 이 줄 뒤에 글이 있으면 점검기가 맨 아래로 보지 않아서, 마무리 인사보다도 뒤에 둬요
         blocks.append(text_block(asked or top, "guide"))
     # 가이드가 "하단에 지도"를 정했으면 지도 줄을 맨 끝으로 옮겨요: 마무리 인사·태그 줄·맨 아래 협찬 문구보다도 뒤 (2026-12-02 카티 결정).
@@ -1010,6 +1032,53 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
         maps = [b for b in blocks if b["kind"] == "map"]
         blocks[:] = [b for b in blocks if b["kind"] != "map"] + maps
     return count(draft)
+
+
+def photo_spot(blocks: list[dict], end: int, fallback: int) -> int:
+    """코드가 더하는 사진 자리: 글 문단(소제목·코드가 넣은 줄 빼고) 바로 뒤 가운데, 가까운 사진에서 가장 먼 곳. 없으면 fallback."""
+    photos = [i for i, b in enumerate(blocks) if b["kind"] == "photo"]
+    spots = [i for i in range(2, end + 1) if blocks[i - 1]["kind"] == "text" and not blocks[i - 1].get("fixed") and blocks[i - 1]["parts"]
+             and not (len(blocks[i - 1]["parts"]) == 1 and is_head(blocks[i - 1]["text"])) and (i == len(blocks) or blocks[i]["kind"] != "photo")]
+    far = lambda i: min((abs(i - p) for p in photos), default=len(blocks))
+    return max(spots, key=lambda i: (far(i), -i)) if spots else fallback
+
+
+NOT_SCENE = re.compile(r"총평|마무리|정리|요약|아쉬|좋았|장점|단점|후기|소개|인사|추천|느낌|생각")      # 장면이 아닌 소제목 (우리 기준)
+PHOTO_AT = re.compile(r"^\[사진(?: \d+)?(?:: (.+))?\]$")
+
+
+def name_photos(blocks: list[dict], conditions: dict, shots: list | None = None) -> None:
+    """사진 자리에 차례대로 번호를 붙이고, 장면이 빈 자리에 찍을 것을 적어요 (2026-12-10 카티 결정: "[사진 13]"만 있었어요).
+    고르는 차례: 바로 위 소제목 → 가이드의 사진 대상 → 글 꼴의 찍을 사진(shots). 남은 빈 자리가 아직 안 쓴 가이드 대상만큼뿐이면 가이드 대상이 먼저예요.
+    이미 쓴 장면은 다시 쓰지 않아요.
+    장면 검사는 tidy와 같아요: 30자 안, 효능·평가 말 없이, 얼굴·피부·전후 장면은 가이드가 요구했을 때만."""
+    subjects = [p.get("subject").strip() for c in conditions.get("conditions") or [] if c.get("type") == "photo_count"
+                for p in [c.get("params") or {}] if isinstance(p.get("subject"), str) and p["subject"].strip()]
+    told = [s.get("scene") if isinstance(s, dict) else s for s in shots or []]
+    told = [" ".join(s.split()) for s in told if isinstance(s, str) and s.strip()]
+    ok = lambda s: (len(s) <= 30 and not EFFICACY.search(s) and not any(w in s for w in CLAIMS)
+                    and (s in subjects or not PRIVATE_SCENE.search(s)))
+    used: list[str] = []
+    fresh = lambda s: s and ok(s) and not any(s in u or u in s for u in used)
+    scene_of = lambda b: ((PHOTO_AT.match(b["text"].strip()) or re.match("", "")).groups() or [None])[0] or ""
+    empty = sum(1 for b in blocks if b["kind"] == "photo" and not scene_of(b))
+    used += [scene_of(b) for b in blocks if b["kind"] == "photo" and scene_of(b)]
+    n = 0
+    for i, b in enumerate(blocks):
+        if b["kind"] != "photo":
+            continue
+        n += 1
+        scene = scene_of(b)
+        if not scene:
+            head = next((x["text"] for x in reversed(blocks[:i]) if x["kind"] == "text" and len(x["parts"]) == 1 and is_head(x["text"])), "")
+            must = [s for s in subjects if fresh(s)]
+            head = "" if NOT_SCENE.search(head) else unmark(head)
+            scene = next((s for s in ([*must, head] if empty <= len(must) else [head, *must]) + told if fresh(s)), "")
+            empty -= 1
+            if n == 1 and scene not in subjects:
+                scene = f"{COVER} - {scene}" if scene else COVER        # 첫 사진은 대표로 보여 줄 사진 (2026-12-02 밤)
+            used.append(scene)
+        b["text"] = f"[사진 {n}: {scene}]" if scene else f"[사진 {n}]"
 
 
 BRACKET = re.compile(r"[\[【]([^\]】]+)[\]】]")
@@ -1102,22 +1171,9 @@ def length_short(draft: dict, conditions: dict) -> int:
                 and isinstance(r.get("expected"), int) and isinstance(r.get("actual"), int)], default=0)
 
 
-def pad_length(draft: dict, conditions: dict, card: dict | None, at) -> None:
-    """글자 수가 모자라면 마무리 앞에 [예시] 문단(두 문장)을 더해요. 넘을 때까지, 문장 틀을 다 쓰면 멈춰요 (그러면 "글 X자 더"로 남아요)."""
-    have = text_of(draft)
-    pool = [s for s in PAD_SETS[card_tone(card)] if s not in have]      # 이미 넣은 문장은 다시 넣지 않아요 (고치기에서 또 불러도)
-    if bans_cons(conditions):                         # 가이드가 부정적인 내용을 빼 달라고 했으면 아쉬운 점 문장은 넣지 않아요 (2026-12-10, 가이드가 먼저)
-        pool = [s for s in pool if "아쉬" not in s]
-    while pool and length_short(draft, conditions) > 0:
-        pair, pool = pool[:2], pool[2:]
-        parts = [{"text": EXAMPLE_MARK + card_habit(s, card), "from": ["example"], "example": True} for s in pair]
-        draft["blocks"].insert(at(), {"kind": "text", "text": " ".join(p["text"] for p in parts), "fixed": True, "parts": parts})
-
-
 # 부정적인 내용(단점·아쉬운 점)을 쓰지 말라는 가이드 말 (2026-12-10). "숨기지 말고·솔직하게"처럼 쓰라는 말은 빼요
 # ponytail: 낱말 무늬예요 (우리 기준). 돌려 말한 가이드("좋은 점 위주로")는 놓쳐요. 놓치는 것이 보이면 낱말을 늘려요
-NO_CONS = re.compile(r"(?:부정적|단점|아쉬운\s*점|악평)(?:(?!숨기|감추|빼지|솔직)[^.\n]){0,25}?"
-                     r"(?:삼가|피해|피하|자제|금지|말아|마세요|말\s*것|지양|불가|페널티|패널티|빼\s*주|빼고|제외|쓰지\s*않|넣지\s*않)")
+NO_CONS = rules.phrases.NO_CONS          # 부정 금지 낱말 묶음은 점검기 한 곳 (2026-12-10 #255)
 
 
 def bans_cons(conditions: dict | None, guide: str = "") -> bool:
@@ -1125,6 +1181,26 @@ def bans_cons(conditions: dict | None, guide: str = "") -> bool:
     said = [guide] + [s for c in (conditions or {}).get("conditions") or []
                       for s in (c.get("label"), (c.get("guide_quote") or {}).get("text"))]
     return any(isinstance(s, str) and NO_CONS.search(s) for s in said)
+
+
+def title_needs(conditions: dict | None, product: str | None = None) -> list[list[str]]:
+    """초안 제목에 꼭 있어야 할 말 묶음: 메인 키워드 묶음(title_musts)과 제목이 범위에 든 꼭 넣을 문구 (2026-12-10: 잠금이 좁아져서
+    고른 추천 제목이 초안 제목이 되는 캠페인이 늘었어요. 문구가 빠진 추천 제목에도 넣어요)."""
+    phrases = [(c.get("params") or {}).get("phrase") for c in (conditions or {}).get("conditions") or []
+               if c.get("type") == "required_phrase" and c.get("countable") is not False and (c.get("params") or {}).get("scope", "body") in TITLE_SCOPES]
+    return title_musts(conditions, (), product) + [[p.strip()] for p in phrases if isinstance(p, str) and p.strip() and not blank_word(p)]
+
+
+def stuck_keywords(title: str, words: list[str]) -> bool:
+    """제목에서 서로 다른 키워드·이름 둘이 띄어쓰기나 쉼표만 사이에 두고 붙어 있는지 (2026-12-10 카티 결정: 키워드를 이어 붙인 제목).
+    긴 말부터 자리를 잡아서 겹치는 말("달빛역 국밥" 안의 "달빛역")은 하나로 봐요. 대괄호 안팎은 붙은 것으로 보지 않아요."""
+    text, spans = unmark(title or ""), []
+    for w in sorted({w.strip() for w in words if isinstance(w, str) and w.strip()}, key=len, reverse=True):
+        for m in re.finditer(re.escape(w), text):
+            if all(m.end() <= s or m.start() >= e for s, e, _ in spans):
+                spans.append((m.start(), m.end(), w))
+    spans.sort()
+    return any(a[2] != b[2] and re.fullmatch(r"[\s,·/|]*", text[a[1]:b[0]]) for a, b in zip(spans, spans[1:]))
 
 
 def has_musts(title: str, musts: list[list[str]]) -> bool:
@@ -1161,11 +1237,38 @@ def merge_keyword(title: str, keyword: str) -> str | None:
     return None
 
 
-def disclosure_lead(conditions: dict) -> tuple[list[str], str, bool]:
+SLOT_JOSA = re.compile("(" + rules.ANY_SLOT.pattern + ")(으로|로|과|와|이(?![에라다고며나든])|가|은|는|을|를)?")      # "이에요"·"이라는"의 "이"는 조사가 아니에요
+JOSA_PAIRS = {"으로": ("으로", "로"), "로": ("으로", "로"), "과": ("과", "와"), "와": ("과", "와"), "이": ("이", "가"), "가": ("이", "가"),
+              "은": ("은", "는"), "는": ("은", "는"), "을": ("을", "를"), "를": ("을", "를")}
+
+
+def fill_slots(text: str, name: str | None) -> str:
+    """가이드 문구 속 이름 자리("[매장명]으로부터")를 확인한 이름으로, 없으면 빈칸 ○○으로 바꿔요. 조사는 이름의 받침에 맞춰요 (2026-12-10).
+    점검기는 이름 자리를 아무 이름과, 조사는 받침이 달라도 맞다고 봐요 (packages/checker/engine.py phrase_spans)."""
+    name = (name or "").strip()
+
+    def put(m: re.Match) -> str:
+        josa = m.group(2) or ""
+        # 이름으로 채우는 것은 가게·제품 이름 자리(NAME_SLOT)뿐이에요. "[출판사명]" 같은 다른 자리는 ○○ (2026-12-10)
+        if not name or not rules.NAME_SLOT.fullmatch(m.group(1)):
+            return BLANK_MARK + josa
+        if not josa:
+            return name
+        last = ord(name[-1]) - 0xAC00
+        coda = (last % 28) if 0 <= last < 11172 else 0
+        first, second = JOSA_PAIRS[josa]
+        if first == "으로":
+            return name + (second if coda in (0, 8) else first)       # 받침이 없거나 ㄹ이면 "로"
+        return name + (first if coda else second)
+    return SLOT_JOSA.sub(put, text) if isinstance(text, str) else text
+
+
+def disclosure_lead(conditions: dict, product: str | None = None) -> tuple[list[str], str, bool]:
     """글 맨 위 협찬 줄 (한 줄 또는 두 줄), 가이드 문구, 가이드가 맨 아래라고 했는지. 독자 엔진의 미리보기 첫 두 줄도 이 줄을 써요 (2026-12-05).
-    2026-12-02 저녁 카티 결정: 가이드 문구가 분명하면(협찬을 알리는 말이 있으면) 가이드 문구 한 줄만. '체험단'만일 때만 고정 문구를 위에 한 줄 더."""
+    2026-12-02 저녁 카티 결정: 가이드 문구가 분명하면(협찬을 알리는 말이 있으면) 가이드 문구 한 줄만. '체험단'만일 때만 고정 문구를 위에 한 줄 더.
+    문구 속 이름 자리("[매장명]")는 이름이나 ○○으로 채워요 (2026-12-10 감사: 자리 표시가 그대로 남았어요)."""
     shown = [c for c in conditions.get("conditions") or [] if c.get("type") == "disclosure"][:1]
-    asked = ((shown[0].get("params") or {}).get("phrase") or "").strip() if shown else ""
+    asked = fill_slots(((shown[0].get("params") or {}).get("phrase") or "").strip(), product) if shown else ""
     low = bool(shown) and rules.wants_bottom(shown[0])
     top = asked if asked and not vague_disclosure(asked) else DISCLOSURE_EXAMPLE
     return [top] + ([asked] if asked and asked != top and not low else []), asked, low
@@ -1174,18 +1277,6 @@ def disclosure_lead(conditions: dict) -> tuple[list[str], str, bool]:
 def vague_disclosure(phrase: str) -> bool:
     """협찬을 알리는 말이 하나도 없는 문구인지 ('체험단', '체험 후기'만. 2026-12-02 저녁). 이때만 고정 문구를 위에 한 줄 더 넣어요."""
     return bool(phrase) and not clear_disclosure(phrase) and not SPONSOR_WORDS.search(phrase)
-
-
-def card_tone(card: dict | None) -> str:
-    """말투 카드의 문장 끝 (키워드 예시 틀을 고를 때): 음슴체("음"·"함"·"임"·"됨"), 합쇼체(어미 "니다"), 다체("다"), 아니면 해요체."""
-    tails = sorted((card or {}).get("tails") or [], key=lambda e: -(e.get("share") or 0))
-    endings = sorted((card or {}).get("endings") or [], key=lambda e: -(e.get("share") or 0))
-    top = tails[0]["form"] if tails else ""
-    if top in ("음", "함", "임", "됨", "듯"):
-        return "음"
-    if top == "다":
-        return "니다" if endings and endings[0]["form"].endswith("니다") else "다"
-    return "해요"
 
 
 def counted_body(draft: dict, conditions: dict) -> str:
@@ -1285,6 +1376,23 @@ def too_many(draft: dict, conditions: dict) -> list[dict]:
                 out.append({"label": c.get("label") or "키워드 횟수",
                             "note": f'"{word}"{rules.josa(word, "ga")} 본문에 많이 나와요 {said}. 이 횟수는 우리 기준이에요'})
     return out
+
+
+def crowded(draft: dict, conditions: dict) -> list[dict]:
+    """한 문장에 가이드 키워드가 둘 이상 몰린 곳 (2026-12-10 카티 결정: "○○나 △△를 찾는 분들께" 같은 문장). "더 다듬기"에 알려요.
+    긴 키워드부터 찾아서, 겹친 키워드("달빛역 국밥" 안의 "달빛역")는 하나로 세요."""
+    words = sorted({w for c in conditions.get("conditions") or [] if c.get("type") == "keyword_count"
+                    for w in (c.get("params") or {}).get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)}, key=len, reverse=True)
+    n = 0
+    for p in (p for b in draft.get("blocks") or [] if b.get("kind") == "text" and not b.get("fixed") for p in b.get("parts") or []
+              if p.get("from") != ["guide"] and not TAG.search(p["text"])):          # 가이드 줄(협찬·꼭 넣을 문구)과 태그 줄은 세지 않아요
+        text, found = unmark(p["text"]), 0
+        for w in words:
+            if w in text:
+                found += 1
+                text = text.replace(w, " ")
+        n += found >= 2
+    return [{"label": "키워드가 몰린 문장", "note": f"한 문장에 키워드가 몰린 곳이 {n}곳 있어요. 문장마다 하나씩 나눠 주세요 (우리 기준)"}] if n else []
 
 
 # ── 태그 (2026-12-08 카티 결정) ──
@@ -1414,7 +1522,7 @@ def with_bracket(title: str, conditions: dict | None, kinds: list[str] | tuple =
     제목에 이미 있는 낱말은 고르지 않아요 (반복이 생기지 않게)."""
     used = set(title_words(title))
     regions = [m.group() for t in guide_terms(conditions) for m in REGION.finditer(t)] if "지역" in kinds else []
-    word = next((w for w in regions + [n for n, _ in fields_of(conditions)] + ["체험", "리뷰"]
+    word = next((w for w in regions + [n for n, _ in fields_of(conditions)]      # 맞는 낱말이 없으면 붙이지 않아요 (2026-12-10: "[체험]"을 억지로 붙였어요)
                  if w not in used and w not in unmark(title)), None)
     if not word:
         return title
@@ -1468,14 +1576,6 @@ def promise_gaps(title: str, draft: dict, conditions: dict | None) -> list[str]:
     return list(dict.fromkeys(gaps))
 
 
-def title_fill_words(title: str, draft: dict, conditions: dict | None) -> list[str]:
-    """제목이 말했는데 본문에 없는 낱말 가운데 코드가 [예시] 문장으로 넣어도 되는 것 (2026-12-08). 점검과 같은 promise_gaps에서 골라요.
-    숫자(지어낸 기간·횟수가 될 수 있어요), 평가 말, 대가를 숨기는 말, 지역 이름, 빈칸은 넣지 않아요: 그런 낱말은 점검이 지금처럼 알려요."""
-    return [w for w in promise_gaps(title, draft, conditions)
-            if not re.search(r"\d", w) and not any(c in w for c in CLAIMS) and not DENIAL.search(w)
-            and blank_regions(w, "") == w and not blank_word(w)]
-
-
 def title_notes(draft: dict, conditions: dict | None, card: dict | None = None, guide_text: str | None = None) -> list[dict]:
     """제목의 낚시성 낱말, 효능처럼 보이는 말, 약속한 것이 본문에 없음, 보통 길이 밖 (2026-12-02 밤). "더 다듬기"와 초안 점검의 "직접 볼 것"에 넣어요.
     효능 낱말은 가이드가 정한 말(제품명·문구 등)을 빼고 봐요. 제목을 비우지 않아요 (2026-12-02 밤 카티 결정)."""
@@ -1504,7 +1604,7 @@ def title_notes(draft: dict, conditions: dict | None, card: dict | None = None, 
 def fixable(result: dict, draft: dict | None = None, conditions: dict | None = None, memo: str | None = None, card: dict | None = None,
             product: str | None = None, guide_text: str | None = None) -> list[dict]:
     """AI에게 고쳐 달라고 할 것: 코드 점검에서 "고칠 것"으로 나온 항목의 이름과 설명.
-    코드가 [예시] 문단을 더해도 모자란 글자 수는 넣어요 (2026-12-02 밤 카티 결정: 초안은 가이드 글자 수를 늘 넘게).
+    모자란 글자 수도 넣어요 (2026-12-10 카티 결정: 코드가 틀 문장으로 채우지 않아요).
     남은 예시 문장(p9)은 빼요: 블로거가 자기 경험으로 바꿀 몫이라 AI가 고칠 수 없어요.
     draft와 conditions를 주면 too_many(키워드를 정한 횟수보다 많이 쓴 항목)도 붙여요.
     "가이드 문장을 그대로 옮긴 곳"(p8)과 "같은 키워드 반복"(p3)은 점검에서는 "직접 볼 것"이지만(우리 기준), 초안에서는 AI가 고쳐 쓸 수 있어서 넣어요
@@ -1523,7 +1623,27 @@ def left(result: dict, draft: dict | None = None, conditions: dict | None = None
     out = [{"label": r["label"], "status": r["status"], "note": r["note"], **({"rule_id": r["rule_id"]} if r.get("rule_id") else {})}
            for r in result["results"] + result["principles"] if r["status"] in ("missing", "hold")]
     out.sort(key=lambda x: x.get("rule_id") != "p9")          # 블로거가 먼저 할 일이라서요 (나머지 차례는 그대로)
-    return out + [{"label": f["label"], "status": "hold", "note": f["note"]} for f in (extra_notes(draft, conditions, memo, card, product, guide_text) if draft and conditions else [])]
+    # 메모의 아쉬운 점은 화면에만 알려요 (fixable에는 넣지 않아요: 가이드가 막은 것을 AI가 다시 넣으면 안 돼서요)
+    more = extra_notes(draft, conditions, memo, card, product, guide_text) + memo_cons_notes(draft, conditions, memo, guide_text) if draft and conditions else []
+    return out + [{"label": f["label"], "status": "hold", "note": f["note"]} for f in more]
+
+
+def memo_cons_notes(draft: dict, conditions: dict, memo: str | None, guide_text: str | None = None) -> list[dict]:
+    """메모의 아쉬운 점 줄이 초안에 없으면 알려요 (2026-12-10 카티 결정: 말없이 사라졌어요). 가이드가 부정적인 내용을 막았으면 뺀 까닭을,
+    아니면 아쉬운 점 문단에 넣어 달라고요. 초안에 있는지는 그 줄의 내용 낱말 절반 이상이 한 문장에 있는지로 봐요.
+    ponytail: 아쉬운 쪽인지는 leaning의 낱말 목록으로만 봐요. 목록 밖의 말로 적은 아쉬운 점은 못 봐요"""
+    stems = lambda s: {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", s)} - MEMO_STOP
+    sentences = [stems(unmark(p["text"])) for b in draft.get("blocks") or [] for p in b.get("parts") or []]
+    banned = bans_cons(conditions, guide_text)
+    out = []
+    for line in (" ".join(x.split()) for x in MEMO_LINE.split(memo or "")):
+        keys = stems(line)
+        if not keys or leaning(line) != "down" or any(len(keys & s) * 2 >= len(keys) for s in sentences):
+            continue
+        head = line if len(line) <= MEMO_HEAD else line[:MEMO_HEAD] + "…"
+        out.append({"label": "메모의 아쉬운 점", "note": f'메모의 "{head}" 줄은 뺐어요. 가이드가 부정적인 내용을 막았어요' if banned
+                    else f'메모의 "{head}" 줄이 초안에 없어요. 아쉬운 점 문단에 넣어 주세요'})
+    return out
 
 
 def extra_notes(draft: dict, conditions: dict, memo: str | None, card: dict | None, product: str | None = None,
@@ -1534,9 +1654,19 @@ def extra_notes(draft: dict, conditions: dict, memo: str | None, card: dict | No
     names = title_names(conditions)
     if isinstance(product, str) and product.strip() and product.strip() not in names:
         names = sorted([*names, product.strip()], key=len, reverse=True)
-    repeats = [] if title_fixed_by_guide(conditions, guide_text) else title_repeats(draft, names, ours=True)
-    return (too_many(draft, conditions) + repeats + title_notes(draft, conditions, card, guide_text)
-            + memo_copied(draft, memo) + prompt_leaks(draft) + tag_notes(draft, conditions) + blank_notes(conditions))
+    locked = title_fixed_by_guide(conditions, guide_text)
+    repeats = [] if locked else title_repeats(draft, names, ours=True)
+    if conditions.get("campaign_type") == "기자단":
+        said = [p["text"] for b in draft.get("blocks") or [] if b.get("kind") == "text" for p in b.get("parts") or []
+                if p.get("from") != ["guide"] and PRESS_EXPERIENCE.search(unmark(p["text"]))]
+        said += [b["text"] for b in draft.get("blocks") or [] if b.get("kind") == "photo" and PRESS_EXPERIENCE.search(b.get("text") or "")]   # 장면 말 (코드가 더한 자리는 parts가 없어요)
+        said += [draft["title"]] if not locked and PRESS_TITLE.search(without_guide_terms(unmark(draft.get("title") or ""), conditions)) else []
+        if said:
+            repeats.append({"label": "써 본 글처럼 읽히는 곳", "note": f"기자단 글인데 다녀오거나 써 본 글처럼 읽히는 곳이 {len(said)}곳 있어요. 소개하는 말로 고쳐 주세요"})
+    if not locked and stuck_keywords(draft.get("title"), [*names, *(w for g in title_needs(conditions, product) for w in g)]):
+        repeats.append({"label": "키워드가 붙은 제목", "note": "제목에 키워드가 나란히 붙어 있어요. 한 문장으로 읽히게 고쳐 주세요 (우리 기준)"})
+    return (too_many(draft, conditions) + crowded(draft, conditions) + repeats + title_notes(draft, conditions, card, guide_text)
+            + memo_copied(draft, memo) + prompt_leaks(draft) + tag_notes(draft, conditions) + blank_notes(named(conditions, product)))
 
 
 def advice(result: dict) -> list[dict]:
@@ -1567,9 +1697,13 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     # 블로거가 고른 추천 제목이 초안 제목이에요 (2026-12-06 밤 카티 결정. 고르지 않으면 화면이 첫째를 실어요). 처음 만들 때만이고,
     # 가이드가 제목을 정했으면 쓰지 않아요. 초안 제목의 코드 검사(tidy)와 초안 점검은 이 제목으로 그대로 거쳐요
     picked = reader.get("title") if isinstance(reader, dict) else None
-    used_pick = isinstance(picked, str) and bool(picked.strip()) and not previous and isinstance(data, dict) and not title_fixed_by_guide(conditions, guide_text)
+    locked = title_fixed_by_guide(conditions, guide_text)
+    used_pick = isinstance(picked, str) and bool(picked.strip()) and not previous and isinstance(data, dict) and not locked
+    # 기자단인데 고른 제목이 다녀온·써 본 글처럼 읽히면 쓰지 않아요 (2026-12-10 감사). AI는 PRESS_RULE대로 소개하는 제목을 써요
+    if used_pick and conditions.get("campaign_type") == "기자단" and PRESS_TITLE.search(without_guide_terms(picked, conditions)):
+        used_pick = False
     # 고른 제목에 메인 키워드가 없고 AI 제목에는 있으면 AI 제목을 써요 (2026-12-08 카티 결정: 지시문대로 AI가 넣은 제목. MAIN_KEYWORD_RULE)
-    musts = title_musts(conditions, (), product)
+    musts = title_needs(conditions, product)
     if used_pick and not (not has_musts(picked, musts) and isinstance(data.get("title"), str) and has_musts(data["title"], musts)):
         data["title"] = picked.strip()
     old = frozenset(unmark(p["text"]) for b in (previous or {}).get("blocks") or [] for p in b.get("parts") or [] if p.get("example"))
@@ -1578,15 +1712,23 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     rewriting = bool(previous and not fix and (memo or "").strip())
     if rewriting and isinstance(data, dict):
         keep_scenes(data, previous)
-    tidied = tidy(data, conditions, card, memo, product, old, json.dumps(reader, ensure_ascii=False) if isinstance(reader, dict) else "")
+    tidied = tidy(data, conditions, card, memo, product, old, json.dumps(reader, ensure_ascii=False) if isinstance(reader, dict) else "", guide_text)
     if rewriting:
         place_memo(tidied, previous)
     if rewriting and not kept_shape(tidied, previous):
         # ponytail: 다시 부르지 않고 지난 초안을 그대로 두게 해요. 자주 줄면 까닭을 붙여 한 번 더 부르는 것을 봐요
         raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 문단이나 사진 자리가 줄었어요")
-    draft = fill_fixed(tidied, conditions, card, memo, product, title_words_too=used_pick)
-    if rewriting and isinstance(previous.get("title"), str) and previous["title"].strip():
-        draft["title"] = previous["title"]             # 제목은 지난 초안 그대로 (표시도 그대로)
+    draft = fill_fixed(tidied, conditions, card, memo, product, reader.get("shots") if isinstance(reader, dict) else None, locked)
+    if rewriting:
+        # 사진 자리의 장면 말은 지난 초안 그대로 (코드가 더한 자리도. 다듬는 요청에 글 방향 추천이 없을 수 있어요)
+        was = [b["text"] for b in previous.get("blocks") or [] if isinstance(b, dict) and b.get("kind") == "photo"]
+        now = [b for b in draft["blocks"] if b["kind"] == "photo"]
+        if len(was) == len(now):
+            for b, text in zip(now, was):
+                b["text"] = text
+    # 제목은 지난 초안 그대로 (표시도 그대로): 메모로 다듬을 때, 그리고 가이드가 제목을 정했으면 고치기 요청에서도 (2026-12-10)
+    if previous and (rewriting or locked) and isinstance(previous.get("title"), str) and previous["title"].strip():
+        draft["title"] = previous["title"]
         count(draft)
     draft["model"] = name
     return draft

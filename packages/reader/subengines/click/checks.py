@@ -264,6 +264,21 @@ def check_keyword(data: dict, ctx: common.Ctx) -> list[str]:
 ASK_QUESTION = "질문형"
 
 
+PRESS = "기자단"
+
+
+def check_press(data: dict, ctx: common.Ctx) -> list[str]:
+    """기자단인데 제목·미리보기·대표 사진이 다녀온 글·써 본 글처럼 읽힐 때 (2026-12-10 감사). 다시 부르기만 해요 (reader.build가 failed에서 빼요).
+    초안은 그런 고른 제목을 쓰지 않아요 (draft.make)."""
+    if ctx.conditions.get("campaign_type") != PRESS:
+        return []
+    titles = [] if ctx.locked["title"] else titles_of(data)
+    rest = [*ai_lines(data, ctx), data.get("cover_photo") if isinstance(data.get("cover_photo"), str) else ""]
+    if any(draft.PRESS_TITLE.search(t) for t in titles) or any(draft.PRESS_EXPERIENCE.search(t) for t in rest if t):
+        return [f"{PRESS} 캠페인이에요: 제목·first_lines·cover_photo를 다녀오거나 써 본 글처럼 쓰지 말고(방문기, 후기, 직접, 써 본 같은 말 없이) 받은 자료로 소개하는 말로 다시 써 주세요"]
+    return []
+
+
 def check_question(data: dict, ctx: common.Ctx) -> list[str]:
     """제목을 여럿 받았는데 물음표가 든 제목이 하나도 없을 때. 가이드가 제목을 정했거나 제목이 하나뿐인 답(옛 답)은 보지 않아요."""
     titles = titles_of(data)
