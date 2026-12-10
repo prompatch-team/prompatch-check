@@ -1612,7 +1612,7 @@ class Quality1210q(unittest.TestCase):
 
     def test_name_slots_in_the_disclosure_get_the_name_or_a_blank(self):
         """가이드 협찬 문구의 자리 표시("[매장명]으로부터")를 그대로 두지 않아요: 확인한 이름으로, 없으면 ○○으로. 조사는 받침에 맞춰요.
-        이름으로 채우면 점검은 지킴, ○○을 남기면 블로거가 채울 몫이라 고칠 것이에요 (점검 쪽 #255)."""
+        이름으로 채우면 점검은 지킴, ○○을 남기면 블로거가 채울 몫이라 "[매장명]"과 같은 직접 확인이에요 (점검 쪽 #255, 2026-12-10)."""
         doc = {"version": "0.4", "conditions": [cond("d", "disclosure", phrase="본 포스팅은 [매장명]으로부터 식사를 제공받아 작성했습니다", position="top")]}
         body = {"title": "x", "blocks": [block("text", part("국물이 진했어요.", "example"))]}
         for product, line in (("달빛국밥", "본 포스팅은 달빛국밥으로부터 식사를 제공받아 작성했습니다"),
@@ -1623,7 +1623,7 @@ class Quality1210q(unittest.TestCase):
             self.assertNotIn("[매장명]", draft.text_of(made))
             from packages.checker import engine
             status = {r["condition_id"]: r["status"] for r in engine.check(doc, draft.to_request(made, conditions=doc))["results"]}
-            self.assertEqual(status["d"], "kept" if product else "missing", product)
+            self.assertEqual(status["d"], "kept" if product else "hold", product)
         with_slot = {"title": "x", "blocks": [block("text", part("본 포스팅은 [매장명]으로부터 식사를 제공받아 작성했습니다", "guide")), *body["blocks"]]}
         made = draft.fill_fixed(draft.tidy(with_slot, doc, None), doc, None, None, "달빛국밥")
         self.assertNotIn("[매장명]", draft.text_of(made))                                  # AI가 자리 표시째로 옮긴 줄은 빼요
