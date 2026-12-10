@@ -34,6 +34,11 @@ INDUSTRY = {
                [("받은 모습", "상자와 구성"), ("제형과 향", "손등 위 제형"), ("쓰는 순서", "덜어 쓰는 양"), ("쓴 느낌", "손등에 바른 뒤"),
                 ("용기와 보관", "용기와 뚜껑")],
                [("제형과 발림", "손등 위 제형"), ("향", "제품과 용기"), ("쓰는 순서와 양", "덜어 쓰는 양"), ("용기와 보관", "용기와 뚜껑")]),
+    # 시술·관리 (2026-12-10 감사 #19): 가서 받는 시술이 화장품 틀(손등 위 제형)로 나왔어요. 낱말 수가 같으면 화장품이 먼저예요(두피 관리 샴푸). 가서 받는데 화장품으로 잡히면 가이드의 시술 낱말로 다시 봐요 (industry)
+    "시술·관리": (r"시술|피부\s*관리|에스테틱|마사지|왁싱|관리실|두피\s*관리|속눈썹|반영구", "story",
+              [("들어가는 길", "가게 앞과 입구"), ("상담", "상담하는 자리"), ("관리 받은 곳", "관리실 모습"), ("관리 순서", "쓰는 도구와 자리"),
+               ("받고 난 뒤", "관리실 둘레"), ("예약과 가격", "안내판과 가격표")],
+              [("상담", "상담하는 자리"), ("관리 순서", "쓰는 도구와 자리"), ("자리와 청결", "관리실 모습"), ("예약과 가격", "안내판과 가격표")]),
     "숙박·여행": (r"숙소|숙박|펜션|호텔|리조트|스테이|게스트하우스|글램핑|캠핑|객실|체크인|여행", "story",
               [("가는 길", "가는 길과 입구"), ("체크인", "체크인하는 곳"), ("객실", "객실 전체"), ("욕실", "욕실"), ("부대시설", "부대시설"),
                ("아침", "아침 식사"), ("체크아웃", "떠나며 본 바깥")],
@@ -60,8 +65,14 @@ OTHER = ("기타", "story", [("첫인상", "처음 받은(본) 모습"), ("써 �
 # 가서 쓸 때만 있는 블록 (2026-12-10 감사: 배달 도시락에 들어가는 길·자리·계산 틀이 나왔어요). 받아서 쓰면 빼고 "받은 모습"을 앞에 둬요
 VISIT_ONLY = {"들어가는 길", "가는 길", "자리", "계산", "머문 시간", "오래 머물기", "기다림과 시간", "체크인", "체크아웃", "위치와 주차"}
 GOT = ("받은 모습", "받은 포장과 구성")
+SHIP_GUIDE = re.compile(r"배송형|배달형|택배|배달\s*(?:체험|리뷰|후기|받|로|해\s*드|됩)|배송\s*(?:받|체험|해\s*드|됩|지)|받으실\s*주소")
+VISIT_GUIDE = re.compile(r"방문|내점|매장에서|오시는\s*길")
+SERVICE = re.compile(r"시술|에스테틱|관리실|왁싱")      # 화장품으로 잡혀도 시술 글로 다시 보는 낱말 (우리 기준. "마사지하듯 발라"는 빼요)
+# 가이드가 그 말을 했을 때만 두는 블록 (2026-12-10 감사 #18·#19: 포장 못 하는 카페에 포장, 조식 없는 숙소에 아침). 우리 기준 낱말이에요
+OPTIONAL = {"포장": r"포장|테이크\s*아웃|싸\s*(?:가|갈)", "아침": r"조식|아침\s*식사|브렉퍼스트"}
+NOT_OFFERED = re.compile(r"안\s*[돼되됩]|않|불가|어렵|어려|없어|없습|없음|없는|못\s*해|못\s*합|금지|미포함|미제공")
 SAVE_KINDS = ("숙박·여행", "교육·강의", "교재·도서")            # 미리 알아보는 업종 (우리 기준)
-BODY_KINDS = ("화장품·뷰티", "식품·건강식품")       # 몸에 쓰거나 먹는 것
+BODY_KINDS = ("화장품·뷰티", "식품·건강식품", "시술·관리")       # 몸에 쓰거나 먹는 것, 몸에 받는 것
 BODY_WORDS = re.compile(r"효능|병명|의약|피부|다이어트|체중|운동|필라테스|요가|시술|건강")      # 애매하면 몸 쪽이에요 (우리 기준)
 MEAL = re.compile(r"점심|저녁|아침|브런치|맛집|밥|백반|국밥|식당|카페|커피|디저트|빵|술집|야식|혼밥")
 AURA = re.compile(r"분위기|감성|뷰|전망|야경|풍경|노을|숲|바다|정원|인테리어|특별|기념|야외|프라이빗|아늑|고즈넉|한적|조용|포토|테라스|루프탑|오션|향기|무드")
@@ -106,8 +117,18 @@ def industry(guide: str, product: str, words: list[str], meet: str) -> dict:
         if hits[best]:
             kind = best
             break
+    if kind == "화장품·뷰티" and SERVICE.search(plain):
+        kind = "시술·관리"                        # 이름은 "네일"이어도 시술을 받는 글이에요 (2026-12-10)
     claims = "body" if kind in BODY_KINDS or BODY_WORDS.search(guide) else "none"
-    return {"kind": kind, "meet": meet if meet in ("visit", "ship", "online") else "visit", "claims": claims}
+    meet = meet if meet in ("visit", "ship", "online") else "visit"
+    # AI가 "가서 씀"으로 골라도 가이드가 배달·배송 캠페인이라고 더 말하면 받아서 쓰는 글이에요 (2026-12-10 2회차 #8:
+    # 플랫폼 방문 안내와 배달 안내가 섞인 가이드에서 방문 블록과 가게 사진 자리가 남았어요). 낱말 수로 봐요 (우리 기준)
+    said = [m for m in SHIP_GUIDE.finditer(plain) if not re.match(r"\s*\)?\s*(?:아님|아니|아닙)", plain[m.end():])]      # "배송형 아님"은 빼요
+    ship, visit = len(said), len(VISIT_GUIDE.findall(plain))
+    # 배송형·배달형이라고 적었거나, 배달·배송 말이 둘 이상이고 방문 말보다 많을 때만 (공방 체험의 "작품은 택배로" 한 번은 방문 글이에요)
+    if meet == "visit" and ship > visit and (ship >= 2 or any(m.group(0) in ("배송형", "배달형") for m in said)):
+        meet = "ship"
+    return {"kind": kind, "meet": meet, "claims": claims}
 
 
 def say(axis: str, side: str, by: str, text: str, quote: str | None = None) -> dict:
@@ -169,7 +190,13 @@ def spread(total: int, n: int) -> list[int]:
     return [total // n + (1 if i < total % n else 0) for i in range(n)] if n else []
 
 
-def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str, cover: str, cons: bool = True) -> dict:
+def offered(name: str, guide: str) -> bool:
+    """가이드가 이 블록의 말을 했고, 그 문장이 안 된다고 하지 않았는지 (OPTIONAL 블록만 봐요)."""
+    said = [s for s in re.split(r"\n|(?<=[.!?])\s+", guide or "") if re.search(OPTIONAL[name], s)]
+    return any(not NOT_OFFERED.search(s) for s in said)
+
+
+def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str, cover: str, cons: bool = True, guide: str = "") -> dict:
     """블록 차례·글자 수·사진 수·찍을 사진. 가이드가 정한 자리는 가이드대로(locked), 숫자는 가이드가 먼저예요.
     cons가 아니면(가이드가 부정적인 내용을 빼 달라고 했으면) 아쉬운 점 블록을 두지 않고 그 몫은 세부 블록에 나눠요 (2026-12-10 감사)."""
     guide_chars = mins(conditions, "length")
@@ -181,6 +208,7 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     photos = max(guide_photos or DEFAULT_PHOTOS, subject, 1)
     _, _, story, criteria = INDUSTRY.get(ind["kind"]) or OTHER
     picked = story if sides["shape"] == "story" else criteria[: 3 if total < 800 else 4]
+    picked = [x for x in picked if x[0] not in OPTIONAL or offered(x[0], guide)]
     if ind["meet"] != "visit":
         picked = [x for x in picked if x[0] not in VISIT_ONLY]
         if ind["meet"] == "ship" and GOT[0] not in dict(picked) and conditions.get("campaign_type") != "기자단":      # 기자단은 받은 상자를 여는 글이 아니에요
@@ -274,4 +302,4 @@ def decide(conditions: dict, guide: str, product: str, words: list[str], locked:
     key = tuple(sides[a] for a in ("read", "time", "value", "shape"))
     code = "".join(names.AXES[a][sides[a]][0] for a in names.ORDER)
     return {"code": code, "name": names.TYPES[key][0], "axes": picked, "industry": ind,
-            **assemble(ind, sides, conditions, locked, reason, cover, not draft.bans_cons(conditions, guide))}
+            **assemble(ind, sides, conditions, locked, reason, cover, not draft.bans_cons(conditions, guide), guide)}
