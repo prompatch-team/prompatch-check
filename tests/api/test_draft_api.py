@@ -171,7 +171,7 @@ class DraftApi(ServerCase):
         previous = {"title": first["title"], "blocks": [*first["blocks"], more]}      # AI 답(answer)보다 문단이 하나 많은 지난 초안
         with captured() as logs:
             r = self.draft(memo="창가 자리가 조용했음", previous=previous)
-        self.assertEqual((r.status_code, r.json()["error"]), (502, "다듬은 초안에서 문단이나 키워드가 줄어서 쓰지 않았어요. 다시 눌러 주세요."), r.text)
+        self.assertEqual((r.status_code, r.json()["error"]), (502, "다듬은 초안에서 문단·키워드·글자 수가 줄어서 쓰지 않았어요. 다시 눌러 주세요."), r.text)
         self.assertEqual([e["code"] for e in logs.events if e["event"] == "ai_error"], [ai_draft.MEMO_SHRUNK])
 
     def test_memo_rewrite_sends_the_last_draft_with_the_memo(self):

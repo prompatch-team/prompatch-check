@@ -535,19 +535,16 @@ def length_need(conditions: dict) -> tuple[int, bool] | None:
     return max(found) if found else None
 
 
-def shape_of(conditions: dict, card: dict | None) -> tuple[int, int, int, int | None] | None:
-    """넘겨 쓸 글자 수, 글 문단 수, 한 문장 글자 수, 문단마다 문장 수(카드에 있으면). [글자 수]와 [키워드 자리]가 같이 써요.
-    카드에 문단의 문장 수가 있으면 문단 수를 카드로 구해요 (2026-12-10 2회차 #6: 문단마다 긴 문장으로 채웠어요)."""
+def shape_of(conditions: dict, card: dict | None) -> tuple[int, int, int] | None:
+    """넘겨 쓸 글자 수, 글 문단 수, 한 문장 글자 수. [글자 수]와 [키워드 자리]가 같이 써요.
+    문단 수는 #257처럼 글자 수 ÷ PARAGRAPH_CHARS예요 (2026-12-11 3회차: 카드로 구한 문단·문장 수 목표에서 AI가 일찍 멈춰 글자 수가 모자랐어요)."""
     need = length_need(conditions)
     if not need:
         return None
     target = int(need[0] * (1 + LENGTH_OVER))
     size = ((card or {}).get("sentence_length") or {}).get("median")
     size = round(size) if isinstance(size, (int, float)) and size > 0 else SENTENCE_CHARS
-    per = ((card or {}).get("paragraph") or {}).get("sentences_median")
-    per = round(per) if isinstance(per, (int, float)) and per >= 1 else None
-    n = round(target / ((size + 1) * per)) if per else round(target / PARAGRAPH_CHARS)
-    return target, max(3, min(n, PARAGRAPHS_MAX)), size, per
+    return target, max(3, min(round(target / PARAGRAPH_CHARS), PARAGRAPHS_MAX)), size
 
 
 def length_goal(conditions: dict, card: dict | None = None) -> str | None:
@@ -555,13 +552,13 @@ def length_goal(conditions: dict, card: dict | None = None) -> str | None:
     shape = shape_of(conditions, card)
     if not shape:
         return None
-    target, n, size, per = shape
+    target, n, size = shape
     spaces = "공백 포함" if length_need(conditions)[1] else "공백 빼고"
-    # 글자 수는 문장 수로 채워요: 문장을 늘이지 말고 카드 길이의 문장을 더해요 (2026-12-10 2회차 #6: 문장이 카드보다 길어졌어요)
-    many = max(n * 2, round(target / (size + 1)))
+    # 글자 수는 #257처럼 문단마다 글자 수로 채워요 (2026-12-11 3회차: "본문 전체 M문장" 목표에서 AI가 일찍 멈췄어요).
+    # 문장은 카드 길이로 짧게 써요 (2026-12-10 2회차 #6: 문장이 카드보다 길어졌어요)
     return (f"[글자 수] 본문을 {target:,}자 넘게 써 ({spaces} 셈. 소제목, 사진 자리, 협찬 문구, 태그는 빼고 세). "
-            f"한 문장 {size}자쯤으로 본문 전체 {many}문장쯤, 글 문단 {n}개쯤이야" + (f" (문단마다 문장 {per}개쯤)" if per else "") + ". "
-            "글자 수는 문장을 길게 늘이지 말고 문장 수로 채워. 짧으면 문단을 하나 더 써.")
+            f"글 문단 {n}개쯤에 문단마다 {target // n:,}자쯤이야. 문단을 다 쓰고 짧으면 그 문단에 문장을 더해. "
+            f"한 문장 {size}자쯤으로 짧게 써. 문장을 길게 늘이지 마.")
 
 
 PLAN_MIN_MAX = 30       # 키워드 자리 계획에 넣는 가이드 횟수의 끝 (우리 기준)
@@ -1328,6 +1325,26 @@ def keeps_names(new: str, old: str, names: list[str] | tuple) -> bool:
     return all(n in new for n in names if n in old)
 
 
+def body_chars(draft: dict, conditions: dict) -> int:
+    """점검과 같은 셈의 본문 글자 수 (rules.Draft: 소제목·사진 자리·태그 등을 점검기와 같이 빼요). 가이드가 공백 빼고라고 했으면 공백 빼고."""
+    d = rules.Draft(to_request(draft, conditions=conditions))
+    need = length_need(conditions)
+    return d.chars if need and need[1] is False else d.chars_with_spaces
+
+
+SHRINK_MAX = 0.15       # 가이드 글자 수가 없을 때 다듬은 초안이 줄어도 되는 끝 (우리 기준)
+
+
+def length_shrank(new: dict, old: dict, conditions: dict) -> bool:
+    """다듬은 초안이 글자 수에서 줄었는지 (2026-12-11 3회차: 다듬기가 가이드 글자 수 아래로 줄였어요. 우리 기준).
+    지난 초안이 가이드 글자 수를 넘었으면 다듬은 것도 넘어야 해요. 가이드 글자 수가 없거나 지난 초안이 이미 모자랐으면 15% 넘게 줄면 안 돼요."""
+    need = length_need(conditions)
+    was, now = body_chars(old, conditions), body_chars(new, conditions)
+    if need and was >= need[0]:
+        return now < need[0]
+    return now < was * (1 - SHRINK_MAX)
+
+
 def length_short(draft: dict, conditions: dict) -> int:
     """가이드 글자 수에 모자란 글자 수 (점검기로 세요. 점검기와 같은 기준이라서). 글자 수 항목이 없거나 넘으면 0."""
     if not any(c.get("type") == "length" and c.get("countable") for c in conditions.get("conditions") or []):
@@ -1912,6 +1929,8 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         # ponytail: 다시 부르지 않고 지난 초안을 그대로 두게 해요. 자주 줄면 까닭을 붙여 한 번 더 부르는 것을 봐요
         raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 문단이나 사진 자리가 줄었어요")
     draft = fill_fixed(tidied, conditions, card, memo, product, reader.get("shots") if isinstance(reader, dict) else None, locked)
+    if rewriting and length_shrank(draft, previous, conditions):
+        raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 글자 수가 줄었어요")      # 지난 초안과 같은 단계(코드가 채운 뒤)에서 견줘요
     if rewriting and keyword_short(draft, conditions) > keyword_short(previous, conditions):
         # 다듬다가 키워드가 빠졌어요 (2026-12-10 2회차 #1: 3번에서 2번으로). 지난 초안과 같은 단계(코드가 채운 뒤)에서 견줘요
         raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 키워드 횟수가 줄었어요")

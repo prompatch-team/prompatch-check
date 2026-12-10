@@ -1930,16 +1930,43 @@ class Quality1210q(unittest.TestCase):
         made = draft.tidy({"title": "", "blocks": [block("text", part("여는 시간은 매일 11시부터 21시까지예요.", "guide"))]}, hours, None)
         self.assertFalse(made["blocks"][0]["parts"][0]["example"])           # 가이드 문장의 숫자는 아는 숫자예요
 
-    def test_length_goal_is_met_with_more_sentences_not_longer_ones(self):
-        """글자 수 목표는 카드 길이의 문장 수로 채우게 해요 (2026-12-10 2회차 #6: 문장이 카드보다 길어졌어요)."""
+    def test_length_goal_asks_for_chars_per_paragraph_with_short_sentences(self):
+        """글자 수는 #257처럼 문단마다 글자 수로 채우게 하고, 문장은 카드 길이로 짧게 쓰게 해요 (2026-12-11 3회차: "본문 전체 M문장" 목표에서 AI가 일찍 멈춰 글자 수가 모자랐어요)."""
         doc = {"version": "0.4", "conditions": [cond("c", "length", min=1000)]}
-        goal = draft.length_goal(doc, {"sentence_length": {"median": 18}})
+        card = {"sentence_length": {"median": 18}, "paragraph": {"sentences_median": 2}}
+        goal = draft.length_goal(doc, card)
+        self.assertIn("본문을 1,100자 넘게 써", goal)
+        self.assertIn("글 문단 4개쯤에 문단마다 275자쯤", goal)             # 1,100자 ÷ 250자 (#257과 같은 어림)
         self.assertIn("한 문장 18자쯤", goal)
-        short = draft.length_goal(doc, {"sentence_length": {"median": 18}, "paragraph": {"sentences_median": 2}})
-        self.assertIn("문단마다 문장 2개쯤", short)
-        self.assertEqual(draft.shape_of(doc, {"sentence_length": {"median": 18}, "paragraph": {"sentences_median": 2}})[1], 29)      # 1,100자 ÷ (19자 × 2문장)
-        self.assertIn("문장 수로 채워", goal)
-        self.assertIn(goal, draft.build_request(doc, {"sentence_length": {"median": 18}})["messages"][0]["content"])
+        self.assertIn("문장을 길게 늘이지 마", goal)
+        self.assertNotIn("본문 전체", goal)
+        self.assertNotIn("문장 수로 채워", goal)
+        self.assertEqual(draft.shape_of(doc, card)[1], 4)
+        self.assertIn(goal, draft.build_request(doc, card)["messages"][0]["content"])
+        plan = draft.keyword_plan({"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["솔바람 국수"], min=5, pick="any"), cond("c", "length", min=1000)]}, card)
+        self.assertIn('"솔바람 국수": 모두 6번, 1, 1, 2, 3, 3, 4번째 문단', plan)      # 문단이 넷이라도 가이드 횟수보다 적게 시키지 않아요
+
+    def test_rewrite_that_drops_below_the_guide_length_is_not_used(self):
+        """다듬은 초안이 글자 수에서 줄면 쓰지 않아요 (2026-12-11 3회차, 우리 기준): 지난 초안이 가이드 글자 수를 넘었는데 다듬은 것이 못 넘거나,
+        가이드 글자 수가 없거나 지난 초안이 이미 모자랐으면 15% 넘게 줄었을 때. 글자 수는 점검과 같은 셈이에요."""
+        t = lambda *s: block("text", *[part(x, "example") for x in s])
+        long = {"title": "x", "blocks": [t("솔바람 국숫집은 골목 끝에 있어요.", "면을 직접 뽑아서 굵기가 고르지 않았어요."), t("국물은 멸치 향이 은은하게 올라왔어요.", "김치는 따로 덜어 먹게 나왔어요.")]}
+        short = {"title": "x", "blocks": [t("솔바람 국숫집은 골목 끝에 있어요.", "면이 굵었어요."), t("국물이 맑았어요.", "김치가 나왔어요.")]}
+        near = {"title": "x", "blocks": [t("솔바람 국숫집은 골목 끝에 있어요.", "면을 직접 뽑아서 굵기가 고르지 않았어요."), t("국물은 멸치 향이 은은했어요.", "김치는 따로 덜어 먹게 나왔어요.")]}
+
+        def redo(doc, first, second):
+            with mock.patch.object(draft, "call_llm", lambda r: (json.loads(json.dumps(first)), None)):
+                made = draft.make(doc, None)
+            with mock.patch.object(draft, "call_llm", lambda r: (json.loads(json.dumps(second)), None)):
+                return draft.make(doc, None, None, made, None, "면이 굵었음")
+
+        need = draft.body_chars(draft.fill_fixed(draft.tidy(json.loads(json.dumps(long)), {"version": "0.4", "conditions": []}, None), {"version": "0.4", "conditions": []}), {"version": "0.4", "conditions": []}) - 3
+        guided = {"version": "0.4", "conditions": [cond("c", "length", min=need)]}
+        for doc, second in ((guided, near), ({"version": "0.4", "conditions": []}, short)):
+            with self.assertRaises(draft.client.AIError) as got:
+                redo(doc, long, second)
+            self.assertEqual(got.exception.code, draft.MEMO_SHRUNK)
+        self.assertTrue(redo({"version": "0.4", "conditions": []}, long, near))      # 조금 준 것(15% 안쪽)은 써요
 
     def test_delivery_guide_drops_visit_blocks_even_when_meet_says_visit(self):
         """배달 가이드는 "가서 씀"으로 와도 방문 블록과 가게 사진 자리를 빼요 (2026-12-10 2회차 #8)."""
