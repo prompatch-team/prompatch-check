@@ -842,6 +842,20 @@
           ok('메모로 다듬은 뒤 글 방향 추천의 미리보기 첫 두 줄은 지금 초안을 따라감 (협찬 줄은 그대로), 복사에는 [예시]가 없음',
             follows && (!copiedLines || copiedLines === `${top}\n${me}`) && spied === `${top}\n지어낸 첫 문장이에요.`
             && lone.querySelector('[data-slot="first_lines"] mark.example').textContent === '[예시] 지어낸 첫 문장이에요.');
+          // 제목 칸 (2026-12-10): 화면이 따로 판단하지 않고 서버의 잠금 값(click.title.locked)만 써요.
+          // 잠겼으면 초안의 제목(가이드가 정한 제목)을, 안 잠겼으면 추천 제목 셋을 보여 줘요 (초안 결과에서는 고르기는 초안의 제목 칸에서 해요)
+          const titleSlot = () => q('#reader-click [data-slot="title"]');
+          S.reader.result.click.title = { text: null, locked: true, source: 'guide', note: '가이드가 제목을 정했어요. 가이드대로 써요' };
+          render();
+          await settle();
+          const lockedShown = !!titleSlot() && titleSlot().textContent.includes(Draft.current().title) && titleSlot().textContent.includes('가이드대로 써요');
+          const three = ['지어낸 추천 제목 하나', '지어낸 추천 제목 둘', '지어낸 추천 제목은 셋일까?'];
+          S.reader.result.click.title = { text: three[0], locked: false, source: 'guess', note: null };
+          S.reader.result.click.titles = three.map(text => ({ text, marks: [] }));
+          render();
+          await settle();
+          const threeShown = all('#reader-click [data-slot="title"] .reader-line').map(p => p.textContent).join('|') === three.join('|') && !$('reader-title-text');
+          ok('초안 결과의 글 방향 추천 제목 칸: 서버가 잠갔으면 초안의 제목, 안 잠갔으면 추천 제목 셋', lockedShown && threeShown);
           Api.readerOn = realOn;
           S.reader = keepReader;
           render();
