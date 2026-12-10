@@ -107,12 +107,14 @@ SLOT_NOTE = "가이드의 {slot}은 이름을 넣을 자리예요. 실제 이름
 ANY_SLOT = re.compile(NAME_SLOT.pattern + r"|[\[【<{][가-힣]{1,6}명[\]】>}]")
 SLOT_JOSA = (("으로", "(?:으로|로)"), ("로", "(?:으로|로)"), ("과", "[과와]"), ("와", "[과와]"), ("이", "[이가]"), ("가", "[이가]"),
              ("은", "[은는]"), ("는", "[은는]"), ("을", "[을를]"), ("를", "[을를]"))
+SLOT_GAPS_MAX = 2
 
 
 def phrase_spans(text: str, phrase: str) -> list[tuple[int, int]]:
     """가이드 문구가 든 자리. 문구 속 이름 자리는 아무 이름과 맞고, 바로 뒤 조사는 받침에 따라 달라도 돼요 (2026-12-10)."""
     parts = ANY_SLOT.split(phrase)
-    if len(parts) == 1:
+    # 이름 자리마다 되짚기가 30배씩 늘어요. 셋부터는 글자 그대로 찾아요 (긴 글에서 서버가 멈추지 않게. 2026-12-10)
+    if len(parts) == 1 or len(parts) > SLOT_GAPS_MAX + 1:
         return [(s, s + len(phrase)) for s in find_all(text, phrase)]
     pattern = re.escape(parts[0])
     for part in parts[1:]:

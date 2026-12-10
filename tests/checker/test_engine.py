@@ -2291,6 +2291,15 @@ class NameSlotsAndLockedTitle(unittest.TestCase):
         other = run(cond("disclosure", p), req("붉은솥에서 협찬을 받았어요.\n\n훠궈를 먹었어요.", title="훠궈 후기"))["results"][0]
         self.assertEqual(other["status"], "missing")              # 문구가 다르면 그대로 고칠 것이에요
 
+    def test_many_name_slots_stay_fast(self):
+        """이름 자리가 많은 문구로 서버가 오래 멈추지 않아요 (이름 자리 셋부터는 글자 그대로 찾아요)."""
+        import time
+        phrase = "[매장명]" * 8 + "협찬"
+        started = time.perf_counter()
+        engine.phrase_spans("가" * 20000, phrase)
+        engine.phrase_spans("가" * 20000, "[매장명][매장명]협찬")     # 둘까지는 이름과 맞춰요
+        self.assertLess(time.perf_counter() - started, 1)
+
     def test_name_slot_spelling_is_held_not_kept(self):
         """2026-12-10: 표기 "[출판사명]"을 글자 그대로 쓴 글이 "썼어요"(지킴)가 됐어요."""
         for text in ("[출판사명]의 교재예요.", "한입출판의 교재예요."):
