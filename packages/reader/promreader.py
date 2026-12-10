@@ -89,8 +89,9 @@ def photo_rules(conditions: dict) -> list[dict]:
 def industry(guide: str, product: str, words: list[str], meet: str) -> dict:
     """업종 세 칸: 업종, 만나는 방식, 표현 제한. 제품 이름 → 키워드 → 가이드 차례로 먼저 걸린 곳에서 가장 많이 걸린 업종이에요."""
     kind = OTHER[0]
-    # 주의·넣지 말라는 줄은 업종을 고를 때 세지 않아요 (2026-12-10: 사진 주의 줄의 낱말로 업종이 바뀔 수 있어요)
-    plain = "\n".join(ln for ln in (guide or "").splitlines() if not DONT.search(ln))
+    # 주의·넣지 말라는 줄과 문장은 업종을 고를 때 세지 않아요 (2026-12-10: 사진 주의 줄의 낱말로 업종이 바뀔 수 있어요).
+    # 한 문단으로 붙여 넣은 가이드도 있어서 문장마다 봐요
+    plain = "\n".join(ln for ln in re.split(r"\n|(?<=[.!?])\s+", guide or "") if not DONT.search(ln))
     for text in (product, " ".join(words), plain):
         hits = {k: len(re.findall(v[0], text or "")) for k, v in INDUSTRY.items()}
         best = max(hits, key=hits.get)

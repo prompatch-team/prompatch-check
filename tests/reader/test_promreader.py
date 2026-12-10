@@ -239,6 +239,8 @@ class HotpotCase(unittest.TestCase):
         head = "붉은솥 체험단 안내 (지어낸 가이드)\n- 스무 명까지 앉는 넓은 자리가 있어요.\n"
         for line in ("- 손에 핸드크림이나 립밤 바른 장면은 넣지 마세요.\n", "- 립스틱 바른 입술이 사진에 나오지 않게 해 주세요.\n"):
             self.assertEqual(pr.industry(head + line, "붉은솥", [], "visit")["kind"], "기타", line)
+        # 한 문단으로 붙여 넣은 가이드: 주의 문장만 빼고 나머지 문장은 세요
+        self.assertEqual(pr.industry("훠궈 맛집 붉은솥이에요. 주차 금지 구역이 있어요.", "", [], "visit")["kind"], "음식점")
 
     def test_hotpot_guide_gets_restaurant_shots(self):
         guide = ("붉은솥 훠궈 체험단 안내 (지어낸 가이드)\n- 단체 회식 자리로 좋은 훠궈 가게예요.\n- 소스바와 아이스크림은 셀프예요.\n"
