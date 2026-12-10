@@ -67,6 +67,13 @@ VISIT_ONLY = {"들어가는 길", "가는 길", "자리", "계산", "머문 시�
 GOT = ("받은 모습", "받은 포장과 구성")
 SHIP_GUIDE = re.compile(r"배송형|배달형|택배|배달\s*(?:체험|리뷰|후기|받|로|해\s*드|됩)|배송\s*(?:받|체험|해\s*드|됩|지)|받으실\s*주소")
 VISIT_GUIDE = re.compile(r"방문|내점|매장에서|오시는\s*길")
+# 배달·배송 표시 (2026-12-11 N2: AI가 같은 배달 가이드에 ship과 visit을 번갈아 냈어요). 한 번만 나와도 세요. 우리 기준 낱말이에요
+SHIP_SIGN = re.compile(r"배송형|배달형|배송|배달|택배|포장\s*수령|받으실\s*주소")
+# 플랫폼 공통 일정 안내는 방문 표시로 세지 않아요 (2026-12-11: 배달 가이드에도 "방문 후 7일 이내 포스팅", "방문 전 예약 확인"이 붙어 와요)
+SCHEDULE = re.compile(r"방문\s*(?:체험\s*)?(?:후|전)[^\n.]{0,20}?(?:이내|예약|확인|문의|포스팅|작성|등록|리뷰)")
+# 캠페인 종류별 조건을 알리는 플랫폼 공통 줄 ("배송형은 받은 상자 사진을 꼭 넣어 주세요")은 배달·배송 표시로 세지 않아요 (2026-12-11: 방문 시술 가이드가 ship이 됐어요)
+COMMON = re.compile(r"(?:배송|배달)\s*(?:형|체험|캠페인|리뷰)(?:\s*(?:체험|캠페인|리뷰))?\s*(?:은|는|의\s*경우|일\s*(?:경우|때)|이면|인\s*경우)")
+DENIED = re.compile(r"\s*(?:은|는|이|가|도)?\s*\)?\s*(?:아님|아니|아닙|안\s*[돼되됩]|불가|없이|없는|하지\s*않|않)")      # "배달은 안 돼요", "방문 없이"
 SERVICE = re.compile(r"시술|에스테틱|관리실|왁싱")      # 화장품으로 잡혀도 시술 글로 다시 보는 낱말 (우리 기준. "마사지하듯 발라"는 빼요)
 # 가이드가 그 말을 했을 때만 두는 블록 (2026-12-10 감사 #18·#19: 포장 못 하는 카페에 포장, 조식 없는 숙소에 아침). 우리 기준 낱말이에요
 OPTIONAL = {"포장": r"포장|테이크\s*아웃|싸\s*(?:가|갈)", "아침": r"조식|아침\s*식사|브렉퍼스트"}
@@ -106,7 +113,7 @@ def industry(guide: str, product: str, words: list[str], meet: str) -> dict:
     kind = OTHER[0]
     # 주의·넣지 말라는 줄과 문장은 업종을 고를 때 세지 않아요 (2026-12-10: 사진 주의 줄의 낱말로 업종이 바뀔 수 있어요).
     # 한 문단으로 붙여 넣은 가이드도 있어서 문장마다 봐요
-    plain = "\n".join(ln for ln in re.split(r"\n|(?<=[.!?])\s+", guide or "") if not DONT.search(ln))
+    plain = plain_of(guide)
     for text in (product, " ".join(words), plain):
         hits = {k: len(re.findall(v[0], text or "")) for k, v in INDUSTRY.items()}
         best = max(hits, key=hits.get)
@@ -120,15 +127,37 @@ def industry(guide: str, product: str, words: list[str], meet: str) -> dict:
     if kind == "화장품·뷰티" and SERVICE.search(plain):
         kind = "시술·관리"                        # 이름은 "네일"이어도 시술을 받는 글이에요 (2026-12-10)
     claims = "body" if kind in BODY_KINDS or BODY_WORDS.search(guide) else "none"
+    return {"kind": kind, "meet": meet_of(guide, meet), "claims": claims}
+
+
+def plain_of(guide: str) -> str:
+    """주의·넣지 말라는 줄과 문장을 뺀 가이드. 한 문단으로 붙여 넣은 가이드도 있어서 문장마다 한 줄이에요."""
+    return "\n".join(ln for ln in re.split(r"\n|(?<=[.!?])\s+", guide or "") if not DONT.search(ln))
+
+
+def meet_of(guide: str, meet) -> str:
+    """AI가 낸 만남 방식을 가이드 표시로 바로잡아요. reader.ask가 AI 답을 받자마자 한 번 부르고, industry도 불러요 (같은 답이 나와요)."""
+    plain = plain_of(guide)
+    ship_text = "\n".join(ln for ln in plain.split("\n") if not COMMON.search(ln))
     meet = meet if meet in ("visit", "ship", "online") else "visit"
+    # 가이드에 배달·배송 표시만 있으면 받아서 쓰는 글, 방문 표시만 있으면 가서 쓰는 글이에요 (2026-12-11 N2). 그쪽 표시가 둘 이상일 때만이고, 하나뿐이거나 없으면 AI 답 그대로예요.
+    # 안 된다는 말("배달은 안 돼요", "방문 없이")은 표시로 세지 않아요. 온라인은 그대로 둬요
+    # 둘 다 있으면 배달·배송 표시가 방문 표시의 두 배 이상일 때만 받아서 쓰는 글이에요 (우리 기준). 그 밖에는 AI 답 그대로예요
+    signs = lambda pat, text: [m for m in pat.finditer(text) if not DENIED.match(text, m.end()) and not SCHEDULE.match(text, m.start())]
+    ships, visits = len(signs(SHIP_SIGN, ship_text)), len(signs(VISIT_GUIDE, plain))
+    if meet in ("visit", "ship"):
+        if ships >= 2 and ships >= 2 * visits:
+            meet = "ship"
+        elif visits >= 2 and not ships:
+            meet = "visit"
     # AI가 "가서 씀"으로 골라도 가이드가 배달·배송 캠페인이라고 더 말하면 받아서 쓰는 글이에요 (2026-12-10 2회차 #8:
     # 플랫폼 방문 안내와 배달 안내가 섞인 가이드에서 방문 블록과 가게 사진 자리가 남았어요). 낱말 수로 봐요 (우리 기준)
-    said = [m for m in SHIP_GUIDE.finditer(plain) if not re.match(r"\s*\)?\s*(?:아님|아니|아닙)", plain[m.end():])]      # "배송형 아님"은 빼요
+    said = [m for m in SHIP_GUIDE.finditer(ship_text) if not re.match(r"\s*\)?\s*(?:아님|아니|아닙)", ship_text[m.end():])]      # "배송형 아님"은 빼요
     ship, visit = len(said), len(VISIT_GUIDE.findall(plain))
     # 배송형·배달형이라고 적었거나, 배달·배송 말이 둘 이상이고 방문 말보다 많을 때만 (공방 체험의 "작품은 택배로" 한 번은 방문 글이에요)
     if meet == "visit" and ship > visit and (ship >= 2 or any(m.group(0) in ("배송형", "배달형") for m in said)):
         meet = "ship"
-    return {"kind": kind, "meet": meet, "claims": claims}
+    return meet
 
 
 def say(axis: str, side: str, by: str, text: str, quote: str | None = None) -> dict:

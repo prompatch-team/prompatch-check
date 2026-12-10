@@ -286,3 +286,63 @@ class NoNegativeContent(unittest.TestCase):
         c["conditions"][-1]["label"] = "부정적 이야기 금지"
         self.assertNotIn("아쉬운 점", parts(decide(c)))
         self.assertIn("아쉬운 점", parts(decide(conds(1000, 8), guide="단점도 숨기지 말고 솔직하게 써 주세요.")))
+
+
+class MeetFromGuide(unittest.TestCase):
+    """2026-12-11 N2: 배달 캠페인인데 독자 AI가 만남 방식을 visit으로 내면 들어가는 길·자리·가게 앞 사진이 나왔어요 (3회차 ship, 4회차 visit).
+    가이드에 배달·배송 표시만 분명하면 ship, 방문 표시만 분명하면 visit으로 코드가 바로잡아요. 둘 다 있거나 없으면 AI 답 그대로예요. 지어낸 가이드예요."""
+
+    def meet(self, guide, ai):
+        return pr.industry(guide, "이슬결 도시락", [], ai)["meet"]
+
+    def test_only_delivery_means_ship(self):
+        for guide in ("- 도시락은 택배로 보내 드려요.\n- 배송 기간은 이틀이에요.", "- 배달 앱으로 주문해 드려요.\n- 배달 온 날 드시고 써 주세요.",
+                      "- 포장 수령 후 집에서 드시고 써 주세요.\n- 택배 상자도 찍어 주세요."):
+            self.assertEqual(self.meet(guide, "visit"), "ship", guide)
+        layout = pr.decide(conds(), "- 도시락은 택배로 보내 드려요.\n- 배송 기간은 이틀이에요.", "이슬결 도시락", [], {}, "visit", "", "", NO_AI)["layout"]
+        self.assertNotIn("들어가는 길", [x["part"] for x in layout])
+
+    def test_only_visit_means_visit(self):
+        self.assertEqual(self.meet("- 매장 방문 후 써 주세요.\n- 예약 후 방문해 주세요. 사진 5장 이상", "ship"), "visit")
+
+    def test_one_sign_alone_keeps_the_ai_answer(self):
+        """2026-12-11: 표시가 한 번뿐이면 바로잡지 않아요 (코디네이터 0원 확인에서 방문 시술 가이드가 ship이 됐어요)."""
+        for guide in ("- 도시락은 택배로 보내 드려요.\n- 사진 5장 이상", "- 매장 방문 후 써 주세요."):
+            for ai in ("visit", "ship"):
+                self.assertEqual(self.meet(guide, ai), ai, (guide, ai))
+
+    def test_campaign_type_common_line_is_not_a_ship_sign(self):
+        """방문 시술 가이드에 일정 안내 하나와 플랫폼 공통 줄("배송형은 받은 상자 사진을 꼭 넣어 주세요")이 있으면 AI 답 그대로예요."""
+        care = "- 이슬결 관리실에서 등 관리를 받아요.\n- 방문 후 닷새 안에 리뷰를 올려 주세요\n- 배송형은 받은 상자 사진을 꼭 넣어 주세요"
+        for guide in (care, care.replace("배송 체험은", "배송형은"), care.replace("배송 체험은", "배송 캠페인은")):
+            for ai in ("visit", "ship"):
+                self.assertEqual(pr.industry(guide, "", [], ai)["meet"], ai, (guide, ai))
+
+    def test_both_none_or_denied_keep_the_ai_answer(self):
+        both = "- 공방에 방문해 만들고, 작품은 택배로 보내 드려요."
+        for guide in (both, "- 사진 5장 이상, 본문 1,000자 이상"):
+            for ai in ("visit", "ship"):
+                self.assertEqual(self.meet(guide, ai), ai, (guide, ai))
+        self.assertEqual(self.meet("- 배달은 안 돼요. 사진 5장 이상", "ship"), "ship")      # 안 된다는 말은 표시로 세지 않아요
+        self.assertEqual(self.meet("- 배송형 아님. 사진 5장 이상", "visit"), "visit")
+        self.assertEqual(self.meet("- 방문 없이 받아서 써 주세요.", "visit"), "visit")       # '방문 없이'도 방문 표시가 아니에요 (배송 말도 없어서 AI 답 그대로)
+        self.assertEqual(self.meet("- 도시락은 택배로 보내 드려요.", "online"), "online")      # 온라인은 그대로예요
+
+    def test_platform_schedule_lines_are_not_visit_signs(self):
+        """2026-12-11: 배달 가이드에 플랫폼 공통 안내("방문 후 7일 이내 포스팅", "방문 전 예약 확인")가 섞여 '둘 다'로 AI 답에 머물렀어요."""
+        delivery = ("- 도시락은 택배로 보내 드려요.\n- 배송 기간은 이틀이에요.\n- 배송 받으신 날 드시고 써 주세요.\n"
+                    "- 방문 후 7일 이내 포스팅해 주세요.\n- 방문 전 예약 확인 부탁드려요.\n- 방문 체험 후 리뷰를 등록해 주세요.")
+        self.assertEqual(self.meet(delivery, "visit"), "ship")
+        # 진짜 방문 표시가 하나 있어도 배달·배송 표시가 두 배 이상이면 받아서 쓰는 글이에요 (우리 기준)
+        self.assertEqual(self.meet(delivery + "\n- 매장 방문 수령도 돼요.", "visit"), "ship")
+
+    def test_one_parcel_line_does_not_turn_a_visit_guide_into_ship(self):
+        visit = "- 매장 방문 후 드시고 써 주세요.\n- 예약 후 방문해 주세요.\n- 사은품은 택배로 보내 드려요.\n- 방문 후 3일 이내 작성해 주세요."
+        for ai in ("visit", "ship"):
+            self.assertEqual(self.meet(visit, ai), ai)                  # 둘 다 있고 배달 표시가 두 배가 안 돼요: AI 답 그대로
+        care = "- 시술은 매장 방문으로 받아요.\n- 방문 전 예약 문의 주세요.\n- 홈케어 키트는 택배로 보내 드려요."
+        for ai in ("visit", "ship"):
+            self.assertEqual(self.meet(care, ai), ai)                   # 방문 시술: 공통 안내를 빼도 방문 하나·택배 하나라 AI 답
+        only_visit = "- 매장 방문 후 드시고 써 주세요.\n- 예약 후 방문해 주세요.\n- 방문 후 3일 이내 작성해 주세요."
+        self.assertEqual(self.meet(only_visit, "ship"), "visit")   # 방문만 (일정 안내 말고 둘)
+

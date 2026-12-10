@@ -287,6 +287,7 @@ def problems(data: dict, ctx: Ctx) -> list[str]:
             out.append(f"{FACT}quote에 가이드에 없는 문장을 댔어요. 가이드 글자 그대로 옮기거나 빈 문자열로 두세요")
             break
     out += click_checks.check_keyword(data, ctx)
+    out += click_checks.check_tacked(data, ctx)            # 제목 끝에 이어 붙인 키워드 (2026-12-11). 다시 부르기만 해요 (build)
     out += click_checks.check_press(data, ctx)             # 기자단 (2026-12-10). 다시 부르기만 해요 (build)
     out += click_checks.check_question(data, ctx)          # 질문형 제목 (2026-12-06 밤). 다시 부르기만 하고 못 넘은 기준으로 세지는 않아요 (build)
     out += click_checks.check_preview_reason(data, ctx, usp_checks.build(data, ctx))    # 미리보기에 고를 이유 (#180). 이것도 다시 부르기만 해요
@@ -316,9 +317,13 @@ def user_message(ctx: Ctx, fix: list[str] | None = None, redo: dict | None = Non
 
 def ask(ctx: Ctx, model: str, fix: list[str] | None = None, redo: dict | None = None) -> tuple[dict, dict | None]:
     # 1500에서 답이 잘렸어요 (2026-12-10 감사: 실제 가이드 하나는 1,535 토큰). 추천 제목 넷과 모든 단계가 들어갈 만큼이에요
-    return call_llm({"model": model, "max_tokens": 2500, "system": client.cached_system(SYSTEM + REDO_RULE if redo else SYSTEM),
+    data, usage = call_llm({"model": model, "max_tokens": 2500, "system": client.cached_system(SYSTEM + REDO_RULE if redo else SYSTEM),
                      "messages": [{"role": "user", "content": user_message(ctx, fix, redo)}], "thinking": draft.thinking_off(model),
                      "output_config": {"effort": draft.EFFORT, "format": {"type": "json_schema", "schema": AI_SCHEMA}}})
+    # 만남 방식은 여기서 한 번 가이드 표시로 바로잡아요 (2026-12-11 N2): 글 차례·가설·PromReader·검사가 모두 이 값을 써요
+    if isinstance(data, dict):
+        data["meet"] = promreader.meet_of(ctx.guide, data.get("meet"))
+    return data, usage
 
 
 def add_usage(a: dict | None, b: dict | None) -> dict | None:
@@ -345,7 +350,8 @@ def slot(text: str, ctx: Ctx, lock: str | None, note: str | None = None, mark: b
 def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
     """AI 답 → reader-result. 걸린 값은 빼고, 숫자·지역은 비우고, 출처를 달아요. 단계의 조각은 그 서브 엔진이 만들어요."""
     # 질문형 제목이 없는 것과 미리보기에 고를 이유가 없는 것은 다시 부르기만 해요 (결과의 failed에 적지 않아요. 미리보기는 칸 아래에 알려요, #180)
-    left = [p for p in left if click_checks.ASK_QUESTION not in p and click_checks.PREVIEW_REASON not in p and not p.startswith(click_checks.PRESS)]
+    left = [p for p in left if click_checks.ASK_QUESTION not in p and click_checks.PREVIEW_REASON not in p and not p.startswith(click_checks.PRESS)
+            and click_checks.TACKED not in p]
     readers = icp_checks.build(data, ctx)
     reasons = usp_checks.build(data, ctx)
     click = click_checks.build(data, ctx, reasons)
