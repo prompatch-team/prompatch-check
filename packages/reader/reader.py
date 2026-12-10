@@ -207,7 +207,7 @@ class Ctx:
         self.words = search_words(conditions, req.get("keywords"))
         self.locked = locks(conditions, self.guide)
         # 미리보기 첫 두 줄 (2026-12-05 카티 결정): 협찬 줄은 늘 맨 위예요. 초안과 같은 줄을 코드가 넣고 AI는 나머지 줄만 써요
-        self.sponsor = draft.disclosure_lead(conditions)[0]
+        self.sponsor = draft.disclosure_lead(conditions, self.product)[0]
         self.free_lines = max(0, PREVIEW_LINES - len(self.sponsor))
         self.known = "\n".join([self.guide, self.product, *(w["word"] for w in self.words)])
 
@@ -287,6 +287,7 @@ def problems(data: dict, ctx: Ctx) -> list[str]:
             out.append(f"{FACT}quote에 가이드에 없는 문장을 댔어요. 가이드 글자 그대로 옮기거나 빈 문자열로 두세요")
             break
     out += click_checks.check_keyword(data, ctx)
+    out += click_checks.check_press(data, ctx)             # 기자단 (2026-12-10). 다시 부르기만 해요 (build)
     out += click_checks.check_question(data, ctx)          # 질문형 제목 (2026-12-06 밤). 다시 부르기만 하고 못 넘은 기준으로 세지는 않아요 (build)
     out += click_checks.check_preview_reason(data, ctx, usp_checks.build(data, ctx))    # 미리보기에 고를 이유 (#180). 이것도 다시 부르기만 해요
     return list(dict.fromkeys(out))
@@ -301,6 +302,8 @@ def user_message(ctx: Ctx, fix: list[str] | None = None, redo: dict | None = Non
              # 제목에 꼭 넣을 키워드 (코드 검사 title_musts와 같은 묶음. 2026-12-06 밤): 줄마다 하나는 있어야 해요
              "<title_keywords>\n" + (as_data("\n".join(", ".join(g) + (" (이 가운데 하나)" if len(g) > 1 else "") for g in musts)) or "(없음)") + "\n</title_keywords>",
              f"<locked>\n{', '.join(locked) or '(없음)'}\n</locked>",
+             *(["<press>\n이 캠페인은 기자단이야. 제목, first_lines, cover_photo를 다녀오거나 써 본 글처럼 쓰지 마 (방문기, 후기, 직접, 써 본 같은 말 없이). "
+                "받은 자료로 소개하는 글이야.\n</press>"] if ctx.conditions.get("campaign_type") == click_checks.PRESS else []),
              "<preview>\n맨 위 협찬 줄(코드가 넣음):\n" + as_data("\n".join(ctx.sponsor)) + f"\n네가 쓸 줄 수: {0 if ctx.locked['first'] else ctx.free_lines}\n</preview>"]
     if redo:
         parts.append("<keep>\n" + as_data(json.dumps(kept(redo["old"], redo["stage"]), ensure_ascii=False)) + "\n</keep>")
@@ -342,7 +345,7 @@ def slot(text: str, ctx: Ctx, lock: str | None, note: str | None = None, mark: b
 def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
     """AI 답 → reader-result. 걸린 값은 빼고, 숫자·지역은 비우고, 출처를 달아요. 단계의 조각은 그 서브 엔진이 만들어요."""
     # 질문형 제목이 없는 것과 미리보기에 고를 이유가 없는 것은 다시 부르기만 해요 (결과의 failed에 적지 않아요. 미리보기는 칸 아래에 알려요, #180)
-    left = [p for p in left if click_checks.ASK_QUESTION not in p and click_checks.PREVIEW_REASON not in p]
+    left = [p for p in left if click_checks.ASK_QUESTION not in p and click_checks.PREVIEW_REASON not in p and not p.startswith(click_checks.PRESS)]
     readers = icp_checks.build(data, ctx)
     reasons = usp_checks.build(data, ctx)
     click = click_checks.build(data, ctx, reasons)

@@ -115,7 +115,7 @@ class Assembly(unittest.TestCase):
             self.assertGreaterEqual(sum(b["photos"] for b in layout), photos or 0, label)
             self.assertEqual(size["chars_from"], "guide" if length else "ours")
             parts = [b["part"] for b in layout]
-            for must in ("지도", "꼭 넣을 문구", "링크", "아쉬운 점", "총평", "대표 사진"):
+            for must in ("지도", "링크", "아쉬운 점", "총평", "대표 사진"):
                 self.assertIn(must, parts, label)
             self.assertEqual(next(b for b in layout if b["part"] == "대표 사진")["locked"], cover, label)
             self.assertEqual("가이드가 정한 첫 문단" in parts, first, label)
@@ -129,7 +129,7 @@ class Assembly(unittest.TestCase):
         self.assertEqual(out["layout"], [])
         self.assertTrue(out["order_locked"])
         self.assertEqual(out["shots"][0]["from"], "guide")
-        self.assertEqual(out["size"], {"chars": 1250, "photos": 12, "chars_from": "guide", "photos_from": "guide"})
+        self.assertEqual(out["size"], {"chars": 1320, "photos": 12, "chars_from": "guide", "photos_from": "guide"})      # 가이드보다 10% 넘게 (2026-12-10, 초안과 같은 목표)
 
     def test_subject_photos_are_not_the_total(self):
         c = conds(800, extra=(("photo_count", {"min": 1, "subject": "수강 화면 캡처"}), ("photo_count", {"min": 1, "subject": "완성한 그림"})))

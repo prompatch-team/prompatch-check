@@ -100,14 +100,13 @@ class DraftApi(ServerCase):
         self.assertIn("<memo>", self.calls[0]["messages"][0]["content"])
         self.assertNotIn("진정", json.dumps(got, ensure_ascii=False))                                # 효능을 단정하는 말은 예시로도 쓰지 않아요
         self.assertEqual(got["blocks"][0]["text"], "업체로부터 음료를 제공받아 작성한 글입니다")      # 협찬 문구는 코드가 맨 위에
-        self.assertEqual(sum(b["text"].count("전포동 카페") for b in got["blocks"]), 5)               # 모자란 키워드 횟수는 고정 틀의 예시 문단으로
-        pads = sum(1 for b in got["blocks"] for p in b["parts"] if ai_draft.unmark(p["text"]) in ai_draft.PAD_SETS["해요"])
-        self.assertEqual(got["examples"], 2 + 4 + pads)                                             # AI 예시 둘 + 코드의 키워드 예시 넷 + 글자 수 예시 (메모와 맞는 문장 하나는 빼요)
+        self.assertEqual(sum(b["text"].count("전포동 카페") for b in got["blocks"]), 1)               # 모자란 키워드 횟수는 채우지 않아요 (2026-12-10)
+        self.assertEqual(got["examples"], 2)                                                        # AI 예시 둘 (메모와 맞는 문장 하나는 빼요. 키워드·글자 수는 채우지 않아요)
         progress = got["progress"]
         self.assertEqual((progress["examples"], progress["photos"]), (got["examples"], 10))         # 사진은 가이드 10장까지 자리를 채워요
-        self.assertLessEqual(progress["kept"], progress["items"])        # 글자 수를 코드가 채워서 모두 반영일 수 있어요 (2026-12-02 밤)
-        # 글자 수는 코드가 예시 문단 틀을 다 쓸 때까지 채워요. 그래도 모자라면 남아요 (2026-12-08: 만든 태그로 채우지 않아요)
-        self.assertTrue(progress["chars_short"] == 0 or pads == len(ai_draft.PAD_SETS["해요"]), (progress["chars_short"], pads))
+        self.assertLess(progress["kept"], progress["items"])
+        # 글자 수는 채우지 않아요 (2026-12-10 카티 결정). 모자라면 "글 N자 더"로 남아요
+        self.assertGreater(progress["chars_short"], 0)
         self.assertEqual(got["left"][0]["rule_id"], "p9")                # 남은 예시 문장이 맨 앞의 고칠 것이에요
         self.assertNotIn("예시 문장이 남아 있음", [f["label"] for f in got["fix"]])      # AI가 고칠 수 없어서 더 다듬기에는 넣지 않아요
         # 점검기로 본 결과도 같이 와요: 잘 지킨 것이 아닌 항목만. 더 다듬기에 넣는 것은 모두 여기에도 있어요

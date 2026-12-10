@@ -57,6 +57,9 @@ INDUSTRY = {
 }
 OTHER = ("기타", "story", [("첫인상", "처음 받은(본) 모습"), ("써 본 과정", "쓰는 장면"), ("좋았던 점", "고를 이유가 보이는 장면")],
          [("첫인상", "처음 받은(본) 모습"), ("쓰는 법", "쓰는 장면"), ("좋았던 점", "고를 이유가 보이는 장면")])
+# 가서 쓸 때만 있는 블록 (2026-12-10 감사: 배달 도시락에 들어가는 길·자리·계산 틀이 나왔어요). 받아서 쓰면 빼고 "받은 모습"을 앞에 둬요
+VISIT_ONLY = {"들어가는 길", "가는 길", "자리", "계산", "머문 시간", "오래 머물기", "기다림과 시간", "체크인", "체크아웃", "위치와 주차"}
+GOT = ("받은 모습", "받은 포장과 구성")
 SAVE_KINDS = ("숙박·여행", "교육·강의", "교재·도서")            # 미리 알아보는 업종 (우리 기준)
 BODY_KINDS = ("화장품·뷰티", "식품·건강식품")       # 몸에 쓰거나 먹는 것
 BODY_WORDS = re.compile(r"효능|병명|의약|피부|다이어트|체중|운동|필라테스|요가|시술|건강")      # 애매하면 몸 쪽이에요 (우리 기준)
@@ -174,10 +177,14 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     plain = [p["min"] for p in counts if isinstance(p.get("min"), int) and p["min"] > 0 and not p.get("subject")]
     subject = sum(p["min"] for p in counts if isinstance(p.get("min"), int) and p["min"] > 0 and p.get("subject"))
     guide_photos = max(plain) if plain else None          # 대상이 정해진 사진 장수는 전체 장수가 아니에요. 그 합보다는 많게 둬요
-    total = guide_chars + OVER if guide_chars else DEFAULT_CHARS
+    total = guide_chars + max(OVER, int(guide_chars * draft.LENGTH_OVER)) if guide_chars else DEFAULT_CHARS      # 초안의 [글자 수]와 같은 목표 (2026-12-10)
     photos = max(guide_photos or DEFAULT_PHOTOS, subject, 1)
     _, _, story, criteria = INDUSTRY.get(ind["kind"]) or OTHER
     picked = story if sides["shape"] == "story" else criteria[: 3 if total < 800 else 4]
+    if ind["meet"] != "visit":
+        picked = [x for x in picked if x[0] not in VISIT_ONLY]
+        if ind["meet"] == "ship" and GOT[0] not in dict(picked) and conditions.get("campaign_type") != "기자단":      # 기자단은 받은 상자를 여는 글이 아니에요
+            picked = [GOT, *picked]
     keep = max(3, min(len(picked), photos - 1))
     if len(picked) > keep:          # 사진이 블록보다 적으면 뒤쪽 블록을 한 자리로 합쳐요 (장면은 앞 블록의 것)
         picked = picked[: keep - 1] + [("·".join(n for n, _ in picked[keep - 1:])[:30], picked[keep - 1][1])]
@@ -204,7 +211,8 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
         blocks.append(("가는 길", "end", False))
     elif has(conditions, "link") and not visit:
         blocks.append(("구하는 길", "end", False))
-    blocks += [(name, None, False) for name, kind in (("지도", "map"), ("꼭 넣을 문구", "required_phrase"), ("링크", "link")) if has(conditions, kind)]
+    # 꼭 넣을 문구는 블록이 아니라 글 문장 안에 들어가요 (2026-12-10: 따로 된 블록이라 AI가 글 끝에 한 줄로 썼어요)
+    blocks += [(name, None, False) for name, kind in (("지도", "map"), ("링크", "link")) if has(conditions, kind)]
     blocks.append(("마무리 · 태그", "end", False))
 
     groups: dict[str, list[int]] = {}
