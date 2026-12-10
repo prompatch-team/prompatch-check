@@ -260,6 +260,13 @@ class HotpotCase(unittest.TestCase):
         self.assertIn(f"가이드: {said[0]}", out["notes"])
         self.assertIn(f"가이드: {said[1]}", out["notes"])
 
+    def test_polite_endings_are_not_lip_products(self):
+        """"부탁드립니다"의 "립"을 화장품으로 셌어요 (2026-12-10). 립 제품은 립밤·립스틱·립글로스·립틴트로만 봐요."""
+        guide = ("붉은솥 훠궈 체험단 안내 (지어낸 가이드)\n- 오시기 하루 전에 전화 부탁드립니다.\n- 국물 사진을 크게 부탁드립니다.\n"
+                 "- 글은 일주일 안에 부탁드립니다.\n- 지도 첨부도 부탁드립니다.\n")
+        self.assertEqual(pr.industry(guide, "붉은솥", [], "visit")["kind"], "음식점")
+        for product in ("달빛 립밤", "달빛 립스틱", "달빛 립글로스", "달빛 립틴트"):
+            self.assertEqual(pr.industry("", product, [], "ship")["kind"], "화장품·뷰티", product)
 
 
 class NoNegativeContent(unittest.TestCase):
