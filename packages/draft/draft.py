@@ -319,11 +319,23 @@ def as_data(text: str) -> str:
 # 가이드의 빈자리 (#142, 2026-12-04): "#○○맛집", "○○ 후기"처럼 가이드가 채울 말을 비워 둔 낱말은 AI에 보내지 않고,
 # 코드도 태그 줄과 제목에 그대로 넣지 않아요. 대신 "더 다듬기"에 채워 달라고 알려요 (blank_notes).
 # ponytail: 흔한 빈칸 기호만 봐요 (○○, ◯◯, △△, □□, ㅇㅇ, OO, XX). 다른 모양의 빈칸은 그대로 들어가요
-GUIDE_BLANK = re.compile(r"[○◯△□]{2,}|ㅇㅇ|(?<![A-Za-z])(?:OO|XX)(?![A-Za-z])")
+# 이름 자리("[매장명]", "제품명")도 빈자리예요 (2026-12-10). 이름을 알면 named가 먼저 그 이름으로 바꿔요
+GUIDE_BLANK = re.compile(r"[○◯△□]{2,}|ㅇㅇ|(?<![A-Za-z])(?:OO|XX)(?![A-Za-z])|" + rules.NAME_SLOT.pattern)
 
 
 def blank_word(word) -> bool:
     return isinstance(word, str) and bool(GUIDE_BLANK.search(word))
+
+
+def named(conditions: dict, product: str | None) -> dict:
+    """가이드 항목의 이름 자리("[매장명] 방문 후기")를 블로거가 확인한 제품·가게 이름으로 바꾼 사본 (2026-12-10).
+    이름이 없으면 그대로예요: 이름 자리는 빈자리(blank_word)라서 AI에 보내지 않고, 제목과 본문에 글자 그대로 넣지 않아요."""
+    name = product.strip() if isinstance(product, str) else ""
+    if not name:
+        return conditions
+    fill = lambda v: rules.NAME_SLOT.sub(lambda m: name, v) if isinstance(v, str) else v
+    return {**conditions, "conditions": [{**c, "params": {k: [fill(x) for x in v] if isinstance(v, list) else fill(v) for k, v in (c.get("params") or {}).items()}}
+                                         for c in conditions.get("conditions") or []]}
 
 
 def blank_notes(conditions: dict | None) -> list[dict]:
@@ -904,7 +916,7 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
         blocks.insert(tail(), {"kind": "photo", "text": f"[사진 {n}: {COVER}]" if n == 1 else f"[사진 {n}]", "fixed": True, "parts": []})
     for p in of("required_phrase"):
         phrase = (p.get("phrase") or "").strip()
-        if phrase and phrase not in text_of(draft):
+        if phrase and not blank_word(phrase) and phrase not in text_of(draft):        # 이름 자리가 남은 문구는 넣지 않아요 (2026-12-10)
             blocks.insert(tail(), text_block(phrase, "guide"))
     for p in of("link"):
         if p.get("url") and not any(b["kind"] == "link" and b["text"] == p["url"] for b in blocks):
@@ -1479,7 +1491,9 @@ def left(result: dict, draft: dict | None = None, conditions: dict | None = None
 
 def extra_notes(draft: dict, conditions: dict, memo: str | None, card: dict | None) -> list[dict]:
     """점검기 밖에서 코드가 찾는 "더 다듬기" 거리: 키워드 많음, 제목 반복·길이 등, 메모 그대로 옮김, 지시문이 샌 말, 태그."""
-    return (too_many(draft, conditions) + title_repeats(draft, title_names(conditions), ours=True) + title_notes(draft, conditions, card)
+    # 가이드가 제목을 정했으면 제목 낱말 반복(우리 기준)은 알리지 않아요 (2026-12-10: 가이드가 먼저)
+    repeats = [] if title_fixed_by_guide(conditions) else title_repeats(draft, title_names(conditions), ours=True)
+    return (too_many(draft, conditions) + repeats + title_notes(draft, conditions, card)
             + memo_copied(draft, memo) + prompt_leaks(draft) + tag_notes(draft, conditions) + blank_notes(conditions))
 
 
@@ -1496,6 +1510,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
          model: str | None = None, memo: str | None = None, product: str | None = None, reader: dict | None = None) -> dict:
     """초안 하나. AI를 한 번 불러요 (거절하면 FALLBACK_MODEL로 한 번 더)."""
     global last_usage, last_model
+    conditions = named(conditions, product)
     name = model_name(model)
     try:
         data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader))
@@ -1562,7 +1577,7 @@ def title_problem(title: str, conditions: dict, text: str) -> str | None:
         return "bait"
     for c in (conditions.get("conditions") or []):
         if c.get("type") == "title_keyword" and c.get("countable") is not False:
-            words = [w for w in (c.get("params") or {}).get("keywords") or [] if isinstance(w, str) and w.strip()]
+            words = [w for w in (c.get("params") or {}).get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)]
             need = words if (c.get("params") or {}).get("pick") in ("each", "both") else words[:1]
             if words and ((c.get("params") or {}).get("pick") in ("each", "both") and not all(w in title for w in need)
                           or not any(w in title for w in words)):
@@ -1600,6 +1615,7 @@ def suggest_title(conditions: dict, req: dict, model: str | None = None) -> dict
     frame = rules.title_frame(conditions.get("conditions") or [], habit)
     text = (req.get("text") or "")[:TITLE_TEXT_MAX]
     product = (req.get("product_name") or "").strip() if isinstance(req.get("product_name"), str) else ""
+    conditions = named(conditions, product)
     dump = lambda v: as_data(json.dumps(v, ensure_ascii=False))
     parts = [f"<conditions>\n{dump(brief(conditions))}\n</conditions>", f"<frame>\n{as_data(frame)}\n</frame>"]
     if product:                                          # 블로거가 확인한 제품·가게 이름 (#142)
@@ -1631,6 +1647,6 @@ def suggest_title(conditions: dict, req: dict, model: str | None = None) -> dict
     why = title_problem(title, conditions, text + ("\n" + product if product else ""))      # 확인한 제품 이름은 내 글에 없어도 돼요
     title = (EXAMPLE_MARK if BLANK_MARK in title else "") + title
     # 반복 낱말은 지우지도 막지도 않아요 (2026-12-06 밤 카티 결정. 초안 제목과 같은 방식): 제목은 그대로 주고 note에 "직접 볼 것" 한 줄을 실어요
-    look = [] if why else title_repeats({"title": title}, names)
+    look = [] if why or title_fixed_by_guide(conditions) else title_repeats({"title": title}, names)      # 가이드가 정한 제목이면 알리지 않아요 (2026-12-10)
     return {"version": "0.2", "title": None if why else title, "frame": frame, "model": name,
             **({"note": TITLE_FAIL, "why": why} if why else {"note": look[0]["note"]} if look else {})}
