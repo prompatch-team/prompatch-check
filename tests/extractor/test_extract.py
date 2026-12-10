@@ -1145,6 +1145,20 @@ class BodyRule(unittest.TestCase):
         self.assertEqual(kw["params"]["pick"], "both")
         self.assertIn("가이드 기준 확인 필요", kw["label"])
 
+    def test_pick_one_line_is_not_read_as_each_from_the_tag_line_below(self):
+        """2026-12-10: "한 가지를 골라 세 번"을 바로 아래 태그 줄의 "전부" 때문에 키워드마다로 읽었어요. 지어낸 가이드예요."""
+        line = "- 본문에는 위 키워드 가운데 한 가지를 골라 세 번 넣어 주세요."
+        guide = f"본문 키워드: 솔빛 소금빵, 연남동 빵집, 연남동 디저트\n{line}\n# 태그에는 위 키워드를 전부 달아 주세요.\n"
+        ai = {"campaign_type": "체험", "conditions": [{"type": "keyword_count", "label": "본문 키워드 3회", "min": 3, "pick": "each",
+              "keywords": ["솔빛 소금빵", "연남동 빵집", "연남동 디저트"], "quote": line}]}
+        (kw,) = ex.build(guide, ai)[0]["conditions"]
+        self.assertEqual(kw["params"]["pick"], "any")
+        from packages.checker import engine
+        out = engine.check({"version": "0.4", "conditions": [kw]}, {"version": "0.4", "input_mode": "text", "counts_source": "user", "title": None,
+                           "draft_text": "솔빛 소금빵을 샀어요. 솔빛 소금빵이 따뜻했어요. 또 솔빛 소금빵을 살래요.", "links": [], "hashtags": [], "media": []})
+        self.assertEqual(out["results"][0]["status"], "kept")       # 키워드 하나를 세 번 썼으면 지킴이에요
+        self.assertEqual(ex.body_rule("키워드 택 1개를 본문에 3회\n#해시태그: 키워드 모두", ["가나", "다라"]), "any")      # 고르는 말이 먼저예요
+
 
 class FixedSentences(unittest.TestCase):
     """업체 양식의 고정 문장(강남맛집 스폰서 배너 최상단)은 코드가 읽고 AI에는 가려요 (2026-11-27)."""
