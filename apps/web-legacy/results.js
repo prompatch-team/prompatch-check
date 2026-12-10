@@ -683,8 +683,14 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
     const s = r.click[key];
     if (!s) return null;                                     // 옛 추천(0.1)에는 미리보기 첫 두 줄이 없어요
     if (key === 'first_lines') return previewRow(s, name);
+    // 제목이 잠겼는지는 서버 값(click.title.locked, 점검기의 title_lock)만 봐요. 화면이 따로 판단하지 않아요 (2026-12-10).
+    // 초안 결과에서 잠겼으면 초안의 제목(가이드가 정한 제목)을 보여 줘요
+    if (s.locked && key === 'title' && draft && draft.title) return h('li', { 'data-slot': key }, rec(key), h('strong', { text: `${name}: ` }), bareTitle(draft.title),
+      h('p', { class: 'hint', text: s.note || '가이드대로 써요.' }));
     if (s.locked) return h('li', { 'data-slot': key }, rec(key), h('strong', { text: `${name}: ` }), s.note || '가이드대로 써요.');
-    // 추천 제목 셋 (2026-12-06 밤): 점검 결과에서는 여기서 고르고 고쳐서 복사해요. 초안 결과에서는 초안의 제목 칸이 그 일을 해서 첫째만 보여 줘요
+    // 추천 제목 셋 (2026-12-06 밤): 점검 결과에서는 여기서 고르고 고쳐서 복사해요. 초안 결과에서는 셋을 보여 주기만 하고 고르기는 초안의 제목 칸에서 해요 (2026-12-10)
+    if (key === 'title' && open && titlesOf(r).length) return h('li', { 'data-slot': key }, rec(key), h('strong', { text: `${name}:` }),
+      titlesOf(r).map(t => h('p', { class: 'reader-line' }, markedText(t.text, t.marks))), h('p', { class: 'hint', text: '초안의 제목 칸에서 골라요.' }));
     const picks = key === 'title' && !open ? titlesOf(r) : [];
     if (picks.length) {
       // 고르거나 고치면 그 제목만 코드로 다시 봐요 (2026-12-07. AI로 가지 않아요). 처음 보이는 첫째는 고른 것이 아니라서 보지 않아요.
