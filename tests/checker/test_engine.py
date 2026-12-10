@@ -2230,3 +2230,36 @@ class NotesSayWhatToCheck(unittest.TestCase):
         r = notice("자동으로 확인하기 어려운 부분")
         self.assertEqual(r["note"], "가이드를 다시 보고 빠진 조건이 없는지 직접 봐 주세요")
         self.assertNotIn("자동으로 확인하기 어려", r["note"])
+
+
+class NameSlotsAndLockedTitle(unittest.TestCase):
+    """2026-12-10: 가이드의 이름 자리("[매장명] 방문 후기")를 글자 그대로 찾아 "고칠 것"이 됐어요. 가이드는 지어낸 것이에요."""
+
+    def test_name_slot_phrase_is_held_not_missing(self):
+        p = {"phrase": "[매장명] 방문 후기", "scope": "title"}
+        for title in ("붉은솥 훠궈 방문 후기", "붉은솥 훠궈 다녀왔어요"):
+            got = one("required_phrase", p, req("훠궈를 먹었어요.", title=title))
+            self.assertEqual(got["status"], "hold", title)
+            self.assertIn("이름", got["note"])
+        self.assertEqual(one("required_phrase", {"phrase": "매장명", "scope": "title"}, req("글", title="붉은솥"))["status"], "hold")
+
+    def test_name_slot_title_keyword_is_held(self):
+        got = one("title_keyword", {"keywords": ["제품명"], "pick": "any"}, req("글", title="이슬결 크림 후기"))
+        self.assertEqual(got["status"], "hold")
+        both = one("title_keyword", {"keywords": ["업체명", "수분크림"], "pick": "each"}, req("글", title="이슬결 수분크림 후기"))
+        self.assertEqual(both["status"], "kept")                    # 이름 자리 말고 진짜 키워드는 그대로 봐요
+
+    def test_no_title_repeat_notice_when_the_guide_fixed_the_title(self):
+        words = cond("title_keyword", {"keywords": ["훠궈"], "pick": "any"}, cid="k")
+        title = "훠궈 맛집 붉은솥 훠궈 방문 후기"
+        free = run([words], req("훠궈를 먹었어요.", title=title))
+        self.assertIn("제목에", rule(free, "p3")["note"])           # 제목을 정하지 않은 가이드에서는 알려요 (우리 기준)
+        fixed = run([words, cond("required_phrase", {"phrase": "붉은솥 방문 후기", "scope": "title"}, cid="r")], req("훠궈를 먹었어요.", title=title))
+        self.assertFalse([p for p in fixed["principles"] if p["rule_id"] == "p3" and "제목에" in p["note"]])
+
+    def test_no_keyword_list_notice_when_the_guide_fixed_the_title(self):
+        words = cond("title_keyword", {"keywords": ["훠궈", "역삼 맛집", "붉은솥"], "pick": "any"}, cid="k")
+        title = "붉은솥 훠궈 역삼 맛집 방문 후기"
+        self.assertTrue([p for p in run([words], req("글", title=title))["principles"] if p["rule_id"] == "p10"])     # 우리 기준 알림
+        fixed = run([words, cond("required_phrase", {"phrase": "방문 후기", "scope": "title"}, cid="r")], req("글", title=title))
+        self.assertFalse([p for p in fixed["principles"] if p["rule_id"] == "p10"])

@@ -1382,3 +1382,55 @@ class EnginesAgree(unittest.TestCase):
         self.assertEqual(draft.title_length_range(card, None)[2], "보통")              # 70자를 넘는 범위는 문단을 잰 것이에요 (우리 기준)
         card["title"]["length"] = {"min": 20, "median": 24, "max": 30}
         self.assertEqual(draft.title_length_range(card, None), (20, 30, "내 제목"))
+
+
+class NameSlotsAndLockedTitle(unittest.TestCase):
+    """2026-12-10: 가이드의 이름 자리("[매장명] 방문 후기", 제목 키워드 "제품명")가 글자 그대로 쓰였어요. 가이드는 지어낸 것이에요.
+    이름을 알면 그 이름으로 바꾸고, 모르면 빈자리처럼 AI에 보내지 않아요."""
+    SLOT = {"version": "0.4", "platform": None, "campaign_type": "체험", "conditions": [
+        cond("r", "required_phrase", phrase="[매장명] 방문 후기", scope="title"),
+        cond("k", "title_keyword", keywords=["제품명"], pick="any")]}
+    ANSWER = {"title": "붉은솥 훠궈 방문 후기", "blocks": [block("text", part("국물이 진했어요.", "example"))]}
+
+    def sent(self, product):
+        got = []
+        with mock.patch.object(draft, "call_llm", lambda r: (got.append(r), (json.loads(json.dumps(self.ANSWER)), None))[1]):
+            made = draft.make(self.SLOT, None, None, None, None, None, product)
+        return got[0]["messages"][0]["content"].split("</conditions>")[0], made
+
+    def test_the_slot_becomes_the_product_name_or_is_not_sent(self):
+        named, made = self.sent("붉은솥 훠궈")
+        self.assertIn("붉은솥 훠궈 방문 후기", named)
+        self.assertNotIn("매장명", named)
+        self.assertNotIn("제품명", named)
+        self.assertNotIn("매장명", draft.text_of(made))              # 본문에 이름 자리를 그대로 넣지 않아요
+        unnamed, made = self.sent(None)
+        self.assertNotIn("매장명", unnamed)
+        self.assertNotIn("제품명", unnamed)
+        self.assertNotIn("매장명", draft.text_of(made))
+
+    def test_the_suggested_title_is_given_when_the_slot_is_the_name(self):
+        req = {"version": "0.1", "title": None, "text": "붉은솥 훠궈에 다녀왔어요. 국물이 진했어요.", "product_name": "붉은솥 훠궈"}
+        with mock.patch.object(draft, "call_llm", lambda r: ({"title": "붉은솥 훠궈 방문 후기"}, {})):
+            self.assertEqual(draft.suggest_title(self.SLOT, req)["title"], "붉은솥 훠궈 방문 후기")
+        with mock.patch.object(draft, "call_llm", lambda r: ({"title": "붉은솥 훠궈 방문 후기"}, {})):
+            self.assertEqual(draft.suggest_title(self.SLOT, {**req, "product_name": None})["title"], "붉은솥 훠궈 방문 후기")
+
+    def test_no_title_repeat_notice_when_the_guide_fixed_the_title(self):
+        fixed = {"version": "0.4", "conditions": [cond("r", "required_phrase", phrase="붉은솥 방문 후기", scope="title")]}
+        title = {"title": "붉은솥 방문 후기 붉은솥 훠궈", "blocks": []}
+        self.assertTrue(draft.title_repeats(title, draft.title_names(fixed)))          # 반복은 있어요
+        self.assertFalse([n for n in draft.extra_notes(title, fixed, None, None) if n["label"] == "제목 낱말 반복"])
+        req = {"version": "0.1", "title": None, "text": "붉은솥 훠궈에 다녀왔어요. 붉은솥 방문 후기예요."}
+        with mock.patch.object(draft, "call_llm", lambda r: ({"title": title["title"]}, {})):
+            got = draft.suggest_title(fixed, req)
+        self.assertEqual(got["title"], title["title"])
+        self.assertNotIn("note", got)
+
+    def test_only_phrases_and_keywords_get_the_name(self):
+        """협찬 문구의 이름 자리는 바꾸지 않아요: 조사가 틀리고("훠궈으로부터") 점검기는 가이드 문구 그대로 찾아요."""
+        from packages.checker import engine
+        doc = {"version": "0.4", "conditions": [cond("d", "disclosure", phrase="[업체명]으로부터 식사를 제공받아 썼어요", position="top")]}
+        with mock.patch.object(draft, "call_llm", lambda r: (json.loads(json.dumps(self.ANSWER)), None)):
+            made = draft.make(doc, None, None, None, None, None, "붉은솥 훠궈")
+        self.assertEqual(engine.check(doc, draft.to_request(made, conditions=doc))["results"][0]["status"], "kept")

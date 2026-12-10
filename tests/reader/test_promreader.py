@@ -216,3 +216,46 @@ class TextbookAndGuidePhotos(unittest.TestCase):
         with_count = {"conditions": [{"type": "photo_count", "params": {"min": 2, "subject": "펼친 내부 페이지"}}]}
         got = pr.decide(with_count, "", self.tb.PRODUCT, [], {}, "ship", "", "", NO_AI)
         self.assertEqual((got["shots"][1]["scene"], got["shots"][1]["count"], got["shots"][1]["from"]), ("펼친 내부 페이지", 2, "guide"))
+
+
+class HotpotCase(unittest.TestCase):
+    """2026-12-10: 단체 회식 훠궈 가게 가이드가 화장품 틀(손등 위 제형, 용기와 뚜껑)로 나왔어요. 가이드는 모두 지어낸 것이에요.
+    음식점 낱말(훠궈·회식)이 사전에 없어서 가이드까지 내려갔고, 가이드의 "아이스크림" 안 "크림" 하나로 화장품이 됐어요."""
+
+    def test_restaurant_words_pick_restaurant(self):
+        for product in ("붉은솥 훠궈", "붉은솥 마라탕", "붉은솥 샤브샤브", "붉은솥 버섯전골"):
+            self.assertEqual(pr.industry("", product, [], "visit")["kind"], "음식점", product)
+        self.assertEqual(pr.industry("", "붉은솥", ["역삼 회식 장소"], "visit")["kind"], "음식점")
+        self.assertEqual(pr.industry("- 스무 명 단체석이 있어요.", "붉은솥", [], "visit")["kind"], "음식점")
+
+    def test_short_beauty_words_inside_other_words_are_not_beauty(self):
+        for text in ("소스바와 아이스크림은 셀프예요", "생크림 듬뿍", "토너먼트 경기", "스킨십"):
+            self.assertEqual(pr.industry(text, "붉은솥", [], "visit")["kind"], "기타", text)
+        # "립"은 그대로예요: "드립니다" 안의 립에 걸려 화장품이 된 지어낸 예시가 있어서, 고치면 그 예시들의 업종이 바뀌어요 (카티 확인 뒤)
+        for text in ("수분크림", "립밤", "촉촉한 토너", "스킨 토너"):         # 화장품 낱말은 그대로예요
+            self.assertEqual(pr.industry("", text, [], "ship")["kind"], "화장품·뷰티", text)
+
+    def test_caution_lines_do_not_pick_the_industry(self):
+        head = "붉은솥 체험단 안내 (지어낸 가이드)\n- 스무 명까지 앉는 넓은 자리가 있어요.\n"
+        for line in ("- 손에 핸드크림이나 립밤 바른 장면은 넣지 마세요.\n", "- 립스틱 바른 입술이 사진에 나오지 않게 해 주세요.\n"):
+            self.assertEqual(pr.industry(head + line, "붉은솥", [], "visit")["kind"], "기타", line)
+        # 한 문단으로 붙여 넣은 가이드: 주의 문장만 빼고 나머지 문장은 세요
+        self.assertEqual(pr.industry("훠궈 맛집 붉은솥이에요. 주차 금지 구역이 있어요.", "", [], "visit")["kind"], "음식점")
+
+    def test_hotpot_guide_gets_restaurant_shots(self):
+        guide = ("붉은솥 훠궈 체험단 안내 (지어낸 가이드)\n- 단체 회식 자리로 좋은 훠궈 가게예요.\n- 소스바와 아이스크림은 셀프예요.\n"
+                 "- 옆 테이블 손님 얼굴이 사진에 나오지 않게 해 주세요.\n")
+        out = pr.decide(conds(1000, 10), guide, "붉은솥 훠궈", ["역삼 훠궈", "단체 회식"], {}, "visit", "", "", NO_AI)
+        self.assertEqual(out["industry"]["kind"], "음식점")
+        self.assertFalse([s for s in out["shots"] if re.search("제형|용기|덜어 쓰는", s["scene"])], out["shots"])
+
+    def test_photo_cautions_are_notes_not_shots(self):
+        said = ["옆 테이블 손님 얼굴이 사진에 나오지 않게 해 주세요.", "다른 테이블이 찍히지 않도록 해 주세요.", "빠지지 않게 전체 메뉴를 한 장에 담아 주세요."]
+        c = {"conditions": [{"type": "judgment", "countable": False, "params": {"about": "photo"}, "guide_quote": {"text": t}} for t in said]}
+        out = pr.decide(c, "\n".join(said), "붉은솥 훠궈", [], {}, "visit", "", "", NO_AI)
+        scenes = [s["scene"] for s in out["shots"]]
+        self.assertNotIn(said[0], scenes)
+        self.assertNotIn(said[1], scenes)
+        self.assertIn(said[2], scenes)                     # "빠지지 않게"는 넣으라는 말이라 찍을 사진이에요
+        self.assertIn(f"가이드: {said[0]}", out["notes"])
+        self.assertIn(f"가이드: {said[1]}", out["notes"])

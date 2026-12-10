@@ -99,6 +99,10 @@ KEYWORD_NOTE = "네이버는 관련 없는 키워드를 억지로 넣지 말라�
 # p3 제목: 네이버 검색 공식블로그(2016) "제목은 글의 내용을 대표할 수 있는, 명확하고 간결한 것이 좋습니다". 횟수 기준은 우리가 정했어요
 TITLE_REPEAT_NOTE = "한 번으로 줄일지 확인해 보세요. 네이버는 제목을 명확하고 간결하게 쓰라고 안내해요"
 TITLE_UNKNOWN = "제목을 몰라서 아직 못 봤어요. 제목을 적어 주시면 함께 볼게요"
+# 가이드가 이름을 넣을 자리로 둔 말 ("[매장명] 방문 후기"의 [매장명]). 글자 그대로 찾을 말이 아니에요 (2026-12-10. 낱말 목록은 우리 기준)
+# 점검 요청에는 제품 이름이 없어서 직접 확인으로 둬요. 초안은 블로거가 확인한 이름으로 바꿔요 (packages/draft/draft.py의 named)
+NAME_SLOT = re.compile(r"[\[(【<{]?(?<![가-힣])(?:매장|제품|업체|상호|브랜드|가게|상품|업장)명[\])】>}]?")
+SLOT_NOTE = "가이드의 {slot}은 이름을 넣을 자리예요. 실제 이름을 넣었는지 직접 확인해 주세요"
 
 
 # 화면 문구 (docs/plain-words.md): "(지금 N · 가이드 M 이상)" 모양으로 목표 숫자를 같이 보여 줘요.
@@ -602,6 +606,10 @@ def result(cond: dict, status: str, note: str, spans=(), expected=None, actual=N
 
 def rule_title_keyword(c, p, d):
     keywords = strs(p["keywords"])
+    slots = [k for k in keywords if NAME_SLOT.search(k)]
+    keywords = [k for k in keywords if k not in slots]
+    if not keywords:
+        return result(c, "hold", SLOT_NOTE.format(slot=slots[0]))
     pick = p.get("pick", "any")
     need = len(keywords) if pick in ("each", "both") else 1
     if d.title is None:
@@ -1079,6 +1087,9 @@ def rule_required_phrase(c, p, d):
     phrase = p["phrase"]
     if not isinstance(phrase, str) or not phrase.strip():
         raise ValueError("phrase")
+    slot = NAME_SLOT.search(phrase)
+    if slot:
+        return result(c, "hold", SLOT_NOTE.format(slot=slot.group()))
     texts, unknown = fields(d, p.get("scope", "body"))
     spans = [span(f, s, s + len(phrase)) for f, t in texts for s in find_all(t, phrase)]
     if not spans:
@@ -1519,8 +1530,9 @@ def title_names(conds) -> list[str]:
 def p3(conds, d):
     """같은 키워드 반복. 넘어도 고칠 것이 아니라 직접 볼 것이에요 (횟수 기준이 우리 기준이라서. 2026-12-02 카티 결정)."""
     label = "같은 키워드 반복 없음"
-    # 제목 안의 되풀이: 고치라고 하지 않고 "직접 볼 것"으로만 알려요 (횟수 기준이 우리 기준이라서)
-    in_title = title_repeats(conds, d)
+    # 제목 안의 되풀이: 고치라고 하지 않고 "직접 볼 것"으로만 알려요 (횟수 기준이 우리 기준이라서).
+    # 가이드가 제목을 정했으면 알리지 않아요 (2026-12-10: 가이드가 먼저. 블로거가 고칠 수 없는 제목이에요)
+    in_title = [] if title_fixed(conds) else title_repeats(conds, d)
     title_spans = [span("title", s, s + len(k)) for k, hits in in_title for s in hits]
     title_note = ""
     if in_title:
@@ -1761,7 +1773,7 @@ def guide_words(conds: list[dict]) -> list[str]:
 
 def p10(conds, d):
     """제목이 키워드 나열 같은지 (2026-12-02 밤). 걸릴 때만 "직접 볼 것"으로 나와요. 몇 개부터인지는 우리 기준이에요."""
-    if not d.title:
+    if not d.title or title_fixed(conds):          # 가이드가 정한 제목은 알리지 않아요 (2026-12-10)
         return None
     rest, found = d.title, 0
     for w in guide_words(conds) + sorted(d.tag_area, key=len, reverse=True):
