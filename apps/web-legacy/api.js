@@ -45,7 +45,7 @@ const Api = (() => {
     mock: !live,
     scenarios: MOCK.scenarios.map(s => ({ id: s.id, name: s.name, guide: s.guide, request: copy(s.request) })),
 
-    // 가이드 원문 → { doc: 조건 목록, dropped: 버린 목록, form: 가이드 형식(레뷰 등, 모르면 null) }. 예시 모드에서는 예시 가이드만 알아봐요(모르면 null).
+    // 가이드 원문 → { doc: 조건 목록, dropped: 버린 목록, form: 가이드 형식 코드(모르면 null) }. 예시 모드에서는 예시 가이드만 알아봐요(모르면 null).
     // ai: false면 AI 없이 코드가 고정 칸에서 읽은 조건만 바로 받아요 (나눠 보여 주기 1단계). form: "바꾸기"로 고른 형식
     async extract(guide, { ai = true, form = null } = {}) {
       if (live) {

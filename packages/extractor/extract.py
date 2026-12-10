@@ -111,8 +111,8 @@ FIXED_NOTE = f"\n\n{FIXED_MARK}으로 바꾼 곳은 코드가 이미 읽었어�
 
 def masked(guide: str, form: str | None = None) -> str:
     """AI에 보내는 사본: 코드가 읽은 칸을 FIXED_MARK 한 줄로 바꿔요. 인용 확인과 위치 계산은 원래 가이드로 해요.
-    강남맛집의 "리뷰 시 주의사항"과 NOTICE는 업체 양식의 고정 문장이라 통째로 가려요 (2026-11-27). NOTICE의 스폰서 배너
-    문장(4번)은 코드가 따로 읽어 조건으로 만들어요(fixed_sentences). 레뷰 "추가 안내사항"도 같은 방식이에요."""
+    가이드라인 칸 형식의 "리뷰 시 주의사항"과 NOTICE는 업체 양식의 고정 문장이라 통째로 가려요 (2026-11-27). NOTICE의 스폰서 배너
+    문장(4번)은 코드가 따로 읽어 조건으로 만들어요(fixed_sentences). 미션 칩 형식의 "추가 안내사항"도 같은 방식이에요."""
     ranges = []
     for cond, (bs, be) in read_fixed(guide, form):
         if be <= bs:
@@ -196,7 +196,7 @@ def find_quote(guide: str, quote: str) -> tuple[int, int] | None:
                 break
         else:
             return None
-    # 리뷰플레이스 안내 줄("# 키워드 중 1개를 ...")은 줄 맨 앞의 "# "까지 인용에 넣어요
+    # 리뷰어 미션 칸 형식의 안내 줄("# 키워드 중 1개를 ...")은 줄 맨 앞의 "# "까지 인용에 넣어요
     if guide[max(start - 2, 0):start] == "# " and (start == 2 or guide[start - 3] == "\n"):
         start -= 2
     # 줄 맨 앞의 번호("4. ", "2) ")는 인용에서 빼요
@@ -264,12 +264,12 @@ PARAMS = {
         "pick": _choice(rc, "pick", ("any", "each", "both"), "any"),     # both: 두 해석을 같이 (title_rule)
     },
     "keyword_count": lambda rc: {
-        # free: 블로거가 직접 고르는 자율 키워드 (강남맛집). 키워드는 비어 있고 조건표에서 적어요
+        # free: 블로거가 직접 고르는 자율 키워드 (가이드라인 칸 형식). 키워드는 비어 있고 조건표에서 적어요
         "keywords": _list(rc, "keywords") if rc.get("free") is True else _need(_list(rc, "keywords"), "키워드"),
         "min": _min(rc),
-        # sum: "1개 이상 골라 총 5회"처럼 고른 키워드의 합계 (레뷰 고정 문장, 10단계)
+        # sum: "1개 이상 골라 총 5회"처럼 고른 키워드의 합계 (미션 칩 형식의 고정 문장, 10단계)
         "pick": _choice(rc, "pick", ("any", "each", "sum", "both"), "any"),
-        # title_body_tags: 강남맛집 고정 칸에서 코드만 정해요(AI 응답 형식에는 없어요). 제목 + 본문 + 아래 태그 칸
+        # title_body_tags: 가이드라인 칸 형식의 고정 칸에서 코드만 정해요(AI 응답 형식에는 없어요). 제목 + 본문 + 아래 태그 칸
         "scope": _choice(rc, "scope", SCOPES + ("title_body_tags",), "body"),
         **({"free": True} if rc.get("free") is True else {}),
     },
@@ -280,14 +280,14 @@ PARAMS = {
     "photo_count": lambda rc: {
         "min": _min(rc),
         **({"subject": _short(rc, "subject")} if _short(rc, "subject") else {}),
-        # 10단계: 사진 상한("15~20장")과 동영상을 포함해 세는 장수(강남맛집 "동영상을 포함하여 사진은 최소 15장")
+        # 10단계: 사진 상한("15~20장")과 동영상을 포함해 세는 장수(가이드라인 칸 형식 "동영상을 포함하여 사진은 최소 15장")
         **({"max": rc["max"]} if isinstance(rc.get("max"), int) and not isinstance(rc.get("max"), bool)
            and _min(rc) <= rc["max"] <= MAX_MIN else {}),
         **({"include_video": True} if rc.get("include_video") is True else {}),
     },
     "video_count": lambda rc: {"min": _min(rc)},
     "link": lambda rc: {"min": _min(rc), "url": _text(rc, "url") or None},
-    # strict false: 위치가 다르면 빠짐 대신 판단 보류("확인해 주세요"). 강남맛집 고정 칸에서 코드만 정해요
+    # strict false: 위치가 다르면 빠짐 대신 판단 보류("확인해 주세요"). 가이드라인 칸 형식의 고정 칸에서 코드만 정해요
     "map": lambda rc: {"position": _choice(rc, "position", ("bottom",), None),
                        **({"strict": False} if rc.get("strict") is False else {})},
     "hashtag": lambda rc: {
@@ -727,11 +727,11 @@ def drop_noise_judgments(kept: list[dict], dropped: list[dict]) -> None:
 
 
 GN_GUIDELINE = "가이드라인"
-GN_NEXT_HEADS = ("방문 및 예약", "리뷰 시 주의사항", "NOTICE")     # 강남맛집 가이드라인 칸 다음에 오는 칸 제목
+GN_NEXT_HEADS = ("방문 및 예약", "리뷰 시 주의사항", "NOTICE")     # 가이드라인 칸 형식에서 가이드라인 칸 다음에 오는 칸 제목
 
 
 def gangnam_guideline_span(guide: str) -> tuple[int, int] | None:
-    """강남맛집 "가이드라인" 칸의 범위: 제목 줄 다음 줄부터 다음 칸 제목 전까지. 칸이 없으면 None."""
+    """가이드라인 칸 형식의 "가이드라인" 칸 범위: 제목 줄 다음 줄부터 다음 칸 제목 전까지. 칸이 없으면 None."""
     lines = _guide_lines(guide)
     keys = [" ".join(t.split()) for _, _, t in lines]
     if GN_GUIDELINE not in keys:
@@ -742,7 +742,7 @@ def gangnam_guideline_span(guide: str) -> tuple[int, int] | None:
 
 
 def gangnam_guideline_outside(guide: str, kept: list[dict], shape: str | None) -> None:
-    """R8b (2026-11-30 카티): 강남맛집 "가이드라인" 칸 안의 셀 수 없는 조건은 버리지 않고 원고 밖 조건으로 바꿔요.
+    """R8b (2026-11-30 카티): 가이드라인 칸 형식의 "가이드라인" 칸 안의 셀 수 없는 조건은 버리지 않고 원고 밖 조건으로 바꿔요.
     블로거 화면에는 "글 밖에서 확인할 것"으로 그대로 보여요. "직접 봐 주세요" 안내도 바꿔요 (그 칸의 키워드 줄은 코드가
     키워드 칸에서 이미 읽어요). 그래서 add_notices 뒤에 불러요. 코드가 읽은 조건(source: rule)은 그대로 둬요."""
     span = gangnam_guideline_span(guide) if shape == "gangnam" else None
@@ -755,9 +755,9 @@ def gangnam_guideline_outside(guide: str, kept: list[dict], shape: str | None) -
             c["params"] = {"what": c["label"]}
 
 
-# ── 리뷰플레이스 고정 칸을 코드로 읽기 (AI 결과의 안전망) ────────────────
-# 리뷰플레이스 가이드의 이 칸들은 모양이 정해져 있어요. AI가 빠뜨리거나 값을 다르게 내도 코드가 읽은 것을 써요.
-# 리뷰플레이스 모양이 아닌 가이드에서는 아무것도 하지 않아요.
+# ── 리뷰어 미션 칸 형식의 고정 칸을 코드로 읽기 (AI 결과의 안전망) ────────────────
+# 리뷰어 미션 칸 형식 가이드의 이 칸들은 모양이 정해져 있어요. AI가 빠뜨리거나 값을 다르게 내도 코드가 읽은 것을 써요.
+# 이 모양이 아닌 가이드에서는 아무것도 하지 않아요.
 
 RP_TITLE = re.compile(r"#\s*키워드\s*중\s*1개를\s*선택하여\s*제목(?P<tag>\s*및\s*#?\s*태그)?에\s*넣어\s*주세요\.?")
 RP_BODY = re.compile(r"#\s*키워드\s*중\s*1개를\s*선택하여\s*본문에\s*(?P<n>\d+)\s*(번|회)\s*이상\s*넣어\s*주세요\.?")
@@ -779,7 +779,7 @@ RP_MISSIONS = (      # 리뷰어 미션의 한 줄 전체가 이 모양일 때�
     (re.compile(r"동영상\s*첨부"), lambda m: {"type": "video_count", "label": "동영상 첨부", "min": 1}),
 )
 RP_MISSION_LINES = 12            # 리뷰어 미션 칸에서 읽는 줄 수
-# 고정 칸에서 코드가 읽는 기준값. include_video·max도 넣어요 (실제 AI 시험에서 강남맛집 "동영상 포함"이 AI 조건에 안 옮겨져서 찾음)
+# 고정 칸에서 코드가 읽는 기준값. include_video·max도 넣어요 (실제 AI 시험에서 가이드라인 칸 형식의 "동영상 포함"이 AI 조건에 안 옮겨져서 찾음)
 FIXED_VALUES = ("keywords", "tags", "min", "pick", "scope", "include_video", "max", "banner")
 
 
@@ -796,7 +796,7 @@ def _guide_lines(guide: str) -> list[tuple[int, int, str]]:
 
 
 def read_fixed(guide: str, form: str | None = None) -> list[tuple[dict, tuple[int, int]]]:
-    """고정 칸(리뷰플레이스·레뷰·강남맛집)에서 코드가 직접 만든 조건과, 그 조건이 차지하는 칸의 범위.
+    """고정 칸(FORM_READERS의 형식들)에서 코드가 직접 만든 조건과, 그 조건이 차지하는 칸의 범위.
     form을 주면(화면의 "바꾸기") 그 형식으로 읽어요."""
     form = None if form == GENERAL else form if form in FORM_READERS else detect_form(guide)
     lines = _guide_lines(guide)
@@ -847,17 +847,17 @@ def _reviewplace(guide: str, lines: list) -> list:
             found.append(({"type": "disclosure", "label": "대가성 문구를 리뷰 상단에" if RP_TOP.search(text) else "대가성 문구",
                            "position": "top" if RP_TOP.search(text) else ""}, lines[i], (start, end)))
     made, out = set(), []
-    for item in found:                # 리뷰플레이스는 조건 종류마다 하나만 (처음 것). 많아야 9개예요
+    for item in found:                # 이 형식은 조건 종류마다 하나만 (처음 것). 많아야 9개예요
         if item[0]["type"] not in made:
             made.add(item[0]["type"])
             out.append(item)
     return out
 
 
-# ── 레뷰·강남맛집 고정 틀 (10단계, 실제 가이드 17개에서 찾은 모양) ─────────
-# 레뷰: 캠페인 미션 요약 칩(키워드/링크 삽입/1000자 이상/15장 이상/동영상 첨부), 제목 키워드, 본문 키워드, 링크 칸,
+# ── 미션 칩 형식·가이드라인 칸 형식 고정 틀 (10단계, 실제 가이드 17개에서 찾은 모양) ─────────
+# 미션 칩 형식: 캠페인 미션 요약 칩(키워드/링크 삽입/1000자 이상/15장 이상/동영상 첨부), 제목 키워드, 본문 키워드, 링크 칸,
 #       추가 안내사항(10개 모두 글자까지 같은 6줄 → 원고 밖 조건 하나로 접어요).
-# 강남맛집: 키워드 줄(띄어쓰기로 나열) + "제목 1회, 본문 3회", 가이드라인 1~6, 리뷰 시 주의사항, NOTICE(→ 원고 밖 하나).
+# 가이드라인 칸 형식: 키워드 줄(띄어쓰기로 나열) + "제목 1회, 본문 3회", 가이드라인 1~6, 리뷰 시 주의사항, NOTICE(→ 원고 밖 하나).
 # 미션 본문 같은 자유 문장은 AI가 봐요.
 
 REVU_TITLE_HEAD = re.compile(r"제목\s*키워드(\s*키워드\s*복사)?")
@@ -950,7 +950,7 @@ GN_LINES = (      # 가이드라인 줄 안에 이 모양이 있으면 읽어요
     (re.compile(r"동영상을?\s*포함하여\s*사진은?\s*최소\s*(?P<n>\d+)\s*장"),
      lambda m: {"type": "photo_count", "label": f"사진 {_number(m)}장 이상 (동영상 포함)", "min": _number(m), "include_video": True}),
     (re.compile(r"(?P<n>\d+)\s*장\s*이상"), lambda m: {"type": "photo_count", "label": f"사진 {_number(m)}장 이상", "min": _number(m)}),
-    # 강남맛집은 지도 "하단" 위치가 달라도 검수를 통과한 글이 있어서 빠짐 대신 확인해 주세요로 (2026-11-28 카티 확정)
+    # 가이드라인 칸 형식은 지도 "하단" 위치가 달라도 검수를 통과한 글이 있어서 빠짐 대신 확인해 주세요로 (2026-11-28 카티 확정)
     (re.compile(r"하단에\s*지도"), lambda m: {"type": "map", "label": "글 하단에 지도", "position": "bottom", "strict": False}),
     (re.compile(r"(?P<n>\d[\d,]*)\s*자\s*이상"),
      lambda m: {"type": "length", "label": f"{_number(m):,}자 이상", "min": _number(m), "count_spaces": "unspecified"}),
@@ -963,7 +963,7 @@ FORM_MARKS = {
     "reviewplace": ("제목키워드", "본문키워드", "캠페인 안내", "리뷰어 미션", "리뷰플레이스"),
     "revu": ("캠페인 미션", "추가 안내사항", "키워드 복사", "레뷰"),
     "gangnam": ("가이드라인", "리뷰 시 주의사항", "NOTICE", "강남맛집"),
-    # 리뷰노트 (2026-11-27 처음 봄): 이름, 공정위 배너 주소, "강조사항" 칸. 2026-12-10: "키워드 정보"·"체험단 미션" 칸으로도 알아봐요
+    # 강조사항 칸 형식 (2026-11-27 처음 봄): 이름, 공정위 배너 주소, "강조사항" 칸. 2026-12-10: "키워드 정보"·"체험단 미션" 칸으로도 알아봐요
     "reviewnote": ("리뷰노트", "reviewnote.cloud", "강조사항", "키워드 정보", "체험단 미션"),
 }
 GENERAL = "general"                # 화면의 "바꾸기"에서 "일반 가이드"를 고르면 고정 칸을 읽지 않아요
@@ -975,7 +975,7 @@ def form_scores(guide: str) -> dict[str, int]:
 
 
 def detect_form(guide: str) -> str | None:
-    """고정 틀 종류: reviewplace, revu, gangnam, reviewnote, 모르면 None(일반 가이드). (조건 목록의 platform 값은 reviewplace만 써요)"""
+    """고정 틀 종류: FORM_MARKS의 키 하나, 모르면 None(일반 가이드). (조건 목록의 platform 값은 리뷰어 미션 칸 형식만 써요)"""
     scores = form_scores(guide)
     best = max(scores.values())
     top = [form for form, n in scores.items() if n == best]
@@ -1050,7 +1050,7 @@ def _gangnam(guide: str, lines: list) -> list:
             if not words:
                 continue
             rule_line, block = lines[i + 2], (start, lines[i + 2][1])
-            # 강남맛집 키워드 규칙 (2026-11-27 블로거 확인): 지정 키워드 중 1~2개 + 자율 키워드 1개를 골라, 고른 키워드마다 3회 이상.
+            # 가이드라인 칸 형식의 키워드 규칙 (2026-11-27 블로거 확인): 지정 키워드 중 1~2개 + 자율 키워드 1개를 골라, 고른 키워드마다 3회 이상.
             # 제목은 지정 키워드 1개 이상, 횟수는 지정 키워드 중 3회 이상인 것이 1개 이상이면 지킴. 자율 키워드는 블로거가 적어요.
             # 세는 범위 (2026-11-28 카티 확정, 실제 글 검수 통과): 제목 + 본문(해시태그 포함) + 아래 태그 칸, 정확히 같은 낱말만
             found.append(({"type": "title_keyword", "label": "제목에 지정 키워드 1개 이상", "keywords": words, "pick": "any"},
@@ -1080,7 +1080,7 @@ def _gangnam(guide: str, lines: list) -> list:
     return found
 
 
-# ── 리뷰노트 고정 틀 (2026-12-10 품질 점검 #9·#10. 칸 모양은 코디네이터가 가려서 알려 준 것) ──
+# ── 강조사항 칸 형식 고정 틀 (2026-12-10 품질 점검 #9·#10. 칸 모양은 코디네이터가 가려서 알려 준 것) ──
 # 칸 이름이 한 줄에 혼자 오고 아래에 값이 와요. "키워드 정보"는 한 줄에 키워드 하나(띄어쓰기 없음, 횟수 말은 없음),
 # "체험단 미션 (블로그)"는 "- 15장 이상", "- 1,000자", "- 지도 첨부", "- 동영상 or GIF", "- 공정위 표기" 같은 짧은 줄이에요.
 # 그 밖의 자유 글(★…★ 줄, 번호 소제목)은 AI가 봐요
@@ -1131,9 +1131,9 @@ def _reviewnote(guide: str, lines: list) -> list:
 FORM_READERS.update({"reviewplace": _reviewplace, "revu": _revu, "gangnam": _gangnam, "reviewnote": _reviewnote})
 
 # ── 업체 양식에 늘 들어가는 고정 문장 (2026-11-27): 코드가 읽어 조건으로 만들고, AI에는 가려서 보내요 ──
-# 강남맛집 NOTICE의 "스폰서 배너를 본문 최상단에" 문장. 배너는 이미지라 글자로 셀 수 없어서 판단 보류(직접 확인) 조건이에요.
+# 가이드라인 칸 형식 NOTICE의 "스폰서 배너를 본문 최상단에" 문장. 배너는 이미지라 글자로 셀 수 없어서 판단 보류(직접 확인) 조건이에요.
 # 바로 아래의 괄호 줄(블로그 밖 SNS에 쓸 때의 안내)과 "ex." 예시 줄도 같은 칸으로 가려요 (블로그 원고 조건이 아니에요).
-# 리뷰플레이스의 "공정위 대가성 문구 … 상단" 줄은 이미 _reviewplace가 읽어요. 실제 가이드 문장은 넣지 않고 낱말로만 찾아요.
+# 리뷰어 미션 칸 형식의 "공정위 대가성 문구 … 상단" 줄은 이미 _reviewplace가 읽어요. 실제 가이드 문장은 넣지 않고 낱말로만 찾아요.
 BANNER_TOP = re.compile(r"스폰서\s*배너.{0,30}(최상단|맨\s*위|상단)")
 BANNER_LABEL = "체험단 배너를 본문 최상단에"
 

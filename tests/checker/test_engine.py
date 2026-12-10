@@ -1313,7 +1313,7 @@ class RealCaseRules(unittest.TestCase):
 
 
 class NewCountingRules(unittest.TestCase):
-    """2026-11-27 기준 바꾸기: 강남맛집 키워드, 자율 키워드, 제목 두 해석, 사진 설명, 공백 기준 (경계 사례)."""
+    """2026-11-27 기준 바꾸기: 가이드라인 칸 형식 키워드, 자율 키워드, 제목 두 해석, 사진 설명, 공백 기준 (경계 사례)."""
 
     GANGNAM = {"keywords": ["솔바람찻집", "성수카페"], "min": 3, "pick": "any", "scope": "body"}
 
@@ -1578,7 +1578,7 @@ class Tips(unittest.TestCase):
 
 
 class GangnamTagScope(unittest.TestCase):
-    """2026-11-28 강남맛집 키워드: 제목 + 본문(해시태그 포함) + 아래 태그 칸, 정확히 같은 낱말만 (뒤 조사 하나는 허용).
+    """2026-11-28 태그 칸까지 세는 키워드: 제목 + 본문(해시태그 포함) + 아래 태그 칸, 정확히 같은 낱말만 (뒤 조사 하나는 허용).
     다른 업체(scope body 등)는 그대로예요. 지도 strict false는 위치가 다르면 판단 보류. 모두 지어낸 글이에요."""
     K = "솔바람찻집"
     TEXT = "솔바람찻집에서 차를 마셨어요. 솔바람찻집집은 다른 가게예요. 큰솔바람찻집도 아니에요.\n\n#솔바람찻집"
@@ -1591,7 +1591,7 @@ class GangnamTagScope(unittest.TestCase):
     def test_title_body_and_tag_area_exact_words(self):
         r = self.gn(req(self.TEXT, title="솔바람찻집 후기", tag_area=self.TAGS))
         # 제목 1, 본문 2("솔바람찻집에서", "#솔바람찻집"), 태그 칸 1("#솔바람찻집추천"은 다른 낱말)
-        # 본문 #태그와 태그 칸에 같은 태그가 있어도 따로 세요 (강남맛집 기준. 검수를 통과한 실제 글의 정답과 같아요, 2026-12-01 다시 확인)
+        # 본문 #태그와 태그 칸에 같은 태그가 있어도 따로 세요 (이 형식의 기준. 검수를 통과한 실제 글의 정답과 같아요, 2026-12-01 다시 확인)
         self.assertEqual((r["status"], r["actual"]), ("kept", 4))
         self.assertIn("제목 1 + 본문 2 + 태그 칸 1", r["note"])
         self.assertNotIn("다시 세지", r["note"])
@@ -1791,7 +1791,7 @@ class HunCheck(unittest.TestCase):
         self.assertTrue(twice)
 
     def test_strict_keywords_use_one_rule_everywhere(self):
-        """강남맛집 방식 키워드: 횟수, 반복, 제목 키워드를 모두 같은 낱말만으로 봐요. 붙여 쓴 말 때문에 달라진 카드에는 이유 한 줄."""
+        """태그 칸까지 세는 방식의 키워드: 횟수, 반복, 제목 키워드를 모두 같은 낱말만으로 봐요. 붙여 쓴 말 때문에 달라진 카드에는 이유 한 줄."""
         conds = [cond("title_keyword", {"keywords": ["성수동"], "pick": "any"}, cid="c1"),
                  cond("keyword_count", {"keywords": ["성수동"], "min": 3, "pick": "any", "scope": "title_body_tags"}, cid="c2")]
         body = ("성수동맛집을 찾다가 다녀왔어요.\n\n성수동카페 가운데 조용한 편이에요. 성수동브런치로 유명해요.\n\n성수동데이트 코스로 좋아요. "

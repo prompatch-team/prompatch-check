@@ -121,7 +121,7 @@ class DisclosureSlot(unittest.TestCase):
         self.assertEqual(self.status("라떼가 맛있었어요."), "missing")
 
 
-# 리뷰노트 꼴 (2026-12-10 코디네이터가 가려서 알려 준 칸 모양). 값은 모두 지어낸 것이에요
+# 강조사항 칸 형식 꼴 (2026-12-10 코디네이터가 가려서 알려 준 칸 모양). 값은 모두 지어낸 것이에요
 NOTE_GUIDE = """[달빛동] 이슬결 카페
 블로그 | 방문형 | 맛집
 이슬결 카페 체험단

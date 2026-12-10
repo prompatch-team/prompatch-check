@@ -22,7 +22,7 @@ const KIND = { photo: '사진', video: '동영상', map: '지도·장소', oglin
   banner: '캠페인 배너', profile: '프로필 사진', other: '본문 사진 블록 밖의 그림' };
 // 사진 수에서 빼는 그림 (10단계, 실제 붙여넣기에서 찾은 것). 주소는 읽기만 하고 불러오지 않아요.
 // 체험단 플랫폼이 본문 맨 위에 넣게 하는 배너 (주소, 경로 앞부분). 걸러서 사진 수에서 빼고 "배너"로 따로 세요.
-// 레뷰 revu.net. 강남맛집은 사이트 주소의 /_sp/ 그림, 리뷰노트는 reviewnote.cloud의 /gongjeong/ 그림 (2026-11-27 확인)
+// 아래 차례로 주소 전체, 주소의 /_sp/ 그림, 주소의 /gongjeong/ 그림이에요 (2026-11-27 확인)
 const BANNERS = [
   { host: 'revu.net' },
   { host: 'xn--939au0g4vj8sq.net', path: '/_sp/' },
@@ -284,7 +284,7 @@ function analyze(html) {
     videoCount: units.filter(u => u.kind === 'video').length,
     hasMap: units.some(u => u.kind === 'map'),
     hashtags: hashtagsIn(bodyOnly + '\n' + outside.join('\n')),
-    // 아래 태그 칸: 글 블록 밖의 해시태그 (강남맛집 키워드 횟수에 써요, 2026-11-28)
+    // 아래 태그 칸: 글 블록 밖의 해시태그 (태그 칸까지 세는 키워드 횟수에 써요, 2026-11-28)
     // ponytail: 글 블록 밖 해시태그를 모두 태그 칸으로 봐요. 태그 칸이 아닌 블록 밖 해시태그가 보이면 태그 칸 class로 좁히기
     tagArea: hashtagsIn(outside.join('\n')), tagsCut,
     // 링크 카드 수와 카드의 도메인 (화면에 "링크 카드 N개 (도메인)"으로 보여요)

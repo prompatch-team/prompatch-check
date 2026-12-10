@@ -773,7 +773,7 @@ function finalRequest() {
   }
   const tags = e.tags.split(/[,\s]+/).filter(Boolean).map(t => t.startsWith('#') ? t : '#' + t);
   req.hashtags = [...new Set([...req.hashtags, ...tags])];
-  if (tags.length) req.tag_area = [...new Set([...(req.tag_area || []), ...tags])];    // 적은 태그는 태그 칸 태그예요 (강남맛집 키워드 횟수)
+  if (tags.length) req.tag_area = [...new Set([...(req.tag_area || []), ...tags])];    // 적은 태그는 태그 칸 태그예요 (태그 칸까지 세는 키워드 횟수)
   // 내가 더 넣고 싶은 키워드: 키워드 보기에서 세기만 해요. 저장하지 않아요 (2026-12-02 밤)
   const mine = [...new Set(e.mine.split(',').map(k => k.trim().slice(0, 40)).filter(Boolean))].slice(0, MY_KEYWORDS_MAX);
   if (mine.length) req.my_keywords = mine;
@@ -1330,7 +1330,7 @@ function needs() {
       h('input', { type: 'number', id: `need-min-${c.id}`, min: 0, inputmode: 'numeric', value: c.params.min }), h('span', { text: UNIT[c.type] || '' })),
     '가이드에서 이 숫자를 못 찾았어요. 가이드와 맞는지 봐 주세요.']);
   }
-  // 강남맛집 키워드(제목 + 본문 + 태그 칸)가 모자란데 붙여 넣은 글에 태그 칸이 없을 때 (글쓰기 화면 복사에는 따라오지 않아요)
+  // 태그 칸까지 세는 키워드(제목 + 본문 + 태그 칸)가 모자란데 붙여 넣은 글에 태그 칸이 없을 때 (글쓰기 화면 복사에는 따라오지 않아요)
   const tagScope = doc.conditions.some(c => c.countable && c.type === 'keyword_count' && (c.params || {}).scope === 'title_body_tags'
     && byId[c.id] && byId[c.id].status !== 'kept');
   const askTagArea = tagScope && !(S.request.tag_area || []).length;

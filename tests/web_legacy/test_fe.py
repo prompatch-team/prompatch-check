@@ -492,7 +492,7 @@ def text(words: str) -> str:
 
 
 class BannerFilter(unittest.TestCase):
-    """2026-11-27: 체험단 배너 거르기 (강남맛집 /_sp/, 리뷰노트 /gongjeong/). 배너는 사진 수에서 빼고 따로 세요.
+    """2026-11-27: 체험단 배너 거르기 (/_sp/ 그림, /gongjeong/ 그림). 배너는 사진 수에서 빼고 따로 세요.
     맨 위(첫 사진 블록이나 첫 3블록 안) 배너는 대가성 표시로 봐요. 주소 뒤쪽은 지어낸 예시예요."""
     GANGNAM = "https://xn--939au0g4vj8sq.net/_sp/wgs.php?ctf=example"
     REVIEWNOTE = "https://reviewnote.cloud/gongjeong/v1/image.example.png"
