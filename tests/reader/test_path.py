@@ -58,6 +58,14 @@ class Path(unittest.TestCase):
         lines = measure.measure(SAMPLES / "answers")
         self.assertEqual([ln.split(":")[0] for ln in lines], ["path 이어짐(고치기 전)", "path 이어짐(고친 뒤)"])
 
+    def test_name_slots_are_not_search_words(self):
+        """2026-12-10 감사: 가이드의 "매장명", "제품명"(이름 자리)이 검색어로 들어갔어요. 확인한 이름이 있으면 그 이름이에요."""
+        doc = {"version": "0.4", "conditions": [{**conds("매장명")["conditions"][0], "params": {"keywords": ["매장명", "제품명"], "pick": "each"}},
+                                                {**conds("바닷가숙소")["conditions"][0], "id": "c2"}]}
+        words = lambda **req: [w["word"] for w in run(Fake(answer()), conditions=doc, **req)["search"]["words"]]
+        self.assertEqual(words(), ["바닷가숙소"])
+        self.assertEqual(words(product_name="솔밭호텔"), ["솔밭호텔", "바닷가숙소"])
+
 
 if __name__ == "__main__":
     unittest.main()

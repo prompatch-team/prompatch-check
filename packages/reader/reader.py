@@ -200,9 +200,10 @@ class Ctx:
     """한 요청의 재료: 가이드 글, 제품 이름, 키워드, 잠긴 자리. 저장하지 않아요."""
 
     def __init__(self, conditions: dict, req: dict):
-        self.conditions = conditions
         self.guide = req.get("guide_text") or ""
         self.product = cut(req.get("product_name"), 60)
+        # 가이드 키워드의 이름 자리("매장명")는 확인한 이름으로 바꿔요. 초안과 같아요 (draft.named. 2026-12-10 감사: 검색어에 "매장명"이 들어갔어요)
+        self.conditions = conditions = draft.named(conditions, self.product)
         self.words = search_words(conditions, req.get("keywords"))
         self.locked = locks(conditions, self.guide)
         # 미리보기 첫 두 줄 (2026-12-05 카티 결정): 협찬 줄은 늘 맨 위예요. 초안과 같은 줄을 코드가 넣고 AI는 나머지 줄만 써요
@@ -311,7 +312,8 @@ def user_message(ctx: Ctx, fix: list[str] | None = None, redo: dict | None = Non
 
 
 def ask(ctx: Ctx, model: str, fix: list[str] | None = None, redo: dict | None = None) -> tuple[dict, dict | None]:
-    return call_llm({"model": model, "max_tokens": 1500, "system": client.cached_system(SYSTEM + REDO_RULE if redo else SYSTEM),
+    # 1500에서 답이 잘렸어요 (2026-12-10 감사: 실제 가이드 하나는 1,535 토큰). 추천 제목 넷과 모든 단계가 들어갈 만큼이에요
+    return call_llm({"model": model, "max_tokens": 2500, "system": client.cached_system(SYSTEM + REDO_RULE if redo else SYSTEM),
                      "messages": [{"role": "user", "content": user_message(ctx, fix, redo)}], "thinking": draft.thinking_off(model),
                      "output_config": {"effort": draft.EFFORT, "format": {"type": "json_schema", "schema": AI_SCHEMA}}})
 

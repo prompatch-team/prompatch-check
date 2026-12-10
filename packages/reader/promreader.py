@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 
 from packages.checker import engine as rules
+from packages.draft import draft
 
 from . import promreader_names as names
 
@@ -165,8 +166,9 @@ def spread(total: int, n: int) -> list[int]:
     return [total // n + (1 if i < total % n else 0) for i in range(n)] if n else []
 
 
-def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str, cover: str) -> dict:
-    """블록 차례·글자 수·사진 수·찍을 사진. 가이드가 정한 자리는 가이드대로(locked), 숫자는 가이드가 먼저예요."""
+def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str, cover: str, cons: bool = True) -> dict:
+    """블록 차례·글자 수·사진 수·찍을 사진. 가이드가 정한 자리는 가이드대로(locked), 숫자는 가이드가 먼저예요.
+    cons가 아니면(가이드가 부정적인 내용을 빼 달라고 했으면) 아쉬운 점 블록을 두지 않고 그 몫은 세부 블록에 나눠요 (2026-12-10 감사)."""
     guide_chars = mins(conditions, "length")
     counts = has(conditions, "photo_count")
     plain = [p["min"] for p in counts if isinstance(p.get("min"), int) and p["min"] > 0 and not p.get("subject")]
@@ -192,7 +194,8 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     if skim:
         blocks.append(("한눈에 정리" + table, "middle", False))
     blocks += [(name, "detail", False) for name, _ in picked]
-    blocks.append(("아쉬운 점", "cons", False))
+    if cons:
+        blocks.append(("아쉬운 점", "cons", False))
     if not skim:
         blocks.append(("정리" + table, "middle", False))
     if visit and not now:
@@ -208,9 +211,10 @@ def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str
     for i, (_, g, _) in enumerate(blocks):
         if g:
             groups.setdefault(g, []).append(i)
+    share = SHARE if cons else {**SHARE, "detail": SHARE["detail"] + SHARE["cons"]}
     chars = [0] * len(blocks)
     for g, idx in groups.items():
-        for i, n in zip(idx, spread(total * SHARE[g] // 100, len(idx))):
+        for i, n in zip(idx, spread(total * share[g] // 100, len(idx))):
             chars[i] = round(n / 5) * 5
     chars[groups["detail"][0]] += max(0, total - sum(chars))        # 반올림으로 모자란 글자는 첫 세부 블록에
     pics = [0] * len(blocks)
@@ -262,4 +266,4 @@ def decide(conditions: dict, guide: str, product: str, words: list[str], locked:
     key = tuple(sides[a] for a in ("read", "time", "value", "shape"))
     code = "".join(names.AXES[a][sides[a]][0] for a in names.ORDER)
     return {"code": code, "name": names.TYPES[key][0], "axes": picked, "industry": ind,
-            **assemble(ind, sides, conditions, locked, reason, cover)}
+            **assemble(ind, sides, conditions, locked, reason, cover, not draft.bans_cons(conditions, guide))}
