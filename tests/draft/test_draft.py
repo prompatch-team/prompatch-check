@@ -1438,7 +1438,8 @@ class NameSlotsAndLockedTitle(unittest.TestCase):
         doc = {"version": "0.4", "conditions": [cond("d", "disclosure", phrase="[업체명]으로부터 식사를 제공받아 썼어요", position="top")]}
         with mock.patch.object(draft, "call_llm", lambda r: (json.loads(json.dumps(self.ANSWER)), None)):
             made = draft.make(doc, None, None, None, None, None, "붉은솥 훠궈")
-        self.assertEqual(engine.check(doc, draft.to_request(made, conditions=doc))["results"][0]["status"], "kept")
+        # 이름 자리를 그대로 둔 협찬 문구는 이제 지킴이 아니라 직접 확인이에요 (2026-12-10 품질 점검 #3, 점검 쪽). 초안이 이름을 채우는 일은 A 갈래 몫이에요
+        self.assertEqual(engine.check(doc, draft.to_request(made, conditions=doc))["results"][0]["status"], "hold")
 
 
 class Followups1210(unittest.TestCase):

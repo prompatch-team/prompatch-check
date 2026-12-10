@@ -2243,7 +2243,7 @@ class NotesSayWhatToCheck(unittest.TestCase):
         r = notice("자동으로 확인하기 어려운 부분", "매장 안 좌석 사진을 꼭 넣어 주세요")
         self.assertEqual((r["label"], r["note"]), ("자동으로 확인하기 어려운 부분", '가이드의 "매장 안 좌석 사진을 꼭 넣…" 줄을 내 글과 직접 맞춰 봐 주세요'))
         r = notice("자동으로 확인하기 어려운 부분")
-        self.assertEqual(r["note"], "가이드를 다시 보고 빠진 조건이 없는지 직접 봐 주세요")
+        self.assertEqual(r["note"], "코드가 확인하지 못한 가이드 항목이 있어요. 가이드를 다시 봐 주세요")      # 무엇이 안 됐는지 한 줄로 (2026-12-10)
         self.assertNotIn("자동으로 확인하기 어려", r["note"])
 
 
@@ -2293,7 +2293,8 @@ class NameSlotsAndLockedTitle(unittest.TestCase):
             self.assertEqual(out["results"][0]["status"], "kept", name)
             self.assertEqual(rule(out, "p1")["status"], "kept", name)
         left = run(cond("disclosure", p), req(p["phrase"] + "\n\n훠궈를 먹었어요.", title="훠궈 후기"))["results"][0]
-        self.assertEqual(left["status"], "kept")                  # 가이드 문구 그대로인 초안도 전처럼 지킴이에요 (tests/draft의 이름 자리 시험)
+        # 이름 자리를 그대로 둔 글은 지킴이 아니에요 (2026-12-10 품질 점검 #3. 전에는 지킴이었어요). 직접 확인으로 이름을 넣으라고 해요
+        self.assertEqual((left["status"], left["note"]), ("hold", "협찬 문구의 [매장명]에 실제 이름을 넣어 주세요"))
         other = run(cond("disclosure", p), req("붉은솥에서 협찬을 받았어요.\n\n훠궈를 먹었어요.", title="훠궈 후기"))["results"][0]
         self.assertEqual(other["status"], "missing")              # 문구가 다르면 그대로 고칠 것이에요
 

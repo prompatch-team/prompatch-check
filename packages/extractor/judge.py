@@ -58,6 +58,10 @@ OUTPUT_SCHEMA = {
 }
 
 
+EXAMPLE_TAG = "[예시]"          # AI 초안의 예시 문장 표시 (packages/draft/draft.py의 EXAMPLE_MARK)
+EXAMPLE_REASON = "근거가 [예시] 문장이에요. 내 경험으로 바꾼 뒤 다시 봐 주세요"
+
+
 def qualitative(conditions: dict) -> list[dict]:
     """AI에게 물을 조건: 셀 수 없는 조건 중 원고로 판단할 수 있는 것. 확인 못 한 조건(unverified)과
     벌칙 문장을 잡은 조건(extract.is_penalty, 늘 "직접 볼 것")은 빼요."""
@@ -175,6 +179,10 @@ def _judge(conditions: dict, draft_text: str, *, llm=None, mode: str | None = No
                 info["unsupported"] += 1
             else:
                 spans = [{"start": at[0], "end": at[1]}]
+                line = draft_text[draft_text.rfind("\n", 0, at[0]) + 1:].split("\n", 1)[0]
+                if EXAMPLE_TAG in line:
+                    # 초안의 [예시] 문장은 블로거의 글이 아니라 우리가 넣은 틀이에요. 근거로 쓰지 않아요 (2026-12-10 품질 점검 #32)
+                    status, reason = "hold", EXAMPLE_REASON
         out[c["id"]] = {"condition_id": c["id"], "label": c["label"], "status": status, "expected": None,
                         "actual": None, "unit": None, "note": f"{AI_NOTE}: {reason}" if reason else AI_NOTE,
                         "draft_spans": spans}

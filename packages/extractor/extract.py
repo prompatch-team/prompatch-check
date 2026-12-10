@@ -364,7 +364,7 @@ def apply_photo_subject(kept: list[dict]) -> None:
 # ponytail: 낱말과 숫자 거리로만 봐요. 다른 말투가 나오면 여기에 더해요
 GIF_COUNT = re.compile(r"(움짤|gif|움직이는\s*(사진|이미지))[^\d\n]{0,6}\d+\s*(개|장)|\d+\s*(개|장)\s*(의\s*)?(움짤|gif)", re.I)
 # "동영상 또는 움짤 1개 이상": 둘 중 하나면 돼요. 동영상 수 + 움짤 수로 봐요 (#124). "동영상, 움짤 각 1개"처럼 쉼표로 이은 말은 둘 다라서 넣지 않아요
-GIF_OR_VIDEO = re.compile(r"(?:동)?영상\s*(?:또는|혹은|이나|/)\s*(?:움짤|gif|움직이는\s*(?:사진|이미지))"
+GIF_OR_VIDEO = re.compile(r"(?:동)?영상\s*(?:또는|혹은|이나|/|or)\s*(?:움짤|gif|움직이는\s*(?:사진|이미지))"
                           r"|(?:움짤|gif)(?:\s*\([^)\n]{0,10}\))?\s*(?:또는|혹은|이나|/)\s*(?:동)?영상", re.I)
 # 해시태그 개수: "해시태그 5개 이상", "태그는 최소 5개", "5개 이상의 해시태그" (#83). 이하·최대·범위는 읽지 않아요
 # ponytail: 이 세 모양만 봐요. "다섯 개"나 "5~10개"는 지금처럼 판단 보류예요
@@ -960,8 +960,8 @@ FORM_MARKS = {
     "reviewplace": ("제목키워드", "본문키워드", "캠페인 안내", "리뷰어 미션", "리뷰플레이스"),
     "revu": ("캠페인 미션", "추가 안내사항", "키워드 복사", "레뷰"),
     "gangnam": ("가이드라인", "리뷰 시 주의사항", "NOTICE", "강남맛집"),
-    # 리뷰노트 (2026-11-27 처음 봄): 이름, 공정위 배너 주소, "강조사항" 칸. 고정 칸 모양은 아직 몰라요
-    "reviewnote": ("리뷰노트", "reviewnote.cloud", "강조사항"),
+    # 리뷰노트 (2026-11-27 처음 봄): 이름, 공정위 배너 주소, "강조사항" 칸. 2026-12-10: "키워드 정보"·"체험단 미션" 칸으로도 알아봐요
+    "reviewnote": ("리뷰노트", "reviewnote.cloud", "강조사항", "키워드 정보", "체험단 미션"),
 }
 GENERAL = "general"                # 화면의 "바꾸기"에서 "일반 가이드"를 고르면 고정 칸을 읽지 않아요
 
@@ -1077,8 +1077,55 @@ def _gangnam(guide: str, lines: list) -> list:
     return found
 
 
-FORM_READERS.update({"reviewplace": _reviewplace, "revu": _revu, "gangnam": _gangnam,
-                     "reviewnote": lambda guide, lines: []})      # 리뷰노트: 고정 칸을 아직 몰라서 AI와 문장 규칙으로만 읽어요
+# ── 리뷰노트 고정 틀 (2026-12-10 품질 점검 #9·#10. 칸 모양은 코디네이터가 가려서 알려 준 것) ──
+# 칸 이름이 한 줄에 혼자 오고 아래에 값이 와요. "키워드 정보"는 한 줄에 키워드 하나(띄어쓰기 없음, 횟수 말은 없음),
+# "체험단 미션 (블로그)"는 "- 15장 이상", "- 1,000자", "- 지도 첨부", "- 동영상 or GIF", "- 공정위 표기" 같은 짧은 줄이에요.
+# 그 밖의 자유 글(★…★ 줄, 번호 소제목)은 AI가 봐요
+RN_HEADS = ("체험단 일정", "제공서비스/물품", "방문 주소", "방문 및 예약 안내", "기자단 안내", "키워드 정보", "체험단 미션 (블로그)",
+            "공정위 문구(배너)")
+RN_KEYWORD = re.compile(r"[^\s,]{2,30}")
+RN_KEYWORD_LINES = 10
+RN_MISSIONS = (      # 미션 줄 하나 전체가 이 모양일 때만 읽어요 ("- 키워드"는 위 키워드 칸을 쓰라는 말이라 따로 만들지 않아요)
+    (re.compile(r"(?P<n>\d[\d,]*)\s*자(?:\s*이상)?"),
+     lambda m: {"type": "length", "label": f"{_number(m):,}자 이상", "min": _number(m), "count_spaces": "unspecified"}),
+    (re.compile(r"(?:사진\s*)?(?P<n>\d+)\s*장\s*이상"), lambda m: {"type": "photo_count", "label": f"사진 {_number(m)}장 이상", "min": _number(m)}),
+    (re.compile(r"지도\s*(?:첨부|삽입)?"), lambda m: {"type": "map", "label": "지도 첨부"}),
+    (re.compile(r"동영상\s*(?:or|또는|/)\s*gif", re.I), lambda m: {"type": "video_count", "label": "동영상이나 움짤 1개 이상", "min": 1}),
+    (re.compile(r"동영상\s*(?:첨부)?"), lambda m: {"type": "video_count", "label": "동영상 첨부", "min": 1}),
+    (re.compile(r"공정위\s*(?:표기|문구)"), lambda m: {"type": "disclosure", "label": "공정위 표기", "position": ""}),
+)
+
+
+def _key(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _reviewnote(guide: str, lines: list) -> list:
+    found = []
+    for i, (start, end, text) in enumerate(lines):
+        key = _key(text)
+        if key == "키워드 정보":
+            rows = []
+            for line in lines[i + 1:i + 1 + RN_KEYWORD_LINES]:
+                if _key(line[2]) in RN_HEADS or not RN_KEYWORD.fullmatch(line[2]):
+                    break
+                rows.append(line)
+            if rows:
+                words = list(dict.fromkeys(r[2] for r in rows))
+                found.append(({"type": "keyword_count", "label": "본문에 키워드 1개 이상 (횟수는 가이드에 없어요)", "keywords": words,
+                               "min": 1, "pick": "any", "scope": "body"}, rows[0], (start, rows[-1][1])))
+        elif key.replace(" ", "") == "체험단미션(블로그)":
+            for line in lines[i + 1:i + 1 + RP_MISSION_LINES]:
+                if not line[2].startswith("-"):
+                    break
+                item = line[2].lstrip("-").strip()
+                hit = next(((make, m) for pattern, make in RN_MISSIONS if (m := pattern.fullmatch(item))), None)
+                if hit:
+                    found.append((hit[0](hit[1]), line, line[:2]))
+    return found
+
+
+FORM_READERS.update({"reviewplace": _reviewplace, "revu": _revu, "gangnam": _gangnam, "reviewnote": _reviewnote})
 
 # ── 업체 양식에 늘 들어가는 고정 문장 (2026-11-27): 코드가 읽어 조건으로 만들고, AI에는 가려서 보내요 ──
 # 강남맛집 NOTICE의 "스폰서 배너를 본문 최상단에" 문장. 배너는 이미지라 글자로 셀 수 없어서 판단 보류(직접 확인) 조건이에요.
@@ -1119,6 +1166,23 @@ def add_payback(guide: str, kept: list[dict]) -> None:
     start, end, text = max(lines, key=lambda ln: len(ln[2]))      # 까닭으로 보여 줄 줄: 칸 이름보다 풀어 쓴 문장
     kept.append({"id": "", "type": "outside_draft", "label": PAYBACK_LABEL, "countable": False, "params": {"what": PAYBACK_LABEL},
                  "guide_quote": {"text": guide[start:end], "start": start, "end": end}, "source": "rule"})
+
+
+# ── 부정적인 내용을 쓰지 말라는 줄 (2026-12-10 품질 점검 #7) ──
+# AI가 이 줄을 조건으로 내지 않으면 초안이 아쉬운 점을 그대로 넣고(bans_cons가 꺼져요) 점검도 말이 없어요.
+# 그래서 코드가 그 줄을 셀 수 없는 항목 하나로 남겨요. 이미 그 말을 인용한 항목이 있으면 더하지 않아요
+NO_CONS_LABEL = "부정적인 내용 쓰지 않기"
+
+
+def add_no_cons(guide: str, kept: list[dict]) -> None:
+    if any(isinstance(s, str) and phrases.NO_CONS.search(s) for c in kept for s in (c["label"], c["guide_quote"]["text"])):
+        return
+    line = next((ln for ln in _guide_lines(guide) if phrases.NO_CONS.search(ln[2]) and len(ln[2]) <= MAX_QUOTE), None)
+    if line:
+        start, end, _ = line
+        kept.append({"id": "", "type": "judgment", "label": NO_CONS_LABEL, "countable": False,
+                     "params": {"question": "단점이나 아쉬운 점을 쓰지 않았는가"},
+                     "guide_quote": {"text": guide[start:end], "start": start, "end": end}, "source": "rule"})
 
 
 # ── 가이드 안에서 말이 다른 곳 (10단계): 하나를 고르지 않고 "확인해 주세요"로 보여 줘요 ──
@@ -1475,6 +1539,28 @@ NOTICE_LABEL = "자동으로 확인하기 어려운 부분"
 KIND_NAMES = {"title_keyword": "제목 키워드", "keyword_count": "본문 키워드", "length": "글자 수", "photo_count": "사진 수",
               "video_count": "동영상", "link": "링크", "hashtag": "해시태그", "exact_phrase": "이름 표기", "banned_terms": "쓰면 안 되는 말",
               "required_phrase": "꼭 넣을 문구", "disclosure": "협찬 문구"}
+# 가이드 줄이 없을 때도 무슨 조건이었는지 이름에 붙여요 (2026-12-10 C2). 셀 수 없는 조건은 정해진 이름으로만
+NO_LINE_KINDS = {**KIND_NAMES, "judgment": "글 내용", "outside_draft": "글 밖 조건"}
+# 쓰면 안 되는 말 (2026-12-10 C1): 가이드 줄에서 막은 낱말을 코드가 찾아 이름에 붙여요 (AI가 쓴 글자는 싣지 않아요).
+# 낱말이 없는 줄은 "쓰면 안 되는 내용", 사진 얘기 줄은 "사진 주의"예요
+# ponytail: 따옴표 안 낱말과 "가, 나, 다 등" 꼴만 찾아요 (우리 기준). 다른 꼴은 낱말 없이 "쓰면 안 되는 내용"으로 남아요
+QUOTED_WORD = re.compile(r"['\"‘’“”「」『』]([^'\"‘’“”「」『』\n]{1,15})['\"‘’“”「」『』]")
+LISTED_WORDS = re.compile(r"((?:[가-힣A-Za-z0-9]{1,10}\s*,\s*)+[가-힣A-Za-z0-9]{1,10})\s*(?:등|같은)")
+BANNED_WORDS_MAX = 5
+
+
+def banned_kind(line: str) -> str:
+    if PHOTO_WORD.search(line):
+        return "사진 주의"
+    words = [w.strip() for w in QUOTED_WORD.findall(line) if w.strip()]
+    if not words and (m := LISTED_WORDS.search(line)):
+        words = [w.strip() for w in m.group(1).split(",") if w.strip()]
+    words = list(dict.fromkeys(words))[:BANNED_WORDS_MAX]
+    head = KIND_NAMES["banned_terms"]
+    named = f"{head}: {', '.join(words)}"
+    return named if words and len(f"{NOTICE_LABEL} ({named})") <= MAX_LABEL else "쓰면 안 되는 내용"
+
+
 NOTICE_QUESTION = "가이드의 이 부분을 직접 봐 주세요"
 NOTICE_QUESTION_NO_LINE = "가이드를 직접 다시 봐 주세요"
 MAX_NOTICES = 10
@@ -1528,6 +1614,10 @@ def add_notices(guide: str, kept: list[dict], dropped: list[dict], blocks: list[
         seen.add(key)
         start, end = span or (0, 0)
         kind = KIND_NAMES.get(d.get("type")) if d.get("code") == SCHEMA_INVALID else None
+        if d.get("type") == "banned_terms" and span:
+            kind = banned_kind(guide[start:end])
+        elif not span:
+            kind = NO_LINE_KINDS.get(d.get("type"))
         kept.append({
             "id": "", "type": "judgment", "label": f"{NOTICE_LABEL} ({kind})" if kind else NOTICE_LABEL, "countable": False,
             "params": {"question": NOTICE_QUESTION if span else NOTICE_QUESTION_NO_LINE, "unverified": True},
@@ -1584,6 +1674,7 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
     add_notices(guide, kept, dropped, blocks)
     gangnam_guideline_outside(guide, kept, shape)
     add_payback(guide, kept)                 # 사고 나서 돌려받는 캠페인이면 그 줄을 "원고 밖" 항목으로 (점검이 인용에서 알아봐요)
+    add_no_cons(guide, kept)                 # 부정적인 내용을 막은 줄을 AI가 놓쳤으면 항목으로 (초안의 bans_cons가 봐요)
     kept.sort(key=lambda c: c["guide_quote"]["start"])     # 가이드에 나온 순서. 같은 자리는 LLM이 낸 순서
     for i, cond in enumerate(kept, 1):
         cond["id"] = f"c{i}"
