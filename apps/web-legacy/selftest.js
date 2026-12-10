@@ -814,6 +814,38 @@
           && chip('examples', 'draft').textContent === '바꿀 곳 1문단 · 예시 1곳'
           && $('draft-memo-said').textContent === '예시 문장이 2곳에서 1곳으로 줄었어요.' && $('draft-memo-text').value === '라떼 고소했음'
           && document.activeElement === $('draft-memo-go'));
+        {
+          // 미리보기 첫 두 줄 (2026-12-10): 초안 결과 화면에서는 지금(다듬은) 초안을 따라가요. 협찬 줄은 추천 그대로, AI 줄 자리는 초안의 첫 문장. 복사에는 [예시]가 없어요
+          const realOn = Api.readerOn, keepReader = S.reader;
+          const none = { text: null, locked: false, source: 'guess', note: null };
+          Api.readerOn = () => true;
+          S.reader = { guide: readerGuide(), result: { version: '0.3', model: 'claude-haiku-5-5', readers: [], reasons: [], search: { words: [], note: null },
+            click: { title: none, cover_photo: none, first_lines: { lines: [{ text: top, from: 'guide' }, { text: '[예시] 옛 추천 줄이에요.', from: 'guess' }], locked: false, note: null } },
+            read_to_end: { order: [], locked: false, note: null }, hypothesis: { sentence: null, links: {}, grade: 'none' }, to_check: [], failed: null } };
+          render();
+          await settle();
+          const preview = () => all('#reader-click [data-slot="first_lines"] .reader-line').map(p => p.textContent);
+          const follows = preview().join('|') === `${top}|${me}`;
+          let copiedLines = '';
+          const realClip = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+          try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { copiedLines = t; } } }); } catch { /* 바꿀 수 없는 브라우저 */ }
+          q('#reader-click [data-copy="first_lines"]').click();
+          await settle();
+          if (realClip) Object.defineProperty(navigator, 'clipboard', realClip); else delete navigator.clipboard;
+          // 복사 단추가 [예시]를 떼는지는 따로 그린 카드에서 봐요 (클립보드 없이 받은 복사 함수로)
+          let spied = '';
+          const lone = document.createElement('div');
+          lone.append(...tidy(readerResult(S.reader.result, t => { spied = t; }, null, true, null, null, null,
+            { blocks: [{ kind: 'text', text: '[예시] 지어낸 첫 문장이에요.', parts: [{ text: '[예시] 지어낸 첫 문장이에요.', from: ['example'], example: true }] }] })));
+          lone.querySelector('[data-copy="first_lines"]').click();
+          ok('메모로 다듬은 뒤 글 방향 추천의 미리보기 첫 두 줄은 지금 초안을 따라감 (협찬 줄은 그대로), 복사에는 [예시]가 없음',
+            follows && (!copiedLines || copiedLines === `${top}\n${me}`) && spied === `${top}\n지어낸 첫 문장이에요.`
+            && lone.querySelector('[data-slot="first_lines"] mark.example').textContent === '[예시] 지어낸 첫 문장이에요.');
+          Api.readerOn = realOn;
+          S.reader = keepReader;
+          render();
+          await settle();
+        }
         // 마지막 초안과 메모는 그 캠페인에 남아요 (이 기기 안에만). 보관함에서 캠페인을 다시 열면 그대로 보이고,
         // 다시 연 캠페인에서 다듬으려면 확인 창(제품 이름, 가이드 확인)을 다시 지나요
         const kept = PromPatchVault.made(S.campaign);
@@ -1114,7 +1146,7 @@
     $('reader-more').open = true;
     const shown = folded && outside && inside && $('reader-hypo').textContent === fake.hypothesis.sentence && !$('reader-lead') && !$('reader-sentence')
       && $('reader-words-hint').textContent === '키워드를 적으면 검색어도 추천해 드려요' && !$('reader-words')
-      && $('reader-who').textContent.includes('근처 직장인 · 점심시간이 짧은') && !q('#reader-card .tag.from') && !q('#reader-card .reader-fit')      // 출처 꼬리표·맞음 꼬리표 없음 (2026-12-10)
+      && $('reader-who').textContent === '점심시간이 짧은 근처 직장인' && !q('#reader-card .tag.from')      // 상황은 사람 앞의 꾸밈말로 한 줄 (2026-12-10) && !q('#reader-card .reader-fit')      // 출처 꼬리표·맞음 꼬리표 없음 (2026-12-10)
       && q('#reader-click [data-slot="title"]').textContent.includes('가이드대로 써요') && !q('#reader-click [data-slot="title"] [data-copy]')
       && q('#reader-click mark.example').textContent === '[예시] 점심이 짧은 날 찾았어요.' && !/짐작|내 메모|내가 적음/.test($('reader-card').textContent)
       && $('reader-order-line').textContent === '글 차례: 협찬 표시 → 반찬 소개' && all('#reader-order li').length === 2

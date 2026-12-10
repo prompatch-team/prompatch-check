@@ -923,6 +923,40 @@ class ReaderSwitch(unittest.TestCase):
         self.assertIn("askSwitch();", read("app.js"))
 
 
+class ReaderCardLines(unittest.TestCase):
+    """글 방향 추천 카드의 두 줄 (2026-12-10): 읽을 사람 한 줄과, 초안 결과 화면의 미리보기 첫 두 줄 (results.js)."""
+
+    def js(self, expr: str):
+        got = run_js(("analyze.js", "results.js"), expr)
+        if got is None:
+            self.skipTest("node가 없어요")
+        return got
+
+    def test_situation_reads_before_the_reader(self):
+        cases = [{"who": "근처 직장인", "situation": "점심시간이 짧은"},          # 꾸밈말(받침 ㄴ)이면 사람 앞에 이어요
+                 {"who": "동네 주민", "situation": "주말에 산책할"},             # 받침 ㄹ
+                 {"who": "동네 주민", "situation": "주말마다 산책해요."},        # 문장 끝꼴이면 괄호에 (마침표는 떼요)
+                 {"who": "근처 직장인", "situation": ""},
+                 {"who": "반려견과 나들이하는 사람", "situation": "반려견을 데리고 다니는"}]      # 사람과 같은 낱말이면 꾸밈말을 빼요 (packages/reader와 같아요)
+        self.assertEqual(self.js(f"{json.dumps(cases, ensure_ascii=False)}.map(readerWho)"),
+                         ["점심시간이 짧은 근처 직장인", "주말에 산책할 동네 주민", "동네 주민 (주말마다 산책해요)", "근처 직장인", "반려견과 나들이하는 사람"])
+
+    def test_preview_follows_the_draft(self):
+        lines = [{"text": "지어낸 가게에서 제공받아 썼어요.", "from": "guide"}, {"text": "[예시] 옛 추천 문장이에요.", "from": "guess"}]
+        top = "지어낸 가게에서 제공받아 썼어요."
+        draft = {"blocks": [{"kind": "text", "text": top, "fixed": True, "parts": [{"text": top, "from": ["guide"], "example": False}]},
+                            {"kind": "text", "text": "안녕하세요 [예시] 첫 문장이에요. 둘째 문장이에요.",
+                             "parts": [{"text": "안녕하세요", "from": ["style"], "example": False},
+                                       {"text": "[예시] 첫 문장이에요.", "from": ["example"], "example": True},
+                                       {"text": "둘째 문장이에요.", "from": ["memo"], "example": False}]}]}
+        got = self.js(f"[previewLines({json.dumps(lines, ensure_ascii=False)}, {json.dumps(draft, ensure_ascii=False)}),"
+                      f" previewLines({json.dumps(lines, ensure_ascii=False)}, null), previewCopy([{{ text: '[예시] 가 [예시] 나' }}, {{ text: '다' }}])]")
+        # 협찬 줄은 추천 그대로, AI 줄 자리(한 줄)는 초안의 인사 다음 첫 문장. 초안이 없으면 추천 그대로. 복사에는 [예시]가 없어요
+        self.assertEqual(got[0], [lines[0], {"text": "[예시] 첫 문장이에요.", "from": "guess"}])
+        self.assertEqual(got[1], lines)
+        self.assertEqual(got[2], "가 나\n다")
+
+
 class GuideTextInTheRequest(unittest.TestCase):
     """점검 요청에 가이드 글을 같이 보내요 (2026-12-01): 서버의 코드가 가이드 문장을 그대로 옮긴 곳(p8)을 찾는 데만 써요."""
 

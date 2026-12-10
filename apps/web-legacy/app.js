@@ -1105,6 +1105,7 @@ function aiReader(held = false) {
   return { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, base),
     state: () => (S.readerRun && S.readerRun.guide === guide ? S.readerRun : null),
     places: () => (S.view === 'result' ? recsNow() : null), names: () => Api.readerNames(), open: held,
+    draft: () => (held ? Draft.current() : null),          // 초안 결과 화면: 미리보기 첫 두 줄이 지금 초안을 따라가요 (2026-12-10)
     // 점검 결과의 추천 제목을 고르거나 고치면 초안의 제목 칸과 같은 길로 그 제목만 코드로 다시 봐요 (2026-12-07 카티 결정. AI로 가지 않아요)
     checkTitle: title => draftTools().checkTitle(title) };
 }
