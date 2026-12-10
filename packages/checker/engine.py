@@ -1976,7 +1976,8 @@ TITLE_SCOPES = ("title", "title_and_body", "title_body_tags")
 def title_lock(conditions: dict | list | None, guide_text: str | None = None) -> dict:
     """가이드가 제목을 정했는지: {"locked": bool, "title": 글자 그대로 쓰라고 한 제목 또는 None}.
     잡는 것: 그대로 쓰라고 한 제목 키워드 항목, 제목이 범위에 든 꼭 넣을 문구, 제목 범위의 표기,
-    가이드 글 줄의 "제목 형식·양식·틀·고정·그대로"와 "제목:" 뒤에 정한 제목. 가이드 글이 없으면 항목만 봐요.
+    가이드 글 줄과 항목에 딸린 가이드 문장의 "제목 형식·양식·틀·고정·그대로"와 "제목:" 뒤에 정한 제목.
+    가이드 글이 없으면 항목과 그 가이드 문장만 봐요 (초안 점검처럼 가이드 글 대신 항목 문장을 받아도 같은 답이에요).
     제목 글자는 항목에서만 줘요: 가이드 글의 "제목:" 줄은 잠그기만 해요 ("제목: 30자 이내"가 제목이 되지 않게)."""
     conds = (conditions.get("conditions") if isinstance(conditions, dict) else conditions) or []
     title = None
@@ -1989,7 +1990,9 @@ def title_lock(conditions: dict | list | None, guide_text: str | None = None) ->
     phrase = any(c.get("countable") is not False and (
         (c.get("type") == "exact_phrase" and (c.get("params") or {}).get("scope", "title_and_body") == "title")
         or (c.get("type") == "required_phrase" and (c.get("params") or {}).get("scope") in TITLE_SCOPES)) for c in conds)
-    lines = any(TITLE_LOCK.search(ln) for ln in (guide_text or "").splitlines())
+    quotes = [q.get("text") for c in conds for q in [c.get("guide_quote") or {}, *(c.get("extra_quotes") or [])] if isinstance(q, dict)]
+    text = "\n".join([guide_text or "", *(q for q in quotes if isinstance(q, str))])
+    lines = any(TITLE_LOCK.search(ln) for ln in text.splitlines())
     return {"locked": bool(title or phrase or lines), "title": title}
 
 
