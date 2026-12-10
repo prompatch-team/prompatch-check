@@ -681,13 +681,14 @@
         && $('side').firstElementChild === $('draft-check')                    // 오른쪽 칸 맨 위는 초안을 점검한 결과예요
         // 네 묶음 (2026-12-08 카티 결정): 사진 조건은 "사진에서 확인할 것"에 붙어 있고 같은 말은 한 번만, 우리 기준 알림(p3)은 "더 다듬기", 나머지는 "직접 확인할 것"
         && $('group-look').hidden && $('draft-look-title').textContent === '직접 확인할 것 1개' && looks().length === 1 && looks()[0].startsWith('리뷰 등록기간')
-        && $('draft-photo-check-title').textContent === '사진에서 확인할 것 2개' && q('#draft-photo-check li.same-note strong').textContent === '같은 말 2개'
+        && $('draft-photo-check-title').textContent === '사진에서 확인할 것 2개' && !q('#draft-photo-check li.same-note strong') && !$('draft-check').textContent.includes('같은 말')      // 묶음 이름 없이 항목만 (2026-12-10)
         && all('#draft-photo-check .same-labels li').map(li => li.textContent).join('|') === '음식 사진|가게 사진'
         && $('draft-photo-check').textContent.split('사진을 봐야 알 수 있어요').length === 2
         && $('draft-polish-title').textContent === '더 다듬기 1개' && q('#draft-polish-list .draft-left > li').textContent.startsWith('같은 키워드 반복 없음 · 참고 (우리 기준)')
         && !/(고칠 것|직접 볼 것|직접 확인할 것) · /.test($('draft-check').textContent)
-        // "초안을 그대로 점검한 결과예요"는 점검 묶음에만 있고 추천 묶음에는 없어요
-        && all('#draft-check .draft-checked').length === 5 && !q('#group-rec .draft-checked')
+        // "초안을 그대로 점검한 결과예요"는 맨 위에 한 번만 있어요 (2026-12-10. 전에는 묶음마다)
+        && all('#draft-check .draft-checked').length === 1 && $('draft-check-title').nextElementSibling === q('#draft-check .draft-checked')
+        && $('draft-check').textContent.split('초안을 그대로 점검한 결과예요').length === 2
         // 메모는 초안 화면의 아래 막대에 있어요 (2026-12-07 카티 결정. 12/6에는 초안 바로 아래)
         && !$('draft-polish') && $('main').lastElementChild === $('draft-memo') && $('draft-memo').classList.contains('bar') && !$('draft-box').contains($('draft-memo'))
         && getComputedStyle($('draft-memo')).position === 'sticky' && q('#draft-memo label').textContent === '내 경험·느낌 메모'
@@ -1064,7 +1065,7 @@
     const realOn = Api.readerOn, realReader = Api.reader, keptProduct = S.product;
     const slot = (text, locked = false, note = null) => ({ text, locked, source: locked ? 'guide' : 'guess', note });
     const axis = (axis, side, title, label, by, say, quote = null) => ({ axis, side, title, label, by, say, quote });
-    const fake = { version: '0.2', model: 'claude-haiku-5-5',
+    const fake = { version: '0.3', model: 'claude-haiku-5-5',
       readers: [{ who: '근처 직장인', situation: '점심시간이 짧은', when: '평일 점심 전에', wants: '빨리 나오는지', alternative: '근처 다른 백반집', source: 'guide', quote: '근처 직장인' }],
       reasons: [{ text: '매일 새로 무친 반찬', source: 'guide', quote: '반찬을 매일 무쳐요' }],
       search: { words: [], note: '가이드에 키워드가 없어요. 넣고 싶은 키워드를 적어 주세요' },
@@ -1080,7 +1081,7 @@
         notes: ['다른 손님 얼굴이 나오지 않게 찍어요'], size: { chars: 650, photos: 5, chars_from: 'guide', photos_from: 'ours' } },
       read_to_end: { order: [{ part: '협찬 표시', why: '첫 부분에 둬요' }, { part: '반찬 소개', why: '고를 이유예요' }], locked: false, note: null },
       hypothesis: { sentence: '점심시간이 짧은 근처 직장인은 검색해 볼 것이고, 매일 새로 무친 반찬을 보고 여기를 고를 것이다.',
-        links: { problem: 'ok', versus: 'ok', search: 'unknown', facts: 'ok' }, grade: 'tentative' },
+        links: { problem: 'ok', versus: 'ok', search: 'unknown', facts: 'ok' }, grade: 'holds' },
       to_check: ['가격', '영업시간'], failed: null };
     let asked = null, readerAsks = 0, release = null;
     const gate = new Promise(r => { release = r; });
@@ -1113,9 +1114,9 @@
     $('reader-more').open = true;
     const shown = folded && outside && inside && $('reader-hypo').textContent === fake.hypothesis.sentence && !$('reader-lead') && !$('reader-sentence')
       && $('reader-words-hint').textContent === '키워드를 적으면 검색어도 추천해 드려요' && !$('reader-words')
-      && $('reader-who').textContent.includes('근처 직장인 · 점심시간이 짧은') && !!q('#reader-who .tag.from[data-from="guide"]')
+      && $('reader-who').textContent.includes('근처 직장인 · 점심시간이 짧은') && !q('#reader-card .tag.from') && !q('#reader-card .reader-fit')      // 출처 꼬리표·맞음 꼬리표 없음 (2026-12-10)
       && q('#reader-click [data-slot="title"]').textContent.includes('가이드대로 써요') && !q('#reader-click [data-slot="title"] [data-copy]')
-      && q('#reader-click mark.example').textContent === '[예시] 점심이 짧은 날 찾았어요.' && q('#reader-click .tag.from[data-from="guess"]').textContent === '짐작'
+      && q('#reader-click mark.example').textContent === '[예시] 점심이 짧은 날 찾았어요.' && !/짐작|내 메모|내가 적음/.test($('reader-card').textContent)
       && $('reader-order-line').textContent === '글 차례: 협찬 표시 → 반찬 소개' && all('#reader-order li').length === 2
       && all('#reader-check li').length === 2 && $('reader-check').previousElementSibling.previousElementSibling.textContent === '직접 확인할 것' && !q('#notes #reader-card')
       && !$('reader-card').textContent.includes('가서 확인할 것') && !$('reader-card').textContent.includes('초안을 그대로 점검한 결과')
@@ -1329,6 +1330,12 @@
         && $('reader-words-hint').nextElementSibling === $('reader-note') && $('reader-note').nextElementSibling === null && $('reader-note').className === 'hint'
         && $('reader-note').textContent === '참고용 추천이에요. 가이드가 먼저예요.' && $('reader-hypo').textContent === fake.hypothesis.sentence
         && $('reader-type-fold').contains($('reader-more')) && $('reader-type-fold').contains($('reader-axes')) && $('reader-type-fold').contains($('reader-click')));
+      // 2026-12-10: 초안 결과의 카드는 줄여요. 찍을 사진·블록 목록·글 차례 한 줄은 빼고, 글 꼴은 꼬리표 없는 한 줄. 첫 화면·직접 확인할 것·자세히는 그대로
+      ok('초안 결과의 글 방향 추천은 줄인 카드: 찍을 사진·블록 목록·글 차례 한 줄 없음, 글 꼴은 "전체 N자쯤 · 사진 M장" 한 줄',
+        ['reader-shots', 'reader-shot-notes', 'reader-layout', 'reader-order-line'].every(id => !$(id))
+        && !$('reader-card').textContent.includes('블록마다 글자 수는 우리 기준이에요.') && !!$('reader-size') && $('reader-size').textContent === '전체 650자쯤 · 사진 5장'
+        && !!$('reader-click') && all('#reader-check li').length === 2 && !!$('reader-more') && $('reader-more').contains($('reader-order'))
+        && !q('#reader-card .tag.from') && !q('#reader-card .reader-fit') && !q('#reader-card [data-step]'));
       Api.draft = realDraft;
       await toInput();
     }
@@ -1366,7 +1373,8 @@
       await until(() => !!q('#reader-card [data-step]'));
       const joined = stepCalls.length === 1 && JSON.stringify(stepCalls[0]) === '{"action":"join"}' && !$('step-consent')
         && all('#reader-card [data-step]').length === 6 && !q('[data-step="path"] [data-redo]') && S.testerOk === true;
-      q('[data-like="path"]').click();
+      const tap = sel => { const b = q(sel); if (b) b.click(); };          // 단추가 없으면 멈추지 않고 아래 확인이 실패해요
+      tap('[data-like="path"]');
       await settle();
       const liked = JSON.stringify(stepCalls[1]) === JSON.stringify({ action: 'like', stage: 'path' });
       // 다시 만들기는 그 추천을 받을 때 보낸 키워드로 해요. 다시 연 캠페인에서 가이드에 키워드가 없어도 제품 이름으로 돌아가지 않아요
@@ -1375,25 +1383,48 @@
       S.reader = { ...S.reader, result: { ...S.reader.result, search: { words: [{ word: '지어낸 골목 백반', source: 'blogger' }, { word: '지어낸 가이드 낱말', source: 'guide' }], note: null } } };
       const productKept = S.product;
       setProduct('지어낸 백반집', false);
-      q('[data-redo="click"]').click();
-      q('[data-step="click"] [data-reason="plain"]').click();
+      tap('[data-redo="click"]');
+      tap('[data-step="click"] [data-reason="plain"]');
       await until(() => $('reader-card').textContent.includes('새로 받은 대표 사진 장면'));
       S.doc.conditions = condsKept;
       S.product = productKept;
       const redoWords = !!redoAsked && JSON.stringify(redoAsked.keywords) === '["지어낸 골목 백반"]';
       const r = redoAsked && redoAsked.redo;
       const redone = !!r && redoAsked.version === '0.3' && r.stage === 'click' && r.reason === 'plain' && !('participant' in r)
-        && /^[0-9a-f]{16}$/.test(r.card) && r.keep.version === '0.2' && !('text' in r) && S.reader.redos.click === 1
-        && q('[data-redo="click"]').textContent === '다시 만들기 (남은 4번)' && $('reader-more').open
+        && /^[0-9a-f]{16}$/.test(r.card) && r.keep.version === '0.3' && !('text' in r) && S.reader.redos.click === 1
+        && !!q('[data-redo="click"]') && q('[data-redo="click"]').textContent === '다시 만들기 (남은 4번)' && $('reader-more').open
         && JSON.stringify(stepCalls.map(x => x.action)) === '["join","like"]' && redoWords;
-      S.reader.redos.click = 5;
+      S.reader.redos = { ...S.reader.redos, click: 5 };
       render();
       await settle();
-      const capped = q('[data-redo="click"]').disabled && !q('[data-redo="who"]').disabled;
+      const capped = !!q('[data-redo="click"]') && q('[data-redo="click"]').disabled && !q('[data-redo="who"]').disabled;
       Object.assign(S, { role: 'admin', testerOk: null });                // 관리자 열쇠: 동의를 묻지 않고, 횟수 없이 다시 만들기
       render();
       await settle();
-      const admin = !$('step-consent') && q('[data-redo="click"]').textContent === '다시 만들기' && !q('[data-redo="click"]').disabled;
+      const admin = !$('step-consent') && !!q('[data-redo="click"]') && q('[data-redo="click"]').textContent === '다시 만들기' && !q('[data-redo="click"]').disabled
+        && $('reader-type-fold').open && $('reader-more').open;                 // 시험 중이면 띠와 자세히가 처음부터 펼쳐져 있어요 (2026-12-10)
+      // 초안 결과 화면에서도 단계 여섯 곳에 단추가 생겨요 (2026-12-10: 서버가 0.3을 내서 단추가 안 보였어요)
+      let draftSteps = false;
+      {
+        const realDraft = Api.draft;
+        Api.draft = async () => { throw new Error('지어낸 실패'); };
+        $('draft-go-result').click();
+        for (let i = 0; i < 4 && S.view !== 'draft'; i++) {
+          await until(() => S.view === 'draft' || !!$('product-ok') || !!$('ban-ok-go') || !!$('ban-warn-ok') || !!$('ai-notice-ok'));
+          if ($('product-ok')) $('product-ok').click();
+          else if ($('ban-warn-ok')) $('ban-warn-ok').click();
+          else if ($('ban-ok-go')) { if (!$('draft-ban-ok').checked) $('draft-ban-ok').click(); $('ban-ok-go').click(); }
+          else if ($('ai-notice-ok')) $('ai-notice-ok').click();
+          await settle();
+        }
+        await until(() => !!$('draft-fail'));
+        const stages = all('#reader-card [data-step]').map(b => b.dataset.step);
+        draftSteps = S.view === 'draft' && stages.join() === 'click,type,who,why,path,order' && all('#reader-card [data-like]').length === 6
+          && all('#reader-card [data-redo]').length === 5 && !q('[data-step="path"] [data-redo]')
+          && !!$('reader-type-fold') && $('reader-type-fold').open && !!$('reader-more') && $('reader-more').open;
+        Api.draft = realDraft;
+        await toInput();
+      }
       Object.assign(S, { role: 'tester', testerOk: true });
       openSaved({ ...saved, id: 'cold02', reader: oldCard });
       await check();
@@ -1401,6 +1432,7 @@
       const oldNone = !!$('reader-hypo') && !q('#reader-card [data-step]');
       ok('단계별 확인: 열쇠가 없거나 참여 안 하면 카드가 같고 요청이 없으며, 참가 열쇠는 동의한 뒤에만 좋아요·다시 만들기(단계마다 5번), 관리자 열쇠는 묻지 않고 횟수 없음',
         quiet && asking && joined && liked && redone && capped && admin && oldNone);
+      ok('단계별 확인: 초안 결과 화면에서도 단계 여섯 곳(첫 화면·유형·읽을 사람·고를 이유·검색어·글 차례)에 단추가 보이고 띠와 자세히가 펼쳐져 있음', draftSteps);
       Api.step = realStep;
       Object.assign(S, { role: null, testerOk: null });
       Api.readerOn = realOn;
