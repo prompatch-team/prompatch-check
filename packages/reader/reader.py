@@ -176,7 +176,7 @@ def locks(conditions: dict, guide_text: str) -> dict:
     """가이드가 정한 자리 {자리: 까닭 또는 None}."""
     lines = [ln for ln in guide_text.splitlines() if ln.strip()]
     found = {
-        "title": draft.title_fixed_by_guide(conditions) or any(TITLE_LOCK.search(ln) for ln in lines),
+        "title": rules.title_lock(conditions, guide_text)["locked"],      # 초안·점검과 같은 판단 (2026-12-10)
         "first": any(FIRST_LOCK.search(ln) and not SPONSOR.search(ln) for ln in lines),
         "cover": any(COVER_LOCK.search(ln) for ln in lines),
         "order": any(ORDER_LOCK.search(ln) for ln in lines),

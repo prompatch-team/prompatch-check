@@ -55,6 +55,16 @@ class DraftApi(ServerCase):
             self.assertEqual(self.draft().status_code, 200)
         self.assertEqual(sorted(seen), [("fix", REQUEST["product_name"]), ("left", REQUEST["product_name"])])
 
+    def test_a_title_set_in_the_guide_text_reaches_the_draft_but_not_the_ai(self):
+        """가이드 글에만 "제목:" 줄이 있어도 초안은 가이드가 제목을 정한 것으로 봐요 (독자 엔진과 같은 답, 2026-12-10). 가이드 글은 AI로 가지 않아요."""
+        guide = "리뷰 안내\n제목: 하늘계단표식 첫 방문 후기\n- 사진 10장 이상"
+        for text, locked in (("리뷰 안내\n- 사진 10장 이상", False), (guide, True)):
+            self.calls.clear()
+            self.assertEqual(self.draft(guide_text=text).status_code, 200)
+            asked = self.calls[0]["messages"][0]["content"]
+            self.assertEqual(ai_draft.MAIN_KEYWORD_RULE not in asked, locked, text)
+            self.assertNotIn("하늘계단표식", asked)
+
     def test_reader_goes_to_the_ai_but_not_the_logs(self):
         """글 방향 추천 (#155): 초안 요청에 실린 reader는 AI로만 가고 기록에 남지 않아요. 모양이 틀리면 422예요."""
         reader = {"who": "아무도몰라야하는독자", "situation": "점심시간이 짧은", "reasons": ["매일 새로 무친 반찬"], "order": ["반찬 소개"]}

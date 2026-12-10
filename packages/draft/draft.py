@@ -320,7 +320,7 @@ def as_data(text: str) -> str:
 # 코드도 태그 줄과 제목에 그대로 넣지 않아요. 대신 "더 다듬기"에 채워 달라고 알려요 (blank_notes).
 # ponytail: 흔한 빈칸 기호만 봐요 (○○, ◯◯, △△, □□, ㅇㅇ, OO, XX). 다른 모양의 빈칸은 그대로 들어가요
 # 이름 자리("[매장명]", "제품명")도 빈자리예요 (2026-12-10). 이름을 알면 named가 먼저 그 이름으로 바꿔요
-GUIDE_BLANK = re.compile(r"[○◯△□]{2,}|ㅇㅇ|(?<![A-Za-z])(?:OO|XX)(?![A-Za-z])|" + rules.NAME_SLOT.pattern)
+GUIDE_BLANK = rules.GUIDE_BLANK
 
 
 def blank_word(word) -> bool:
@@ -582,11 +582,13 @@ def kept_shape(new: dict, previous: dict) -> bool:
 
 def build_request(conditions: dict, card: dict | None, fix: list[dict] | None = None,
                   previous: dict | None = None, model: str | None = None, memo: str | None = None, product: str | None = None,
-                  reader: dict | None = None) -> dict:
+                  reader: dict | None = None, guide_text: str | None = None) -> dict:
     """Messages API에 보낼 값. fix와 previous가 있으면 "고치기"예요: 지난 초안에서 고칠 것만 고쳐 달라고 해요.
     fix 없이 previous와 memo가 있으면 "메모로 다듬기"예요 (2026-12-06): 지난 초안의 예시 문장을 메모의 경험으로 바꿔 달라고 해요.
-    reader: 블로거가 받은 글 방향 추천에서 화면이 고른 것 (#155. 읽을 사람·고를 이유·글 차례). 없으면 지금과 같은 요청이에요."""
+    reader: 블로거가 받은 글 방향 추천에서 화면이 고른 것 (#155. 읽을 사람·고를 이유·글 차례). 없으면 지금과 같은 요청이에요.
+    guide_text: 가이드 글. 가이드가 제목을 정했는지 보는 데만 써요 (AI로 보내지 않아요)."""
     dump = lambda v: as_data(json.dumps(v, ensure_ascii=False))
+    locked = title_fixed_by_guide(conditions, guide_text)
     parts = [f"<conditions>\n{dump(brief(conditions))}\n</conditions>",
              f"<style_card>\n{as_data(describe(card))}\n</style_card>"]
     if product and product.strip():                     # 블로거가 확인한 제품·가게 이름 (#142). 이 이름만 써요
@@ -595,12 +597,12 @@ def build_request(conditions: dict, card: dict | None, fix: list[dict] | None = 
     if told:
         parts.append(told)
         picked = reader.get("title")
-        if isinstance(picked, str) and picked.strip() and not previous and not title_fixed_by_guide(conditions):
+        if isinstance(picked, str) and picked.strip() and not previous and not locked:
             # 제목이 말한 낱말 (점검의 "제목이 말한 내용"과 같은 promise_gaps. 2026-12-08). 본문이 비었다고 보고 골라요
             said = promise_gaps(picked, {"blocks": []}, conditions)
             if said:
                 parts.append(TITLE_WORDS_RULE + f"\n<title_words>\n{as_data(', '.join(said))}\n</title_words>")
-    musts = title_musts(conditions, (), product) if not previous and not title_fixed_by_guide(conditions) else []
+    musts = title_musts(conditions, (), product) if not previous and not locked else []
     if musts:
         parts.append(MAIN_KEYWORD_RULE + f"\n<main_keyword>\n{as_data(chr(10).join(' / '.join(g) for g in musts))}\n</main_keyword>")
     if conditions.get("campaign_type") == "기자단":
@@ -1419,31 +1421,15 @@ def with_bracket(title: str, conditions: dict | None, kinds: list[str] | tuple =
     return (EXAMPLE_MARK if title.startswith(EXAMPLE_MARK) else "") + f"[{word}] " + unmark(title).strip()
 
 
-# "아래 제목을 그대로 써 주세요" (2026-12-10). 독자 엔진의 제목 잠금(TITLE_LOCK)도 이 무늬를 써요
-TITLE_GIVEN = r"제목\s*(?:은|는|을|를)?\s*그대로"
-
-
 def given_title(conditions: dict | None) -> str | None:
-    """가이드가 글자 그대로 쓰라고 한 제목: 가이드 문장이 "제목을 그대로"인 제목 키워드 항목의 키워드 하나. 없으면 None."""
-    for c in (conditions or {}).get("conditions") or []:
-        words = [w for w in (c.get("params") or {}).get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)]
-        if (c.get("type") == "title_keyword" and c.get("countable") is not False and len(words) == 1
-                and re.search(TITLE_GIVEN, (c.get("guide_quote") or {}).get("text") or "")):
-            return words[0].strip()
-    return None
+    """가이드가 글자 그대로 쓰라고 한 제목 (점검기의 title_lock). 없으면 None."""
+    return rules.title_lock(conditions)["title"]
 
 
-def title_fixed_by_guide(conditions: dict | None) -> bool:
-    """가이드가 제목 글자를 정했는지 (제목 범위의 꼭 넣을 문구나 표기, 그대로 쓰라고 한 제목). 그러면 길이·조언은 말하지 않아요 (가이드가 먼저)."""
-    if given_title(conditions):
-        return True
-    for c in brief(conditions or {}):
-        p = c["params"]
-        if c["type"] == "exact_phrase" and p.get("scope", "title_and_body") == "title":
-            return True
-        if c["type"] == "required_phrase" and p.get("scope") in TITLE_SCOPES:
-            return True
-    return False
+def title_fixed_by_guide(conditions: dict | None, guide_text: str | None = None) -> bool:
+    """가이드가 제목을 정했는지 (점검기의 title_lock 한 곳. 독자 엔진·점검과 같은 답). 그러면 길이·조언은 말하지 않아요 (가이드가 먼저).
+    guide_text가 없으면 항목만 봐요."""
+    return rules.title_lock(conditions, guide_text)["locked"]
 
 
 TITLE_LONG = 70          # 이보다 긴 제목 길이는 문단을 잰 것으로 봐요 (2026-12-08. 우리 기준. 화면 style.js의 TITLE_LONG과 같아요)
@@ -1490,7 +1476,7 @@ def title_fill_words(title: str, draft: dict, conditions: dict | None) -> list[s
             and blank_regions(w, "") == w and not blank_word(w)]
 
 
-def title_notes(draft: dict, conditions: dict | None, card: dict | None = None) -> list[dict]:
+def title_notes(draft: dict, conditions: dict | None, card: dict | None = None, guide_text: str | None = None) -> list[dict]:
     """제목의 낚시성 낱말, 효능처럼 보이는 말, 약속한 것이 본문에 없음, 보통 길이 밖 (2026-12-02 밤). "더 다듬기"와 초안 점검의 "직접 볼 것"에 넣어요.
     효능 낱말은 가이드가 정한 말(제품명·문구 등)을 빼고 봐요. 제목을 비우지 않아요 (2026-12-02 밤 카티 결정)."""
     t = unmark(draft.get("title") or "").strip()
@@ -1510,13 +1496,13 @@ def title_notes(draft: dict, conditions: dict | None, card: dict | None = None) 
     if gaps:
         out.append({"label": "제목이 말한 내용", "note": f'제목의 {", ".join(chr(34) + g + chr(34) for g in gaps[:3])}이 본문에 없어요. 본문에 쓰거나 제목에서 빼 주세요'})
     lo, hi, whose = title_length_range(card, conditions)
-    if not title_fixed_by_guide(conditions) and not lo - LENGTH_SLACK <= len(t) <= hi + LENGTH_SLACK:
+    if not title_fixed_by_guide(conditions, guide_text) and not lo - LENGTH_SLACK <= len(t) <= hi + LENGTH_SLACK:
         out.append({"label": "제목 길이", "note": f"제목이 {whose} 길이와 달라요 (지금 {len(t)}자 · {whose} {lo}~{hi}자). 이 숫자는 우리 기준이에요"})
     return out
 
 
 def fixable(result: dict, draft: dict | None = None, conditions: dict | None = None, memo: str | None = None, card: dict | None = None,
-            product: str | None = None) -> list[dict]:
+            product: str | None = None, guide_text: str | None = None) -> list[dict]:
     """AI에게 고쳐 달라고 할 것: 코드 점검에서 "고칠 것"으로 나온 항목의 이름과 설명.
     코드가 [예시] 문단을 더해도 모자란 글자 수는 넣어요 (2026-12-02 밤 카티 결정: 초안은 가이드 글자 수를 늘 넘게).
     남은 예시 문장(p9)은 빼요: 블로거가 자기 경험으로 바꿀 몫이라 AI가 고칠 수 없어요.
@@ -1527,28 +1513,29 @@ def fixable(result: dict, draft: dict | None = None, conditions: dict | None = N
              if (r["status"] == "missing" and r.get("rule_id") != "p9")
              or (r.get("rule_id") in ("p3", "p8") and r["status"] == "hold")]
     # 초안과 가이드 항목을 함께 주면, 키워드를 정한 횟수보다 많이 쓴 것과 제목 낱말 반복도 넣어요 (점검에서는 고칠 것이 아니라서 따로 세요)
-    return found + (extra_notes(draft, conditions, memo, card, product) if draft and conditions else [])
+    return found + (extra_notes(draft, conditions, memo, card, product, guide_text) if draft and conditions else [])
 
 
 def left(result: dict, draft: dict | None = None, conditions: dict | None = None, memo: str | None = None, card: dict | None = None,
-         product: str | None = None) -> list[dict]:
+         product: str | None = None, guide_text: str | None = None) -> list[dict]:
     """초안을 코드로 점검한 결과에서 화면에 같이 보여 줄 것: 잘 지킨 것이 아닌 항목의 이름·상태·설명 (초안 결과의 left).
     키워드를 정한 횟수보다 많이 쓴 것(too_many)은 우리 기준이라 "직접 볼 것"(hold)으로 붙여요. 남은 예시 문장(p9)은 맨 앞에 둬요."""
     out = [{"label": r["label"], "status": r["status"], "note": r["note"], **({"rule_id": r["rule_id"]} if r.get("rule_id") else {})}
            for r in result["results"] + result["principles"] if r["status"] in ("missing", "hold")]
     out.sort(key=lambda x: x.get("rule_id") != "p9")          # 블로거가 먼저 할 일이라서요 (나머지 차례는 그대로)
-    return out + [{"label": f["label"], "status": "hold", "note": f["note"]} for f in (extra_notes(draft, conditions, memo, card, product) if draft and conditions else [])]
+    return out + [{"label": f["label"], "status": "hold", "note": f["note"]} for f in (extra_notes(draft, conditions, memo, card, product, guide_text) if draft and conditions else [])]
 
 
-def extra_notes(draft: dict, conditions: dict, memo: str | None, card: dict | None, product: str | None = None) -> list[dict]:
+def extra_notes(draft: dict, conditions: dict, memo: str | None, card: dict | None, product: str | None = None,
+                guide_text: str | None = None) -> list[dict]:
     """점검기 밖에서 코드가 찾는 "더 다듬기" 거리: 키워드 많음, 제목 반복·길이 등, 메모 그대로 옮김, 지시문이 샌 말, 태그.
     product(블로거가 확인한 제품 이름)를 주면 초안을 만들 때처럼 정한 말로 봐요: 제목 키워드와 낱말을 나눠도 반복이 아니에요 (2026-12-10)."""
     # 가이드가 제목을 정했으면 제목 낱말 반복(우리 기준)은 알리지 않아요 (2026-12-10: 가이드가 먼저)
     names = title_names(conditions)
     if isinstance(product, str) and product.strip() and product.strip() not in names:
         names = sorted([*names, product.strip()], key=len, reverse=True)
-    repeats = [] if title_fixed_by_guide(conditions) else title_repeats(draft, names, ours=True)
-    return (too_many(draft, conditions) + repeats + title_notes(draft, conditions, card)
+    repeats = [] if title_fixed_by_guide(conditions, guide_text) else title_repeats(draft, names, ours=True)
+    return (too_many(draft, conditions) + repeats + title_notes(draft, conditions, card, guide_text)
             + memo_copied(draft, memo) + prompt_leaks(draft) + tag_notes(draft, conditions) + blank_notes(conditions))
 
 
@@ -1562,24 +1549,25 @@ def advice(result: dict) -> list[dict]:
 
 
 def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, previous: dict | None = None,
-         model: str | None = None, memo: str | None = None, product: str | None = None, reader: dict | None = None) -> dict:
-    """초안 하나. AI를 한 번 불러요 (거절하면 FALLBACK_MODEL로 한 번 더)."""
+         model: str | None = None, memo: str | None = None, product: str | None = None, reader: dict | None = None,
+         guide_text: str | None = None) -> dict:
+    """초안 하나. AI를 한 번 불러요 (거절하면 FALLBACK_MODEL로 한 번 더). guide_text는 제목을 정했는지 보는 데만 써요 (AI로 보내지 않아요)."""
     global last_usage, last_model
     conditions = named(conditions, product)
     name = model_name(model)
     try:
-        data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader))
+        data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader, guide_text))
     except client.AIError as why:
         if why.code != client.AI_REFUSAL or name == FALLBACK_MODEL:
             raise
         name = FALLBACK_MODEL                           # 거절하면 작은 모델로 한 번 더 (2026-11-29 카티 결정)
-        data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader))
+        data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader, guide_text))
     # ponytail: 마지막 호출의 토큰 수와 모델만 기억해요 (packages/extractor/extract.py와 같아요). 동시에 여러 요청이 오면 섞일 수 있어요.
     last_usage, last_model = usage, name
     # 블로거가 고른 추천 제목이 초안 제목이에요 (2026-12-06 밤 카티 결정. 고르지 않으면 화면이 첫째를 실어요). 처음 만들 때만이고,
     # 가이드가 제목을 정했으면 쓰지 않아요. 초안 제목의 코드 검사(tidy)와 초안 점검은 이 제목으로 그대로 거쳐요
     picked = reader.get("title") if isinstance(reader, dict) else None
-    used_pick = isinstance(picked, str) and bool(picked.strip()) and not previous and isinstance(data, dict) and not title_fixed_by_guide(conditions)
+    used_pick = isinstance(picked, str) and bool(picked.strip()) and not previous and isinstance(data, dict) and not title_fixed_by_guide(conditions, guide_text)
     # 고른 제목에 메인 키워드가 없고 AI 제목에는 있으면 AI 제목을 써요 (2026-12-08 카티 결정: 지시문대로 AI가 넣은 제목. MAIN_KEYWORD_RULE)
     musts = title_musts(conditions, (), product)
     if used_pick and not (not has_musts(picked, musts) and isinstance(data.get("title"), str) and has_musts(data["title"], musts)):
@@ -1662,8 +1650,9 @@ def without_guide_terms(title: str, conditions: dict) -> str:
     return title
 
 
-def suggest_title(conditions: dict, req: dict, model: str | None = None) -> dict:
-    """내 글에 맞는 제목 하나 (title-request 0.1 → title-result 0.1). AI는 한 번 (거절하면 작은 모델로 한 번 더)."""
+def suggest_title(conditions: dict, req: dict, model: str | None = None, guide_text: str | None = None) -> dict:
+    """내 글에 맞는 제목 하나 (title-request 0.1 → title-result 0.1). AI는 한 번 (거절하면 작은 모델로 한 번 더).
+    guide_text는 제목을 정했는지 보는 데만 써요 (AI로 보내지 않아요)."""
     global last_usage, last_model
     habit = req.get("title_habit") if isinstance(req.get("title_habit"), dict) else None
     frame = rules.title_frame(conditions.get("conditions") or [], habit)
@@ -1701,6 +1690,6 @@ def suggest_title(conditions: dict, req: dict, model: str | None = None) -> dict
     why = title_problem(title, conditions, text + ("\n" + product if product else ""))      # 확인한 제품 이름은 내 글에 없어도 돼요
     title = (EXAMPLE_MARK if BLANK_MARK in title else "") + title
     # 반복 낱말은 지우지도 막지도 않아요 (2026-12-06 밤 카티 결정. 초안 제목과 같은 방식): 제목은 그대로 주고 note에 "직접 볼 것" 한 줄을 실어요
-    look = [] if why or title_fixed_by_guide(conditions) else title_repeats({"title": title}, names)      # 가이드가 정한 제목이면 알리지 않아요 (2026-12-10)
+    look = [] if why or title_fixed_by_guide(conditions, guide_text) else title_repeats({"title": title}, names)      # 가이드가 정한 제목이면 알리지 않아요 (2026-12-10)
     return {"version": "0.2", "title": None if why else title, "frame": frame, "model": name,
             **({"note": TITLE_FAIL, "why": why} if why else {"note": look[0]["note"]} if look else {})}
