@@ -46,6 +46,15 @@ class DraftApi(ServerCase):
     def draft(self, **more):
         return self.post("/api/draft", {"conditions": DOC, "request": {**REQUEST, **more}})
 
+    def test_draft_check_gets_the_confirmed_product_name(self):
+        """초안 점검(고칠 것·남은 일)에도 블로거가 확인한 제품 이름이 가요. 키워드와 제품 이름이 나눈 낱말을 제목 반복으로 세지 않게요 (2026-12-10)."""
+        seen = []
+        real_left, real_fix = ai_draft.left, ai_draft.fixable
+        with mock.patch.object(ai_draft, "left", lambda *a, **k: seen.append(("left", k.get("product"))) or real_left(*a, **k)), \
+             mock.patch.object(ai_draft, "fixable", lambda *a, **k: seen.append(("fix", k.get("product"))) or real_fix(*a, **k)):
+            self.assertEqual(self.draft().status_code, 200)
+        self.assertEqual(sorted(seen), [("fix", REQUEST["product_name"]), ("left", REQUEST["product_name"])])
+
     def test_reader_goes_to_the_ai_but_not_the_logs(self):
         """글 방향 추천 (#155): 초안 요청에 실린 reader는 AI로만 가고 기록에 남지 않아요. 모양이 틀리면 422예요."""
         reader = {"who": "아무도몰라야하는독자", "situation": "점심시간이 짧은", "reasons": ["매일 새로 무친 반찬"], "order": ["반찬 소개"]}
