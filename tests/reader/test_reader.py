@@ -252,5 +252,16 @@ class MeetFixedEverywhere(unittest.TestCase):
             self.assertIn("대표 메뉴", parts)
 
 
+class KindsInContract(unittest.TestCase):
+    """2026-12-11 품질 점검 5회차 N13: 코드가 내는 업종이 결과 형식의 목록에 없으면 서버가 형식 검사에서 막아요 (시술·관리)."""
+
+    def test_every_kind_the_code_can_give_is_in_the_result_schema(self):
+        from packages.reader import promreader
+        schema = json.loads((ROOT / "packages/contracts" / "reader-result.schema.json").read_text(encoding="utf-8"))
+        kinds = schema["properties"]["promreader"]["properties"]["industry"]["properties"]["kind"]["enum"]
+        for kind in [*promreader.INDUSTRY, "기타"]:
+            self.assertIn(kind, kinds)
+
+
 if __name__ == "__main__":
     unittest.main()
