@@ -476,7 +476,9 @@ MAIN_KEYWORD_RULE = """[메인 키워드] <main_keyword>의 줄마다 말 하나
 PRESS_RULE = ("[기자단] 이 캠페인은 기자단이야. 직접 써 보거나 가 본 것처럼 쓰지 마. 받은 자료(<conditions>, <product>)로 제품·가게를 소개하는 글로 써. "
               "이 규칙이 [예시 문장]의 \"겪은 일을 채워\"보다 먼저야: 예시 문장도 겪은 일 대신 자료에서 알 수 있는 특징과 독자가 볼 점으로 써 "
               "(\"다녀왔어요\", \"써 봤어요\", \"박스를 열어 보니\", \"우리 집에\" 같은 말 없이). "
-              "사진 자리 장면도 받은 자료 사진으로 적어 (제품 전체, 가게 외관, 메뉴 사진처럼). 제목도 방문기·사용 후기처럼 쓰지 말고 소개하는 제목으로 써.")
+              "사진 자리 장면도 받은 자료 사진으로 적어 (제품 전체, 가게 외관, 메뉴 사진처럼). 제목도 방문기·사용 후기처럼 쓰지 말고 소개하는 제목으로 써. "
+              "\"아쉬운 점\" 같은 소제목은 두지 마. 메모에 아쉬운 점이 있으면 \"알아 둘 점\"처럼 독자가 미리 볼 점으로 써.")
+PRESS_CONS_HEAD = re.compile(r"^(?:아쉬운|아쉬웠던|단점|별로인)\s*(?:점|부분|것)?$")      # 기자단 글의 "아쉬운 점" 소제목 (2026-12-10 2회차 #12)
 # 기자단 글에서 다녀온·써 본 글처럼 읽히는 말 (2026-12-10 감사. 우리 기준 낱말 목록)
 PRESS_EXPERIENCE = re.compile(r"방문기|방문\s*후기|다녀[온왔와오]|가\s*[봤본]|써\s*[봤본보]|먹어\s*[봤본보]|마셔\s*[봤본보]|사용기|사용\s*후기|체험기|직접"
                               r"|받아\s*[봤본보]|열어\s*[봤본보]|둘러\s*[봤본보]|우리\s*집")
@@ -788,8 +790,9 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
                     if isinstance(v, str) and v.strip()} | ({product.strip()} if product and product.strip() else set()), key=len, reverse=True)
     style_lines = [s for s in ((card or {}).get("opening"), (card or {}).get("closing")) if s]
     memo_text = " ".join((memo or "").split())
-    memo_all = {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", memo_text)}
+    memo_all = {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", memo_text)}
     memo_keys = memo_all - MEMO_STOP
+    memo_stems = {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", memo_text)} - MEMO_STOP      # 메모 한 줄 규칙에만 써요
     memo_lines = [k for k in ({memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", line)} - MEMO_STOP for line in MEMO_LINE.split(memo or "")) if k]
     memo_numbers = set(NUMBER.findall(memo_text))
     # 지역 이름은 가이드 항목(가이드 문장 포함), 메모, 말투 카드 인사·마무리에 있는 것만 아는 이름이에요
@@ -836,19 +839,22 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         # 메모에 없는 아쉬운 말이 든 문장은 메모 낱말을 빌려도 지어낸 경험이에요 (2026-12-10 감사: "조금 짠 꼬치도 있어서…")
         if any(w in sentence and w not in memo_text for w in MEMO_DOWN):
             return False
-        keys = [memo_key(w) for w in words if w[:2] not in MEMO_STOP]
+        keys = [w[:2] for w in words if w[:2] not in MEMO_STOP]
         hits = sum(1 for k in keys if k in memo_keys)
+        # 메모 한 줄 규칙은 어미가 달라도 같은 낱말로 봐요 ("넓음"과 "넓고". 2026-12-10 2회차 #3). 아래 절반 규칙은 넓게 걸려서 두 글자 그대로예요
+        stems = [memo_key(w) for w in words if w[:2] not in MEMO_STOP]
+        stem_hits = sum(1 for k in stems if k in memo_stems)
         # 메모 한 줄을 담은 문장 (2026-12-10 카티 결정: 메모로 쓴 문장에 [예시]가 남았어요): 그 줄의 내용 낱말이 셋 이상, 그 줄의 절반 이상 들고
         # 문장 낱말의 절반 이상이 메모 낱말이면, 메모에 없는 평가 낱말이 하나 있거나 지난 예시 문장 그대로여도 메모의 말이에요.
         # 메모 낱말 한두 개만 빌린 문장은 아래 전 규칙대로 봐요 (지어낸 경험이 [예시]를 잃지 않게)
         mine = {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", sentence)}
         covers = max((len(line & mine) for line in memo_lines if len(line & mine) * 2 >= len(line)), default=0)
-        new_claims = sum(1 for word in words if memo_key(word) not in memo_keys for w in CLAIMS if w in word and w not in memo_text)
-        if covers >= MEMO_LINE_HITS and hits * 2 >= len(keys) and new_claims <= 1:
+        new_claims = sum(1 for word in words if word[:2] not in memo_keys for w in CLAIMS if w in word and w not in memo_text)
+        if covers >= MEMO_LINE_HITS and stem_hits * 2 >= len(stems) and new_claims <= 1:
             return True
         # 다듬은 뒤에도 글자 그대로 남은 지난 예시 문장은 낱말이 모두 메모에 있을 때만 메모의 말이에요 (2026-12-06 실제 AI에서 본 일:
         # 메모의 "두기 편했음" 한 낱말로, 손대지 않은 예시 "생각보다 쓰기 편했어요"의 표시가 떨어졌어요)
-        if sentence in old_examples and any(memo_key(w) not in memo_all for w in words):
+        if sentence in old_examples and any(w[:2] not in memo_all for w in words):
             return False
         # 평가 낱말은 메모에 있어야 해요. 메모 낱말 안에 든 것("불편했어요"의 "편했")은 메모의 말이에요
         if new_claims:
@@ -868,6 +874,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         return " ".join(EMOJI.sub(keep, sentence).split())
 
     blocks, photos = [], 0
+    said: list[str] = []                              # 앞에서 쓴 문장 (같은 사실을 두 번 쓴 문장을 빼요)
     no_cons = bans_cons(conditions, guide or "")
     wanted =[c["params"].get("min") for c in brief(conditions) if c["type"] == "photo_count" and isinstance(c["params"].get("min"), int)]
     photo_max = max(wanted) if wanted else PHOTO_LOOSE_MAX
@@ -913,9 +920,14 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
                 continue                              # 몸이 바뀌었다는 예시 문장 (2026-12-10 감사 #25)
             if no_cons and not {"guide", "style"} & set(source) and leaning(sentence) == "down":
                 continue                              # 가이드가 부정적인 내용을 막았어요: 메모의 아쉬운 점도 빼요 (2026-12-10. 뺀 메모 줄은 memo_cons_notes가 알려요)
+            if not is_head(sentence) and not {"guide", "style"} & set(source) and any(same_fact(sentence, s) for s in said):
+                continue                              # 같은 사실 문장을 두 번 썼어요: 뒤의 것을 빼요 (2026-12-10 2회차 #11)
+            said.append(sentence)
             if not blanked and plain(sentence, [s for s in source if s != "memo"]):
                 out.append({"text": sentence, "from": [s for s in source if s != "memo"], "example": False})
             elif is_head(sentence):
+                if conditions.get("campaign_type") == "기자단" and PRESS_CONS_HEAD.match(sentence.strip()) and sentence.strip() not in f"{guide_lines(conditions)} {guide or ''}":
+                    sentence = "알아 둘 점"               # 소개 글이라 독자가 미리 볼 점으로 (2026-12-10 2회차 #12)
                 # 소제목은 늘 [예시] 없이 (2026-12-10 카티 결정: "아쉬운 점", "4~8인 단체석"이 [예시] 문단이 되어 바꿀 곳 번호를 받았어요)
                 out.append({"text": sentence, "from": ["head"], "example": False})
             elif not blanked and from_memo(sentence):
@@ -997,6 +1009,14 @@ def title_is_example(title: str, rest: str, memo_text: str, known: set) -> bool:
     평가 말(메모에 없는 것), 권유, 가이드·메모에 없는 숫자가 있을 때만이에요. "다녀온 후기", "써 본 후기" 같은 틀은 지난 일 어미가 아니라서 붙이지 않아요."""
     return bool(title) and (bool(EXPERIENCE.search(rest)) or any(w in rest and w not in memo_text for w in CLAIMS) or bool(ADVICE.search(rest))
                             or any(n not in known for n in NUMBER.findall(title)))
+
+
+def same_fact(a: str, b: str) -> bool:
+    """같은 사실을 두 번 쓴 문장인지 (우리 기준): 첫 쉼표 앞 구절(여섯 글자 이상, 빈칸이나 숫자가 든 사실)이 같아요 ("체험은 ○○분 걸리고, …" 두 번).
+    ponytail: 글자 모양만 봐요. 말을 바꿔 같은 사실을 쓴 것과 쉼표 없는 같은 문장은 못 찾아요 (같은 문장 되풀이는 키워드 셈이 따로 봐요)"""
+    core = lambda s: re.sub(r"[^가-힣A-Za-z0-9]", "", unmark(s))
+    head = lambda s: core(s.split(",")[0]) if "," in s and re.search(r"○|\d", s.split(",")[0]) else ""
+    return len(head(a)) >= 6 and head(a) == head(b)
 
 
 def is_head(text: str) -> bool:
@@ -1126,6 +1146,10 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
     hands_off = bool(given) or title_locked
     for p in ([] if hands_off else wants):
         words = [w for w in p.get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)]
+        if not p.get("loose"):                        # 가이드 제목 키워드가 띄어쓰기만 다르면 가이드 표기로 (2026-12-10 2회차 #13: 점검이 다른 키워드로 셌어요)
+            spaced = respace(draft["title"], words)      # 메인 키워드 묶음(제품 이름 등)은 띄어쓰기를 빼고 맞춰 봐서 그대로 둬요
+            if keeps_names(unmark(spaced), unmark(draft["title"]), names):      # 확인한 이름을 쪼개지 않을 때만
+                draft["title"] = spaced
         missing = [w for w in words if (squeeze(w) not in squeeze(draft["title"]) if p.get("loose") else w not in draft["title"])]
         if p.get("pick") == "each":                   # 모두인지 하나인지 모르면(both) 하나만 넣어요 (2026-12-10, title_musts와 같아요)
             add = []
@@ -1342,7 +1366,20 @@ def stuck_keywords(title: str, words: list[str]) -> bool:
             if all(m.end() <= s or m.start() >= e for s, e, _ in spans):
                 spans.append((m.start(), m.end(), w))
     spans.sort()
-    return any(a[2] != b[2] and re.fullmatch(r"[\s,·/|]*", text[a[1]:b[0]]) for a, b in zip(spans, spans[1:]))
+    # 쉼표 뒤에 문장이 이어지면("○○ 추천, ○○으로 챙긴 후기") 붙은 것이 아니에요: 뒤 말에 조사가 바로 붙으면 문장이에요 (2026-12-10 2회차 #10)
+    stuck = lambda a, b: re.fullmatch(r"\s*", text[a[1]:b[0]]) or (re.fullmatch(r"[\s,·/|]*", text[a[1]:b[0]]) and not re.match(r"[가-힣]", text[b[1]:]))
+    return any(a[2] != b[2] and stuck(a, b) for a, b in zip(spans, spans[1:]))
+
+
+def respace(title: str, words: list[str]) -> str:
+    """제목의 키워드가 띄어쓰기만 다르면("달빛 역카페") 가이드가 쓴 표기("달빛역카페")로 바꿔요. 가이드 표기가 이미 있으면 그대로예요."""
+    if any(w in title for w in words):
+        return title
+    for w in words:
+        m = re.search(r"\s*".join(map(re.escape, re.sub(r"\s", "", w))), title)
+        if m:
+            return title[:m.start()] + w + title[m.end():]
+    return title
 
 
 def has_musts(title: str, musts: list[list[str]]) -> bool:
@@ -1723,7 +1760,11 @@ def promise_gaps(title: str, draft: dict, conditions: dict | None) -> list[str]:
         modifier = "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 in (4, 8)          # 받침 ㄴ·ㄹ: 꾸미는 말("마신", "좋을")
         if w in TITLE_FRAME or modifier or re.search(r"(게|고|며|서|요|다|까|죠|네|지|면|해|께)$", w):
             continue
-        if w not in body:
+        # 조사·어미 한 글자만 다른 것("분에"와 "분이면")은 본문에 있는 것으로 봐요 (2026-12-10 2회차 #9).
+        # 두 글자 낱말은 남는 한 글자 뒤에 조사·어미가 이어질 때만 ("아이"의 "아"는 거의 어디에나 있어요)
+        stem = w[:-1] if w[-1] in "과와이가은는을를도만의로에히게" else ""
+        near = bool(stem) and (stem in body if len(stem) >= 2 else bool(re.search(re.escape(stem) + "[이으에가은는을를와과어았었]", body)))
+        if w not in body and not near:
             gaps.append(w)
     return list(dict.fromkeys(gaps))
 

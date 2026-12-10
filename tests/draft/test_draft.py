@@ -1955,10 +1955,53 @@ class Quality1210q(unittest.TestCase):
     def test_memo_words_match_across_endings(self):
         """메모 낱말은 어미가 달라도 맞춰요 ("넉넉함"과 "넉넉하게", "있음"과 "있어서"). 메모 내용으로 쓴 문장에 [예시]가 남았어요 (2026-12-10 2회차 #3·#4).
         메모에 없는 이야기로 지은 문장은 그대로 [예시]예요."""
-        memo = "안내문에 자전거 거치대 넉넉함\n창가 좌석 사진 있음"
         doc = {"version": "0.4", "conditions": []}
-        mark = lambda s: draft.tidy({"title": "", "blocks": [block("text", part(s, "memo"))]}, doc, None, memo)["blocks"][0]["parts"][0]["example"]
-        self.assertFalse(mark("안내문을 보니 자전거 거치대가 넉넉하게 있어서 편했어요."))
-        self.assertFalse(mark("창가 좌석 사진이 있었어요."))
-        self.assertTrue(mark("사장님이 직접 구운 빵을 나눠 주셔서 고마웠어요."))
+        mark = lambda s, memo: draft.tidy({"title": "", "blocks": [block("text", part(s, "memo"))]}, doc, None, memo)["blocks"][0]["parts"][0]["example"]
+        self.assertFalse(mark("마당이 넓고 그늘이 많아서 편했어요.", "마당 넓음 그늘 많음 의자 편함"))      # 두 글자로만 보면 마당·그늘 둘뿐이에요
+        self.assertTrue(mark("사장님이 직접 구운 빵을 나눠 주셔서 고마웠어요.", "마당 넓음 그늘 많음 의자 편함"))
+        self.assertTrue(mark("직원이 친절하고 여유가 있어요.", "주차 자리 있음\n음악 좋음"))           # 한 글자 줄기 "있~"만 같은 문장은 그대로 [예시]
         self.assertIn("메모에 없는 경험이나 느낌이 필요한 자리는 예시로 따로", draft.SYSTEM_PROMPT)
+
+    def test_title_notes_do_not_cry_wolf(self):
+        """제목 알림 거짓 경보 (2026-12-10 2회차 #9·#10): 조사·어미가 다른 낱말은 본문에 있는 것으로, 쉼표 뒤에 문장이 이어지면 붙은 키워드가 아니에요."""
+        said = "찜기에 넣고 ○○분이면 다 익어서 좋아요."
+        body = {"title": "", "blocks": [{"kind": "text", "text": said, "parts": [part(said, "example")]}]}
+        self.assertEqual(draft.promise_gaps("솔잎떡 ○○분에 쪄 낸 기록", body, {"conditions": []}), ["솔잎떡"])
+        self.assertIn("아이", draft.promise_gaps("솔잎떡 아이 간식 기록", body, {"conditions": []}))      # 두 글자 낱말의 한 글자만 맞는 것은 그대로 알려요
+        self.assertFalse(draft.stuck_keywords("솔잎차 추천, 이슬결 허브티는 왜 아침에 맞을까", ["솔잎차 추천", "이슬결 허브티"]))
+        self.assertTrue(draft.stuck_keywords("솔잎차 추천, 이슬결 허브티 후기", ["솔잎차 추천", "이슬결 허브티"]))
+        self.assertTrue(draft.stuck_keywords("솔잎차 추천 이슬결 허브티로 챙긴 후기", ["솔잎차 추천", "이슬결 허브티"]))
+
+    def test_same_fact_is_not_written_twice(self):
+        """같은 사실 문장을 두 번 쓰면 뒤의 것을 빼요 (2026-12-10 2회차 #11)."""
+        doc = {"version": "0.4", "conditions": []}
+        made = draft.tidy({"title": "", "blocks": [block("text", part("물레 체험은 ○○분 걸리고, 굽기는 따로 해요.", "example"), part("물레가 생각보다 무거웠어요.", "example")),
+                                                   block("text", part("물레 체험은 ○○분 걸리고, 앞치마를 줘요.", "example"), part("물레가 생각보다 무거웠어요!", "example"),
+                                                         part("유약 색을 고르는 시간이 즐거웠어요.", "example"))]}, doc, None)
+        body = draft.text_of(made)
+        self.assertEqual(body.count("물레 체험은"), 1)
+        self.assertEqual(body.count("물레가"), 2)                           # 쉼표 없는 문장은 그대로예요
+        self.assertIn("유약 색을", body)
+        again = draft.text_of(draft.tidy({"title": "", "blocks": [block("text", part("솔직히 말하면, 물레가 어려웠어요.", "example"), part("솔직히 말하면, 가마 구경이 재밌었어요.", "example"))]}, doc, None))
+        self.assertIn("가마 구경", again)                                     # 빈칸·숫자 없는 첫 구절은 사실이 아니에요
+
+    def test_press_draft_has_no_cons_heading(self):
+        """기자단 글의 "아쉬운 점" 소제목은 "알아 둘 점"으로 바꿔요 (2026-12-10 2회차 #12). 체험 글은 그대로예요."""
+        made = lambda kind: draft.text_of(draft.tidy({"title": "", "blocks": [block("text", part("아쉬운 점", "example")), block("text", part("자료에 쉬는 날이 안 적혀 있었어요.", "memo"))]},
+                                                     {"version": "0.4", "campaign_type": kind, "conditions": []}, None))
+        self.assertIn("알아 둘 점", made("기자단"))
+        self.assertNotIn("아쉬운 점", made("기자단"))
+        self.assertIn("아쉬운 점", made("체험"))
+        self.assertIn('"아쉬운 점" 같은 소제목은 두지 마', draft.PRESS_RULE)
+        fixed = {"version": "0.4", "campaign_type": "기자단", "conditions": [{**cond("o", "judgment", countable=False), "guide_quote": {"text": "소제목: 소개 / 아쉬운 점", "start": 0, "end": 14}}]}
+        self.assertIn("아쉬운 점", draft.text_of(draft.tidy({"title": "", "blocks": [block("text", part("아쉬운 점", "example"))]}, fixed, None)))      # 가이드가 정한 소제목이면 그대로
+
+    def test_title_keyword_keeps_the_guide_spacing(self):
+        """가이드가 붙여 쓴 제목 키워드를 AI가 띄어 쓰면 코드가 가이드 표기로 되돌려요 (2026-12-10 2회차 #13)."""
+        self.assertEqual(draft.respace("솔바람 찻집 솔잎라떼 한 잔 기록", ["솔바람찻집"]), "솔바람찻집 솔잎라떼 한 잔 기록")
+        self.assertEqual(draft.respace("솔바람찻집 후기", ["솔바람 찻집", "솔바람찻집"]), "솔바람찻집 후기")      # 가이드 표기가 이미 있으면 그대로
+        doc = {"version": "0.4", "conditions": [cond("t", "title_keyword", keywords=["솔바람찻집"], pick="any")]}
+        made = draft.fill_fixed({"version": "0.4", "title": "솔바람 찻집 솔잎라떼 한 잔 기록", "blocks": [], "examples": 0}, doc, None)
+        self.assertEqual(made["title"], "솔바람찻집 솔잎라떼 한 잔 기록")
+        named = draft.fill_fixed({"version": "0.4", "title": "솔바람 찻집 본점 한 잔 기록", "blocks": [], "examples": 0}, doc, None, None, "솔바람 찻집 본점")
+        self.assertIn("솔바람 찻집 본점", named["title"])                   # 확인한 이름은 쪼개지 않아요
