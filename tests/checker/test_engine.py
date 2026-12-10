@@ -2212,6 +2212,20 @@ class TitlePick(unittest.TestCase):
         said = dict(cond("title_keyword", {"keywords": ["녹차"]}), label="제목에 키워드", guide_quote={"text": "녹차를 제목 및 #태그에 넣어주세요", "start": 0, "end": 18})
         self.assertIsNotNone(self.pick([said]))
 
+    def test_hidden_when_the_guide_says_write_this_title_as_is(self):
+        """2026-12-10: "아래 제목을 그대로 써 주세요"를 못 알아봐서 제목 추천 틀이 나왔어요."""
+        title = "솔빛 베이커리 연남동 소금빵 후기"
+        said = dict(cond("title_keyword", {"keywords": [title]}), guide_quote={"text": "아래 제목을 그대로 써 주세요", "start": 0, "end": 15})
+        self.assertIsNone(self.pick([said], title=title))
+
+    def test_shown_when_the_title_line_only_lists_word_kinds(self):
+        """2026-12-10: "제목:" 뒤에 넣을 낱말 종류만 적은 줄은 제목을 정한 게 아니에요."""
+        said = dict(cond("title_keyword", {"keywords": ["연남동 카페", "소금빵"], "pick": "any"}),
+                    guide_quote={"text": "제목: 브랜드 이름, 키워드 하나 골라서", "start": 0, "end": 21})
+        self.assertIsNotNone(self.pick([said]))
+        fixed = dict(said, guide_quote={"text": "제목: 솔빛 베이커리 소금빵 후기", "start": 0, "end": 18})
+        self.assertIsNone(self.pick([fixed]))                      # 제목 글자를 적은 줄은 그대로 숨겨요
+
 
 class NotesSayWhatToCheck(unittest.TestCase):
     """2026-12-08 카티 결정: 해당 없는 항목은 빼고, 흐린 안내는 무엇을 볼지 한 줄로 (지어낸 조건)."""
