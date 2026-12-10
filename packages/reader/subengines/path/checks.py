@@ -4,6 +4,8 @@
 """
 from __future__ import annotations
 
+from packages.draft import draft
+
 from ... import reader as common
 
 NO_WORDS = "가이드에 키워드가 없어요. 넣고 싶은 키워드를 적어 주세요"
@@ -15,7 +17,7 @@ def search_words(conditions: dict, keywords: list[str] | None) -> list[dict]:
     for c in conditions.get("conditions") or []:
         if c.get("type") in ("title_keyword", "keyword_count"):
             for w in (c.get("params") or {}).get("keywords") or []:
-                if isinstance(w, str) and w.strip():
+                if isinstance(w, str) and w.strip() and not draft.blank_word(w):      # 이름 자리("매장명")는 검색어가 아니에요 (2026-12-10 감사)
                     out.append({"word": common.cut(w, 40), "source": "guide"})
     out += [{"word": common.cut(w, 40), "source": "blogger"} for w in keywords or [] if isinstance(w, str) and w.strip()]
     seen, words = set(), []

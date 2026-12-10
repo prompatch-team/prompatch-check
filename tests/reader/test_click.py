@@ -301,3 +301,22 @@ class SameMainKeyword(unittest.TestCase):
         missing = checks.recheck("영어 독학 2주 후기", ctx(product_name=tb.PRODUCT))
         self.assertEqual([(x["code"], x["status"]) for x in missing], [("keyword", "hold")])
         self.assertEqual(checks.recheck(f"{tb.PRODUCT} 2주 후기", ctx(product_name=tb.PRODUCT)), [])
+
+
+class GuideTitleLock1210(unittest.TestCase):
+    """2026-12-10 감사: "아래 제목을 그대로 써 주세요"를 못 알아보고, "제목:" 뒤에 넣을 낱말 종류를 적은 줄은 잠갔어요. 가이드는 지어낸 것이에요."""
+
+    def test_a_title_to_copy_locks_but_a_list_of_word_kinds_does_not(self):
+        lock = lambda line: reader.locks(conds(), line)["title"]
+        for line in ("2. 제목 (아래 제목을 그대로 써 주세요)", "제목은 그대로 써 주세요", "제목: 바람숲 캠핑장 1박 후기", "- 제목 형식: [동네] 솔방울 카페 + 자유 문구"):
+            self.assertIsNotNone(lock(line), line)
+        for line in ("제목: 가게 이름 + 지역 키워드 중 택 2", "제목: 브랜드 이름, 키워드 하나 골라서", "제목: 매장명과 제목 키워드", "제목 키워드: 시장 백반"):
+            self.assertIsNone(lock(line), line)
+
+    def test_a_copied_title_gets_no_recommended_titles_and_no_repeat_notice(self):
+        given = "성수 카페 추천 구름정원 카페 루프탑 디저트 후기"
+        guide = GUIDE + "\n2. 제목 (아래 제목을 그대로 써 주세요)\n" + given + "\n"
+        out = run(Fake(answer(title=given, more_titles=[given + " 사진", given + " 구성", given + "?"])), guide=guide, conditions=conds(given))
+        self.assertTrue(out["click"]["title"]["locked"])
+        self.assertEqual(out["click"]["titles"], [])
+        self.assertNotIn("같은 낱말이 너무 많아서", str(out))

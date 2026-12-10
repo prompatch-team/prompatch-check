@@ -228,6 +228,12 @@ class Engine(unittest.TestCase):
         self.assertIn("검색해 볼 거예요", bare)                                   # 둘 다 없으면 검색어 없이
         self.assertNotIn("검색창에", bare)
 
+    def test_the_answer_has_room_for_four_titles_and_all_stages(self):
+        """2026-12-10 감사: 1500 토큰에서 답이 잘렸어요 (실제 가이드 하나는 1,535 토큰이었어요)."""
+        fake = Fake(answer())
+        run(fake)
+        self.assertGreaterEqual(fake.calls[0]["max_tokens"], 2500)
+
 
 if __name__ == "__main__":
     unittest.main()

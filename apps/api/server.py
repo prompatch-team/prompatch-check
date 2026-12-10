@@ -687,8 +687,8 @@ async def api_draft(request: Request):
     # 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검해요. 가이드 글 전체는 받지 않아서, 항목에 딸린 가이드 문장으로 봐요 (AI로 더 보내는 것은 없어요)
     result = engine.check(conditions, ai_draft.to_request(made, conditions=conditions))
     made["progress"] = ai_draft.progress(made, result)
-    made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions, req.get("memo"), req.get("style_card"))       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
-    made["left"] = ai_draft.left(result, made, conditions, req.get("memo"), req.get("style_card"))        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
+    made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"))       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
+    made["left"] = ai_draft.left(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"))        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
     made["advice"] = ai_draft.advice(result)       # 조언 카드 (업계 조언. 판정이 아니에요. 2026-12-02 밤)
     cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
     # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 조건 뽑기 모델의 값으로 계산해요)

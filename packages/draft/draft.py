@@ -461,6 +461,10 @@ TITLE_WORDS_RULE = """[제목의 낱말] <title_words>는 제목에 나온 낱�
 # 제목에 꼭 넣을 메인 키워드 (2026-12-08 카티 결정: 코드가 앞에 붙이니 길고 낱말이 겹쳤어요). 묶음은 title_musts와 같아요
 MAIN_KEYWORD_RULE = """[메인 키워드] <main_keyword>의 줄마다 말 하나를 제목에 글자 그대로 한 번 넣어 (한 줄에 " / "로 여럿이면 그 가운데 하나).
 고른 추천 제목을 그대로 쓰라고 했어도 이 말이 빠졌으면 넣어. 제목에 이미 있는 낱말과 겹치면 그 낱말은 한 번만 써서 읽히는 한 문장으로 만들어."""
+# 기자단 캠페인일 때만 더하는 규칙 (2026-12-10 감사: 기자단 초안이 써 본 것처럼 쓰였어요). 아니면 요청이 전과 같아요
+PRESS_RULE = "[기자단] 이 캠페인은 기자단이야. 직접 써 보거나 가 본 것처럼 쓰지 마. 받은 자료(<conditions>, <product>)로 제품·가게를 소개하는 글로 써."
+# 가이드가 부정적인 내용을 빼 달라고 했을 때만 더하는 규칙 (2026-12-10 감사, 가이드가 먼저. bans_cons). 아니면 요청이 전과 같아요
+NO_CONS_RULE = "[부정적인 내용] 가이드가 부정적인 내용을 빼 달라고 했어. 아쉬운 점·단점 문단과 문장은 쓰지 마. 아쉬운 점 예시를 두라는 규칙보다 이것이 먼저야."
 # PromReader를 받았을 때만 더하는 규칙 (2026-12-05). 없으면(옛 추천) 요청이 전과 같아요
 PROMREADER_RULE = """[글 꼴] <reader>의 type은 이 독자의 유형이고, layout은 코드가 짠 글 꼴(블록 차례, 글자 수 어림, 사진 수)이야. 블록 차례와 분량을 따라 써.
 <conditions>와 말투 카드가 먼저고, 글자 수·사진 수는 어림이야. shots는 찍을 사진 장면이라 사진 자리에 참고만 해."""
@@ -599,6 +603,10 @@ def build_request(conditions: dict, card: dict | None, fix: list[dict] | None = 
     musts = title_musts(conditions, (), product) if not previous and not title_fixed_by_guide(conditions) else []
     if musts:
         parts.append(MAIN_KEYWORD_RULE + f"\n<main_keyword>\n{as_data(chr(10).join(' / '.join(g) for g in musts))}\n</main_keyword>")
+    if conditions.get("campaign_type") == "기자단":
+        parts.append(PRESS_RULE)
+    if bans_cons(conditions):
+        parts.append(NO_CONS_RULE)
     if memo and memo.strip():
         parts.append(f"<memo>\n{as_data(memo.strip())}\n</memo>")
     if fix and previous:
@@ -948,10 +956,11 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
     # 메인 키워드 묶음은 제목 다시 점검(click)처럼 띄어쓰기를 빼고 맞춰 봐요 ("하루십분 영어회화"도 있는 것으로)
     wants += [{"keywords": g, "pick": "any", "loose": True} for g in title_musts(conditions, (), product)]
     squeeze = lambda t: re.sub(r"\s", "", unmark(t))
-    for p in wants:
+    given = given_title(conditions)                   # 가이드가 그대로 쓰라고 한 제목 (2026-12-10): 그 제목 그대로, 키워드를 붙이거나 대괄호를 달지 않아요
+    for p in ([] if given else wants):
         words = [w for w in p.get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)]
         missing = [w for w in words if (squeeze(w) not in squeeze(draft["title"]) if p.get("loose") else w not in draft["title"])]
-        if p.get("pick") in ("each", "both"):
+        if p.get("pick") == "each":                   # 모두인지 하나인지 모르면(both) 하나만 넣어요 (2026-12-10, title_musts와 같아요)
             add = missing
         elif len(missing) < len(words) or not words:
             add = []
@@ -972,9 +981,9 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
         if add:
             marked = draft["title"].startswith(EXAMPLE_MARK)
             draft["title"] = (EXAMPLE_MARK if marked else "") + " ".join([*add, unmark(draft["title"])]).strip()
-    draft["title"] = unbracket(draft["title"], [w for p in of("title_keyword") for w in p.get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)], names)
+    draft["title"] = given or unbracket(draft["title"], [w for p in of("title_keyword") for w in p.get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)], names)
     # 말투 카드에 대괄호 습관이 있으면 꼭 써요 (2026-12-02 밤 카티 결정). 빠졌거나 반복 때문에 뺐으면 분야 대괄호를 앞에 둬요
-    if ((card or {}).get("title") or {}).get("bracket", 0) >= 0.5 and unmark(draft["title"]).strip() and not LEAD_BRACKET.match(unmark(draft["title"])):
+    if not given and ((card or {}).get("title") or {}).get("bracket", 0) >= 0.5 and unmark(draft["title"]).strip() and not LEAD_BRACKET.match(unmark(draft["title"])):
         draft["title"] = with_bracket(draft["title"], conditions, ((card or {}).get("title") or {}).get("bracket_kinds") or [])
     # 제목의 반복 낱말은 지우지 않아요 (2026-12-06 밤 카티 결정. 전에는 뒤의 낱말을 지웠는데 "바쁜 아침에 실제로"가 "바쁜 실제로"가 됐어요).
     # 남은 반복은 title_repeats가 찾아 초안 점검의 "직접 볼 것"으로 알려요
@@ -1039,10 +1048,11 @@ def title_musts(conditions: dict | None, words: list[str] | tuple = (), product:
     """제목에 꼭 넣을 키워드 묶음 (묶음마다 하나는 있어야 해요). 초안 제목, 추천 제목, 제목 다시 점검이 모두 이것을 써요 (2026-12-08: 엔진끼리 어긋났어요).
     가이드가 제목에 넣으라고 한 키워드는 가이드대로예요: 하나를 고르라고 했으면 그 가운데 하나, 아니면 모두. 그런 항목이 없으면 메인 키워드 하나예요:
     가이드의 첫 키워드 항목(하나를 고르라고 했으면 그 가운데 아무거나, 아니면 첫 키워드), 가이드에 없으면 블로거가 적은 첫 키워드(words),
-    그것도 없으면 블로거가 확인한 제품 이름이에요."""
+    그것도 없으면 블로거가 확인한 제품 이름이에요.
+    모두인지 하나인지 가이드가 분명하지 않으면(pick both) 하나예요 (2026-12-10: 키워드를 다 넣느라 제목이 91자가 되고 추천 제목이 모두 걸렸어요)."""
     conds = [(c.get("type"), c.get("params") or {}) for c in (conditions or {}).get("conditions") or []]
     keys = lambda p: [w for w in p.get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)]
-    one = lambda p: p.get("pick") in ("any", "sum")
+    one = lambda p: p.get("pick") in ("any", "sum", "both")
     groups: list[list[str]] = []
     for kind, p in conds:
         if keys(p) and (kind == "title_keyword" or (kind == "keyword_count" and p.get("scope") in TITLE_SCOPES)):
@@ -1094,10 +1104,25 @@ def pad_length(draft: dict, conditions: dict, card: dict | None, at) -> None:
     """글자 수가 모자라면 마무리 앞에 [예시] 문단(두 문장)을 더해요. 넘을 때까지, 문장 틀을 다 쓰면 멈춰요 (그러면 "글 X자 더"로 남아요)."""
     have = text_of(draft)
     pool = [s for s in PAD_SETS[card_tone(card)] if s not in have]      # 이미 넣은 문장은 다시 넣지 않아요 (고치기에서 또 불러도)
+    if bans_cons(conditions):                         # 가이드가 부정적인 내용을 빼 달라고 했으면 아쉬운 점 문장은 넣지 않아요 (2026-12-10, 가이드가 먼저)
+        pool = [s for s in pool if "아쉬" not in s]
     while pool and length_short(draft, conditions) > 0:
         pair, pool = pool[:2], pool[2:]
         parts = [{"text": EXAMPLE_MARK + card_habit(s, card), "from": ["example"], "example": True} for s in pair]
         draft["blocks"].insert(at(), {"kind": "text", "text": " ".join(p["text"] for p in parts), "fixed": True, "parts": parts})
+
+
+# 부정적인 내용(단점·아쉬운 점)을 쓰지 말라는 가이드 말 (2026-12-10). "숨기지 말고·솔직하게"처럼 쓰라는 말은 빼요
+# ponytail: 낱말 무늬예요 (우리 기준). 돌려 말한 가이드("좋은 점 위주로")는 놓쳐요. 놓치는 것이 보이면 낱말을 늘려요
+NO_CONS = re.compile(r"(?:부정적|단점|아쉬운\s*점|악평)(?:(?!숨기|감추|빼지|솔직)[^.\n]){0,25}?"
+                     r"(?:삼가|피해|피하|자제|금지|말아|마세요|말\s*것|지양|불가|페널티|패널티|빼\s*주|빼고|제외|쓰지\s*않|넣지\s*않)")
+
+
+def bans_cons(conditions: dict | None, guide: str = "") -> bool:
+    """가이드가 부정적인 내용을 쓰지 말라고 했는지. 가이드 글이 없으면(초안) 항목의 이름과 가이드 문장으로 봐요."""
+    said = [guide] + [s for c in (conditions or {}).get("conditions") or []
+                      for s in (c.get("label"), (c.get("guide_quote") or {}).get("text"))]
+    return any(isinstance(s, str) and NO_CONS.search(s) for s in said)
 
 
 def has_musts(title: str, musts: list[list[str]]) -> bool:
@@ -1394,8 +1419,24 @@ def with_bracket(title: str, conditions: dict | None, kinds: list[str] | tuple =
     return (EXAMPLE_MARK if title.startswith(EXAMPLE_MARK) else "") + f"[{word}] " + unmark(title).strip()
 
 
+# "아래 제목을 그대로 써 주세요" (2026-12-10). 독자 엔진의 제목 잠금(TITLE_LOCK)도 이 무늬를 써요
+TITLE_GIVEN = r"제목\s*(?:은|는|을|를)?\s*그대로"
+
+
+def given_title(conditions: dict | None) -> str | None:
+    """가이드가 글자 그대로 쓰라고 한 제목: 가이드 문장이 "제목을 그대로"인 제목 키워드 항목의 키워드 하나. 없으면 None."""
+    for c in (conditions or {}).get("conditions") or []:
+        words = [w for w in (c.get("params") or {}).get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)]
+        if (c.get("type") == "title_keyword" and c.get("countable") is not False and len(words) == 1
+                and re.search(TITLE_GIVEN, (c.get("guide_quote") or {}).get("text") or "")):
+            return words[0].strip()
+    return None
+
+
 def title_fixed_by_guide(conditions: dict | None) -> bool:
-    """가이드가 제목 글자를 정했는지 (제목 범위의 꼭 넣을 문구나 표기). 그러면 길이·조언은 말하지 않아요 (가이드가 먼저)."""
+    """가이드가 제목 글자를 정했는지 (제목 범위의 꼭 넣을 문구나 표기, 그대로 쓰라고 한 제목). 그러면 길이·조언은 말하지 않아요 (가이드가 먼저)."""
+    if given_title(conditions):
+        return True
     for c in brief(conditions or {}):
         p = c["params"]
         if c["type"] == "exact_phrase" and p.get("scope", "title_and_body") == "title":
@@ -1474,7 +1515,8 @@ def title_notes(draft: dict, conditions: dict | None, card: dict | None = None) 
     return out
 
 
-def fixable(result: dict, draft: dict | None = None, conditions: dict | None = None, memo: str | None = None, card: dict | None = None) -> list[dict]:
+def fixable(result: dict, draft: dict | None = None, conditions: dict | None = None, memo: str | None = None, card: dict | None = None,
+            product: str | None = None) -> list[dict]:
     """AI에게 고쳐 달라고 할 것: 코드 점검에서 "고칠 것"으로 나온 항목의 이름과 설명.
     코드가 [예시] 문단을 더해도 모자란 글자 수는 넣어요 (2026-12-02 밤 카티 결정: 초안은 가이드 글자 수를 늘 넘게).
     남은 예시 문장(p9)은 빼요: 블로거가 자기 경험으로 바꿀 몫이라 AI가 고칠 수 없어요.
@@ -1485,22 +1527,27 @@ def fixable(result: dict, draft: dict | None = None, conditions: dict | None = N
              if (r["status"] == "missing" and r.get("rule_id") != "p9")
              or (r.get("rule_id") in ("p3", "p8") and r["status"] == "hold")]
     # 초안과 가이드 항목을 함께 주면, 키워드를 정한 횟수보다 많이 쓴 것과 제목 낱말 반복도 넣어요 (점검에서는 고칠 것이 아니라서 따로 세요)
-    return found + (extra_notes(draft, conditions, memo, card) if draft and conditions else [])
+    return found + (extra_notes(draft, conditions, memo, card, product) if draft and conditions else [])
 
 
-def left(result: dict, draft: dict | None = None, conditions: dict | None = None, memo: str | None = None, card: dict | None = None) -> list[dict]:
+def left(result: dict, draft: dict | None = None, conditions: dict | None = None, memo: str | None = None, card: dict | None = None,
+         product: str | None = None) -> list[dict]:
     """초안을 코드로 점검한 결과에서 화면에 같이 보여 줄 것: 잘 지킨 것이 아닌 항목의 이름·상태·설명 (초안 결과의 left).
     키워드를 정한 횟수보다 많이 쓴 것(too_many)은 우리 기준이라 "직접 볼 것"(hold)으로 붙여요. 남은 예시 문장(p9)은 맨 앞에 둬요."""
     out = [{"label": r["label"], "status": r["status"], "note": r["note"], **({"rule_id": r["rule_id"]} if r.get("rule_id") else {})}
            for r in result["results"] + result["principles"] if r["status"] in ("missing", "hold")]
     out.sort(key=lambda x: x.get("rule_id") != "p9")          # 블로거가 먼저 할 일이라서요 (나머지 차례는 그대로)
-    return out + [{"label": f["label"], "status": "hold", "note": f["note"]} for f in (extra_notes(draft, conditions, memo, card) if draft and conditions else [])]
+    return out + [{"label": f["label"], "status": "hold", "note": f["note"]} for f in (extra_notes(draft, conditions, memo, card, product) if draft and conditions else [])]
 
 
-def extra_notes(draft: dict, conditions: dict, memo: str | None, card: dict | None) -> list[dict]:
-    """점검기 밖에서 코드가 찾는 "더 다듬기" 거리: 키워드 많음, 제목 반복·길이 등, 메모 그대로 옮김, 지시문이 샌 말, 태그."""
+def extra_notes(draft: dict, conditions: dict, memo: str | None, card: dict | None, product: str | None = None) -> list[dict]:
+    """점검기 밖에서 코드가 찾는 "더 다듬기" 거리: 키워드 많음, 제목 반복·길이 등, 메모 그대로 옮김, 지시문이 샌 말, 태그.
+    product(블로거가 확인한 제품 이름)를 주면 초안을 만들 때처럼 정한 말로 봐요: 제목 키워드와 낱말을 나눠도 반복이 아니에요 (2026-12-10)."""
     # 가이드가 제목을 정했으면 제목 낱말 반복(우리 기준)은 알리지 않아요 (2026-12-10: 가이드가 먼저)
-    repeats = [] if title_fixed_by_guide(conditions) else title_repeats(draft, title_names(conditions), ours=True)
+    names = title_names(conditions)
+    if isinstance(product, str) and product.strip() and product.strip() not in names:
+        names = sorted([*names, product.strip()], key=len, reverse=True)
+    repeats = [] if title_fixed_by_guide(conditions) else title_repeats(draft, names, ours=True)
     return (too_many(draft, conditions) + repeats + title_notes(draft, conditions, card)
             + memo_copied(draft, memo) + prompt_leaks(draft) + tag_notes(draft, conditions) + blank_notes(conditions))
 
@@ -1586,9 +1633,8 @@ def title_problem(title: str, conditions: dict, text: str) -> str | None:
     for c in (conditions.get("conditions") or []):
         if c.get("type") == "title_keyword" and c.get("countable") is not False:
             words = [w for w in (c.get("params") or {}).get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)]
-            need = words if (c.get("params") or {}).get("pick") in ("each", "both") else words[:1]
-            if words and ((c.get("params") or {}).get("pick") in ("each", "both") and not all(w in title for w in need)
-                          or not any(w in title for w in words)):
+            every = (c.get("params") or {}).get("pick") == "each"        # 모두인지 하나인지 모르면(both) 하나만 있어도 돼요 (2026-12-10)
+            if words and (every and not all(w in title for w in words) or not any(w in title for w in words)):
                 return "keyword"
     if promise_gaps(title, draft, conditions):
         return "not_in_post"

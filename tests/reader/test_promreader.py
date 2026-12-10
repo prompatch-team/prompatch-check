@@ -259,3 +259,23 @@ class HotpotCase(unittest.TestCase):
         self.assertIn(said[2], scenes)                     # "빠지지 않게"는 넣으라는 말이라 찍을 사진이에요
         self.assertIn(f"가이드: {said[0]}", out["notes"])
         self.assertIn(f"가이드: {said[1]}", out["notes"])
+
+
+
+class NoNegativeContent(unittest.TestCase):
+    """2026-12-10 감사: 가이드가 부정적인 내용을 빼 달라고 해도 글 꼴에 늘 "아쉬운 점" 블록이 있었어요 (가이드가 먼저). 가이드는 지어낸 것이에요."""
+
+    def test_no_downside_block_when_the_guide_bans_negative_content_and_its_share_goes_to_the_details(self):
+        parts = lambda out: [b["part"] for b in out["layout"]]
+        keep = decide(conds(1000, 8), guide="반찬 이야기를 자세히 써 주세요.")
+        drop = decide(conds(1000, 8), guide="광고 글이라 부정적인 이야기는 빼 주세요.")
+        self.assertIn("아쉬운 점", parts(keep))
+        self.assertNotIn("아쉬운 점", parts(drop))
+        self.assertGreaterEqual(sum(b["chars"] for b in drop["layout"]), drop["size"]["chars"])        # 아쉬운 점 몫이 사라지지 않아요
+        detail = lambda out: [b["chars"] for b in out["layout"] if b["part"] in dict(pr.INDUSTRY["음식점"][2])]
+        self.assertTrue(all(a > b for a, b in zip(detail(drop)[1:], detail(keep)[1:])), (detail(drop), detail(keep)))   # 첫 블록에만 몰지 않아요
+        # 가이드 항목(조건)만 있어도 봐요
+        c = conds(1000, 8, extra=[("judgment", {"question": "부정적 이야기를 넣었는가"})])
+        c["conditions"][-1]["label"] = "부정적 이야기 금지"
+        self.assertNotIn("아쉬운 점", parts(decide(c)))
+        self.assertIn("아쉬운 점", parts(decide(conds(1000, 8), guide="단점도 숨기지 말고 솔직하게 써 주세요.")))
