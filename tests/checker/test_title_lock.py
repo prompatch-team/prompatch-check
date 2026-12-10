@@ -52,17 +52,33 @@ class SameAnswer(unittest.TestCase):
             "그대로 쓰라는 제목 항목": (doc(cond("t", "title_keyword", "아래 제목을 그대로 써 주세요", keywords=[GIVEN], pick="any")), ""),
             "제목은 아래 그대로": (doc(cond("t", "title_keyword", "제목은 아래 그대로 써 주세요", keywords=[GIVEN], pick="any")), ""),
             "제목 형식": (doc(), "- 제목 형식: [동네] 이슬결 카페 + 자유 문구\n"),
-            "제목 범위의 꼭 넣을 문구": (doc(KEYWORD, cond("r", "required_phrase", "제목에 '이슬결 첫 방문'을 넣어 주세요", phrase="이슬결 첫 방문", scope="title")), ""),
-            "제목·본문 범위의 꼭 넣을 문구": (doc(KEYWORD, cond("r", "required_phrase", "제목과 본문에 '이슬결 첫 방문'을 넣어 주세요",
-                                                       phrase="이슬결 첫 방문", scope="title_and_body")), ""),
         }
         for name, (conditions, guide) in cases.items():
             self.assertEqual(self.answers(conditions, guide), {"reader": True, "draft": True, "checker": True}, name)
 
-    def test_word_kinds_and_keyword_asks_lock_nowhere(self):
+    def test_word_kinds_length_rules_and_keyword_asks_lock_nowhere(self):
         for line in ("제목: 가게 이름 + 지역 키워드 중 택 2", "제목: 브랜드 이름, 키워드 하나 골라서", "제목에 키워드를 넣어 주세요",
-                     "제목: 키워드 포함해서 자유롭게", "제목 키워드: 달빛역 카페"):
+                     "제목: 키워드 포함해서 자유롭게", "제목 키워드: 달빛역 카페", "제목: 30자 이내", "제목: 25~35자"):
             self.assertEqual(self.answers(doc(), line + "\n"), {"reader": False, "draft": False, "checker": False}, line)
+
+    def test_phrases_the_title_must_carry_do_not_lock(self):
+        """꼭 넣을 문구·표기는 제목에 그 말이 들어가야 한다는 뜻일 뿐이에요 (2026-12-10 코디네이터 판단): 어느 범위여도 잠그지 않아요.
+        제목 조언(추천 틀)도 다시 나와요. 정한 말끼리 나눈 낱말은 지금처럼 제목 반복으로 세지 않아요."""
+        for kind, scope in (("required_phrase", "title"), ("required_phrase", "title_and_body"), ("required_phrase", "title_body_tags"),
+                            ("exact_phrase", "title")):
+            params = {"phrase": "이슬결 첫 방문"} if kind == "required_phrase" else {"allowed": "이슬결 카페", "banned": ["이슬결카페"]}
+            conditions = doc(KEYWORD, cond("r", kind, "제목에 그 말을 넣어 주세요", scope=scope, **params))
+            self.assertEqual(self.answers(conditions, ""), {"reader": False, "draft": False, "checker": False}, (kind, scope))
+            self.assertEqual(engine.title_lock(conditions), {"locked": False, "title": None})
+        named = doc(cond("k", "title_keyword", "제목 키워드: 카페 후기", keywords=["카페 후기"], pick="any"),
+                    cond("r", "required_phrase", "제목에 '이슬결 카페'를 넣어 주세요", phrase="이슬결 카페", scope="title"))
+        request = {"version": "0.4", "input_mode": "text", "counts_source": "user", "title": "이슬결 카페 후기",
+                   "draft_text": "이슬결 카페에 다녀왔어요.", "photo_count": 0, "video_count": 0, "has_map": False,
+                   "links": [], "hashtags": [], "media": []}
+        out = engine.check(named, request)
+        self.assertTrue(any(t["kind"] == "title_pick" for t in out["tips"]))
+        p3 = next(p for p in out["principles"] if p["rule_id"] == "p3")
+        self.assertFalse(any(s.get("field") == "title" for s in p3.get("draft_spans") or []))
 
     def test_the_draft_check_agrees_without_the_guide_text(self):
         """가이드 글이 오지 않아도(옛 캠페인, 확장) 초안과 초안 점검이 같은 답이에요: 둘 다 항목 문장으로 봐요."""

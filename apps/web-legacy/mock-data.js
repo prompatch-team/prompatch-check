@@ -1546,7 +1546,22 @@ const MOCK = {
       "draft_spans": []
      }
     ],
-    "tips": [],
+    "tips": [
+     {
+      "tip_id": "a1",
+      "kind": "title_pick",
+      "group": "click",
+      "grade": "C",
+      "label": "제목 추천",
+      "note": "업종에서 흔히 쓰는 짜임에 키워드와 이름을 넣었어요. ○○는 내 글에 맞게 채워 주세요",
+      "templates": [],
+      "draft_spans": [],
+      "suggest": {
+       "field": "title",
+       "text": "[체험] 녹차스틱 ○○ ○○ 좋았던 바다숲 녹차 후기"
+      }
+     }
+    ],
     "keyword_view": {
      "rows": [
       {
