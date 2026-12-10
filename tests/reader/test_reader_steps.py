@@ -63,6 +63,31 @@ class Steps(unittest.TestCase):
         self.assertIn("<fix>", twice.calls[1]["messages"][0]["content"])
         self.assertEqual(out["click"]["title"]["text"], "시장 백반 맛집 반찬 여섯 가지")
 
+    def test_click_redo_gives_all_old_titles_and_never_keeps_one(self):
+        """2026-12-11 감자님: 제목이 아쉽다고 다시 만들었는데 첫째가 그대로였어요. 지난 셋을 모두 앞 답으로 주고, 같은 제목이 오면 한 번 더 불러요."""
+        titles = {"title": "시장 백반 맛집에서 반찬 여섯 가지 점심", "more_titles": ["시장 백반 맛집 혼밥 점심 후기", "혼자 가도 편한 시장 백반 맛집"]}
+        old = run(Fake(answer(**titles)), **REQ)
+        olds = [t["text"] for t in old["click"]["titles"]]
+        self.assertEqual(len(olds), 3)
+        same = answer(title=olds[0], more_titles=["시장 백반 맛집 반찬 여섯 가지 한 상", "점심이 짧은 날 시장 백반 맛집"])
+        fresh = answer(title="매일 무친 반찬 시장 백반 맛집", more_titles=["시장 백반 맛집 반찬 여섯 가지 한 상", "점심이 짧은 날 시장 백반 맛집"])
+        fake = Fake(same, fresh)
+        out = redo(fake, old, "click", "other")
+        msg = fake.calls[0]["messages"][0]["content"].split("<redo>")[1]
+        for t in olds:
+            self.assertIn(t, msg)                                                  # 지난 추천 제목 셋을 모두 앞 답으로 줘요
+        self.assertEqual(len(fake.calls), 2)                                       # 지난 제목이 또 오면 까닭을 붙여 한 번 더
+        self.assertIn("앞 답과 같은 제목", fake.calls[1]["messages"][0]["content"].split("<fix>")[1])
+        got = [t["text"] for t in out["click"]["titles"]]
+        self.assertFalse(set(got) & set(olds), got)
+        self.assertEqual(out["click"]["title"]["text"].removeprefix("[예시] "), got[0])
+        # 한 번 더 불러도 같은 제목이 오면 코드가 빼요 (다른 제목이 있을 때만)
+        stuck = redo(Fake(same), old, "click", "other")
+        got = [t["text"] for t in stuck["click"]["titles"]]
+        self.assertTrue(got and not set(got) & set(olds), got)
+        # 다른 단계를 다시 만들 때는 제목을 견주지 않아요
+        self.assertEqual(redo(Fake(answer(**titles)), old, "who")["click"], old["click"])
+
     def test_type_takes_the_new_shape_only_with_a_guide_sentence(self):
         no = redo(Fake(answer(shape="criteria", shape_quote="")), self.old, "type")
         self.assertEqual(no["promreader"], self.old["promreader"])
