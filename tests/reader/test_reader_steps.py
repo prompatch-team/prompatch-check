@@ -12,7 +12,7 @@ from tests.reader.test_reader import GUIDE, RESULT, Fake, answer, conds, run
 REQ = {"guide_text": GUIDE, "product_name": "노을빛백반"}
 
 
-def redo(fake, old, stage, reason="plain"):
+def redo(fake, old, stage, reason="other"):
     with mock.patch.object(reader, "call_llm", fake):
         out = reader.redo(conds("시장 백반 맛집"), REQ, old, stage, reason)
     errors = [e.message for e in RESULT.iter_errors(out)]
@@ -27,7 +27,7 @@ class Steps(unittest.TestCase):
     def test_only_the_stage_changes_and_the_rest_goes_in_as_keep(self):
         fake = Fake(answer(title="시장 백반 맛집 노을빛백반 혼밥 점심", readers=[{"who": "바뀌면 안 되는 사람", "situation": "", "when": "", "wants": "",
                                                                            "alternative": "", "quote": ""}]))
-        out = redo(fake, self.old, "click", "awkward")
+        out = redo(fake, self.old, "click", "title")
         self.assertEqual(out["click"]["title"]["text"], "시장 백반 맛집 노을빛백반 혼밥 점심")
         for k in ("readers", "reasons", "read_to_end", "hypothesis", "search", "to_check"):
             self.assertEqual(out[k], self.old[k], k)
@@ -35,7 +35,7 @@ class Steps(unittest.TestCase):
         self.assertIn("<keep>", msg)
         self.assertIn("근처 직장인 · 점심시간이 짧은", msg)                      # 다른 단계는 그대로 두라고 줘요
         self.assertIn("단계: 제목·미리보기 첫 두 줄·대표 사진", msg)
-        self.assertIn("블로거가 고른 까닭: 말이 어색해요", msg)
+        self.assertIn("블로거가 고른 까닭: 제목이 아쉬워요", msg)                  # 단계마다 까닭 말이 따로예요 (2026-12-11)
         self.assertIn(self.old["click"]["title"]["text"], msg.split("<redo>")[1])   # 앞 답과 다르게
         self.assertEqual(fake.calls[0]["system"], client.cached_system(reader.SYSTEM + reader.REDO_RULE))   # 같은 지시 끝에 다시 만들기 한 단락만
         plain = Fake(answer())
@@ -101,7 +101,9 @@ class Steps(unittest.TestCase):
     def test_stage_names_and_reasons_are_fixed(self):
         self.assertEqual(list(reader.STAGE_NAMES), ["who", "why", "path", "click", "order", "type"])
         self.assertNotIn("path", reader.STAGES)        # 들어오는 길은 코드가 정해서 다시 만들 것이 없어요
-        self.assertEqual(list(reader.REDO_REASONS.values()), ["나와 안 맞아요", "가이드와 달라요", "너무 뻔해요", "말이 어색해요", "기타"])
+        self.assertEqual(list(reader.STAGE_REASONS), ["who", "why", "click", "order", "type"])
+        self.assertEqual(reader.STAGE_REASONS["click"], {"title": "제목이 아쉬워요", "preview": "미리보기가 아쉬워요", "guide": "가이드와 달라요",
+                                                         "other": "딱 맞는 까닭이 없어요"})
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@
 - 서버에는 열쇠 자체를 두지 않아요. 열쇠 확인 파일(PROMPATCH_KEYS_FILE, 없으면 apps/api/data/access-keys.json)에는
   소금 값과 열쇠마다 확인용 값(PBKDF2)·종류·번호·껐는지만 있어요. 열쇠 목록은 만든 사람이 저장소 밖 파일로 받아요.
 - 기록(apps/api/data/reader-steps.jsonl)에는 시각, 참가 번호(숫자), 단계, 한 일(join·like·regen), 까닭 코드만 남겨요.
-  열쇠, IP, 가이드, 글, AI가 쓴 글, "기타"의 글은 남기지 않아요. 6개월이 지나면 지워요.
+  열쇠, IP, 가이드, 글, AI가 쓴 글은 남기지 않아요. 까닭은 코드만 받아요 (글칸이 없어요). 6개월이 지나면 지워요.
 
     python -m apps.api.testers make 4 20 목록파일     관리자 열쇠 4개와 참가 열쇠 20개를 더 만들어요 (목록은 목록파일 끝에 붙여요)
     python -m apps.api.testers off 3                  참가 번호 3의 열쇠를 꺼요 (관리자는 off a2처럼)
@@ -36,7 +36,8 @@ MAX_BYTES = 5_000_000
 KEEP_DAYS = 183
 STAGES = ("who", "why", "path", "click", "order", "type")
 ACTIONS = ("join", "like", "regen")
-REASONS = ("fit", "guide", "plain", "awkward", "other")
+# 표의 까닭 칸: 단계마다 받는 코드(packages/reader/reader.py의 STAGE_REASONS)를 모두 모은 것. title·preview는 2026-12-11에 더했어요
+REASONS = ("fit", "guide", "plain", "awkward", "title", "preview", "other")
 # 헷갈리는 글자(0 O o 1 l I)는 빼요. 8자면 경우가 56^8쯤이라 맞혀 보기 어려워요
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
 KEY_SHAPE = re.compile(f"[{ALPHABET}]{{8}}")

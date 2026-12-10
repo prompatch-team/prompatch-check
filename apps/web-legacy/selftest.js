@@ -1434,13 +1434,18 @@
       const productKept = S.product;
       setProduct('지어낸 백반집', false);
       tap('[data-redo="click"]');
-      tap('[data-step="click"] [data-reason="plain"]');
+      // 까닭은 단계마다 3~4개이고 마지막은 "딱 맞는 까닭이 없어요"예요 (2026-12-11 감자님: 많아서 산만했어요)
+      const reasonsOf = stage => all(`[data-step="${stage}"] [data-reason]`).map(b => `${b.dataset.reason}:${b.textContent}`).join('|');
+      const fewReasons = reasonsOf('click') === 'title:제목이 아쉬워요|preview:미리보기가 아쉬워요|guide:가이드와 달라요|other:딱 맞는 까닭이 없어요'
+        && ['who', 'why', 'order', 'type'].every(s => { const n = all(`[data-step="${s}"] [data-reason]`).length; return n >= 3 && n <= 4; })
+        && ['who', 'why', 'order', 'type'].every(s => reasonsOf(s).endsWith('|other:딱 맞는 까닭이 없어요')) && !reasonsOf('click').includes('plain');
+      tap('[data-step="click"] [data-reason="title"]');
       await until(() => $('reader-card').textContent.includes('새로 받은 대표 사진 장면'));
       S.doc.conditions = condsKept;
       S.product = productKept;
       const redoWords = !!redoAsked && JSON.stringify(redoAsked.keywords) === '["지어낸 골목 백반"]';
       const r = redoAsked && redoAsked.redo;
-      const redone = !!r && redoAsked.version === '0.3' && r.stage === 'click' && r.reason === 'plain' && !('participant' in r)
+      const redone = !!r && redoAsked.version === '0.3' && r.stage === 'click' && r.reason === 'title' && fewReasons && !('participant' in r)
         && /^[0-9a-f]{16}$/.test(r.card) && r.keep.version === '0.3' && !('text' in r) && S.reader.redos.click === 1
         && !!q('[data-redo="click"]') && q('[data-redo="click"]').textContent === '다시 만들기 (남은 4번)' && $('reader-more').open
         && JSON.stringify(stepCalls.map(x => x.action)) === '["join","like"]' && redoWords;

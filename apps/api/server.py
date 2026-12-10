@@ -825,6 +825,8 @@ def redo_job(redo, me: dict | None) -> dict | None:
     n = me["n"] if me["role"] == "tester" else None
     if redo["stage"] not in ai_reader.STAGES:
         raise Problem(422, "이 단계는 다시 만들 수 없어요.")
+    if redo["reason"] not in ai_reader.STAGE_REASONS[redo["stage"]]:      # 단계에 맞는 까닭만 받아요 (2026-12-11)
+        raise Problem(422, "이 단계에서 고를 수 없는 까닭이에요.")
     require_shape("reader-result", redo["keep"], "앞 추천")
     if redo["keep"]["version"] != ai_reader.VERSION:
         raise Problem(422, "예전 추천이에요. 추천을 새로 받아 주세요.")

@@ -307,7 +307,7 @@ def user_message(ctx: Ctx, fix: list[str] | None = None, redo: dict | None = Non
              "<preview>\n맨 위 협찬 줄(코드가 넣음):\n" + as_data("\n".join(ctx.sponsor)) + f"\n네가 쓸 줄 수: {0 if ctx.locked['first'] else ctx.free_lines}\n</preview>"]
     if redo:
         parts.append("<keep>\n" + as_data(json.dumps(kept(redo["old"], redo["stage"]), ensure_ascii=False)) + "\n</keep>")
-        parts.append("<redo>\n" + as_data(f"단계: {STAGE_NAMES[redo['stage']]}\n블로거가 고른 까닭: {REDO_REASONS[redo['reason']]}\n앞 답: "
+        parts.append("<redo>\n" + as_data(f"단계: {STAGE_NAMES[redo['stage']]}\n블로거가 고른 까닭: {STAGE_REASONS[redo['stage']][redo['reason']]}\n앞 답: "
                                            + json.dumps(kept(redo["old"], None)[STAGE_NAMES[redo["stage"]]], ensure_ascii=False)) + "\n</redo>")
     if fix:
         parts.append("<fix>\n" + as_data("\n".join(f"- {p.lstrip(FACT)}" for p in fix)) + "\n</fix>")
@@ -456,7 +456,13 @@ STAGES = {"who": ("readers", "problem_ok", "problem_why"), "why": ("reasons", "v
 STAGE_NAMES = {"who": "읽을 사람", "why": "고를 이유", "path": "들어오는 길", "click": "제목·미리보기 첫 두 줄·대표 사진", "order": "글 구성",
                "type": "PromReader"}
 STAGE_PROBLEMS = {"who": ("readers", "quote"), "why": ("reasons", "quote"), "click": ("title", "first_lines", "cover_photo"), "order": ("order",), "type": ()}
-REDO_REASONS = {"fit": "나와 안 맞아요", "guide": "가이드와 달라요", "plain": "너무 뻔해요", "awkward": "말이 어색해요", "other": "기타"}
+# 단계마다 고르는 까닭 (2026-12-11 감자님: 다섯 개가 산만했어요. 단계마다 3~4개이고 글칸은 없어요). 서버는 단계에 맞는 코드만 받아요.
+# 화면(apps/web-legacy/results.js의 STEP_REASONS)과 같은 말이에요. 옛 기록의 코드(plain, awkward)도 쓰는 단계가 있어서 표에 그대로 세요
+STAGE_REASONS = {"who": {"fit": "내 독자와 달라요", "guide": "가이드와 달라요", "other": "딱 맞는 까닭이 없어요"},
+                 "why": {"plain": "이유가 너무 뻔해요", "fit": "내 경험과 달라요", "guide": "가이드와 달라요", "other": "딱 맞는 까닭이 없어요"},
+                 "click": {"title": "제목이 아쉬워요", "preview": "미리보기가 아쉬워요", "guide": "가이드와 달라요", "other": "딱 맞는 까닭이 없어요"},
+                 "order": {"awkward": "차례가 어색해요", "guide": "가이드와 달라요", "other": "딱 맞는 까닭이 없어요"},
+                 "type": {"fit": "나와 안 맞아요", "guide": "가이드와 달라요", "other": "딱 맞는 까닭이 없어요"}}
 REDO_MAX = 5                              # 단계마다 다섯 번까지 (서버도 세요)
 
 

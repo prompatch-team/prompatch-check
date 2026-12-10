@@ -624,8 +624,16 @@ const orderLine = (t, end) => (t && t.order_locked) || end.locked
   : end.order.length ? h('p', { class: 'hint', id: 'reader-order-line', text: `글 차례: ${end.order.map(x => x.part).join(' → ')}` }) : null;
 const READER_WORDS_HINT = '키워드를 적으면 검색어도 추천해 드려요';
 // 단계별 확인 시험 (2026-12-05): 시험 기간 이용 열쇠가 있는 블로거에게만 카드 묶음마다 "좋아요"와 "다시 만들기"가 생겨요.
-// 열쇠가 없거나 참여하지 않기로 했으면 steps가 null이라 카드가 전과 같아요. "기타"에는 글칸이 없어요 (글은 받지 않아요)
-const STEP_REASONS = [['fit', '나와 안 맞아요'], ['guide', '가이드와 달라요'], ['plain', '너무 뻔해요'], ['awkward', '말이 어색해요'], ['other', '기타']];
+// 열쇠가 없거나 참여하지 않기로 했으면 steps가 null이라 카드가 전과 같아요. 까닭에는 글칸이 없어요 (글은 받지 않아요)
+// 까닭은 단계마다 3~4개예요 (2026-12-11 감자님: 다섯 개가 산만하고 "기타"를 눌러야 하나 고민됐어요). 서버(packages/reader/reader.py의 STAGE_REASONS)와 같은 코드·말이에요
+const STEP_OTHER = ['other', '딱 맞는 까닭이 없어요'];
+const STEP_REASONS = {
+  who: [['fit', '내 독자와 달라요'], ['guide', '가이드와 달라요'], STEP_OTHER],
+  why: [['plain', '이유가 너무 뻔해요'], ['fit', '내 경험과 달라요'], ['guide', '가이드와 달라요'], STEP_OTHER],
+  click: [['title', '제목이 아쉬워요'], ['preview', '미리보기가 아쉬워요'], ['guide', '가이드와 달라요'], STEP_OTHER],
+  order: [['awkward', '차례가 어색해요'], ['guide', '가이드와 달라요'], STEP_OTHER],
+  type: [['fit', '나와 안 맞아요'], ['guide', '가이드와 달라요'], STEP_OTHER],
+};
 // 다시 받은 추천 → 그 앞 추천 (2026-12-11 감자님: 무엇이 달라졌는지 보이게). 지난번과 다른 항목에 "새로"를 붙여요.
 // 화면을 다시 그려도 같은 추천이면 남고, 기기에는 저장하지 않아요 (보관함에서 다시 열면 없어요)
 const REDONE = new WeakMap();
@@ -645,7 +653,7 @@ function stepBar(steps, stage, r, redraw) {
   if (stage === 'path') return h('div', { class: 'step-bar', 'data-step': stage }, like, msg);        // 검색어는 코드가 정해서 다시 만들 것이 없어요
   const left = steps.left(stage);
   const reasons = h('div', { class: 'step-reasons', hidden: true }, h('small', { class: 'hint', text: '어디가 아쉬웠나요?' }),
-    STEP_REASONS.map(([key, text]) => button(text, 'quiet', async e => {
+    STEP_REASONS[stage].map(([key, text]) => button(text, 'quiet', async e => {
       const el = e.currentTarget;
       reasons.hidden = true;
       msg.textContent = '다시 만들고 있어요';

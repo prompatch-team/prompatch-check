@@ -7,7 +7,7 @@
   ],
   "redo": {
     "stage": "click",
-    "reason": "plain",
+    "reason": "title",
     "card": "k3n9x2p7",
     "keep": {
       "version": "0.2",
