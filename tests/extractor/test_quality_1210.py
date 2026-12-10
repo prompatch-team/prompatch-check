@@ -193,5 +193,72 @@ class JudgeSkipsExamples(unittest.TestCase):
         self.assertEqual(judge.judge(doc, text, llm=own, mode="full")[0][0]["status"], "missing")
 
 
+class InstructionLines(unittest.TestCase):
+    """#11: 방문 때 할 일·예약 때 할 말·미션 이름 줄을 AI가 꼭 넣을 문구로 내도 글에 넣을 문구로 두지 않아요. 문장은 모두 지어낸 것이에요."""
+
+    def phrase(self, line, phrase):
+        guide = f"달빛역 이슬결 카페 체험단\n{line}\n사진은 10장 이상 올려 주세요\n"
+        doc, _ = build(guide, {"type": "required_phrase", "label": "문구", "phrase": phrase, "quote": line})
+        return [(c["type"], c["params"]) for c in doc["conditions"] if c["guide_quote"]["text"] == line]
+
+    def test_visit_and_booking_lines_are_outside_the_post(self):
+        for line, phrase in (("☆달빛 파르페는 꼭 주문해 주세요☆", "달빛 파르페는 꼭 주문해 주세요"),
+                             ("예약 전화 때 이슬결 체험단이라고 알려 주세요", "이슬결 체험단"),
+                             ("입실 오후 3시 · 퇴실 오전 11시", "입실 오후 3시")):
+            self.assertEqual(self.phrase(line, phrase), [("outside_draft", {"what": "방문 때 할 일"})], line)
+
+    def test_mission_names_are_dropped(self):
+        for line, phrase in (("- 키워드", "키워드"), ("- 지도 첨부", "지도 첨부"), ("- 공정위 표기", "공정위 표기")):
+            self.assertEqual([t for t, _ in self.phrase(line, phrase) if t == "required_phrase"], [], line)
+
+    def test_lines_asking_for_the_post_stay(self):
+        line = "본문에 '달빛 파르페 주문 완료' 문구를 넣어 주세요"
+        self.assertEqual(self.phrase(line, "달빛 파르페 주문 완료"), [("required_phrase", {"phrase": "달빛 파르페 주문 완료", "scope": "body"})])
+
+
+class DisclosureFragment(unittest.TestCase):
+    """#13: 가이드가 "…임을 알려 주세요"처럼 내용을 설명한 말은 글자 그대로 넣을 협찬 문구가 아니에요."""
+
+    def disclosure(self, line, phrase):
+        doc, _ = build(f"이슬결 체험단\n{line}\n", {"type": "disclosure", "label": "협찬 문구", "phrase": phrase, "position": "top", "quote": line})
+        return [c["params"] for c in doc["conditions"] if c["type"] == "disclosure"]
+
+    def test_described_content_is_not_a_fixed_phrase(self):
+        self.assertEqual(self.disclosure("첫 줄에 이슬결 체험단에서 지원받은 상품임을 알려 주세요", "이슬결 체험단에서 지원받은 상품"),
+                         [{"phrase": None, "position": "top"}])
+
+    def test_a_whole_sentence_stays(self):
+        line = "첫 줄에 '이슬결 체험단에서 상품을 지원받아 작성했어요'라고 적어 주세요"
+        self.assertEqual(self.disclosure(line, "이슬결 체험단에서 상품을 지원받아 작성했어요"),
+                         [{"phrase": "이슬결 체험단에서 상품을 지원받아 작성했어요", "position": "top"}])
+
+
+class TitleNeedsName(unittest.TestCase):
+    """#22: 제목에 상품명·가게 이름을 꼭 넣으라는 줄은 제목 항목이 돼요. 이름은 점검 요청에 없어서 점검은 직접 확인으로 둬요."""
+
+    def title(self, line, *conds):
+        doc, _ = build(f"달빛역 이슬결 카페 체험단\n{line}\n", *conds)
+        return [c["params"]["keywords"] for c in doc["conditions"] if c["type"] == "title_keyword"]
+
+    def test_name_in_title_lines(self):
+        self.assertEqual(self.title("제목에 상품명은 빠지지 않게 넣어 주세요"), [["상품명"]])
+        self.assertEqual(self.title("가게 이름을 제목 앞쪽에 꼭 적어 주세요"), [["가게명"]])
+
+    def test_no_rule_when_banned_or_already_read(self):
+        self.assertEqual(self.title("제목에 상품명은 넣지 말아 주세요"), [])
+        line = "제목에 '달빛역카페'를 넣고 상품명도 꼭 넣어 주세요"
+        ai = {"type": "title_keyword", "label": "제목 키워드", "keywords": ["달빛역카페"], "quote": line}
+        self.assertEqual(self.title(line, ai), [["달빛역카페"], ["상품명"]])           # AI가 키워드만 읽었으면 이름 항목을 더해요
+        both = {**ai, "keywords": ["달빛역카페", "상품명"]}
+        self.assertEqual(self.title(line, both), [["달빛역카페", "상품명"]])             # 이미 읽었으면 더하지 않아요
+
+    def test_check_asks_to_confirm_the_name(self):
+        doc, _ = build("이슬결 카페 체험단\n제목에 상품명은 빠지지 않게 넣어 주세요\n")
+        request = {"version": "0.4", "input_mode": "text", "counts_source": "user", "title": "달빛역 카페 후기", "draft_text": "글",
+                   "photo_count": 0, "video_count": 0, "has_map": False, "links": [], "hashtags": [], "media": []}
+        got = [r for r in engine.check(doc, request)["results"] if r["label"].startswith("제목")]
+        self.assertEqual([r["status"] for r in got], ["hold"])
+
+
 if __name__ == "__main__":
     unittest.main()
