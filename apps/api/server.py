@@ -671,18 +671,28 @@ async def api_draft(request: Request):
     guide_text = require_ai_allowed(conditions, req, "draft")
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 AI 초안을 만들 수 없어요.")       # 저장된 응답 모드에는 AI가 없어요
-    fixing = bool(req.get("fix") and req.get("previous"))
-    rewriting = bool(not fixing and req.get("previous") and (req.get("memo") or "").strip())      # 메모로 다듬기
+    growing = bool(req.get("grow") and req.get("previous"))                    # "더 길게 쓰기" (2026-12-11): 지난 초안에 새 문단만 더해요
+    fixing = bool(not growing and req.get("fix") and req.get("previous"))
+    rewriting = bool(not growing and not fixing and req.get("previous") and (req.get("memo") or "").strip())      # 메모로 다듬기
+    size = req.get("size")                                                      # 가이드에 글자 수가 없을 때만 쓰는 고른 길이 (2026-12-11)
     if not allow("draft", request, me):
         log_event("limited", route="draft")
         raise Problem(429, f"초안을 너무 자주 만들었어요. {DRAFT_RETRY}.")
     started = time.perf_counter()
     try:
-        made = await _in_thread(ai_draft.make, conditions, req.get("style_card"),
-                                req.get("fix") if fixing else None, req.get("previous") if fixing or rewriting else None, None, req.get("memo"),
-                                req.get("product_name"),         # 블로거가 확인한 제품 이름 (#142). 기록에 남기지 않아요
-                                req.get("reader") if reader_on() else None,      # 받은 글 방향 추천 (#155). 스위치가 꺼져 있으면 보내지 않아요. 기록에 남기지 않아요
-                                guide_text=guide_text)           # 제목을 정했는지 보고 가게 정보 줄만 AI로 보내요 (가이드 글 전체는 보내지 않아요. 2026-12-11)
+        if growing:
+            # 지난 초안의 문장·제목·표시는 그대로 두고, 목표 글자 수까지 모자란 만큼 새 문단만 마무리 문단 앞에 넣어요 (packages/draft grow)
+            sent = ai_draft.count({"version": ai_draft.VERSION, "title": previous["title"], "blocks": previous["blocks"]})
+            made = await _in_thread(ai_draft.grow, conditions, req.get("style_card"), sent, req.get("memo"), req.get("product_name"), guide_text, size,
+                                    req.get("reader") if reader_on() else None)
+            made["model"] = made.get("model") or ai_draft.last_model or ai_draft.model_name(None)
+        else:
+            made = await _in_thread(ai_draft.make, conditions, req.get("style_card"),
+                                    req.get("fix") if fixing else None, req.get("previous") if fixing or rewriting else None, None, req.get("memo"),
+                                    req.get("product_name"),         # 블로거가 확인한 제품 이름 (#142). 기록에 남기지 않아요
+                                    req.get("reader") if reader_on() else None,      # 받은 글 방향 추천 (#155). 스위치가 꺼져 있으면 보내지 않아요. 기록에 남기지 않아요
+                                    guide_text=guide_text,           # 제목을 정했는지 보고 가게 정보 줄만 AI로 보내요 (가이드 글 전체는 보내지 않아요. 2026-12-11)
+                                    chosen=size)
     except ai_client.AIError as why:
         log_event("ai_error", route="draft", code=why.code, ai_ms=ms(started))
         if why.code == ai_draft.MEMO_SHRUNK:              # 다듬은 초안의 문단·사진 자리나 키워드, 글자 수가 줄었어요. 화면은 지난 초안을 그대로 둬요 (2026-12-06)
@@ -691,13 +701,13 @@ async def api_draft(request: Request):
     # 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검해요. 가이드 글 전체는 받지 않아서, 항목에 딸린 가이드 문장으로 봐요 (AI로 더 보내는 것은 없어요)
     # 가이드의 이름 자리("제목에 매장명")는 블로거가 확인한 제품 이름으로 봐요. 이름이 없으면 직접 확인이에요 (2026-12-11 카티 결정)
     result = engine.check(ai_draft.named(conditions, req.get("product_name")), ai_draft.to_request(made, conditions=conditions), title_guide=guide_text)
-    made["progress"] = ai_draft.progress(made, result)
-    made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
+    made["progress"] = ai_draft.progress(made, result, conditions, size)
+    made["fix"] = [] if fixing or growing else ai_draft.fixable(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
     made["left"] = ai_draft.left(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
     made["advice"] = ai_draft.advice(result)       # 조언 카드 (업계 조언. 판정이 아니에요. 2026-12-02 밤)
     cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
     # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 조건 뽑기 모델의 값으로 계산해요)
-    log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing, rewriting=rewriting,
+    log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing, rewriting=rewriting, growing=growing,
               blocks=len(made["blocks"]), examples=made["examples"], memo_chars=len(req.get("memo") or ""),      # 메모는 글자 수만 (글은 남기지 않아요)
               items=made["progress"]["items"], kept=made["progress"]["kept"], fix=len(made["fix"]), left=len(made["left"]))
     require_shape("draft-result", made, "초안 결과")

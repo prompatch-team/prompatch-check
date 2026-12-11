@@ -528,7 +528,8 @@
       await until(() => !!$('draft-fail'));
       Api.draft = realDraft;
       ok('처음 초안 요청에는 메모와 지난 초안이 없고, 못 만든 화면에는 메모 칸이 없음. 한 번 지난 확인 창은 다시 묻지 않음',
-        !!sent && !('memo' in sent) && !('previous' in sent) && !('fix' in sent) && sent.version === '0.6' && sent.product_name === '시험 제품'      // 확인한 제품 이름도 실려요 (#142)
+        !!sent && !('memo' in sent) && !('previous' in sent) && !('fix' in sent) && sent.version === '0.7' && sent.product_name === '시험 제품'      // 확인한 제품 이름도 실려요 (#142)
+        && (S.doc.conditions.some(c => c.type === 'length') ? !('size' in sent) : sent.size === 1000)      // 고른 길이는 가이드에 글자 수가 없을 때만 (2026-12-11)
         && sent.guide_text === '지어낸 가이드' && !('reader' in sent) && !$('draft-reader') && !q('dialog.modal') && !$('draft-memo'));
       await toInput();
       ok('처음 화면으로 돌아오면 "만든 초안 보기" 단추가 생기고 메모 칸은 없음', !$('draft-memo') && !!$('draft-open') && !$('draft-box'));
@@ -788,6 +789,37 @@
         && $('draft-copied-examples').textContent === '예시 문장이 2곳 남아 있어요. 내 경험으로 바꿔 주세요.'
         && !!$('draft-ai-mark') && (!copied || (copied.startsWith(top) && copied.includes(a) && !copied.includes('AI로 만든'))));
       if (realClip) Object.defineProperty(navigator, 'clipboard', realClip); else delete navigator.clipboard;
+      // 글 길이 (2026-12-11 카티 결정): 모자라면 "○자 모자라요" 옆에 "더 길게 쓰기". 누르면 지금 초안(제목 그대로)과 grow를 한 번 보내요.
+      // 길이 선택 칸은 가이드에 글자 수가 없을 때만 보여요. 여기서는 서버 대신 같은 글에 모자람이 없는 지어낸 초안을 돌려줘요
+      {
+        const first = Api.draft, lengths = S.doc.conditions.filter(c => c.type === 'length');
+        let calls = 0, sent = null;
+        const shortShown = $('draft-short') && $('draft-short').textContent === '120자 모자라요' && $('draft-grow').textContent === '더 길게 쓰기';
+        S.doc.conditions = S.doc.conditions.filter(c => c.type !== 'length');
+        render();
+        await settle();
+        const picks = $('draft-size') ? all('#draft-size option').map(o => o.textContent).join('|') : '';
+        S.doc.conditions.push({ id: 'c96', type: 'length', label: '글자 수 1000자 이상', countable: true, params: { min: 1000, count_spaces: false },
+          guide_quote: { text: '1000자', start: 0, end: 5 } });
+        render();
+        await settle();
+        const hidden = !$('draft-size');
+        S.doc.conditions = [...S.doc.conditions.filter(c => c.id !== 'c96'), ...lengths];
+        Api.draft = async (doc, request) => {
+          calls += 1;
+          sent = request;
+          const d = await first();
+          return { ...d, progress: { ...d.progress, chars_short: 0, chars: 1200 } };      // 이 가이드는 글자 수가 없어서 고른 1,000자와 견줘요
+        };
+        $('draft-grow').click();
+        await until(() => calls === 1 && !$('draft-busy'));
+        Api.draft = first;
+        ok('글자 수가 모자라면 "○자 모자라요" 옆에 "더 길게 쓰기"가 있고, 누르면 지금 초안과 제목을 grow로 한 번 보냄. 길이 선택 칸은 가이드에 글자 수가 없을 때만',
+          shortShown && picks === '1,000자|1,500자|2,000자' && hidden && calls === 1 && sent.grow === true && sent.version === '0.7'
+          && sent.previous.title === '시험 제목' && sent.previous.blocks.length === 3 && !('fix' in sent) && !q('dialog.modal')
+          && !$('draft-short') && !$('draft-grow') && $('draft-grow-said').textContent === '글을 1,200자 늘렸어요. 새 문단은 마무리 앞에 넣었어요.'
+          && $('draft-text').textContent.includes('주차가 불편했어요.'));
+      }
       // 메모로 다듬기 (2026-12-06 카티 결정): 메모 없이 누르면 메모 칸으로 가고 AI를 부르지 않아요. 적고 누르면 지난 초안과 메모를 한 번 보내고,
       // 받은 초안으로 왼쪽 글·할 일·오른쪽 바꿀 곳이 바뀌어요. 여기서는 서버 대신 예시 하나가 메모의 경험으로 바뀐 지어낸 초안을 돌려줘요
       {

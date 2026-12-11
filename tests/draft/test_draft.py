@@ -550,20 +550,23 @@ class Make(unittest.TestCase):
 
         with mock.patch.object(draft, "call_llm", fake):
             got = draft.make(DOC, CARD)
-        self.assertEqual(len(calls), 1)
+        # 초안을 만드는 부름은 한 번이에요. 글자 수가 모자라면 이어 쓰기를 한 번 더 불러요 (2026-12-11)
+        self.assertEqual([r["output_config"]["format"]["schema"] is draft.OUTPUT_SCHEMA for r in calls], [True, False])
         texts = [b["text"] for b in got["blocks"]]
         parts = [p["text"] for b in got["blocks"] for p in b["parts"]]
         self.assertEqual(texts[0], "업체로부터 음료를 제공받아 작성한 글입니다")
         self.assertIn(EX + "분위기가 아늑했어요.", parts)
         self.assertEqual(sum(1 for t in parts if t.startswith(EX + "하늘계단 카페 ")), 0)      # 모자란 키워드 횟수를 틀 문장으로 채우지 않아요 (2026-12-10)
         self.assertEqual((got["examples"], got["model"]), (1, "claude-sonnet-5-5"))      # 글자 수를 채우는 문장은 없어요 (2026-12-10)
-        self.assertEqual((draft.last_usage, draft.last_model), ({"input_tokens": 10, "output_tokens": 5}, "claude-sonnet-5-5"))
+        self.assertEqual((draft.last_usage, draft.last_model), ({"input_tokens": 20, "output_tokens": 10}, "claude-sonnet-5-5"))      # 이어 쓰기까지 더한 토큰 수
 
     def test_refusal_falls_back_to_haiku_once(self):
         """초안 요청을 거절하면 Haiku로 한 번 더 불러요. 다른 오류는 넘기지 않아요."""
         models = []
 
         def refuse_first(request):
+            if request["output_config"]["format"]["schema"] is not draft.OUTPUT_SCHEMA:
+                return {"paragraphs": []}, None              # 글자 수가 모자라 부른 이어 쓰기 (2026-12-11)
             models.append(request["model"])
             if len(models) == 1:
                 raise client.AIError(client.AI_REFUSAL, "AI가 이 요청을 거절했어요")
@@ -1790,6 +1793,68 @@ class Quality1210q(unittest.TestCase):
             self.assertEqual(b["text"], " ".join(p["text"] for p in b["parts"]))
         numbered = lambda d: sum(1 for b in texts(d) if any(p["example"] for p in b["parts"]))
         self.assertEqual((numbered(whole), numbered(split)), (1, 2))                 # 바꿀 곳 문단이 나뉜 만큼
+
+    def test_the_goal_is_ten_percent_over_the_guide_without_spaces(self):
+        """초안 목표는 가이드 글자 수(공백 빼고)보다 10% 넉넉하게예요 (2026-12-11 카티 결정). 가이드에 글자 수가 없을 때만 고른 길이를 써요."""
+        self.assertEqual(draft.goal_chars(DOC), 330)                                       # 가이드 300자
+        self.assertEqual(draft.goal_chars(DOC, 2000), 330)                                 # 가이드에 글자 수가 있으면 고른 길이는 안 써요
+        none = {"version": "0.4", "conditions": []}
+        self.assertEqual([draft.goal_chars(none, n) for n in (None, 1000, 1500, 2000, 1234)], [None, 1100, 1650, 2200, None])
+        self.assertIn("공백 빼고", draft.length_goal(DOC, CARD))
+        self.assertIn("1,650자", draft.length_goal(none, CARD, 1500))
+        self.assertIsNone(draft.length_goal(none, CARD))
+
+    def test_a_short_first_draft_grows_once_before_the_closing_paragraph(self):
+        """처음 초안이 목표에 모자라면 이어 쓰기를 한 번만 불러요 (2026-12-11 카티 결정). 새 문단은 마무리 문단 앞에 들어가고,
+        이미 쓴 문장·메모 문장·제목·사진 자리와 문단 차례는 그대로예요. 새 문장의 [예시]는 코드가 붙여요. 그래도 모자라면 더 부르지 않아요."""
+        doc = {"version": "0.4", "conditions": [cond("c1", "length", min=300, count_spaces=False)]}
+        memo = "창가 자리가 넓었음"
+        first = {"title": "달빛역 국밥 후기", "blocks": [
+            block("text", part("창가 자리가 넓었어요.", "memo"), part("국물이 진했어요.", "example")),
+            block("photo", part("국밥 한 그릇", "example")),
+            block("text", part("마무리", "example")),
+            block("text", part("다음에도 오고 싶어요.", "example"))]}
+        grown = {"paragraphs": [{"parts": [part("면은 얇은 편이었어요.", "example"), part("창가 자리가 넓었어요.", "example")]},
+                                {"parts": [part("반찬은 셀프로 더 담을 수 있었어요.", "example")]}]}
+        calls = []
+
+        def fake(request):
+            calls.append(request)
+            return (first if request["output_config"]["format"]["schema"] is draft.OUTPUT_SCHEMA else grown), None
+
+        with mock.patch.object(draft, "call_llm", fake):
+            got = draft.make(doc, None, memo=memo)
+        self.assertEqual(len(calls), 2)                                                    # 초안 한 번 + 이어 쓰기 한 번 (그래도 모자라요)
+        self.assertNotIn("다음에도 오고 싶어요", calls[1]["messages"][0]["content"].split("<previous>")[0])
+        flat = [(b["kind"], [draft.unmark(p["text"]) for p in b["parts"]]) for b in got["blocks"]]
+        self.assertTrue(got["blocks"][0].get("fixed"))                                   # 맨 위 협찬 줄은 코드가 넣어요
+        self.assertEqual(flat[1:], [("text", ["창가 자리가 넓었어요.", "국물이 진했어요."]), ("photo", []),
+                                ("text", ["면은 얇은 편이었어요."]), ("text", ["반찬은 셀프로 더 담을 수 있었어요."]),
+                                ("text", ["마무리"]), ("text", ["다음에도 오고 싶어요."])])      # 되풀이한 문장은 빼고, 소제목 앞에
+        self.assertEqual(got["title"], "달빛역 국밥 후기")
+        self.assertFalse(got["blocks"][0]["parts"][0]["example"])                        # 메모로 쓴 문장은 그대로
+        self.assertTrue(all(p["example"] for b in got["blocks"][2:4] for p in b["parts"]))    # 새 경험 문장은 [예시]
+        self.assertEqual(got["examples"], sum(p["example"] for b in got["blocks"] for p in b["parts"]))
+
+    def test_the_grow_button_keeps_the_sent_draft_and_title(self):
+        """"더 길게 쓰기" (grow): 받은 초안의 문장·제목·표시는 그대로 두고 새 문단만 넣어요. 목표를 넘었으면 부르지 않아요."""
+        doc = {"version": "0.4", "conditions": []}
+        sent = draft.tidy({"title": "고른 제목", "blocks": [block("text", part("국물이 진했어요.", "example")), block("text", part("또 올게요.", "example"))]}, doc, None)
+        sent["title"] = "블로거가 고친 제목"
+        with mock.patch.object(draft, "call_llm", lambda r: ({"paragraphs": [{"parts": [part("수저는 식탁 서랍에 있었어요.", "example")]}]}, None)):
+            got = draft.grow(doc, None, sent, chosen=1000)
+        self.assertEqual(got["title"], "블로거가 고친 제목")
+        self.assertEqual([b["text"] for b in got["blocks"]], [sent["blocks"][0]["text"], "[예시] 수저는 식탁 서랍에 있었어요.", sent["blocks"][1]["text"]])
+        with mock.patch.object(draft, "call_llm", lambda r: self.fail("부르면 안 돼요")):
+            self.assertIs(draft.grow(doc, None, sent), sent)                               # 고른 길이도 가이드 글자 수도 없으면 그대로
+
+    def test_progress_counts_short_against_the_chosen_size_only_without_a_guide_length(self):
+        doc = {"version": "0.4", "conditions": []}
+        d = draft.tidy({"title": "t", "blocks": [block("text", part("국물이 진했어요.", "example"))]}, doc, None)
+        result = {"results": [], "principles": []}
+        p = draft.progress(d, result, doc, 1500)
+        self.assertEqual((p["chars"], p["chars_short"]), (draft.nospace_chars(d, doc), 1500 - draft.nospace_chars(d, doc)))
+        self.assertEqual(draft.progress(d, result, doc)["chars_short"], 0)
 
     def test_a_sentence_that_carries_a_short_memo_line_loses_the_example_mark(self):
         """짧은 메모 줄(내용 낱말 둘·셋)을 옮긴 문장도 [예시]를 떼요 (2026-12-11 품질 7회차). 메모 밖 낱말은 하나까지, 그 줄을 다 담았으면 둘까지예요.

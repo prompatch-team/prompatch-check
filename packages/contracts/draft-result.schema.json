@@ -47,6 +47,7 @@
         "kept": {"type": "integer", "minimum": 0},
         "examples": {"type": "integer", "minimum": 0},
         "chars_short": {"type": "integer", "minimum": 0, "description": "가이드 글자 수까지 모자란 글자 수 (없으면 0)"},
+        "chars": {"type": "integer", "minimum": 0, "description": "본문 글자 수, 공백 빼고 (2026-12-11. 소제목·사진 자리·태그는 빼고 점검과 같은 셈). 고른 길이에 모자란 글자를 화면이 세요"},
         "photos": {"type": "integer", "minimum": 0, "description": "사진 자리 수. 사진은 올린 뒤 다시 점검해야 해요"}
       }
     },

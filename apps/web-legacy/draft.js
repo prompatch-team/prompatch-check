@@ -44,6 +44,12 @@ const Draft = (() => {
   let said = null;                     // "메모로 다듬기" 옆에 띄울 한 줄 { text, bad }
   let turn = 0;                        // forget()마다 하나씩 올라요. AI를 부른 뒤 달라져 있으면 그새 다른 가이드·캠페인으로 간 것이라 받은 초안을 버려요
   const REFINING = '메모로 초안을 다듬고 있어요. 조금 걸려요.';
+  // 글 길이 (2026-12-11 카티 결정): 서버가 가이드 글자 수(공백 빼고)보다 10% 넉넉하게 쓰고, 모자라면 한 번 이어 써요. 그래도 모자라면
+  // "○자 모자라요" 옆의 "더 길게 쓰기"로 모자란 만큼만 이어 써요. 가이드에 글자 수가 없을 때만 길이를 골라요 (저장하지 않아요. 기본 1,000자)
+  const SIZES = [1000, 1500, 2000];
+  let size = SIZES[0];
+  let grown = null;                    // "더 길게 쓰기" 옆에 띄울 한 줄 { text, bad }
+  const GROWING = '모자란 만큼 이어 쓰고 있어요. 조금 걸려요.';
   // 가이드 확인 칸 (2026-12-04 카티 결정): AI 금지로 잡히지 않은 캠페인에서도, AI 초안·추천 제목을 만들기 전에 블로거가 가이드를 봤다고 눌러요.
   // 우리 판단이 금지를 놓칠 수 있어서예요. 이 캠페인을 보는 동안만 기억하고 저장하지 않아요 (다른 가이드·캠페인으로 가면 다시 눌러요)
   let banOk = false;
@@ -63,6 +69,13 @@ const Draft = (() => {
 
   const params = c => c.params || {};
   const of = (doc, type) => doc.conditions.filter(c => c.type === type && c.countable !== false);
+  const hasLength = doc => !!doc && of(doc, 'length').some(c => Number.isInteger((c.params || {}).min));
+  const sizePart = doc => (hasLength(doc) ? {} : { size });
+  // 모자란 글자: 가이드 글자 수가 있으면 서버가 센 것(점검과 같아요), 없으면 고른 길이와 본문 글자 수(공백 빼고)로 세요
+  const shortOf = (doc, d) => {
+    const p = (d && d.progress) || {};
+    return hasLength(doc) || typeof p.chars !== 'number' ? p.chars_short || 0 : Math.max(0, size - p.chars);
+  };
 
   // 제품 이름 칸 (#142, 2026-12-04): 초안과 추천 제목을 만들기 전에 제품·가게 이름을 확인받아요. 가이드에서 이름을 못 뽑으면 AI가 엉뚱한 이름을 지어낼 수 있어서예요.
   // 가이드의 "제품명:", "상품명:", "업체명:" 같은 줄 → 정한 이름 표기(이름 표기 항목) 차례로 찾아 채워 두고(AI는 부르지 않아요), 못 찾으면 적어야 만들어요.
@@ -114,8 +127,8 @@ const Draft = (() => {
   }
   // 초안을 점검한 결과와, 고르거나 고친 제목을 다시 본 결과(title_left)를 한 목록으로 봐요
   const leftOf = d => [...((d && d.left) || []), ...((d && d.title_left) || [])];
-  // 서버에 보낼 초안 요청 (contracts/draft-request 0.6: 말투 카드와, 메모로 다듬을 때만 memo·previous)
-  const requestOf = (card, more = {}) => ({ version: '0.6', style_card: card || null, ...more });
+  // 서버에 보낼 초안 요청 (contracts/draft-request 0.7: 말투 카드와, 메모로 다듬을 때만 memo·previous, 이어 쓸 때 grow, 가이드에 글자 수가 없을 때 size)
+  const requestOf = (card, more = {}) => ({ version: '0.7', style_card: card || null, ...more });
 
   // 가이드 키워드 (키워드 횟수 항목의 낱말. 긴 것부터 찾아요)
   const keywordsOf = doc => [...new Set(of(doc, 'keyword_count').flatMap(c => params(c).keywords || []).filter(w => typeof w === 'string' && w.trim()))]
@@ -244,7 +257,7 @@ const Draft = (() => {
       const reader = readerPart(tools);                // 받은 글 방향 추천을 같이 보냈는지는 만들 때 적어 둬요 (나중에 받아도 바뀌지 않게)
       // 추천 제목 셋도 보낼 때의 것을 초안에 둬요 (2026-12-11 감자님: 받는 동안이나 뒤에 카드를 다시 만들면 제목 칸과 번호표가 바뀌었어요)
       const picks = tools.titles ? tools.titles() : [];
-      const got = await tools.draft(requestOf(card, { ...productPart(tools.product()), ...reader }));
+      const got = await tools.draft(requestOf(card, { ...productPart(tools.product()), ...reader, ...sizePart(tools.doc && tools.doc()) }));
       if (mine !== turn) return;
       // 추천 제목의 첫째가 초안 제목이에요 (서버가 요청의 reader.title을 제목으로 써요). 그 제목의 고칠 자리를 같이 둬요
       made = { kind: 'ai', draft: picks.length ? { ...got, title_marks: picks[0].marks, title_picks: picks } : got, sentReader: !!reader.reader };
@@ -305,7 +318,48 @@ const Draft = (() => {
       busy = '';
       redraw();
     };
+    // "더 길게 쓰기" (2026-12-11 카티 결정): 지금 초안(고른 제목과 메모로 쓴 문장 그대로)을 보내고, 모자란 만큼 새 문단만 받아요.
+    // 서버가 새 문단을 마무리 문단 앞에 넣어요. 확인 창은 메모로 다듬기와 같아요. 못 받으면 지금 초안을 그대로 둬요
+    const growMore = async () => {
+      const d0 = made.draft;
+      if (busy) return;
+      if (tools.ask && !await tools.ask()) return;
+      grown = null;
+      busy = GROWING;
+      redraw();
+      const mine = turn;
+      try {
+        const got = await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...sizePart(doc), grow: true,
+          previous: { title: d0.title, blocks: d0.blocks } }));
+        if (mine !== turn) return;
+        made = { ...made, draft: { ...got, ...(d0.title_marks ? { title_marks: d0.title_marks } : {}), ...(d0.title_left ? { title_left: d0.title_left } : {}),
+          ...(d0.title_picks ? { title_picks: d0.title_picks } : {}) } };
+        const more = ((got.progress || {}).chars || 0) - ((d0.progress || {}).chars || 0);
+        grown = { text: more > 0 ? `글을 ${more.toLocaleString()}자 늘렸어요. 새 문단은 마무리 앞에 넣었어요.` : '더 늘리지 못했어요. 한 번 더 눌러 주세요.' };
+        tools.keep(made.draft, memo);
+      } catch (why) {
+        if (mine !== turn) return;
+        grown = { text: why.message, bad: true };
+      }
+      busy = '';
+      redraw();
+    };
     const d = made && made.draft;
+    // 글 길이 줄 (2026-12-11): 가이드에 글자 수가 없을 때만 길이를 고르고, 모자라면 "○자 모자라요" 옆에 "더 길게 쓰기"
+    const lengthRow = () => {
+      const short = shortOf(doc, d);
+      let pick = null;
+      if (!hasLength(doc)) {
+        const select = h('select', { id: 'draft-size', class: 'paper-input' }, SIZES.map(n => h('option', { value: String(n), text: `${n.toLocaleString()}자` })));
+        select.value = String(size);
+        select.addEventListener('change', () => { size = Number(select.value); grown = null; redraw(); });
+        pick = h('label', { class: 'draft-size', for: 'draft-size' }, '글 길이 ', select);
+      }
+      const asks = short > 0 ? [h('span', { class: 'hint', id: 'draft-short', text: `${short.toLocaleString()}자 모자라요` }),
+        button(busy === GROWING ? '이어 쓰고 있어요' : '더 길게 쓰기', 'quiet', growMore, { id: 'draft-grow', 'aria-disabled': busy ? 'true' : null })] : [];
+      const line = grown ? h('p', { class: grown.bad ? 'field-err' : 'hint copied', id: 'draft-grow-said', role: grown.bad ? 'alert' : 'status', text: grown.text }) : null;
+      return pick || asks.length || line ? h('div', { class: 'draft-length', id: 'draft-length' }, pick, ...asks, line) : null;
+    };
     // 복사하는 글은 초안 그대로예요 ("[예시]" 표시도 남아서 올리기 전에 눈에 띄어요. AI 표시 줄은 넣지 않아요).
     // 복사한 뒤 안내를 그 단추 가까이에 띄우고, 예시 문장이 남았으면 한 줄 더 알려요. 단추는 초안 위에 하나예요 (2026-12-06 카티 결정. 전에는 아래에도 있었어요)
     const copier = () => {
@@ -335,6 +389,7 @@ const Draft = (() => {
             recheckTitle(tools, text);
           } })), topCopy),
       topSaid,
+      lengthRow(),
       body(d, keywordsOf(doc)),
       keywordInExample(d, keywordsOf(doc)) ? h('p', { class: 'hint', id: 'draft-keyword-keep', text: KEYWORD_KEEP }) : null,
       h('p', { class: 'hint', text: '노란색 [예시] 문장은 내 경험으로 바꾸고, 복사한 글의 [사진] 표시는 사진을 넣은 뒤 지워 주세요.' }));
@@ -444,7 +499,7 @@ const Draft = (() => {
           }) : null)))) : null;
     if (!Array.isArray(d.left)) return [reader, tips];
     // 묶음: 고칠 것 / 바꿀 곳 / 사진 자리 / 사진에서 확인할 것 / 직접 확인할 것 / 더 다듬기 / 추천. 칩의 말은 할 일(todo)과 같아요 (글자 수가 모자라면 "고칠 것"에 붙어요)
-    const says = Object.fromEntries(todo(d.progress, leftOf(d), placeSay(where)).map(t => [t.key, t.what]));
+    const says = Object.fromEntries(todo({ ...d.progress, chars_short: shortOf(tools.doc && tools.doc(), d) }, leftOf(d), placeSay(where)).map(t => [t.key, t.what]));
     const groups = [
       miss.length || says.fix ? ['fix', says.fix || `고칠 것 ${miss.length}개`, 'has-fix',
         h('h3', { class: 'fix-head', id: 'draft-fix-title', text: miss.length ? `고칠 것 ${miss.length}개` : says.fix }),
@@ -481,7 +536,7 @@ const Draft = (() => {
     banAck: () => banAck, textOf, todo, places, placeSay, requestOf, confirm, warnBan, named: () => nameOk, make, view, checkView, memoBar: () => memoNode, has: () => !!(made || busy || error), examplesLeft,
     current: () => (made ? made.draft : null),      // 지금 보이는 초안 (다듬은 것도). 글 방향 추천의 미리보기 줄이 따라가요 (2026-12-10)
     // forget(): 다른 가이드·캠페인으로 가면 화면의 초안과 메모, 확인한 것을 잊어요. 캠페인에 둔 것은 그대로예요
-    forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; banOk = false; banAck = false; nameOk = false; },
+    forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; grown = null; banOk = false; banAck = false; nameOk = false; },
     // restore(): 캠페인에 둔 마지막 초안과 메모를 다시 보여 줘요 (app.js가 캠페인을 열 때 불러요. 모양은 vault.js가 봐요)
     restore(saved) { if (saved && saved.result) { made = { kind: 'ai', draft: saved.result, sentReader: false }; memo = saved.memo || ''; } } };
 })();
