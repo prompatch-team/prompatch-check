@@ -1,5 +1,6 @@
 {
-  "version": "0.6",
+  "version": "0.7",
+  "ai_banned": false,
   "title": "전포동 카페 하늘계단 라떼와 당근케이크",
   "blocks": [
     {

@@ -1,12 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "초안 결과 (연결 ④, 0.6)",
+  "title": "초안 결과 (연결 ④, 0.7)",
   "description": "AI 말투 초안. 문장마다 어디서 왔는지(from)와, 블로거가 고쳐 쓸 예시 문장이면 example: true가 붙어요. 예시 문장의 글자는 \"[예시] \"로 시작해요 (복사한 글에도 남아요). 화면은 예시 문장을 노란색으로 보여 줘요. 서버는 저장하지 않아요. 0.6 (2026-12-02): unsure·blanks·title_unsure를 example·examples로 바꿨어요.",
   "type": "object",
   "required": ["version", "model", "title", "blocks", "examples", "progress", "fix"],
   "additionalProperties": false,
   "properties": {
-    "version": {"const": "0.6"},
+    "version": {"const": "0.7"},
+    "ai_banned": {"type": "boolean", "description": "0.7 (2026-12-11): 가이드가 생성형 AI를 막는 캠페인에서 블로거가 경고를 확인하고(ban_ack) 만든 초안이면 true, 아니면 false. 서버의 금지 판단(judged_ban) 그대로예요. 화면은 true면 \"AI로 만든 초안이에요\" 줄을 경고로 바꿔요. 이 칸이 없는 옛 초안은 조건 목록의 ai_ban으로 봐요"},
     "model": {"type": "string", "description": "초안을 만든 모델 이름 (거절해서 작은 모델로 넘겼으면 그 모델)"},
     "title": {"type": "string", "description": "예시가 든 제목이면 \"[예시] \"로 시작해요"},
     "blocks": {
