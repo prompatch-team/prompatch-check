@@ -682,7 +682,7 @@ async def api_draft(request: Request):
                                 req.get("fix") if fixing else None, req.get("previous") if fixing or rewriting else None, None, req.get("memo"),
                                 req.get("product_name"),         # 블로거가 확인한 제품 이름 (#142). 기록에 남기지 않아요
                                 req.get("reader") if reader_on() else None,      # 받은 글 방향 추천 (#155). 스위치가 꺼져 있으면 보내지 않아요. 기록에 남기지 않아요
-                                guide_text=guide_text)           # 가이드가 제목을 정했는지만 봐요 (AI로 보내지 않아요)
+                                guide_text=guide_text)           # 제목을 정했는지 보고 가게 정보 줄만 AI로 보내요 (가이드 글 전체는 보내지 않아요. 2026-12-11)
     except ai_client.AIError as why:
         log_event("ai_error", route="draft", code=why.code, ai_ms=ms(started))
         if why.code == ai_draft.MEMO_SHRUNK:              # 다듬은 초안의 문단·사진 자리나 키워드, 글자 수가 줄었어요. 화면은 지난 초안을 그대로 둬요 (2026-12-06)
