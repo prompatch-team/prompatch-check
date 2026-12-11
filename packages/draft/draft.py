@@ -294,6 +294,8 @@ def memo_key(word: str) -> str:
     return k[0] + "~" if len(k) == 2 and k[1] in STEM_END and k not in MEMO_STOP else k
 
 
+SUBJECT_ENDS = set("이가은는을를")     # 메모 대조: 메모에 없는 낱말에 이 조사가 붙으면 새 사실로 봐요 (from_memo)
+FEELING = {"기분", "마음"}              # 그 규칙에서 빼는 느낌 말 ("침구가 깨끗해서 기분이 좋았어요"는 메모 "침구 깨끗했음"을 옮긴 문장)
 FILLER = {"편이", "편인", "느낌", "부분"}       # 메모 대조에서 내용 낱말로 세지 않는 말 ("딱딱한 편이라")
 MEMO_LINE_HITS = 3                      # 메모 한 줄의 내용 낱말이 이만큼 든 문장은 메모로 쓴 문장이에요 (우리 기준)
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
@@ -870,6 +872,10 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             return False
         # 평가 낱말은 메모에 있어야 해요. 메모 낱말 안에 든 것("불편했어요"의 "편했")은 메모의 말이에요
         if new_claims:
+            return False
+        # 메모에 없는 것을 주어·목적어로 세운 문장은 메모의 말이 아니에요 (2026-12-11 품질 6회차: 메모의 "일요일 오후"만 빌린
+        # "일요일 오후라 사람이 꽤 있었어요"가 표시를 잃었어요). 좁게 봐요: 세 글자 넘는 낱말 끝에 조사 이·가·은·는·을·를이 붙은 것만
+        if any(len(w) >= 3 and w[-1] in SUBJECT_ENDS and w[:2] not in memo_all and w[:2] not in MEMO_STOP | FILLER | FEELING for w in words):
             return False
         return hits >= 1 and hits * 2 >= len(keys)
 

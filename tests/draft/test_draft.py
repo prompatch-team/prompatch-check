@@ -1746,6 +1746,16 @@ class Quality1210q(unittest.TestCase):
         self.assertTrue(t("원장님이 디자인을 여러 가지 보여 주셨어요."))
         self.assertFalse(t("예약은 하루 전까지 해 주세요."))
 
+    def test_a_guess_that_borrows_memo_words_keeps_the_example_mark(self):
+        """메모 낱말을 빌려도 메모에 없는 것을 주어로 세운 짐작 문장은 [예시]예요 (2026-12-11). 메모를 옮긴 문장은 표시 없이 둬요."""
+        doc = {"version": "0.4", "conditions": []}
+        memo = "둘이 토요일 저녁에 걸어감\n창가 자리가 넓었음"
+        t = lambda s: draft.tidy({"title": "", "blocks": [block("text", part(s, "memo"))]}, doc, None, memo)["blocks"][0]["parts"][0]["example"]
+        self.assertTrue(t("토요일 저녁이라 손님이 꽤 있었어요."))
+        self.assertFalse(t("창가 자리가 넓었어요."))
+        self.assertFalse(t("토요일 저녁에 둘이 걸어갔어요."))
+        self.assertFalse(t("창가 자리가 넓어서 기분이 좋았어요."))                 # 느낌 말은 새 사실로 보지 않아요
+
     def test_a_downside_not_in_the_memo_keeps_the_example_mark_even_with_memo_words(self):
         """메모에 없는 아쉬운 말("짠")이 든 문장은 메모 낱말(꼬치·하이볼)을 빌려도 [예시]예요 (2026-12-10 감사). 메모에 그 말이 있으면 메모의 말이에요."""
         doc = {"version": "0.4", "conditions": []}
