@@ -179,12 +179,23 @@ const PromPatchVault = (() => {
     && said(d.left) && said(d.advice)
     && (d.title_picks == null || (Array.isArray(d.title_picks) && d.title_picks.every(t => t && typeof t.text === 'string' && Array.isArray(t.marks))))
     && (d.advice || []).every(a => a.suggest == null || (typeof a.suggest.text === 'string' && typeof a.suggest.field === 'string'));
+  // edited (2026-12-11 카티 결정): "이 초안으로 점검"으로 가져가 내 글 칸에서 고친 글이에요. 그 길로 들어온 글만 두고, 직접 붙여 넣은 글은 두지 않아요.
+  // 초안 옆에 두고 초안과 같이 지우고 내보내요. 새 초안이 오면(문단이 달라지면) 버려요. 제목만 고른 것은 같은 초안이라 그대로 둬요
+  const EDITED_MAX = 60000;            // 내 글 칸의 한도 (app.js의 MAX_DRAFT)
   const madeOf = c => (c && c.made && madeOk(c.made.result)
-    ? { result: c.made.result, memo: typeof c.made.memo === 'string' ? Array.from(c.made.memo).slice(0, MEMO_MAX).join('') : '' } : null);
+    ? { result: c.made.result, memo: typeof c.made.memo === 'string' ? Array.from(c.made.memo).slice(0, MEMO_MAX).join('') : '',
+      ...(typeof c.made.edited === 'string' && c.made.edited.trim() ? { edited: Array.from(c.made.edited).slice(0, EDITED_MAX).join('') } : {}) } : null);
   async function keepMade(id, result, memo) {
     const c = items[id];
     if (!c || !madeOk(result)) return;
-    items[id] = { ...c, made: madeOf({ made: { result, memo } }) };
+    const same = !!(c.made && c.made.edited && JSON.stringify(c.made.result.blocks) === JSON.stringify(result.blocks));
+    items[id] = { ...c, made: madeOf({ made: { result, memo, ...(same ? { edited: c.made.edited } : {}) } }) };
+    await save();
+  }
+  async function keepEdited(id, text) {
+    const c = items[id];
+    if (!c || !c.made || typeof text !== 'string') return;
+    items[id] = { ...c, made: madeOf({ made: { ...c.made, edited: text } }) };
     await save();
   }
 
@@ -223,9 +234,9 @@ const PromPatchVault = (() => {
     : `가이드와 만든 초안은 이 컴퓨터의 확장 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요.`);
 
   return {
-    load, keep, wipe, tools, keepNote, addPrint, keepMade, remove,
+    load, keep, wipe, tools, keepNote, addPrint, keepMade, keepEdited, remove,
     typed: () => name.trim(),       // 아직 넣지 않은 캠페인의 이름 칸에 적은 이름 (없으면 ''). 편집 머리·결과 머리·캘린더가 가이드 첫 줄보다 먼저 써요
-    made: id => madeOf(items[id]),      // 그 캠페인에 둔 마지막 초안과 메모 { result, memo } (없거나 모양이 다르면 null)
+    made: id => madeOf(items[id]),      // 그 캠페인에 둔 마지막 초안과 메모 { result, memo, edited? } (없거나 모양이 다르면 null)
     prints: () => Object.values(items).flatMap(c => c.aiPrints || []),      // 모든 캠페인의 초안 지문 (voice.js가 비교해요)
     save: put,                // 가이드를 읽어 넣고 그 캠페인을 열어요 (넣은 뒤 할 일을 줄 수 있어요)
     all: list,                // 넣어 둔 캠페인 (마감 빠른 차례). 웹의 새 화면(web.js)이 목록을 그릴 때 써요

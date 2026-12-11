@@ -181,7 +181,7 @@ const PromPatchWeb = (() => {
           h('div', { class: 'w-row' }, h('label', { class: 'w-label', for: 'post-title', text: '제목' }), p.title),
           h('p', { class: 'hint', id: 'post-title-help', text: '복사할 때 제목은 안 따라와요. 적으면 같이 봐요.' }),
           h('div', { class: 'w-area' }, p.draft, counter(p.draft, MAX_DRAFT, 'draft-count', v => Array.from(v).length)),
-          p.read, p.draftErr,
+          p.read, p.live, p.draftErr,
           photoField(p.draft))),
       p.shelf,                                       // 캠페인 보관함: 머리의 "보관함 N개"로 펴고 접어요 (app.js의 shelfBox)
       p.voice];

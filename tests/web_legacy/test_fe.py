@@ -1470,7 +1470,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
         self.assertIn("draft: draftAndPrint,", app)
         self.assertIn("await VAULT.addPrint(id, Style.sketch(", app)
         # 마지막 초안과 메모 (2026-12-06 카티 결정): 그 캠페인에 같이 둬요. 캠페인을 지우면 같이 지워지고, 그릴 수 없는 모양은 두지도 돌려주지도 않아요
-        self.assertIn("items[id] = { ...c, made: madeOf({ made: { result, memo } }) };", code)
+        self.assertIn("items[id] = { ...c, made: madeOf({ made: { result, memo, ...(same ? { edited: c.made.edited } : {}) } }) };", code)
         self.assertIn("if (!c || !madeOk(result)) return;", code)
         self.assertIn("...(madeOf(c) ? { made: madeOf(c) } : {}),", code)                                 # 가져오기도 그릴 수 있는 모양만
         self.assertIn("if (mine !== turn) return;", read("draft.js"))                                    # 늦게 온 초안은 다른 캠페인에 두지 않아요
@@ -1550,7 +1550,7 @@ class VoiceAndDraftOnTheScreen(unittest.TestCase):
             self.assertNotIn(gone, code, gone)
         self.assertEqual(code.count("button('복사', 'quiet',"), 1)                                       # 복사 단추는 초안 위에 하나
         self.assertNotIn("memoBox", read("app.js") + read("web.js"))                                    # 입력 화면에는 메모 칸이 없어요
-        self.assertIn("    Draft.memoBar(),", read("app.js"))                                           # 2026-12-07 카티 결정: 메모는 초안 화면의 아래 막대에서만
+        self.assertIn("    withCheckButton(Draft.memoBar(), !!box),", read("app.js"))                                           # 2026-12-07 카티 결정: 메모는 초안 화면의 아래 막대에서만
         self.assertIn("return h('section', { class: 'bar draft-memo', id: 'draft-memo', 'aria-labelledby': 'draft-memo-title', 'data-open': memoOpen },", code)
         self.assertIn("const reader = readerPart(tools);", code)
         app = read("app.js")                                                  # 받은 글 방향 추천은 추천 제목 요청에도 같은 모양으로 실어요 (#162)
