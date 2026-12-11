@@ -72,11 +72,15 @@ const Draft = (() => {
   // 가이드에 글자 수 항목(min이나 max)이 하나라도 있으면 길이를 고르지 않아요 (서버의 length_items와 같아요)
   const hasLength = doc => !!doc && of(doc, 'length').some(c => Number.isInteger((c.params || {}).min) || Number.isInteger((c.params || {}).max));
   const sizePart = doc => (hasLength(doc) ? {} : { size });
-  // 모자란 글자: 가이드 글자 수가 있으면 서버가 센 것(점검과 같아요), 없으면 고른 길이와 본문 글자 수(공백 빼고)로 세요.
-  // 고른 길이는 가이드 항목이 아니라서 글 길이 줄에만 보이고 "고칠 것" 칩에는 넣지 않아요
+  // "○자 모자라요"와 "더 길게 쓰기" (2026-12-11 카티 결정): 공백 뺀 목표(가이드 글자 수 × 1.1, 서버의 progress.goal)와 본문 글자 수(chars)로 정해요.
+  // 가이드에 글자 수가 없으면 고른 길이 × 1.1이에요. "고칠 것" 칩은 지금처럼 가이드 조건대로(chars_short)예요.
+  // chars가 없는 옛 초안은 가이드 조건대로 세요
+  const goalOf = (doc, p) => (hasLength(doc) ? p.goal : size + Math.ceil(size / 10));
   const shortOf = (doc, d) => {
     const p = (d && d.progress) || {};
-    return hasLength(doc) || typeof p.chars !== 'number' ? p.chars_short || 0 : Math.max(0, size - p.chars);
+    if (typeof p.chars !== 'number') return p.chars_short || 0;
+    const goal = goalOf(doc, p);
+    return Number.isInteger(goal) ? Math.max(0, goal - p.chars) : 0;
   };
 
   // 제품 이름 칸 (#142, 2026-12-04): 초안과 추천 제목을 만들기 전에 제품·가게 이름을 확인받아요. 가이드에서 이름을 못 뽑으면 AI가 엉뚱한 이름을 지어낼 수 있어서예요.

@@ -119,7 +119,7 @@
     "items": 6,
     "kept": 5,
     "examples": 5,
-    "chars_short": 120, "chars": 812,
+    "chars_short": 120, "chars": 812, "goal": 1100,
     "photos": 2
   },
   "fix": [],

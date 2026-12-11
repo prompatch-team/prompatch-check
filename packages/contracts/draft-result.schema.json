@@ -48,6 +48,7 @@
         "examples": {"type": "integer", "minimum": 0},
         "chars_short": {"type": "integer", "minimum": 0, "description": "가이드 글자 수까지 모자란 글자 수 (없으면 0)"},
         "chars": {"type": "integer", "minimum": 0, "description": "본문 글자 수, 공백 빼고 (2026-12-11. 소제목·사진 자리·태그는 빼고 점검과 같은 셈). 고른 길이에 모자란 글자를 화면이 세요"},
+        "goal": {"type": "integer", "minimum": 0, "description": "공백 뺀 목표 글자 수: 가이드 글자 수 × 1.1 (가이드 max가 있으면 그 안. 2026-12-11). 가이드에 글자 수가 없으면 없어요. 화면의 \"○자 모자라요\"와 \"더 길게 쓰기\"는 goal과 chars로 정하고, 고칠 것은 chars_short예요"},
         "photos": {"type": "integer", "minimum": 0, "description": "사진 자리 수. 사진은 올린 뒤 다시 점검해야 해요"}
       }
     },
