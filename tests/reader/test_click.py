@@ -328,13 +328,17 @@ class StuckAndTailKeyword1211b(unittest.TestCase):
 
     def test_a_tail_keyword_comes_off_only_if_the_keywords_still_hold(self):
         musts = [["시장 백반 맛집", "시장 점심 맛집"]]
-        self.assertEqual(draft.untack("시장 백반 맛집 찾는다면, 노을빛백반 반찬 여섯 가지 (시장 점심 맛집)", musts),
+        one = lambda pick: {"version": "0.4", "conditions": [{"id": "c1", "type": "title_keyword", "label": "제목 키워드", "countable": True,
+                                                              "params": {"keywords": musts[0], "pick": pick}, "guide_quote": {"text": "제목 키워드", "start": 0, "end": 6}}]}
+        c = one("any")
+        self.assertEqual(draft.untack("시장 백반 맛집 찾는다면, 노을빛백반 반찬 여섯 가지 (시장 점심 맛집)", musts, c),
                          "시장 백반 맛집 찾는다면, 노을빛백반 반찬 여섯 가지")
-        self.assertEqual(draft.untack("[예시] 시장 백반 맛집 노을빛백반 한 상 후기 | 시장 점심 맛집", musts), "[예시] 시장 백반 맛집 노을빛백반 한 상 후기")
+        self.assertEqual(draft.untack("[예시] 시장 백반 맛집 노을빛백반 한 상 후기 | 시장 점심 맛집", musts, c), "[예시] 시장 백반 맛집 노을빛백반 한 상 후기")
         for title in ("노을빛백반 반찬 여섯 가지 (시장 점심 맛집)", "시장 백반 맛집 노을빛백반 후기 (반찬 여섯 가지)"):
-            self.assertEqual(draft.untack(title, musts), title)                 # 하나뿐인 키워드나 키워드가 아닌 괄호는 그대로
-        c = {"version": "0.4", "conditions": [{"id": "c1", "type": "title_keyword", "label": "제목 키워드", "countable": True,
-                                                "params": {"keywords": musts[0], "pick": "any"}, "guide_quote": {"text": "제목 키워드", "start": 0, "end": 6}}]}
+            self.assertEqual(draft.untack(title, musts, c), title)              # 하나뿐인 키워드나 키워드가 아닌 괄호는 그대로
+        both = "시장 백반 맛집 찾는다면, 노을빛백반 반찬 여섯 가지 (시장 점심 맛집)"
+        for cond in (one("both"), one("each"), None):                          # 하나만인지 분명하지 않으면 떼지 않아요 (2026-12-11 카티 결정)
+            self.assertEqual(draft.untack(both, musts, cond), both)
         out = run(Fake(answer(title="시장 백반 맛집 찾는다면, 노을빛백반 반찬 여섯 가지 (시장 점심 맛집)")), conditions=c)
         self.assertEqual(out["click"]["titles"][0]["text"], "시장 백반 맛집 찾는다면, 노을빛백반 반찬 여섯 가지")
 

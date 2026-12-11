@@ -777,6 +777,7 @@ RP_MISSIONS = (      # 리뷰어 미션의 한 줄 전체가 이 모양일 때�
     (re.compile(r"(?P<n>\d+)\s*장\s*이상"),
      lambda m: {"type": "photo_count", "label": f"사진 {_number(m)}장 이상", "min": _number(m)}),
     (re.compile(r"동영상\s*첨부"), lambda m: {"type": "video_count", "label": "동영상 첨부", "min": 1}),
+    (re.compile(r"지도\s*(?:삽입|첨부)"), lambda m: {"type": "map", "label": "지도 넣기"}),        # 2026-12-11 품질 7회차: AI가 지도를 링크로 읽기도 했어요
 )
 RP_MISSION_LINES = 12            # 리뷰어 미션 칸에서 읽는 줄 수
 # 고정 칸에서 코드가 읽는 기준값. include_video·max도 넣어요 (실제 AI 시험에서 가이드라인 칸 형식의 "동영상 포함"이 AI 조건에 안 옮겨져서 찾음)
@@ -1086,7 +1087,9 @@ def _gangnam(guide: str, lines: list) -> list:
 # 그 밖의 자유 글(★…★ 줄, 번호 소제목)은 AI가 봐요
 RN_HEADS = ("체험단 일정", "제공서비스/물품", "방문 주소", "방문 및 예약 안내", "기자단 안내", "키워드 정보", "체험단 미션 (블로그)",
             "공정위 문구(배너)")
-RN_KEYWORD = re.compile(r"[^\s,]{2,30}")
+# 키워드 한 줄: 쉼표로 나눈 낱말들. 키워드 안 띄어쓰기는 그대로예요 (2026-12-11 품질 7회차: 띄어 쓴 키워드에서 멈춰서 AI만 믿었어요)
+RN_KEYWORD = re.compile(r"[^\s,:][^,:]{0,28}[^\s,:.]")
+RN_SENTENCE = re.compile(r"(?:요|다|니다)\s*[.!]?$|https?://")
 RN_KEYWORD_LINES = 10
 RN_MISSIONS = (      # 미션 줄 하나 전체가 이 모양일 때만 읽어요 ("- 키워드"는 위 키워드 칸을 쓰라는 말이라 따로 만들지 않아요)
     (re.compile(r"(?P<n>\d[\d,]*)\s*자(?:\s*이상)?"),
@@ -1096,6 +1099,7 @@ RN_MISSIONS = (      # 미션 줄 하나 전체가 이 모양일 때만 읽어�
     (re.compile(r"동영상\s*(?:or|또는|/)\s*gif", re.I), lambda m: {"type": "video_count", "label": "동영상이나 움짤 1개 이상", "min": 1}),
     (re.compile(r"동영상\s*(?:첨부)?"), lambda m: {"type": "video_count", "label": "동영상 첨부", "min": 1}),
     (re.compile(r"공정위\s*(?:표기|문구)"), lambda m: {"type": "disclosure", "label": "공정위 표기", "position": ""}),
+    (re.compile(r"링크\s*(?:첨부|삽입)?"), lambda m: {"type": "link", "label": "링크 넣기", "min": 1}),
 )
 
 
@@ -1110,11 +1114,12 @@ def _reviewnote(guide: str, lines: list) -> list:
         if key == "키워드 정보":
             rows = []
             for line in lines[i + 1:i + 1 + RN_KEYWORD_LINES]:
-                if _key(line[2]) in RN_HEADS or not RN_KEYWORD.fullmatch(line[2]):
+                items = [w.strip() for w in line[2].split(",")]
+                if _key(line[2]) in RN_HEADS or not all(RN_KEYWORD.fullmatch(w) and not RN_SENTENCE.search(w) and w.count(" ") <= 3 for w in items):
                     break
                 rows.append(line)
             if rows:
-                words = list(dict.fromkeys(r[2] for r in rows))
+                words = list(dict.fromkeys(" ".join(w.split()) for r in rows for w in r[2].split(",")))
                 found.append(({"type": "keyword_count", "label": "본문에 키워드 1개 이상 (횟수는 가이드에 없어요)", "keywords": words,
                                "min": 1, "pick": "any", "scope": "body"}, rows[0], (start, rows[-1][1])))
         elif key.replace(" ", "") == "체험단미션(블로그)":
@@ -1175,6 +1180,31 @@ def add_payback(guide: str, kept: list[dict]) -> None:
 # AI가 이 줄을 조건으로 내지 않으면 초안이 아쉬운 점을 그대로 넣고(bans_cons가 꺼져요) 점검도 말이 없어요.
 # 그래서 코드가 그 줄을 셀 수 없는 항목 하나로 남겨요. 이미 그 말을 인용한 항목이 있으면 더하지 않아요
 NO_CONS_LABEL = "부정적인 내용 쓰지 않기"
+
+
+# 지도 (2026-12-11 품질 7회차): 같은 가이드도 AI가 읽을 때마다 달랐어요. 가이드에 없는 "하단"을 붙이거나, 지도를 주소 없는 링크로 읽거나,
+# 지도 항목을 두 개 냈어요. 코드가 하나로 맞춰요: 주소 없는 링크가 "지도"만 말하면 지도, 지도는 하나(다른 줄은 extra_quotes),
+# 자리는 인용한 가이드 줄에 아래 말이 있을 때만 "bottom". ponytail: 인용 줄 밖에서 자리를 말한 가이드는 못 봐요
+MAP_BOTTOM = re.compile(r"하단|맨\s*아래|맨\s*끝|글\s*끝|아래쪽|마지막")
+
+
+def tidy_maps(kept: list[dict]) -> None:
+    for c in kept:
+        if c["type"] == "link" and not c["params"].get("url") and "지도" in c["guide_quote"]["text"] and "링크" not in c["guide_quote"]["text"]:
+            c["type"], c["params"] = "map", {"position": None}
+    maps = sorted((c for c in kept if c["type"] == "map"), key=lambda c: c["guide_quote"]["start"])
+    if not maps:
+        return
+    keep = maps[0]
+    for c in maps[1:]:
+        if c["params"].get("strict") is False:
+            keep["params"]["strict"] = False
+        kept.remove(c)
+        for q in [c["guide_quote"], *c.get("extra_quotes", [])]:
+            if not any(q["start"] < o["end"] and o["start"] < q["end"] for o in [keep["guide_quote"], *keep.get("extra_quotes", [])]):
+                keep.setdefault("extra_quotes", []).append(q)
+    said = " ".join(q["text"] for q in [keep["guide_quote"], *keep.get("extra_quotes", [])])
+    keep["params"]["position"] = "bottom" if MAP_BOTTOM.search(said) else None
 
 
 def add_no_cons(guide: str, kept: list[dict]) -> None:
@@ -1386,6 +1416,10 @@ PHOTO_FILL = re.compile(r"(?:사진|이미지)[^\d\n]{0,12}(?P<n>\d+)\s*장\s*�
 KEYWORD_FILL = re.compile(r"키워드[^\d\n]{0,20}(?P<n>\d+)\s*(?:회|번)\s*이상")
 LINK_FILL = re.compile(r"링크[^\n.,]{0,15}(?:첨부|삽입|넣어|포함|걸어|달아|필수)")
 LINK_NOT = re.compile(r"금지|불가|마세요|말아|않")
+TAG_ONLY = re.compile(r"(?:#[^\s#]+\s*){2,}")
+URL_IN = re.compile(r"https?://[^\s<>\"')]+")
+ADDRESS_ASK = re.compile(r"(?:주소|링크)[^\n]{0,12}(?:기입|넣어|첨부|삽입|포함|소개|기재)")
+NOT_LINK = re.compile(r"배너|공정위|가이드|참고|금지|불가")
 
 
 def _lead(text: str) -> tuple[str, str]:
@@ -1589,6 +1623,20 @@ def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
             kept.append(_rule(guide, ln, {"type": "hashtag", "label": f"해시태그 {n}개 이상"}))
         for c in [c for c in kept if c["type"] == "judgment" and c.get("source") != "rule" and not c["params"].get("unverified") and near(c)]:
             _drop(kept, dropped, c, SAME_LINE_COUNTABLE, "같은 가이드 줄에서 셀 수 있는 조건이 이미 나왔어요")
+    # 2026-12-11 품질 7회차: 같은 가이드도 읽을 때마다 AI가 놓쳤어요. 가이드 줄의 모양으로 코드가 읽어요
+    on_line = lambda ln, kind: any(c["type"] == kind and any(q["start"] < ln[1] and ln[0] < q["end"] for q in (c["guide_quote"], *c.get("extra_quotes", [])))
+                                   for c in kept)
+    whole = [ln for ln in lines if not _not_blog(lines, spans, ln[0])]
+    for before, ln in zip(whole, whole[1:]):
+        # 해시태그를 말한 줄 바로 아래 #태그만 있는 줄 → 그 태그 모두
+        tags = TAG_ONLY.fullmatch(ln[2]) and re.findall(r"#[^\s#]+", ln[2])
+        if tags and len(tags) >= 2 and "해시태그" in before[2] and not on_line(ln, "hashtag"):
+            kept.append(_rule(guide, ln, {"type": "hashtag", "label": "해시태그 모두 넣기", "tags": list(dict.fromkeys(tags)), "pick": "each"}))
+        # 주소·링크를 넣으라는 줄 바로 아래 주소 줄 → 그 주소를 넣는 링크. ponytail: 요청과 주소가 한 줄인 꼴은 AI에 맡겨요
+        url = URL_IN.search(ln[2])
+        if (url and ADDRESS_ASK.search(before[2]) and not URL_IN.search(before[2]) and not NOT_LINK.search(before[2] + ln[2]) and not on_line(ln, "link")
+                and not any(c["type"] == "link" and c["params"].get("url") == url.group(0) for c in kept)):
+            kept.append(_rule(guide, ln, {"type": "link", "label": "정해진 주소 넣기", "min": 1, "url": url.group(0)}))
 
 
 # ── 조용히 버리지 않기 ───────────────────────────────────────────────────
@@ -1741,6 +1789,7 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
     gangnam_guideline_outside(guide, kept, shape)
     add_payback(guide, kept)                 # 사고 나서 돌려받는 캠페인이면 그 줄을 "원고 밖" 항목으로 (점검이 인용에서 알아봐요)
     add_no_cons(guide, kept)                 # 부정적인 내용을 막은 줄을 AI가 놓쳤으면 항목으로 (초안의 bans_cons가 봐요)
+    tidy_maps(kept)                          # 지도는 하나, 자리는 인용한 가이드 줄의 말로만
     kept.sort(key=lambda c: c["guide_quote"]["start"])     # 가이드에 나온 순서. 같은 자리는 LLM이 낸 순서
     for i, cond in enumerate(kept, 1):
         cond["id"] = f"c{i}"
