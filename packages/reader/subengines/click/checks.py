@@ -201,7 +201,7 @@ def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
     out: list[dict] = []
     for raw in titles_of(data, RECEIVED_MAX):
         # 끝에 괄호나 구분 기호로 덧붙인 키워드는 떼요 (2026-12-11 카티 결정. 떼도 메인 키워드가 모두 있을 때만)
-        text = draft.untack(draft.blank_facts(draft.blank_regions(common.cut(raw, 180), ctx.known), ctx.known), title_musts(ctx))
+        text = draft.untack(draft.blank_facts(draft.blank_regions(common.cut(raw, 180), ctx.known), ctx.known), title_musts(ctx), ctx.conditions)
         if (not text or common.bad_words(text, ctx) or common.who_guess(text, ctx) or too_many(text) or title_problem(text, data, ctx)
                 or draft.title_banned(text, ctx.conditions)      # 가이드의 금지어 (고른 제목이 초안 제목이 돼서 같이 봐요)
                 or vague_question(text, ctx)      # 두루뭉술한 질문형은 보통 제목이 모자라도 쓰지 않아요: 그럴 때는 둘만 보여 줘요 (2026-12-06 밤 카티 결정)

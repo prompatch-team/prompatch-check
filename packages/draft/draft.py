@@ -1186,7 +1186,7 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
     # 가이드 글 줄로만 정한 제목(title_locked, 제목 글자는 없음)도 코드가 손대지 않아요 (2026-12-10: 점검기 title_lock 한 곳의 답)
     hands_off = bool(given) or title_locked
     if not hands_off:
-        draft["title"] = untack(draft["title"], title_needs(conditions, product))
+        draft["title"] = untack(draft["title"], title_needs(conditions, product), conditions)
     for p in ([] if hands_off else wants):
         words = [w for w in p.get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)]
         if not p.get("loose"):                        # 가이드 제목 키워드가 띄어쓰기만 다르면 가이드 표기로 (2026-12-10 2회차 #13: 점검이 다른 키워드로 셌어요)
@@ -1475,12 +1475,20 @@ def has_musts(title: str, musts: list[list[str]]) -> bool:
 TAIL_KEYWORD = re.compile(r"\s*(?:\(\s*([^()]+?)\s*\)|[,·|/–—-]\s*([^,·|/–—()-]+?))\s*$")
 
 
-def untack(title: str, musts: list[list[str]]) -> str:
+def one_pick_words(conditions: dict | None) -> set[str]:
+    """가이드가 제목에 하나만 넣으라고 분명히 한 키워드 (pick "any"). 모두인지 하나인지 애매한 것(both)은 빼요 (2026-12-11 카티 결정)."""
+    return {re.sub(r"\s", "", w) for c in (conditions or {}).get("conditions") or [] if (c.get("params") or {}).get("pick") == "any"
+            and (c.get("type") == "title_keyword" or (c.get("type") == "keyword_count" and (c.get("params") or {}).get("scope") in TITLE_SCOPES))
+            for w in (c.get("params") or {}).get("keywords") or [] if isinstance(w, str) and w.strip()}
+
+
+def untack(title: str, musts: list[list[str]], conditions: dict | None = None) -> str:
     """끝에 덧붙인 키워드가 없어도 메인 키워드 묶음이 모두 있으면 그 꼬리를 떼요 (하나를 고르는 키워드를 둘 넣은 제목).
+    가이드가 하나만 넣으라고 분명히 한 키워드일 때만이에요 (one_pick_words. 애매하면 떼지 않아요, 2026-12-11 카티 결정).
     떼면 묶음이 빠지는 제목(그 키워드가 하나뿐인 제목)은 그대로 둬요. [예시] 표시는 지켜요."""
     body = unmark(title or "")
     m = TAIL_KEYWORD.search(body)
-    words = {re.sub(r"\s", "", w) for g in musts for w in g}
+    words = one_pick_words(conditions)
     if not m or re.sub(r"\s", "", m.group(1) or m.group(2) or "") not in words or not has_musts(body[:m.start()], musts):
         return title
     return (EXAMPLE_MARK if (title or "").startswith(EXAMPLE_MARK) else "") + body[:m.start()].rstrip(" ,·|/–—-")
