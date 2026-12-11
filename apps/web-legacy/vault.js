@@ -48,8 +48,11 @@ const PromPatchVault = (() => {
     const c = old || { id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), savedAt: Calendar.today(),
       name: name.trim() || Calendar.nameOf(now.guide), deadlineFrom: 'guide',
       deadline: due && Calendar.addDays(due, KEEP_AFTER_DEADLINE) >= Calendar.today() ? due : null };
-    if (!old) name = '';
-    items[c.id] = { ...c, ...now };
+    // 이름 칸에 적은 이름이 있으면, 같은 가이드로 이미 넣어 둔 캠페인(점검 중에 저절로 넣은 것)도 그 이름으로 바꿔요 (2026-12-11 카티 결정:
+    // 가이드 첫 줄 이름이 남아서 보관함·대시보드에 적은 이름이 안 보였어요). 적은 이름은 한 번 쓰고 비워요
+    const named = name.trim() ? { name: Array.from(name.trim()).slice(0, 30).join('') } : {};
+    name = '';
+    items[c.id] = { ...c, ...now, ...named };
     await save();
     return c.id;
   }
@@ -218,7 +221,8 @@ const PromPatchVault = (() => {
     : `가이드와 만든 초안은 이 컴퓨터의 확장 안에만 둬요. 마감 ${KEEP_AFTER_DEADLINE}일 뒤에 지워져요.`);
 
   return {
-    load, keep, wipe, tools, keepNote, addPrint, keepMade,
+    load, keep, wipe, tools, keepNote, addPrint, keepMade, remove,
+    typed: () => name.trim(),       // 아직 넣지 않은 캠페인의 이름 칸에 적은 이름 (없으면 ''). 편집 머리·결과 머리·캘린더가 가이드 첫 줄보다 먼저 써요
     made: id => madeOf(items[id]),      // 그 캠페인에 둔 마지막 초안과 메모 { result, memo } (없거나 모양이 다르면 null)
     prints: () => Object.values(items).flatMap(c => c.aiPrints || []),      // 모든 캠페인의 초안 지문 (voice.js가 비교해요)
     save: put,                // 가이드를 읽어 넣고 그 캠페인을 열어요 (넣은 뒤 할 일을 줄 수 있어요)
@@ -247,7 +251,8 @@ const PromPatchVault = (() => {
       const input = h('input', { type: 'text', id: 'vault-name', class: 'title-input', autocomplete: 'off', maxlength: '30',
         placeholder: '캠페인 이름 (비우면 가이드 첫 줄)', 'aria-label': '캠페인 이름' });
       input.value = name;
-      input.addEventListener('input', () => { name = input.value; });
+      // 적으면 편집 머리의 제목이 바로 따라와요. 비우면 다시 가이드 첫 줄이에요 (2026-12-11)
+      input.addEventListener('input', () => { name = input.value; if (typeof retitle === 'function') retitle(); });
       return h('div', { class: 'vault-save' }, input,
         // 웹의 새 화면(2026-12-01 시안)에서는 "보관함에 저장"이라고 불러요. 확장 패널은 그대로예요
         button(typeof PromPatchWeb === 'object' ? '보관함에 저장' : '보관함에 넣기', 'quiet', put, { id: 'vault-put', disabled: busy }),

@@ -125,8 +125,10 @@ function dueNow() {
   if (typeof Calendar !== 'object') return null;       // 서버가 calendar.js를 아직 내주지 않으면(be/server.py의 STATIC) 버튼 없이 그대로 돌아요
   const saved = VAULT && S.campaign && VAULT.get(S.campaign);
   const day = saved ? saved.deadline : Calendar.deadline(S.readGuide);
-  return day ? { name: saved ? saved.name : Calendar.nameOf(S.readGuide), day } : null;
+  return day ? { name: saved ? saved.name : nameNow(), day } : null;
 }
+// 아직 넣지 않은 캠페인의 이름: 이름 칸에 적은 이름, 없으면 가이드 첫 줄 (2026-12-11 카티 결정: 넣으면 보관함·대시보드에도 이 이름이에요)
+const nameNow = () => (VAULT && VAULT.typed && VAULT.typed()) || Calendar.nameOf(S.readGuide);
 // 첫 사용 안내 (처음 온 사람에게 한 번). "알겠어요"를 누르면 이 기기 안(store.js)에 기억해요. 차례가 있는 일이라 번호를 붙여요
 const ONBOARD_KEY = 'pp.onboarded';
 const SHELF_KEY = 'pp.shelfOpen';                 // 웹: 보관함 목록 칸을 열어 뒀는지 (화면 설정 하나. 2026-12-02)
@@ -589,7 +591,7 @@ async function choose(what) {
 function campLine(...more) {
   const due = S.readGuide ? dueNow() : null, dday = due && Calendar.dday(due.day);
   const saved = VAULT && S.campaign && VAULT.get(S.campaign);
-  const name = saved ? saved.name : (due ? due.name : (typeof Calendar === 'object' && S.readGuide ? Calendar.nameOf(S.readGuide) : ''));
+  const name = saved ? saved.name : (due ? due.name : (typeof Calendar === 'object' && S.readGuide ? nameNow() : ''));
   return h('div', { class: 'result-head camp-line' },
     backButton(),
     name ? h('p', { class: 'camp-name', id: 'camp-name', text: name }) : null,
