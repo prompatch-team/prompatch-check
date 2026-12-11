@@ -1739,6 +1739,13 @@ class Quality1210q(unittest.TestCase):
         for said in ("메모의 사실과 부딪히면", "첫 문장은 <previous> 그대로", "첫 문장 앞에 넣지 마"):
             self.assertIn(said, draft.MEMO_REWRITE)
 
+    def test_honorific_past_from_the_guide_is_an_example(self):
+        """가이드 줄로 적혀 와도 "~셨어요"는 겪은 일이라 [예시]예요 (2026-12-11). 가이드 안내 문장은 그대로 표시 없이 둬요."""
+        doc = {"version": "0.4", "conditions": []}
+        t = lambda s: draft.tidy({"title": "", "blocks": [block("text", part(s, "guide"))]}, doc, None)["blocks"][0]["parts"][0]["example"]
+        self.assertTrue(t("원장님이 디자인을 여러 가지 보여 주셨어요."))
+        self.assertFalse(t("예약은 하루 전까지 해 주세요."))
+
     def test_a_downside_not_in_the_memo_keeps_the_example_mark_even_with_memo_words(self):
         """메모에 없는 아쉬운 말("짠")이 든 문장은 메모 낱말(꼬치·하이볼)을 빌려도 [예시]예요 (2026-12-10 감사). 메모에 그 말이 있으면 메모의 말이에요."""
         doc = {"version": "0.4", "conditions": []}
