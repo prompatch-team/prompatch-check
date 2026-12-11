@@ -1854,6 +1854,8 @@ class Quality1210q(unittest.TestCase):
         d = draft.tidy({"title": "t", "blocks": [block("text", part("국물이 진했어요.", "example"))]}, doc, None)
         p = draft.progress(d, {"results": [], "principles": []}, doc)
         self.assertEqual((p["chars"], p["chars_short"]), (len("국물이진했어요."), 0))
+        self.assertNotIn("goal", p)                                                        # 가이드에 글자 수가 없으면 목표는 화면이 고른 길이로 세요
+        self.assertEqual(draft.progress(d, {"results": [], "principles": []}, DOC)["goal"], 330)      # 가이드 300자 × 1.1, 공백 빼고 (2026-12-11)
 
     def test_a_guide_max_caps_the_goal_and_any_guide_length_turns_off_the_chosen_size(self):
         """가이드가 먼저: max가 있으면 넉넉하게 쓰는 목표가 max를 넘지 않아요. 가이드에 글자 수 항목이 있으면 (max만 있어도) 고른 길이를 쓰지 않아요."""

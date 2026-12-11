@@ -1805,6 +1805,9 @@ def progress(draft: dict, result: dict, conditions: dict | None = None) -> dict:
            "chars_short": max(short, default=0), "photos": sum(1 for b in draft["blocks"] if b["kind"] == "photo")}
     if conditions is not None:
         out["chars"] = nospace_chars(draft, conditions)          # 공백 빼고 (2026-12-11). 고른 길이에 모자란 글자는 화면이 세요 (가이드 항목이 아니라서 chars_short·고칠 것에 넣지 않아요)
+        goal = goal_chars(conditions)
+        if goal:
+            out["goal"] = goal                                     # 공백 뺀 목표 (가이드 글자 수 × 1.1). "○자 모자라요"와 "더 길게 쓰기"는 이것과 chars로 정해요 (2026-12-11 카티 결정)
     return out
 
 
