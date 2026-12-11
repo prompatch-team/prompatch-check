@@ -447,7 +447,7 @@ class Tidy(unittest.TestCase):
         self.assertIn("6,500원", memo["blocks"][0]["text"])                       # 메모에 있는 값은 그대로예요
         self.assertIn("제품·가게의 사실은 지어내지 마", draft.SYSTEM_PROMPT)
         # 가게와 제품의 모습도 빈칸이에요 (2026-12-06 밤 카티 결정). 가는 데 걸린 시간의 수는 코드가 한 번 더 비워요. 겪은 일의 시간(기다린 시간)은 그대로예요
-        self.assertIn("가게와 제품의 모습도 사실이야", draft.SYSTEM_PROMPT)
+        self.assertIn("가게와 제품의 모습·배치·구성도 사실이야", draft.SYSTEM_PROMPT)
         self.assertEqual(draft.blank_facts("역에서 걸어서 십 분 정도 걸렸어요.", ""), "역에서 걸어서 ○○분 정도 걸렸어요.")
         self.assertEqual(draft.blank_facts("도보 5분이라 가까웠고 라떼는 5분 만에 나왔어요.", ""), "도보 ○○분이라 가까웠고 라떼는 5분 만에 나왔어요.")
         self.assertEqual(draft.blank_facts("역에서 걸어서 5분 걸렸어요.", "메모: 역에서 걸어서 5분"), "역에서 걸어서 5분 걸렸어요.")
@@ -551,14 +551,14 @@ class Make(unittest.TestCase):
         with mock.patch.object(draft, "call_llm", fake):
             got = draft.make(DOC, CARD)
         # 초안을 만드는 부름은 한 번이에요. 글자 수가 모자라면 이어 쓰기를 한 번 더 불러요 (2026-12-11)
-        self.assertEqual([r["output_config"]["format"]["schema"] is draft.OUTPUT_SCHEMA for r in calls], [True, False])
+        self.assertEqual([r["output_config"]["format"]["schema"] is draft.OUTPUT_SCHEMA for r in calls], [True, False, False])      # 키워드가 모자라 키워드만 채우는 이어 쓰기를 한 번 더 (2026-12-11)
         texts = [b["text"] for b in got["blocks"]]
         parts = [p["text"] for b in got["blocks"] for p in b["parts"]]
         self.assertEqual(texts[0], "업체로부터 음료를 제공받아 작성한 글입니다")
         self.assertIn(EX + "분위기가 아늑했어요.", parts)
         self.assertEqual(sum(1 for t in parts if t.startswith(EX + "하늘계단 카페 ")), 0)      # 모자란 키워드 횟수를 틀 문장으로 채우지 않아요 (2026-12-10)
         self.assertEqual((got["examples"], got["model"]), (1, "claude-sonnet-5-5"))      # 글자 수를 채우는 문장은 없어요 (2026-12-10)
-        self.assertEqual((draft.last_usage, draft.last_model), ({"input_tokens": 20, "output_tokens": 10}, "claude-sonnet-5-5"))      # 이어 쓰기까지 더한 토큰 수
+        self.assertEqual((draft.last_usage, draft.last_model), ({"input_tokens": 30, "output_tokens": 15}, "claude-sonnet-5-5"))      # 이어 쓰기 둘까지 더한 토큰 수
 
     def test_refusal_falls_back_to_haiku_once(self):
         """초안 요청을 거절하면 Haiku로 한 번 더 불러요. 다른 오류는 넘기지 않아요."""
@@ -614,7 +614,7 @@ class ResearchRules(unittest.TestCase):
     def test_prompt_says_how_not_to_read_like_an_ad(self):
         for rule in ("광고 문장처럼 쓰지 마.", "아쉬운 점 예시도 하나쯤 둬.", "사라고 권하는 말은 쓰지 마.",
                      "<conditions>의 항목 이름(label)과 안내 문장을 글에 옮겨 쓰지 마.", "낱말만 쉼표로 늘어놓지 마.",
-                     "본문에는 정해진 횟수 이상 쓰되, 그 두 배는 넘지 마", "횟수가 정해져 있지 않은 키워드는 본문에 두세 번까지만 써.",
+                     "본문에는 가이드가 정한 횟수만큼만 넣고 더 넣지 마", "횟수가 정해져 있지 않은 키워드는 본문에 두세 번까지만 써.",
                      "키워드는 따로 떨어진 한 줄로 넣지 말고 앞뒤 문장 흐름 안에 자연스럽게 넣어.",
                      "같은 이모지를 연달아 세 번 넘게 쓰지 마."):
             self.assertIn(rule, draft.SYSTEM_PROMPT, rule)
@@ -1866,6 +1866,25 @@ class Quality1210q(unittest.TestCase):
         only_max = {"version": "0.4", "conditions": [cond("c1", "length", max=1500)]}
         self.assertIsNone(draft.goal_chars(only_max, 2000))
 
+    def test_new_paragraphs_go_before_the_wrap_up_part_not_after_a_summary_or_map(self):
+        """9회차 채점 (2026-12-11): 새 문단이 정리 문단·정리 소제목·위치와 지도 뒤에 들어가 앞 장면으로 되돌아갔어요.
+        글 뒤쪽 절반의 정리 문단·정리 소제목·지도 자리가 마무리 문단보다 앞에 있으면 그 앞에 넣어요. 가이드 안내 줄은 마무리 문단으로 세지 않아요."""
+        e = lambda s: block("text", part(s, "example"))
+        g = lambda s: block("text", part(s, "guide"))
+        head = lambda s: block("text", part(s, "head"))
+        photo = block("photo", part("장면", "example"))
+        where = [e("국물이 진했어요."), photo, e("면이 얇았어요."), photo, head("후기"), e("또 먹고 싶었어요."), head("위치"), e("역에서 가까웠어요."),
+                 block("map"), e("다음에 또 올게요.")]
+        self.assertEqual(draft.closing_at(where), 6)                                       # "위치" 소제목 앞
+        summary = [e("문을 열고 들어갔어요."), photo, e("국물이 진했어요."), photo, e("면이 얇았어요."), e("반찬이 많았어요."),
+                   e("정리하면 국물이 좋은 집이에요."), e("다음에 또 올게요.")]
+        self.assertEqual(draft.closing_at(summary), 6)                                     # 정리 문단 앞
+        early = [e("정리하면 국물이 좋은 집이에요."), photo, e("면이 얇았어요."), photo, e("반찬이 많았어요."), e("다음에 또 올게요.")]
+        self.assertEqual(draft.closing_at(early), 5)                                       # 앞쪽 절반의 첫머리 결론은 마무리가 아니에요
+        info = [e("국물이 진했어요."), photo, e("면이 얇았어요."), photo, e("반찬이 많았어요."), g("여는 시간은 열한 시예요."), e("다음에 또 올게요."),
+                block("text", {"text": "오늘도 읽어 주셔서 고마워요.", "from": ["style"]}), block("map")]
+        self.assertEqual(draft.closing_at(info), 5)                                        # 가이드 안내 줄 앞, 말투 카드 인사와 끝의 지도는 그대로 뒤에
+
     def test_new_paragraphs_go_before_the_last_text_even_with_a_photo_or_map_after_it(self):
         """마무리 문단 뒤에 사진·지도 자리와 태그가 있어도 새 문단은 마무리 문단 앞에 들어가요. 말투 카드로 나누는 것도 새 문단만이에요."""
         doc = {"version": "0.4", "conditions": [cond("c1", "length", min=300, count_spaces=False)]}
@@ -2030,9 +2049,9 @@ class Quality1210q(unittest.TestCase):
                                                 cond("c", "length", min=1000)]}
         plan = draft.keyword_plan(doc)
         self.assertIn('"달빛역 국밥"', plan)
-        self.assertIn('"달빛역 국밥": 모두 4번, ', plan)                                       # 가이드 3번 + 1번 더
+        self.assertIn('"달빛역 국밥": 모두 3번, ', plan)                                       # 가이드 횟수 그대로 (2026-12-11 카티 결정. 전에는 한 번 더)
         five = draft.keyword_plan({"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["달빛역 국밥"], min=5, pick="any"), cond("c", "length", min=1000)]})
-        self.assertEqual(len(five.split("모두 6번, ")[1].split("번째")[0].split(", ")), 6)             # 문단보다 많아도 가이드 횟수보다 적게 시키지 않아요
+        self.assertEqual(len(five.split("모두 5번, ")[1].split("번째")[0].split(", ")), 5)             # 문단보다 많아도 가이드 횟수보다 적게 시키지 않아요
         req = draft.build_request(doc, None)
         self.assertIn(plan, req["messages"][0]["content"])
         self.assertIn("키워드가 든 문장은 키워드를 그대로 남겨", draft.MEMO_REWRITE)
@@ -2045,6 +2064,62 @@ class Quality1210q(unittest.TestCase):
             with self.assertRaises(draft.client.AIError) as got:
                 draft.make(doc, None, None, made, None, "반찬 많았음")
         self.assertEqual(got.exception.code, draft.MEMO_SHRUNK)
+
+    def test_keywords_go_in_only_as_often_as_the_guide_says_and_spread_out(self):
+        """8회차 채점 1번 (2026-12-11 카티 결정): 키워드는 가이드 횟수만, 문단마다 고르게, 한 문장에 하나. 키워드가 여럿이면 첫 문단에 몰리지 않게 시작 문단을 엇갈려요.
+        이어 쓰기 새 문단과 메모로 다듬기는 키워드·이름을 더하지 않아요."""
+        doc = {"version": "0.4", "conditions": [cond("a", "keyword_count", keywords=["달빛역 회식"], min=2, pick="any"),
+                                                cond("b", "keyword_count", keywords=["달빛역 모임"], min=2, pick="any"), cond("c", "length", min=1000)]}
+        plan = draft.keyword_plan(doc).split("<keyword_plan>\n")[1]
+        self.assertIn('"달빛역 회식": 모두 2번, 1, 3번째 문단', plan)
+        self.assertIn('"달빛역 모임": 모두 2번, 2, 4번째 문단', plan)                      # 둘째 키워드는 한 문단 밀어요
+        for words in ("예시 문장마다 키워드를 끼우지 마", "한 문장에는 키워드 하나만", "한 대상을 두 이름으로 부르지 마"):
+            self.assertIn(words, draft.SYSTEM_PROMPT)
+        self.assertIn("새 문단에는 <conditions>의 키워드와 제품·가게 이름을 넣지 마", draft.GROW_KEYWORDS_NONE)
+        self.assertIn("예시 문장마다 키워드를 끼우지 마", draft.GROW_KEYWORDS_NEED)
+        self.assertIn("키워드와 제품·가게 이름을 새로 더하지도 마", draft.MEMO_REWRITE)
+
+    def test_the_prompt_names_the_looks_layouts_and_contents_to_leave_blank(self):
+        """8회차 채점 2번 (2026-12-11 카티 결정): 가게·제품의 모습·배치·구성은 예시 문장에도 지어내지 않고 ○○로 비워요. 지어내도 되는 겪은 일은 한 일과 느낌뿐이에요."""
+        for words in ("자리 배치와 간격", "메뉴가 다양했어요", "함께 나온 것과 곁들임", "포장·박스·파우치", "목차, 단원 차례", "시설과 비품", "주문·계산·예약하는 방법",
+                      "예시 문장이라도 같아", "한 일(간 때, 한 일의 순서, 고른 것)과 그때 든 생각·느낌뿐이야"):
+            self.assertIn(words, draft.SYSTEM_PROMPT)
+        # 이어 쓰기의 새 예시 문단에도 처음 초안과 같은 줄을 글자 그대로 걸어요 (2026-12-11 카티 결정)
+        req = draft.grow_request({"version": "0.4", "conditions": []}, None, {"title": "t", "blocks": [{**block("text", part("국물이 진했어요.", "example")), "text": "국물이 진했어요."}]}, 300)
+        self.assertIn(draft.LOOKS_RULE, req["messages"][0]["content"])
+        self.assertIn("메뉴가 다양했어요", draft.LOOKS_RULE)
+
+    def test_short_keywords_are_filled_by_growing_and_extra_ones_trimmed(self):
+        """키워드는 가이드 횟수보다 모자라면 안 돼요 (2026-12-11 카티 결정): 처음 초안을 코드가 세서, 모자라면 이어 쓰기에 <keyword_need>를 실어 채우고,
+        그래도 모자라면 키워드만 한 번 더 채워요. 가이드 횟수 + 1을 넘으면 넘친 예시 문장을 뒤에서부터 빼요 (메모 문장과 문단의 하나뿐인 문장은 그대로)."""
+        doc = {"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["달빛역 국밥"], min=3, pick="any")]}
+        t = lambda *s: block("text", *[part(x, "example") for x in s])
+        short = {"title": "x", "blocks": [t("달빛역 국밥은 국물이 진했어요.", "면이 얇았어요."), t("반찬이 많았어요.")]}
+        answers = [{"paragraphs": [{"parts": [part("달빛역 국밥 한 그릇을 다 비웠어요.", "example")]}]},
+                   {"paragraphs": [{"parts": [part("다음에도 달빛역 국밥을 먹으러 갈래요.", "example")]}]}]
+        calls = []
+
+        def fake(request):
+            calls.append(request)
+            return (json.loads(json.dumps(short)) if len(calls) == 1 else answers[len(calls) - 2]), None
+
+        with mock.patch.object(draft, "call_llm", fake):
+            got = draft.make(doc, None)
+        self.assertEqual(len(calls), 3)
+        self.assertIn('"keyword": "달빛역 국밥", "times": 2', calls[1]["messages"][0]["content"])
+        self.assertIn('"keyword": "달빛역 국밥", "times": 1', calls[2]["messages"][0]["content"])
+        self.assertIn(draft.GROW_KEYWORDS_NEED, calls[2]["messages"][0]["content"])
+        self.assertEqual(draft.keyword_gaps(got, doc), [])
+        many = {"title": "x", "blocks": [
+            block("text", part("달빛역 국밥을 먹었어요.", "memo"), part("달빛역 국밥 국물이 진했어요.", "example")),
+            t("달빛역 국밥 면이 얇았어요.", "달빛역 국밥 반찬이 많았어요.", "달빛역 국밥 또 갈래요.", "달빛역 국밥 최고예요."), t("달빛역 국밥 하나뿐")]}
+        made = draft.tidy(many, doc, None, "달빛역 국밥을 먹었음")
+        draft.trim_keywords(made, doc)
+        texts = [draft.unmark(p["text"]) for b in made["blocks"] for p in b["parts"]]
+        self.assertEqual(sum(x.count("달빛역 국밥") for x in texts), 4)                  # 가이드 3번 + 1번까지
+        self.assertIn("달빛역 국밥을 먹었어요.", texts)                                  # 메모 문장은 그대로
+        self.assertIn("달빛역 국밥 하나뿐", texts)                                       # 문단의 하나뿐인 문장도 그대로
+        self.assertEqual(draft.keyword_over(made, doc), [])
 
     def test_keyword_plan_keeps_guide_words_as_data_and_stays_small(self):
         """키워드 자리 계획의 키워드는 자료 칸에 JSON 글자로만 들어가고, 가이드 횟수가 커도 문단 수까지만 잡아요 (2026-12-10 보안 검토)."""
@@ -2099,7 +2174,7 @@ class Quality1210q(unittest.TestCase):
         self.assertEqual(draft.shape_of(doc, card)[1], 4)
         self.assertIn(goal, draft.build_request(doc, card)["messages"][0]["content"])
         plan = draft.keyword_plan({"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["솔바람 국수"], min=5, pick="any"), cond("c", "length", min=1000)]}, card)
-        self.assertIn('"솔바람 국수": 모두 6번, 1, 1, 2, 3, 3, 4번째 문단', plan)      # 문단이 넷이라도 가이드 횟수보다 적게 시키지 않아요
+        self.assertIn('"솔바람 국수": 모두 5번, 1, 1, 2, 3, 4번째 문단', plan)      # 문단이 넷이라도 가이드 횟수보다 적게 시키지 않아요
 
     def test_rewrite_that_drops_below_the_guide_length_is_not_used(self):
         """다듬은 초안이 글자 수에서 줄면 쓰지 않아요 (2026-12-11 3회차, 우리 기준): 지난 초안이 가이드 글자 수를 넘었는데 다듬은 것이 못 넘거나,

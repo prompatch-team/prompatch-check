@@ -982,7 +982,7 @@ class GuideTextInTheRequest(unittest.TestCase):
         self.assertIn("내 글에 가이드 문장을 그대로 옮긴 곳이 있는지 찾는 데, 가이드가 AI 사용을 막는지 확인하는 데만 써요", page)
         self.assertIn("옮긴 곳을 찾는 일과 AI 사용 금지 확인은 우리 서버의 코드가 해요 (AI를 쓰지 않아요)", page)
         self.assertIn("AI 말투 초안이나 추천 제목을 청할 때도 가이드 글을 우리 서버로 같이 보내요. 이 가이드 글 전체는 AI 서비스로 보내지 않고 저장하지 않아요.", page)
-        self.assertIn("초안을 만들 때만 우리 서버의 코드가 가이드에서 찾은 가게 정보 줄(주소·영업시간·가격·예약)을 같이 보내요.", page)      # 2026-12-11
+        self.assertNotIn("초안을 만들 때만 우리 서버의 코드가 가이드에서 찾은 가게 정보 줄", page)      # PRIVACY.md에 맞춰 뺐어요 (2026-12-11 카티 결정)
 
     def test_schema_allows_it_and_keeps_it_optional(self):
         schema = json.loads((ROOT / "packages/contracts" / "check-request.schema.json").read_text(encoding="utf-8"))
