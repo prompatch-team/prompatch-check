@@ -72,7 +72,7 @@ class Steps(unittest.TestCase):
         same = answer(title=olds[0], more_titles=["시장 백반 맛집 반찬 여섯 가지 한 상", "점심이 짧은 날 시장 백반 맛집"])
         fresh = answer(title="매일 무친 반찬 시장 백반 맛집", more_titles=["시장 백반 맛집 반찬 여섯 가지 한 상", "점심이 짧은 날 시장 백반 맛집"])
         fake = Fake(same, fresh)
-        out = redo(fake, old, "click", "other")
+        out = redo(fake, old, "click", "title")
         msg = fake.calls[0]["messages"][0]["content"].split("<redo>")[1]
         for t in olds:
             self.assertIn(t, msg)                                                  # 지난 추천 제목 셋을 모두 앞 답으로 줘요
@@ -82,11 +82,31 @@ class Steps(unittest.TestCase):
         self.assertFalse(set(got) & set(olds), got)
         self.assertEqual(out["click"]["title"]["text"].removeprefix("[예시] "), got[0])
         # 한 번 더 불러도 같은 제목이 오면 코드가 빼요 (다른 제목이 있을 때만)
-        stuck = redo(Fake(same), old, "click", "other")
+        stuck = redo(Fake(same), old, "click", "title")
         got = [t["text"] for t in stuck["click"]["titles"]]
         self.assertTrue(got and not set(got) & set(olds), got)
         # 다른 단계를 다시 만들 때는 제목을 견주지 않아요
         self.assertEqual(redo(Fake(answer(**titles)), old, "who")["click"], old["click"])
+        # 다른 까닭이면 지난 제목을 억지로 빼지 않아요 (2026-12-11 카티 결정: "제목이 아쉬워요"일 때만)
+        other = Fake(same)
+        kept_titles = redo(other, old, "click", "other")
+        self.assertNotIn("앞 답과 같은 제목", str(other.calls[1:]))           # 질문형이 없어서 한 번 더 부를 수는 있어요
+        self.assertIn(olds[0], [t["text"] for t in kept_titles["click"]["titles"]])
+
+    def test_preview_redo_changes_only_the_preview(self):
+        """2026-12-11 카티 결정: 미리보기가 아쉽다고 골랐는데 제목이 바뀌었어요. 까닭에 맞는 칸만 바꿔요."""
+        fake = Fake(answer(title="새 제목이 와도 안 써요 시장 백반 맛집", cover_photo="새 대표 사진도 안 써요",
+                           first_lines=["반찬이 매일 바뀌어서 점심마다 골라 먹는 재미가 있어요.", "둘째 줄은 협찬 줄 때문에 버려요."]))
+        out = redo(fake, self.old, "click", "preview")
+        for k in ("title", "titles", "cover_photo"):
+            self.assertEqual(out["click"][k], self.old["click"][k], k)
+        self.assertNotEqual(out["click"]["first_lines"], self.old["click"]["first_lines"])
+        self.assertIn("반찬이 매일 바뀌어서", str(out["click"]["first_lines"]))
+        self.assertIn('"미리보기가 아쉬워요"면 미리보기만', fake.calls[0]["system"][0]["text"] if isinstance(fake.calls[0]["system"], list) else fake.calls[0]["system"])
+        # 버리는 칸(제목)의 걸림으로는 다시 부르지 않아요
+        bad = Fake(answer(title="바르면 진정돼요 시장 백반 맛집"))
+        redo(bad, self.old, "click", "preview")
+        self.assertEqual(len(bad.calls), 1)
 
     def test_type_takes_the_new_shape_only_with_a_guide_sentence(self):
         no = redo(Fake(answer(shape="criteria", shape_quote="")), self.old, "type")
