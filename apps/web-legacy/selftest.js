@@ -804,22 +804,32 @@
         render();
         await settle();
         const hidden = !$('draft-size');
-        S.doc.conditions = [...S.doc.conditions.filter(c => c.id !== 'c96'), ...lengths];
+        // 가이드 1,000자: 점검(chars_short)은 모자람 0이어도, 공백 뺀 목표(goal 1,100자)에 모자라면 단추가 보여요 (2026-12-11 카티 결정)
         Api.draft = async (doc, request) => {
           calls += 1;
           sent = request;
           const d = await first();
-          return { ...d, progress: { ...d.progress, chars_short: 0, chars: 600 } };      // 이 가이드는 글자 수가 없어서 고른 1,000자와 견줘요
+          return { ...d, progress: { ...d.progress, chars_short: 0, chars: 900, goal: 1100 } };
         };
         $('draft-grow').click();
         await until(() => calls === 1 && !$('draft-busy'));
         Api.draft = first;
-        ok('글자 수가 모자라면 "○자 모자라요" 옆에 "더 길게 쓰기"가 있고, 누르면 지금 초안과 제목을 grow로 한 번 보냄. 길이 선택 칸은 가이드에 글자 수가 없을 때만',
+        const byGoal = $('draft-short') && $('draft-short').textContent === '200자 모자라요' && !!$('draft-grow') && !chip('fix', 'draft').textContent.includes('자 더');
+        // 가이드에 글자 수가 없으면 고른 길이 × 1.1과 견줘요 (1,500자 → 1,650자)
+        S.doc.conditions = [...S.doc.conditions.filter(c => c.id !== 'c96'), ...lengths];
+        render();
+        await settle();
+        $('draft-size').value = '1500';
+        $('draft-size').dispatchEvent(new Event('change'));
+        await settle();
+        const bySize = $('draft-short') && $('draft-short').textContent === '750자 모자라요';
+        $('draft-size').value = '1000';
+        $('draft-size').dispatchEvent(new Event('change'));
+        await settle();
+        ok('글자 수가 모자라면 "○자 모자라요" 옆에 "더 길게 쓰기"가 있고, 누르면 지금 초안과 제목을 grow로 한 번 보냄. 모자람은 공백 뺀 목표(× 1.1)로 세고 고칠 것에는 없음. 길이 선택 칸은 가이드에 글자 수가 없을 때만',
           shortShown && picks === '1,000자|1,500자|2,000자' && hidden && calls === 1 && sent.grow === true && sent.version === '0.7'
           && sent.previous.title === '시험 제목' && sent.previous.blocks.length === 3 && !('fix' in sent) && !q('dialog.modal')
-          && $('draft-grow-said').textContent === '글을 600자 늘렸어요. 새 문단은 마무리 앞에 넣었어요.'
-          // 고른 길이에는 아직 400자 모자라요. 글 길이 줄에만 보이고, 가이드 항목이 아니라서 "고칠 것" 칩에는 없어요
-          && $('draft-short').textContent === '400자 모자라요' && !!$('draft-grow') && !chip('fix', 'draft').textContent.includes('자 더')
+          && byGoal && bySize && $('draft-short').textContent === '200자 모자라요'      // 고른 1,000자 × 1.1 = 1,100자
           && $('draft-text').textContent.includes('주차가 불편했어요.'));
       }
       // 메모로 다듬기 (2026-12-06 카티 결정): 메모 없이 누르면 메모 칸으로 가고 AI를 부르지 않아요. 적고 누르면 지난 초안과 메모를 한 번 보내고,
