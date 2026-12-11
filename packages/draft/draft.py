@@ -800,6 +800,11 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
     memo_down_lines = [{w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", line)} - MEMO_STOP for line in MEMO_LINE.split(memo or "")
                        if leaning(line) == "down" or any(w in line for w in MEMO_DOWN)]
     memo_stems = {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", memo_text)} - MEMO_STOP      # 메모 한 줄 규칙에만 써요
+    # 메모의 아쉬운 줄을 아쉬운 말 없이 옮긴 문장 (2026-12-11 품질 6회차: "아쉬운 점: 앉을 데가 없었음"이 "앉을 데가 없었어요"로 남았어요).
+    # 부정 금지 가이드에서만 써요. 그 줄의 아쉬운 말 밖 낱말(둘 이상)의 절반 넘게 든 문장이에요 (memo_cons_notes가 초안에 있는지 보는 눈과 같아요)
+    down_cores = [core for line in memo_down_lines for core in [{k for k in line if not any(d.startswith(k) or k.startswith(d[:2]) for d in MEMO_DOWN)}]
+                  if len(core) >= 2]
+    carries_down = lambda s: any(len(core & ({w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", s)} - MEMO_STOP)) * 2 > len(core) for core in down_cores)
     memo_lines = [k for k in ({memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", line)} - MEMO_STOP for line in MEMO_LINE.split(memo or "")) if k]
     memo_numbers = set(NUMBER.findall(memo_text))
     # 지역 이름은 가이드 항목(가이드 문장 포함), 메모, 말투 카드 인사·마무리에 있는 것만 아는 이름이에요
@@ -944,7 +949,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             if BODY_CHANGE.search(without_terms(sentence)) and not {"guide", "style"} & set(source) and not from_memo(sentence):
                 gone(sentence)
                 continue                              # 몸이 바뀌었다는 예시 문장 (2026-12-10 감사 #25)
-            if no_cons and not {"guide", "style"} & set(source) and leaning(sentence) == "down":
+            if no_cons and not {"guide", "style"} & set(source) and (leaning(sentence) == "down" or carries_down(sentence)):
                 gone(sentence)
                 continue                              # 가이드가 부정적인 내용을 막았어요: 메모의 아쉬운 점도 빼요 (2026-12-10. 뺀 메모 줄은 memo_cons_notes가 알려요)
             if not is_head(sentence) and not {"guide", "style"} & set(source) and any(same_fact(sentence, s) for s in said):
@@ -1929,7 +1934,8 @@ def memo_cons_notes(draft: dict, conditions: dict, memo: str | None, guide_text:
         keys = stems(line)
         if not keys or leaning(line) != "down" or any(len(keys & s) * 2 >= len(keys) for s in sentences):
             continue
-        head = line if len(line) <= MEMO_HEAD else line[:MEMO_HEAD] + "…"
+        said = re.sub(r"^(?:아쉬운\s*점|단점)\s*[:：]\s*", "", line) or line      # 줄 머리 "아쉬운 점:"은 알림에 다시 쓰지 않아요 (2026-12-11)
+        head = said if len(said) <= MEMO_HEAD else said[:MEMO_HEAD] + "…"
         out.append({"label": "메모의 아쉬운 점", "note": f'메모의 "{head}" 줄은 뺐어요. 가이드가 부정적인 내용을 막았어요' if banned
                     else f'메모의 "{head}" 줄이 초안에 없어요. 아쉬운 점 문단에 넣어 주세요'})
     return out

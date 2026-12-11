@@ -1505,6 +1505,18 @@ class Quality1210q(unittest.TestCase):
         self.assertNotIn("우리 기준", notes[0]["note"])                                 # 직접 확인할 것으로 보여요
         self.assertNotIn("메모의 아쉬운 점", [f["label"] for f in draft.fixable({"results": [], "principles": []}, made, doc, memo)])  # AI에 다시 넣으라고 하지 않아요
 
+    def test_a_memo_downside_said_without_downside_words_is_left_out_when_the_guide_bans_it(self):
+        """메모의 '아쉬운 점:' 줄을 아쉬운 말 없이 옮겨도("앉을 데가 없었어요") 부정 금지 가이드면 빼고 알려요 (2026-12-11)."""
+        doc = {**DOC, "conditions": [*DOC["conditions"], self.BAN]}
+        memo = "국물 진하고 좋았음\n아쉬운 점: 기다리는 동안 앉을 데가 없었음"
+        back = [block("text", part("국물이 진했어요.", "example"), part("기다리는 동안 앉을 데가 없었어요.", "memo")),
+                block("text", part("다시 가고 싶어요.", "example"))]
+        made, left = self.rewrite(doc, back, memo)
+        self.assertNotIn("앉을 데", draft.text_of(made))
+        self.assertIn('"기다리는 동안', next(x["note"] for x in left if x["label"] == "메모의 아쉬운 점"))    # 줄 머리 "아쉬운 점:"은 빼고 보여요
+        made, left = self.rewrite(DOC, back, memo)                                     # 막지 않는 가이드면 그대로 둬요
+        self.assertIn("앉을 데가 없었어요.", draft.text_of(made))
+
     def test_a_downside_in_the_memo_goes_in_or_is_flagged_when_the_guide_allows_it(self):
         self.assertIn("아쉬운 점 문단", draft.MEMO_REWRITE)
         memo = "국물 진하고 좋았음\n주차가 불편했음"
