@@ -688,7 +688,8 @@ async def api_draft(request: Request):
             raise Problem(502, "다듬은 초안에서 문단·키워드·글자 수가 줄어서 쓰지 않았어요. 다시 눌러 주세요.") from None
         raise Problem(503 if why.code == ai_client.AI_NO_KEY else 502, f"{DRAFT_RETRY}.") from None
     # 초안도 "가이드 문장을 그대로 옮긴 곳"(p8)으로 점검해요. 가이드 글 전체는 받지 않아서, 항목에 딸린 가이드 문장으로 봐요 (AI로 더 보내는 것은 없어요)
-    result = engine.check(conditions, ai_draft.to_request(made, conditions=conditions), title_guide=guide_text)
+    # 가이드의 이름 자리("제목에 매장명")는 블로거가 확인한 제품 이름으로 봐요. 이름이 없으면 직접 확인이에요 (2026-12-11 카티 결정)
+    result = engine.check(ai_draft.named(conditions, req.get("product_name")), ai_draft.to_request(made, conditions=conditions), title_guide=guide_text)
     made["progress"] = ai_draft.progress(made, result)
     made["fix"] = [] if fixing else ai_draft.fixable(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
     made["left"] = ai_draft.left(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
