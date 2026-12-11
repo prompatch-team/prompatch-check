@@ -1428,6 +1428,11 @@ def judge(cond: dict, d: Draft) -> dict:
     kind = cond.get("type")
     params = cond.get("params") or {}
     if params.get("unverified"):
+        # 기기에 남은 옛 안내에 막은 낱말이 붙어 있으면("(쓰면 안 되는 말: 최고, 1등)") 그 낱말을 글에서 직접 찾아요 (2026-12-11 카티 결정)
+        m = re.search(r"\(쓰면 안 되는 말:\s*([^()]+)\)\s*$", cond.get("label") or "")
+        words = [w.strip() for w in m.group(1).split(",") if w.strip()] if m else []
+        if words:
+            return rule_banned_terms(cond, {"terms": words, "scope": "title_and_body"}, d)
         return unverified(cond)
     if kind == "judgment" and params.get("banner") == "top":
         return rule_banner(cond, d)

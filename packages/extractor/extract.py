@@ -1731,7 +1731,7 @@ def banned_kind(line: str) -> str:
     return named if words and len(f"{NOTICE_LABEL} ({named})") <= MAX_LABEL else BAN_CONTENT_LABEL
 
 
-NOTICE_QUESTION = "가이드의 이 부분을 직접 봐 주세요"
+NOTICE_QUESTION = "가이드의 이 부분을 다시 읽고 확인해 주세요"      # 2026-12-11 카티 결정 (전에는 "직접 봐 주세요")
 NOTICE_QUESTION_NO_LINE = "가이드를 직접 다시 봐 주세요"
 MAX_NOTICES = 10
 SIMILAR = 0.5                    # 줄과 인용이 이만큼 닮았으면 그 줄로 봐요 (우리 기준, 두 글자씩 묶어 겹치는 비율)
@@ -1792,6 +1792,15 @@ def add_notices(guide: str, kept: list[dict], dropped: list[dict], blocks: list[
             if not PHOTO_WORD.search(line) and not banned_words(line) and (exact or phrases.NO_CONS.search(line)):
                 if not any(c["type"] == "judgment" and c["guide_quote"]["start"] < end and start < c["guide_quote"]["end"] for c in kept):
                     kept.append(content_ban(guide, start, end))
+                continue
+            # 막은 낱말을 코드가 줄에서 찾았으면 셀 수 있는 항목이에요: 글에서 그 낱말을 직접 찾아 고칠 것·지킴으로 판정해요 (2026-12-11 카티 결정)
+            words = [] if PHOTO_WORD.search(line) else banned_words(line)
+            if words:
+                if not any(c["type"] == "banned_terms" and set(words) <= set(c["params"].get("terms") or []) for c in kept):
+                    named = f'{KIND_NAMES["banned_terms"]}: {", ".join(words)}'
+                    kept.append({"id": "", "type": "banned_terms", "label": named if len(named) <= MAX_LABEL else KIND_NAMES["banned_terms"],
+                                 "countable": True, "params": {"terms": words, "category": None, "scope": "title_and_body"},
+                                 "guide_quote": {"text": line, "start": start, "end": end}})
                 continue
         elif not span:
             kind = NO_LINE_KINDS.get(d.get("type"))

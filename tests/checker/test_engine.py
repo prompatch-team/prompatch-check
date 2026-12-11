@@ -2247,8 +2247,14 @@ class NotesSayWhatToCheck(unittest.TestCase):
         r = notice("자동으로 확인하기 어려운 부분")
         self.assertEqual(r["note"], "자동으로 확인하지 못한 가이드 항목이 있어요. 가이드를 다시 읽고 확인해 주세요")      # 무엇이 안 됐는지 한 줄로 (2026-12-10)
         self.assertNotIn("자동으로 확인하기 어려", r["note"])
-        r = notice("자동으로 확인하기 어려운 부분 (쓰면 안 되는 말: 최고, 1등)")                # 막은 낱말이 붙어도 같은 종류예요
+        r = notice("자동으로 확인하기 어려운 부분 (쓰면 안 되는 말)")                          # 낱말을 모를 때만 이 문장이에요
         self.assertEqual(r["note"], "가이드에 쓰지 말라는 표현이 있지만 자동으로 찾지 못했어요. 글에 그런 표현이 없는지 확인해 주세요")
+        # 기기에 남은 옛 안내에 막은 낱말이 붙어 있으면 그 낱말을 글에서 직접 찾아요 (2026-12-11 카티 결정)
+        c = cond("judgment", {"unverified": True}, countable=False)
+        c["label"] = "자동으로 확인하기 어려운 부분 (쓰면 안 되는 말: 최고, 1등)"
+        found = run([c], req("여기가 최고예요", title="지어낸 후기"))["results"][0]
+        self.assertEqual((found["status"], len(found["draft_spans"])), ("missing", 1))
+        self.assertEqual(run([c], req("국물이 진했어요", title="지어낸 후기"))["results"][0]["status"], "kept")
 
     def test_unverified_notes_ask_to_check_and_never_sound_checked(self):
         """2026-12-11 카티 결정: 우리가 확인하지 않은 항목은 "확인해 주세요"로 끝내고, 확인을 마친 말("없어요" 등)은 쓰지 않아요."""

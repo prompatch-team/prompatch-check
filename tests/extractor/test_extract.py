@@ -540,7 +540,7 @@ class Notices(unittest.TestCase):
         self.assertEqual((checked(doc), dropped[0]["code"]), ([], ex.QUOTE_NOT_FOUND))
         (n,) = notices(doc)
         self.assertEqual((n["type"], n["label"], n["countable"]), ("judgment", "자동으로 확인하기 어려운 부분", False))
-        self.assertEqual(n["params"], {"question": "가이드의 이 부분을 직접 봐 주세요", "unverified": True})
+        self.assertEqual(n["params"], {"question": "가이드의 이 부분을 다시 읽고 확인해 주세요", "unverified": True})
         self.assertEqual(n["guide_quote"]["text"], "2. 사진은 12장 이상 올려 주세요.")       # 코드가 찾은 가이드의 줄
         self.assertEqual(GUIDE[n["guide_quote"]["start"]:n["guide_quote"]["end"]], n["guide_quote"]["text"])
 
