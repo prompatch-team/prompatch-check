@@ -1501,6 +1501,16 @@ class Quality1210q(unittest.TestCase):
         self.assertTrue(marked("둘이서 반반 냄비로 국물을 먹었는데 직원이 친절하고 매장도 깔끔해서 좋았어요."))
         self.assertTrue(marked("국물이 진하고 고기도 부드러워서 만족스러웠어요."))
 
+    def test_memo_words_in_a_different_order_or_meaning_keep_the_example_mark(self):
+        """낱말이 맞아도 차례나 뜻이 메모와 다르면 [예시]를 남겨요 (2026-12-11 카티 결정. 애매하면 남겨요).
+        차례: 메모에서 "하고"로 이은 두 일이 거꾸로. 뜻: 메모에 없는 것을 주어로 세움. 지어낸 메모예요."""
+        memo = "아침에 호숫가 산책하고 체크아웃함. 상자 열면 쿠키가 나와서 신기했음"
+        marked = lambda s: draft.tidy({"title": "", "blocks": [block("text", part(s, "memo"))]}, DOC, None, memo)["blocks"][0]["parts"][0]["example"]
+        self.assertTrue(marked("체크아웃하고 호숫가를 산책했어요."))
+        self.assertFalse(marked("아침에 호숫가를 산책하고 체크아웃했어요."))
+        self.assertTrue(marked("상자를 열면 오르골이 되는 제품이에요."))
+        self.assertFalse(marked("상자를 열면 쿠키가 나와서 신기했어요."))
+
     BAN = {**cond("j", "judgment", countable=False, question="부정적 이야기를 넣었는가"), "label": "부정적 이야기 금지",
            "guide_quote": {"text": "글에는 부정적인 이야기를 넣지 말아 주세요.", "start": 0, "end": 23}}
 

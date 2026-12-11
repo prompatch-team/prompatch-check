@@ -332,6 +332,8 @@ def memo_key(word: str) -> str:
 SUBJECT_ENDS = set("이가은는을를")     # 메모 대조: 메모에 없는 낱말에 이 조사가 붙으면 새 사실로 봐요 (from_memo)
 FEELING = {"기분", "마음"}              # 그 규칙에서 빼는 느낌 말 ("침구가 깨끗해서 기분이 좋았어요"는 메모 "침구 깨끗했음"을 옮긴 문장)
 FILLER = {"편이", "편인", "느낌", "부분"}       # 메모 대조에서 내용 낱말로 세지 않는 말 ("딱딱한 편이라")
+PEOPLE = {"저희", "우리", "제가", "저는", "남편", "아내", "친구", "아이", "가족", "엄마", "아빠", "동생", "언니", "오빠", "누나", "형이"}      # 사람을 가리키는 말은 새 주어로 세지 않아요 (from_memo. 우리 기준)
+SEQUENCE = re.compile(r"하고|한\s*(?:뒤|후|다음)|하고\s*나서|하고서|(?:^|\s)(?:뒤|후|다음)에?(?:\s|$)")      # 메모 줄에서 차례를 말하는 이음 (flipped. 우리 기준)
 MEMO_LINE_HITS = 3                      # 메모 한 줄의 내용 낱말이 이만큼 든 문장은 메모로 쓴 문장이에요 (우리 기준)
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 TAG = re.compile(r"(?<![\w&/#])#\w+")
@@ -1019,6 +1021,22 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         return not (EXPERIENCE.search(rest) or ADVICE.search(rest) or any(w in rest for w in CLAIMS)
                     or any(n not in known_numbers for n in NUMBER.findall(sentence)))
 
+    raw_lines = [line for line in MEMO_LINE.split(memo or "") if line.strip()]
+
+    def flipped(sentence: str) -> bool:
+        """메모 줄에서 차례를 말한 두 일(앞 일 뒤에 "하고·한 뒤·후·다음·나서")이 문장에서 거꾸로 나왔는지.
+        ponytail: 낱말 앞 두 글자로만 맞춰요. "먹고"처럼 "하고"가 아닌 이음은 차례로 보지 않아요 (늘어놓은 것과 가려지지 않아서요)"""
+        said = {}
+        for m in re.finditer(r"[가-힣A-Za-z0-9]{2,}", sentence):
+            said.setdefault(m.group()[:2], m.start())
+        for line in raw_lines:
+            seen = [(m.group()[:2], m.start(), m.end()) for m in re.finditer(r"[가-힣A-Za-z0-9]{2,}", line) if m.group()[:2] not in MEMO_STOP]
+            for i, (a, _, a_end) in enumerate(seen):
+                for b, b_at, _ in seen[i + 1:]:
+                    if a != b and a in said and b in said and said[a] > said[b] and SEQUENCE.search(line[a_end - 2:b_at]):
+                        return True
+        return False
+
     def from_memo(sentence: str) -> bool:
         """메모와 맞는 문장인지 코드가 정해요 (AI가 적은 출처는 보지 않아요): 메모가 있고, 메모에 없는 평가 낱말·숫자·권유가 없고,
         흔한 낱말을 뺀 낱말의 절반 이상이 메모에 있을 때 (앞 두 글자로 봐요. "친절했어요"는 메모의 "친절"과 맞아요).
@@ -1049,6 +1067,12 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         # 문장 낱말의 절반 이상이 메모 낱말이면, 메모에 없는 평가 낱말이 하나 있거나 지난 예시 문장 그대로여도 메모의 말이에요.
         # 메모 낱말 한두 개만 빌린 문장은 아래 전 규칙대로 봐요 (지어낸 경험이 [예시]를 잃지 않게)
         mine = {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", sentence)}
+        # 낱말이 맞아도 차례나 뜻이 메모와 다르면 메모의 말이 아니에요 (2026-12-11 카티 결정. 애매하면 [예시]로 남겨요):
+        # 차례: 메모 줄에서 "하고·한 뒤·후·다음·나서"로 이은 두 일이 문장에서는 거꾸로 나와요 ("호숫가 산책하고 체크아웃" → "체크아웃하고 호숫가를 산책했어요")
+        # 뜻: 메모에 없는 것을 주어·목적어로 세웠어요 ("상자 열면 쿠키가 나옴" → "상자를 열면 오르골이 되는"). 아래 규칙들보다 먼저 봐요
+        new_subject = any(len(w) >= 3 and w[-1] in SUBJECT_ENDS and w[:2] not in memo_all and w[:2] not in MEMO_STOP | FILLER | FEELING | PEOPLE for w in words)
+        if new_subject or flipped(sentence):
+            return False
         covers, whole = max(((len(line & mine), len(line & mine) == len(line)) for line in memo_lines if len(line & mine) * 2 >= len(line)), default=(0, False))
         new_claims = sum(1 for word in words if word[:2] not in memo_keys for w in CLAIMS if w in word and w not in memo_text
                          and not (down_line and any(d in word for d in MEMO_DOWN)))
@@ -1058,7 +1082,6 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         # 그 줄의 낱말 둘 이상이 들고, 메모 밖 낱말이 하나까지(그 줄을 다 담았으면 둘까지)면 메모의 말이에요. 느낌 말(마음·기분)은 세지 않아요.
         # 메모 밖 것을 주어·목적어로 세운 문장은 아니에요 (아래 규칙과 같아요)
         extra = [w for w in words if w[:2] not in MEMO_STOP | FEELING | FILLER and memo_key(w) not in memo_stems]
-        new_subject = any(len(w) >= 3 and w[-1] in SUBJECT_ENDS and w[:2] not in memo_all and w[:2] not in MEMO_STOP | FILLER | FEELING for w in words)
         if covers >= 2 and len(extra) <= 1 + whole and new_claims <= 1 and not new_subject:
             return True
         # 다듬은 뒤에도 글자 그대로 남은 지난 예시 문장은 낱말이 모두 메모에 있을 때만 메모의 말이에요 (2026-12-06 실제 AI에서 본 일:

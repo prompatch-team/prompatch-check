@@ -379,3 +379,21 @@ class ContactAsk(unittest.TestCase):
         line = "- 가게 연락처 기재 부탁드려요"
         doc, _ = build(f"안내\n{line}\n", said("judgment", line, "가게 연락처 넣기", question="연락처를 적었는가"))
         self.assertEqual(sum("연락처" in c["label"] for c in doc["conditions"]), 1)
+
+
+class WriteAboutLines(unittest.TestCase):
+    """"○○를 본문에 적어 주세요"처럼 적을 내용을 말하는 줄은 그대로 넣을 문구가 아니라 적을 내용이에요 (2026-12-11 카티 결정). 가이드 줄은 지어낸 말이에요."""
+
+    def test_unquoted_things_to_write_about_become_content_items(self):
+        line = "- 주차 가능 여부와 브레이크 타임을 본문에 꼭 적어 주세요"
+        doc, _ = build(f"달무리 공방 안내\n{line}\n", said("required_phrase", line, "주차 문구", phrase="주차 가능 여부"),
+                       said("required_phrase", line, "브레이크 문구", phrase="브레이크 타임"))
+        got = [(c["type"], c["countable"], c["label"]) for c in doc["conditions"] if c["guide_quote"]["text"] == line]
+        self.assertEqual(sorted(got), [("judgment", False, "본문에 적을 내용: 브레이크 타임"), ("judgment", False, "본문에 적을 내용: 주차 가능 여부")])
+
+    def test_quoted_phrases_and_disclosure_words_stay_phrases(self):
+        for line, phrase in (("- '달무리 공방에서 빚은 그릇이에요' 문구를 본문에 적어 주세요", "달무리 공방에서 빚은 그릇이에요"),
+                             ("- 제공받아 작성했다는 내용을 글에 적어 주세요", "제공받아 작성했다"),
+                             ("- 상호는 달무리공방으로 표기해서 본문에 적어 주세요", "달무리공방")):
+            doc, _ = build(f"안내\n{line}\n", said("required_phrase", line, "문구", phrase=phrase))
+            self.assertEqual([c for c in doc["conditions"] if c["type"] == "judgment"], [], line)      # 문구(또는 협찬 표시)로 남아요
