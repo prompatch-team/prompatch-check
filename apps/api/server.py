@@ -32,6 +32,7 @@ import functools
 import itertools
 import json
 import os
+import re
 import tempfile
 import threading
 import time
@@ -816,6 +817,10 @@ async def api_reader(request: Request):
 # ponytail: 횟수는 서버 메모리에만 세요. 서버를 다시 켜면 0부터예요 (시험 기간에는 충분해요). 오래 쓰려면 기록 파일로 세요
 _redos: dict[tuple, int] = {}
 _redo_lock = threading.Lock()
+# 좋아요를 누른 (참가 번호, 단계, 카드): 그 단계는 다시 만들지 않아요 (2026-12-11 카티 결정). 카드 값은 화면이 만든 임의 값이에요 (기록하지 않아요).
+# ponytail: 횟수처럼 서버 메모리에만 둬요. 서버를 다시 켜면 비어요
+_liked: set[tuple] = set()
+CARD = re.compile(r"[0-9a-z]{8,32}")                 # reader-request의 redo.card와 같은 꼴
 
 
 def redo_job(redo, me: dict | None) -> dict | None:
@@ -834,6 +839,8 @@ def redo_job(redo, me: dict | None) -> dict | None:
         raise Problem(422, "예전 추천이에요. 추천을 새로 받아 주세요.")
     key = (n, redo["stage"], redo["card"])
     with _redo_lock:
+        if key in _liked:
+            raise Problem(409, "좋아요를 누른 단계는 다시 만들 수 없어요.")
         if n is not None and _redos.get(key, 0) >= ai_reader.REDO_MAX:
             raise Problem(429, f"이 단계는 {ai_reader.REDO_MAX}번까지 다시 만들 수 있어요.")
     return {"n": n, "key": key, "stage": redo["stage"], "reason": redo["reason"], "keep": redo["keep"]}
@@ -854,11 +861,15 @@ async def api_reader_step(request: Request):
     관리자 열쇠는 받기만 하고 남기지 않아요 ({"saved": false})."""
     me = await key_of(request)
     data = await body(request)
-    if set(data) - {"action", "stage"} or data.get("action") not in ("join", "like") \
-            or (data["action"] == "like") != (data.get("stage") in testers.STAGES) or (data["action"] == "join" and "stage" in data):
+    if set(data) - {"action", "stage", "card"} or data.get("action") not in ("join", "like") \
+            or (data["action"] == "like") != (data.get("stage") in testers.STAGES) or (data["action"] == "join" and ("stage" in data or "card" in data)) \
+            or ("card" in data and not (isinstance(data["card"], str) and CARD.fullmatch(data["card"]))):
         raise Problem(422, "보낸 내용을 읽지 못했어요.")
     if me is None:
         raise Problem(403, "단계별 확인 시험 기간이 아니에요.")
+    if data["action"] == "like" and "card" in data:            # 같은 카드의 이 단계는 이제 다시 만들지 않아요 (redo_job이 봐요)
+        with _redo_lock:
+            _liked.add((me["n"] if me["role"] == "tester" else None, data["stage"], data["card"]))
     if me["role"] == "admin":
         return {"saved": False}
     if not limiters["feedback"].allow(client_ip(request)):
