@@ -78,6 +78,7 @@ class Keys(unittest.TestCase):
 
     def test_table_counts_tester_numbers_only(self):
         rows = [{"p": 1, "stage": None, "action": "join", "reason": None}, {"p": 1, "stage": "who", "action": "like", "reason": None},
+                {"p": 3, "stage": "path", "action": "like", "reason": None},          # 12/11 앞의 검색어 좋아요
                 {"p": 2, "stage": "who", "action": "regen", "reason": "plain"}, {"p": 2, "stage": "click", "action": "regen", "reason": "other"},
                 # 12/11 앞의 기록(첫 화면에 '말이 어색해요')과 새 까닭(제목이 아쉬워요)이 섞여도 표가 깨지지 않아요
                 {"p": 2, "stage": "click", "action": "regen", "reason": "awkward"}, {"p": 3, "stage": "click", "action": "regen", "reason": "title"},
@@ -87,12 +88,13 @@ class Keys(unittest.TestCase):
         self.assertIn("| 단계 | 참가자 | 좋아요 | 다시 만들기 | fit | guide | plain | awkward | title | preview | other |", out)
         self.assertIn("| who | 2 | 1 | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |", out)
         self.assertIn("| click | 2 | 0 | 3 | 0 | 0 | 0 | 1 | 1 | 0 | 1 |", out)
-        self.assertIn("| path | 0 | 0 | 0 |", out)
+        self.assertNotIn("| path |", out)                                       # 검색어 단계는 표에서 빼요 (2026-12-11)
+        self.assertIn("지난 기록: path 좋아요 1개 (참가자 1명, 지금은 받지 않는 단계)", out)
 
     def test_reasons_per_stage(self):
         """2026-12-11 감자님: 까닭이 많아 산만했어요. 단계마다 3~4개이고 마지막은 '딱 맞는 까닭이 없어요'(other)예요. 글칸은 없어요."""
         stages = ai_reader.STAGE_REASONS
-        self.assertEqual(list(stages), [s for s in testers.STAGES if s != "path"])
+        self.assertEqual(list(stages), list(testers.STAGES))
         for stage, said in stages.items():
             self.assertTrue(3 <= len(said) <= 4, stage)
             self.assertEqual(list(said.items())[-1], ("other", "딱 맞는 까닭이 없어요"), stage)
@@ -228,8 +230,9 @@ class StepsApi(ServerCase):
 
     def test_join_and_like_keep_numbers_only(self):
         self.assertEqual(self.step({"action": "join"}).status_code, 200)
-        self.assertEqual(self.step({"action": "like", "stage": "path"}).status_code, 200)
-        self.assertEqual([(r["p"], r["stage"], r["action"], r["reason"]) for r in self.rows()], [(7, None, "join", None), (7, "path", "like", None)])
+        self.assertEqual(self.step({"action": "like", "stage": "who"}).status_code, 200)
+        self.assertEqual(self.step({"action": "like", "stage": "path"}).status_code, 422)          # 검색어는 좋아요도 받지 않아요 (2026-12-11)
+        self.assertEqual([(r["p"], r["stage"], r["action"], r["reason"]) for r in self.rows()], [(7, None, "join", None), (7, "who", "like", None)])
         self.assertEqual(set(self.rows()[0]), {"at", "p", "stage", "action", "reason"})        # 열쇠·IP 칸이 없어요
         for bad in ({"action": "like"}, {"action": "like", "stage": "who", "text": "글"}, {"action": "join", "stage": "who"},
                     {"action": "regen", "stage": "who"}, {"participant": "7", "action": "join"}):
