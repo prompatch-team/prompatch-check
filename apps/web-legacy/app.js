@@ -246,7 +246,8 @@ function openSaved(c, toDraft) {
   Object.assign(S, { original: clone(doc), doc: withEdits(doc), dropped: [], form: shownForm(c.form), readGuide: c.guide,
     aiState: c.full ? 'done' : 'failed', aiMsg: '', removed: doc.conditions.filter(x => S.gone.has(sig(x))).map(clone),
     last: c.last || null, changed: null, judged: null, res: null, extra: fresh(), tipsOpen: false, picking: false,
-    reader: c.reader ? { guide: c.guide, result: c.reader } : null });      // 받아 둔 글 방향 추천은 AI를 다시 부르지 않고 그대로 보여 줘요 (#162)
+    // 받아 둔 글 방향 추천은 AI를 다시 부르지 않고 그대로 보여 줘요 (#162). 지금 서버와 판이 다른 옛 추천은 버리고 다시 받아요 (2026-12-11)
+    reader: c.reader && c.reader.version === READER_VERSION ? { guide: c.guide, result: c.reader } : null });
   // 만든 초안이 있는 캠페인은 마지막에 보던 초안 화면으로 바로 열어요 (2026-12-06 카티 결정). 그 화면 맨 위의 "입력으로 돌아가기"로 처음 화면에 가요.
   // 보관함에서 눌러 열 때만이에요 (toDraft). 가이드를 읽어 보관함에 넣는 길(VAULT.save)은 하던 일이 있어서 처음 화면 그대로예요
   if (toDraft && typeof Draft === 'object' && Draft.has()) show('draft', 'draft-page-title');

@@ -820,7 +820,7 @@
           const realOn = Api.readerOn, keepReader = S.reader;
           const none = { text: null, locked: false, source: 'guess', note: null };
           Api.readerOn = () => true;
-          S.reader = { guide: readerGuide(), result: { version: '0.3', model: 'claude-haiku-5-5', readers: [], reasons: [], search: { words: [], note: null },
+          S.reader = { guide: readerGuide(), result: { version: READER_VERSION, model: 'claude-haiku-5-5', readers: [], reasons: [], search: { words: [], note: null },
             click: { title: none, cover_photo: none, first_lines: { lines: [{ text: top, from: 'guide' }, { text: '[예시] 옛 추천 줄이에요.', from: 'guess' }], locked: false, note: null } },
             read_to_end: { order: [], locked: false, note: null }, hypothesis: { sentence: null, links: {}, grade: 'none' }, to_check: [], failed: null } };
           render();
@@ -1112,7 +1112,7 @@
     const realOn = Api.readerOn, realReader = Api.reader, keptProduct = S.product;
     const slot = (text, locked = false, note = null) => ({ text, locked, source: locked ? 'guide' : 'guess', note });
     const axis = (axis, side, title, label, by, say, quote = null) => ({ axis, side, title, label, by, say, quote });
-    const fake = { version: '0.3', model: 'claude-haiku-5-5',
+    const fake = { version: READER_VERSION, model: 'claude-haiku-5-5',
       readers: [{ who: '근처 직장인', situation: '점심시간이 짧은', when: '평일 점심 전에', wants: '빨리 나오는지', alternative: '근처 다른 백반집', source: 'guide', quote: '근처 직장인' }],
       reasons: [{ text: '매일 새로 무친 반찬', source: 'guide', quote: '반찬을 매일 무쳐요' }],
       search: { words: [], note: '가이드에 키워드가 없어요. 넣고 싶은 키워드를 적어 주세요' },
@@ -1334,19 +1334,25 @@
     await check();
     await settle();
     const fresh = !$('reader-hypo') && !$('reader-card') && readerForDraft() === null;
-    // 옛 추천(0.1, PromReader 전)을 둔 캠페인: 다시 부르지 않고 PromReader 줄과 미리보기 첫 두 줄 없이 그리고, 초안 요청에도 그 칸 없이 실어요 (2026-12-05)
-    const oldCard = JSON.parse(JSON.stringify(fake));
-    oldCard.version = '0.1';
-    delete oldCard.promreader;
-    delete oldCard.click.first_lines;
-    oldCard.click.first_sentence = slot('[예시] 옛 첫 문장이에요.');
-    oldCard.click.preview = false;
-    openSaved({ ...saved, id: 'cold01', reader: oldCard });
-    await check();
+    // 옛 판 추천을 둔 캠페인 (2026-12-11 카티 결정. 전에는 옛 추천도 다시 부르지 않고 그렸어요): 지금 서버와 판이 다르면 쓰지 않고 다시 받아요.
+    // 같은 가이드로 새 캠페인을 넣는 길(VAULT.keep이 같은 가이드의 캠페인을 찾아 고쳐요)에서도 그래요. 옛 추천의 제목 잠금이 남았던 일이에요
+    const lockedOld = { ...JSON.parse(JSON.stringify(fake)), version: '0.3' };          // fake.click.title은 잠긴 제목이에요
+    const unlocked = JSON.parse(JSON.stringify(fake));
+    unlocked.click.title = slot('지어낸 새 추천 제목');
+    Api.reader = async () => { calls.n++; return JSON.parse(JSON.stringify(unlocked)); };
+    await VAULT.keep(saved.id, { reader: lockedOld });
+    const sameId = await VAULT.keep(null, { guide: saved.guide, doc: JSON.parse(JSON.stringify(saved.doc)), form: saved.form, full: true });
+    const asked0 = calls.n, onBefore = Api.readerOn;
+    Api.readerOn = () => true;
+    S.reader = null;
+    openSaved(VAULT.get(sameId));
+    await autoReader();                                                   // 점검·초안이 추천을 청하는 길과 같아요
     await settle();
-    const oldDraft = readerForDraft();
-    const oldShown = !!$('reader-hypo') && !$('reader-type') && !q('#reader-click [data-slot="first_lines"]') && !$('reader-axes') && calls.n === 0
-      && JSON.stringify(oldDraft) === JSON.stringify({ who: '근처 직장인', situation: '점심시간이 짧은', reasons: ['매일 새로 무친 반찬'], order: ['협찬 표시', '반찬 소개'] });
+    const oldShown = sameId === saved.id && calls.n === asked0 + 1 && !!S.reader && S.reader.result.version === READER_VERSION
+      && !S.reader.result.click.title.locked && !(($('reader-card') || {}).textContent || '').includes('가이드가 제목을 정했어요');
+    await VAULT.keep(saved.id, { reader: saved.reader });
+    Api.reader = async () => { calls.n++; return fake; };
+    Api.readerOn = onBefore;
     Api.readerOn = realOn;
     openSaved(saved);
     await check();
@@ -1388,7 +1394,7 @@
     }
     ok('보관함에서 다시 연 캠페인은 저장한 카드를 다시 부르지 않고 보여 주고, 가이드가 다른 캠페인에는 그 카드가 따라가지 않으며, 꺼지면 카드가 없음 (#162)',
       reopened && fresh && hiddenOff);
-    ok('옛 추천(0.1)은 PromReader 줄과 미리보기 첫 두 줄 없이 그리고, 초안 요청에도 그 칸이 없음 (2026-12-05)', oldShown);
+    ok('같은 가이드로 새 캠페인을 넣어도 보관함의 옛 판 추천(제목 잠금)은 쓰지 않고 다시 받아서 제목이 잠기지 않음 (2026-12-11)', oldShown);
     {
       // 단계별 확인 시험 (2026-12-05): 열쇠가 없거나 참여하지 않기로 했으면 카드가 바이트까지 같고 시험 요청도 없어요.
       // 참가 열쇠면 동의를 한 번 묻고, 동의한 뒤에만 카드 묶음마다 좋아요·다시 만들기가 생겨요 (들어오는 길은 좋아요만)
@@ -1453,7 +1459,7 @@
       const redoWords = !!redoAsked && JSON.stringify(redoAsked.keywords) === '["지어낸 골목 백반"]';
       const r = redoAsked && redoAsked.redo;
       const redone = !!r && redoAsked.version === '0.3' && r.stage === 'click' && r.reason === 'title' && fewReasons && !('participant' in r)
-        && /^[0-9a-f]{16}$/.test(r.card) && r.keep.version === '0.3' && !('text' in r) && S.reader.redos.click === 1
+        && /^[0-9a-f]{16}$/.test(r.card) && r.keep.version === READER_VERSION && !('text' in r) && S.reader.redos.click === 1
         && !!q('[data-redo="click"]') && q('[data-redo="click"]').textContent === '다시 만들기 (남은 4번)' && $('reader-more').open
         && JSON.stringify(stepCalls.map(x => x.action)) === '["join","like"]' && redoWords;
       // 다시 만든 뒤 지난번과 달라진 것에만 "새로"가 붙고, 화면을 다시 그려도 남아요 (2026-12-11 감자님)
@@ -1566,13 +1572,8 @@
         S.reader = keptReader;
         await toInput();
       }
-      Object.assign(S, { role: 'tester', testerOk: true });
-      openSaved({ ...saved, id: 'cold02', reader: oldCard });
-      await check();
-      await settle();
-      const oldNone = !!$('reader-hypo') && !q('#reader-card [data-step]');
       ok('단계별 확인: 열쇠가 없거나 참여 안 하면 카드가 같고 요청이 없으며, 참가 열쇠는 동의한 뒤에만 좋아요·다시 만들기(단계마다 5번), 관리자 열쇠는 묻지 않고 횟수 없음',
-        quiet && asking && joined && liked && redone && capped && admin && oldNone);
+        quiet && asking && joined && liked && redone && capped && admin);
       ok('단계별 확인: 초안 결과 화면에서도 단계 다섯 곳(첫 화면·유형·읽을 사람·고를 이유·글 차례)이 네모 칸이고 단추가 보이며 띠와 자세히가 펼쳐져 있음', draftSteps);
       ok('단계별 확인: 초안 결과에서 첫 화면을 다시 만들어도 오른쪽 카드만 바뀌고, 고른 제목·제목 칸의 추천 셋·바꿀 곳 번호표는 그대로', draftKept);
       // 다시 만들기를 누르면 그 칸만 바뀌어요 (2026-12-11 카티 결정). 단계마다 새 캠페인을 열고 그 단계의 칸만 다르게 돌려줘요

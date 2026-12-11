@@ -1768,6 +1768,42 @@ class Quality1210q(unittest.TestCase):
         self.assertFalse(t("토요일 저녁에 둘이 걸어갔어요."))
         self.assertFalse(t("창가 자리가 넓어서 기분이 좋았어요."))                 # 느낌 말은 새 사실로 보지 않아요
 
+    def test_long_paragraphs_are_split_to_the_style_card_and_marks_stay(self):
+        """문단은 말투 카드의 문단당 문장 수로 나눠요 (2026-12-11 카티 결정). [예시] 표시는 문장마다 그대로, 바꿀 곳 번호는 나뉜 문단마다예요.
+        끝에 한 문장만 남으면 앞 문단에 붙이고, 소제목은 그대로예요."""
+        doc = {"version": "0.4", "conditions": []}
+        card = {**CARD, "paragraph": {"sentences_median": 2}}
+        memo = "창가 자리가 넓었음"
+        five = ["창가 자리가 넓었어요.", "국물이 진했어요.", "면이 쫄깃했어요.", "다음에도 오고 싶어요.", "직원이 친절했어요."]
+        back = {"title": "달빛역 국밥 후기", "blocks": [block("text", part("좋았던 점", "example")),
+                                                         block("text", *[part(s, "memo" if i == 0 else "example") for i, s in enumerate(five)])]}
+        with mock.patch.object(draft, "call_llm", lambda request: (back, None)):
+            split = draft.make(doc, card, None, None, None, memo)
+            whole = draft.make(doc, {**CARD, "paragraph": {"sentences_median": 9}}, None, None, None, memo)
+        texts = lambda d: [b for b in d["blocks"] if b["kind"] == "text" and not b.get("fixed")]
+        flags = lambda d: [(draft.unmark(p["text"]), p["example"]) for b in texts(d) for p in b["parts"]]
+        self.assertEqual([len(b["parts"]) for b in texts(split)], [1, 2, 3])          # 소제목 · 2 · 3 (끝 한 문장은 앞에 붙여요)
+        self.assertEqual(flags(split), flags(whole))                                   # 문장마다 표시가 그대로예요
+        self.assertEqual(split["examples"], whole["examples"])
+        self.assertFalse(texts(split)[1]["parts"][0]["example"])                      # 메모와 맞는 문장
+        for b in texts(split):
+            self.assertEqual(b["text"], " ".join(p["text"] for p in b["parts"]))
+        numbered = lambda d: sum(1 for b in texts(d) if any(p["example"] for p in b["parts"]))
+        self.assertEqual((numbered(whole), numbered(split)), (1, 2))                 # 바꿀 곳 문단이 나뉜 만큼
+
+    def test_a_sentence_that_carries_a_short_memo_line_loses_the_example_mark(self):
+        """짧은 메모 줄(내용 낱말 둘·셋)을 옮긴 문장도 [예시]를 떼요 (2026-12-11 품질 7회차). 메모 밖 낱말은 하나까지, 그 줄을 다 담았으면 둘까지예요.
+        메모 밖 일을 덧붙인 문장과 처음 초안(메모 없음)은 그대로 [예시]예요."""
+        doc = {"version": "0.4", "conditions": []}
+        memo = "주차하고 들어갔음\n타르트 바삭했음\n수건이 얇아서 잘 마름"
+        t = lambda s, m=memo: draft.tidy({"title": "", "blocks": [block("text", part(s, "memo"))]}, doc, None, m)["blocks"][0]["parts"][0]["example"]
+        self.assertFalse(t("주차하고 바로 들어갈 수 있어서 마음이 놓였어요."))
+        self.assertFalse(t("타르트가 바삭해서 좋았어요."))
+        old = "수건이 얇아서 접을 때 조심해야 했어요."
+        self.assertTrue(draft.tidy({"title": "", "blocks": [block("text", part(old, "memo"))]}, doc, None, memo, None, frozenset({old}))["blocks"][0]["parts"][0]["example"])      # 메모 밖 일 둘
+        self.assertTrue(t("타르트도 같이 시켜서 나눠 먹었어요."))
+        self.assertTrue(t("타르트가 바삭해서 좋았어요.", None))                 # 처음 초안
+
     def test_a_downside_not_in_the_memo_keeps_the_example_mark_even_with_memo_words(self):
         """메모에 없는 아쉬운 말("짠")이 든 문장은 메모 낱말(꼬치·하이볼)을 빌려도 [예시]예요 (2026-12-10 감사). 메모에 그 말이 있으면 메모의 말이에요."""
         doc = {"version": "0.4", "conditions": []}

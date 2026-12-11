@@ -125,7 +125,8 @@ SYSTEM_PROMPT = """너는 체험단 블로거가 고쳐 쓸 블로그 글 초안
 - <style_card>는 이 블로거의 글에서 센 말투야. 가장 먼저 "문장 끝"을 맞춰: 모든 문장을 카드에 적힌 끝 글자로 끝내고, 비율도 비슷하게 맞춰.
   카드가 "음", "함"으로 끝난다고 하면 "~했음", "~함"으로 끝내고 "~어요", "~습니다"로 끝내지 마.
 - 문장 길이, 이모지·ㅋㅋ·느낌표를 쓰는 정도(문장 100개에 몇 번), 자주 쓰는 표현, 인사와 마무리, 사진 사이 글 길이도 카드를 따라.
-  한 문장이 카드의 문장 길이보다 많이 길면 둘로 나눠.
+  한 문장이 카드의 문장 길이의 1.5배를 넘으면 둘로 나눠 (카드가 20자쯤이면 30자 넘는 문장). 가게 정보 문장도 같아.
+  한 문단에는 카드의 "문단" 문장 수만큼 써. 그보다 긴 문단은 코드가 그 수에 맞춰 나눠.
   이모지 숫자가 46이면 문장 둘에 하나쯤이야. 0이면 쓰지 마.
 - 같은 이모지를 연달아 세 번 넘게 쓰지 마. 카드에 자주 쓰는 이모지가 하나뿐이어도 그래. 이모지를 빼거나 카드의 다른 이모지와 섞어.
 - 문장 부호도 카드를 따라: 카드의 마침표 숫자가 높으면 문장 끝에 마침표를 찍고, 0에 가까우면 찍지 마.
@@ -891,10 +892,17 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         # 문장 낱말의 절반 이상이 메모 낱말이면, 메모에 없는 평가 낱말이 하나 있거나 지난 예시 문장 그대로여도 메모의 말이에요.
         # 메모 낱말 한두 개만 빌린 문장은 아래 전 규칙대로 봐요 (지어낸 경험이 [예시]를 잃지 않게)
         mine = {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", sentence)}
-        covers = max((len(line & mine) for line in memo_lines if len(line & mine) * 2 >= len(line)), default=0)
+        covers, whole = max(((len(line & mine), len(line & mine) == len(line)) for line in memo_lines if len(line & mine) * 2 >= len(line)), default=(0, False))
         new_claims = sum(1 for word in words if word[:2] not in memo_keys for w in CLAIMS if w in word and w not in memo_text
                          and not (down_line and any(d in word for d in MEMO_DOWN)))
         if covers >= MEMO_LINE_HITS and stem_hits * 2 >= len(stems) and new_claims <= 1:
+            return True
+        # 짧은 메모 줄 (2026-12-11 품질 7회차: 두세 낱말 메모 줄("타르트 바삭했음")을 옮긴 문장에 [예시]가 남았어요. 낱말 셋 규칙에 못 닿아요):
+        # 그 줄의 낱말 둘 이상이 들고, 메모 밖 낱말이 하나까지(그 줄을 다 담았으면 둘까지)면 메모의 말이에요. 느낌 말(마음·기분)은 세지 않아요.
+        # 메모 밖 것을 주어·목적어로 세운 문장은 아니에요 (아래 규칙과 같아요)
+        extra = [w for w in words if w[:2] not in MEMO_STOP | FEELING | FILLER and memo_key(w) not in memo_stems]
+        new_subject = any(len(w) >= 3 and w[-1] in SUBJECT_ENDS and w[:2] not in memo_all and w[:2] not in MEMO_STOP | FILLER | FEELING for w in words)
+        if covers >= 2 and len(extra) <= 1 + whole and new_claims <= 1 and not new_subject:
             return True
         # 다듬은 뒤에도 글자 그대로 남은 지난 예시 문장은 낱말이 모두 메모에 있을 때만 메모의 말이에요 (2026-12-06 실제 AI에서 본 일:
         # 메모의 "두기 편했음" 한 낱말로, 손대지 않은 예시 "생각보다 쓰기 편했어요"의 표시가 떨어졌어요)
@@ -905,7 +913,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             return False
         # 메모에 없는 것을 주어·목적어로 세운 문장은 메모의 말이 아니에요 (2026-12-11 품질 6회차: 메모의 "일요일 오후"만 빌린
         # "일요일 오후라 사람이 꽤 있었어요"가 표시를 잃었어요). 좁게 봐요: 세 글자 넘는 낱말 끝에 조사 이·가·은·는·을·를이 붙은 것만
-        if any(len(w) >= 3 and w[-1] in SUBJECT_ENDS and w[:2] not in memo_all and w[:2] not in MEMO_STOP | FILLER | FEELING for w in words):
+        if new_subject:
             return False
         return hits >= 1 and hits * 2 >= len(keys)
 
@@ -1089,6 +1097,27 @@ def is_head(text: str) -> bool:
     """소제목으로 보는 한 줄인지: 끝(마침표·물음표·'요'·'다' 등)이 없고, HEAD_MAX자 안이고, 이모지가 없어요."""
     bare_text = unmark(text).strip()
     return bool(bare_text) and len(bare_text) <= HEAD_MAX and not SENTENCE_END.search(bare_text) and not EMOJI.search(bare_text)
+
+
+def split_paragraphs(draft: dict, card: dict | None) -> None:
+    """문단을 말투 카드의 문단당 문장 수에 맞춰 나눠요 (2026-12-11 카티 결정: 카드는 한 문단 2문장인데 초안 문단이 길었어요).
+    문장 조각(parts)을 그대로 옮겨서 [예시] 표시는 문장마다 그대로예요. 끝에 한 문장만 남으면 앞 문단에 붙여요.
+    소제목(한 문장 문단)과 코드가 넣은 줄(fixed)은 그대로예요."""
+    n = ((card or {}).get("paragraph") or {}).get("sentences_median")
+    if not isinstance(n, int) or n < 1:
+        return
+    out = []
+    for b in draft["blocks"]:
+        parts = b.get("parts") or []
+        if b["kind"] != "text" or b.get("fixed") or len(parts) <= n:
+            out.append(b)
+            continue
+        runs = [parts[i:i + n] for i in range(0, len(parts), n)]
+        if n > 1 and len(runs[-1]) == 1:
+            last = runs.pop()
+            runs[-1] = runs[-1] + last
+        out += [{**b, "text": " ".join(p["text"] for p in run), "parts": run} for run in runs]
+    draft["blocks"] = out
 
 
 def count(draft: dict) -> dict:
@@ -2070,6 +2099,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     tidied = tidy(data, conditions, card, memo, product, old, json.dumps(reader, ensure_ascii=False) if isinstance(reader, dict) else "", guide_text, cut)
     if rewriting:
         place_memo(tidied, previous)
+    split_paragraphs(tidied, card)                     # 말투 카드의 문단 길이로 (2026-12-11). 다듬을 때는 옮긴 뒤에, 문단 수를 견주기 전에
     if rewriting and not kept_shape(tidied, previous, cut["blocks"]):
         # ponytail: 다시 부르지 않고 지난 초안을 그대로 두게 해요. 자주 줄면 까닭을 붙여 한 번 더 부르는 것을 봐요
         raise client.AIError(MEMO_SHRUNK, "다듬은 초안의 문단이나 사진 자리가 줄었어요")
