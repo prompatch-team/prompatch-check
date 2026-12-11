@@ -2108,6 +2108,50 @@ class Quality1210q(unittest.TestCase):
         self.assertIn(draft.LOOKS_RULE, req["messages"][0]["content"])
         self.assertIn("메뉴가 다양했어요", draft.LOOKS_RULE)
 
+    def test_a_title_the_guide_gives_is_used_letter_for_letter(self):
+        """가이드가 정한 제목은 코드가 글자 그대로 써요. 앞뒤에 아무것도 붙이지 않아요 (2026-12-11 카티 결정: AI가 대괄호 말을 붙였어요).
+        "아래 제목을 그대로" 줄 바로 다음 줄에 제목만 있는 가이드도 같아요."""
+        guide = "달무리 공방 안내\n2. 제목 (아래 제목을 그대로 써 주세요)\n- 달무리 공방 원데이 클래스 도자기 체험 후기\n- 사진 10장\n"
+        title = "달무리 공방 원데이 클래스 도자기 체험 후기"
+        at = guide.index(title)
+        doc = {"version": "0.4", "conditions": [{**cond("t", "title_keyword", keywords=[title], pick="any"),
+                                                 "guide_quote": {"text": title, "start": at, "end": at + len(title)}}]}
+        answer = {"title": "[공방] " + title + " 😊", "blocks": [block("text", part("흙을 만지는 시간이 좋았어요.", "example"), part("다음에도 올래요.", "example"))]}
+        with mock.patch.object(draft, "call_llm", lambda r: (json.loads(json.dumps(answer)), None)):
+            got = draft.make(doc, None, guide_text=guide)
+        self.assertEqual(got["title"], title)
+
+    def test_the_same_address_line_is_kept_only_once(self):
+        """같은 주소 줄이 두 번 나오면 처음 것만 남겨요 (2026-12-11 카티 결정). 지도 자리와 다른 문장은 그대로예요."""
+        guide = "안내\n- 주소: 달빛시 별빛로 12-3\n- 사진 10장\n"
+        t = lambda *s: {**block("text", *[part(x, f) for x, f in s]), "text": " ".join(x for x, _ in s)}
+        made = {"title": "x", "blocks": [t(("주소는 달빛시 별빛로 12-3이에요.", "guide"), ("찾기 쉬웠어요.", "example")),
+                                         t(("국물이 진했어요.", "example"), ("면이 얇았어요.", "example")),
+                                         t(("위치는 별빛로 12-3이에요.", "guide"), ("지도로 찾아가면 돼요.", "example")),
+                                         t(("가는 길은 달빛시 별빛로 12-3이에요.", "guide")), {"kind": "map", "text": "[지도: 달빛시 별빛로 12-3]"}]}
+        draft.one_address(made, guide)
+        texts = [b.get("text") for b in made["blocks"]]
+        self.assertEqual(texts, ["주소는 달빛시 별빛로 12-3이에요. 찾기 쉬웠어요.", "국물이 진했어요. 면이 얇았어요.", "지도로 찾아가면 돼요.", "[지도: 달빛시 별빛로 12-3]"])
+
+    def test_a_keyword_goes_in_once_per_paragraph(self):
+        """키워드는 한 문단에 한 번까지예요 (2026-12-11 카티 결정). 문단마다 세서, 두 번 넘게 든 문단의 뒤쪽 예시 문장을 빼요.
+        이어 쓰기 앞에서는 모자라게 돼도 빼고(이어 쓰기가 다른 문단에 채워요), 그 밖에는 가이드 횟수에 모자라게 되면 빼지 않아요."""
+        doc = {"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["달빛역 국밥"], min=2, pick="any")]}
+        t = lambda *s: {**block("text", *[{**part(x, "example"), "example": True} for x in s]), "text": " ".join(s)}      # tidy를 거친 초안처럼
+        three = {"title": "x", "blocks": [t("달빛역 국밥은 국물이 진했어요.", "면도 얇았어요.", "달빛역 국밥 또 갈래요."), t("달빛역 국밥 반찬이 많았어요.", "깍두기가 좋았어요.")]}
+        self.assertEqual([(i, n) for i, _, n in draft.keyword_doubles(three, doc)], [(0, 2)])
+        draft.trim_keywords(three, doc)
+        self.assertEqual(draft.keyword_doubles(three, doc), [])
+        self.assertEqual(three["blocks"][0]["text"], "달빛역 국밥은 국물이 진했어요. 면도 얇았어요.")
+        two = lambda: {"title": "x", "blocks": [t("달빛역 국밥은 국물이 진했어요.", "달빛역 국밥 또 갈래요."), t("반찬이 많았어요.", "깍두기가 좋았어요.")]}
+        kept = draft.trim_keywords(two(), doc)
+        self.assertEqual(len(kept["blocks"][0]["parts"]), 2)                     # 빼면 가이드 횟수(2)에 모자라요
+        cut = draft.trim_keywords(two(), doc, allow_short=True)
+        self.assertEqual(len(cut["blocks"][0]["parts"]), 1)
+        self.assertIn("한 문단에도 같은 키워드는 한 번만", draft.SYSTEM_PROMPT)
+        self.assertIn("한 문단에 같은 키워드는 한 번만", draft.GROW_KEYWORDS_NONE)
+        self.assertIn("한 문단에 한 번", draft.GROW_KEYWORDS_NEED)
+
     def test_short_keywords_are_filled_by_growing_and_extra_ones_trimmed(self):
         """키워드는 가이드 횟수보다 모자라면 안 돼요 (2026-12-11 카티 결정): 처음 초안을 코드가 세서, 모자라면 이어 쓰기에 <keyword_need>를 실어 채우고,
         그래도 모자라면 키워드만 한 번 더 채워요. 가이드 횟수 + 1을 넘으면 넘친 예시 문장을 뒤에서부터 빼요 (메모 문장과 문단의 하나뿐인 문장은 그대로)."""

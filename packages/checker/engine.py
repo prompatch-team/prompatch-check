@@ -2035,6 +2035,17 @@ def title_lock(conditions: dict | list | None, guide_text: str | None = None) ->
                 and re.search(TITLE_GIVEN, (c.get("guide_quote") or {}).get("text") or "")):
             title = words[0].strip()
             break
+    # "아래 제목을 그대로 써 주세요" 줄 바로 다음 줄이 제목 하나뿐인 제목 키워드 항목이면 그 제목이에요 (2026-12-11 카티 결정: 글자 그대로 써요)
+    for c in ([] if title or not guide_text else conds):
+        words = [w for w in (c.get("params") or {}).get("keywords") or [] if isinstance(w, str) and w.strip() and not GUIDE_BLANK.search(w)]
+        q = c.get("guide_quote") or {}
+        s, e = q.get("start"), q.get("end")
+        if (c.get("type") == "title_keyword" and c.get("countable") is not False and len(words) == 1 and isinstance(s, int) and isinstance(e, int)
+                and guide_text[s:e] == q.get("text") and " ".join(words[0].split()) == " ".join(
+                    guide_text[guide_text.rfind("\n", 0, s) + 1:(guide_text.find("\n", e) + 1 or len(guide_text) + 1) - 1].split()).strip("-•·* ")
+                and re.search(TITLE_GIVEN, guide_text[:guide_text.rfind("\n", 0, s) + 1].rstrip().rsplit("\n", 1)[-1])):
+            title = words[0].strip()
+            break
     quotes = [q.get("text") for c in conds for q in [c.get("guide_quote") or {}, *(c.get("extra_quotes") or [])] if isinstance(q, dict)]
     text = "\n".join([guide_text or "", *(q for q in quotes if isinstance(q, str))])
     lines = any(TITLE_LOCK.search(ln) for ln in text.splitlines())

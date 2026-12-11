@@ -356,3 +356,26 @@ class TitleNeedsName(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ContactAsk(unittest.TestCase):
+    """연락처를 소개해 달라는 가이드 줄 (2026-12-11 카티 결정): AI가 놓쳤거나, 같은 줄의 지도 항목 때문에 버려져도 코드가 글 내용 항목으로 남겨요.
+    가이드 줄은 모두 지어낸 말이에요."""
+
+    def test_a_contact_line_becomes_a_held_content_item(self):
+        line = "- 마지막 문단에 찾아오는 길 지도를 붙이고 가게 연락처도 꼭 넣어 주세요"
+        guide = f"달무리 공방 체험 안내\n{line}\n- 사진 12장 이상\n"
+        for conds in ((said("map", line, "지도 넣기"),), (said("map", line, "지도 넣기"), said("judgment", line, "지도와 연락처", question="연락처를 넣었는가"))):
+            doc, _ = build(guide, *conds)
+            got = [c for c in doc["conditions"] if c["label"] == ex.CONTACT_LABEL]
+            self.assertEqual([(c["type"], c["countable"], c["guide_quote"]["text"]) for c in got], [("judgment", False, line)])
+            self.assertIn((ex.CONTACT_LABEL, "hold"), [(l, s) for l, s, _ in checked(doc)])
+
+    def test_lines_that_do_not_ask_for_it_are_left_alone(self):
+        for line in ("- 예약은 체험권에 적힌 연락처로 해 주세요", "- 가게 연락처는 글에 적지 말아 주세요"):
+            doc, _ = build(f"달무리 공방 체험 안내\n{line}\n- 사진 12장 이상\n")
+            self.assertEqual([c for c in doc["conditions"] if c["label"] == ex.CONTACT_LABEL], [])
+        # AI가 이미 연락처 항목을 냈으면 하나만이에요
+        line = "- 가게 연락처 기재 부탁드려요"
+        doc, _ = build(f"안내\n{line}\n", said("judgment", line, "가게 연락처 넣기", question="연락처를 적었는가"))
+        self.assertEqual(sum("연락처" in c["label"] for c in doc["conditions"]), 1)
