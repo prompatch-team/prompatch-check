@@ -43,6 +43,11 @@ class FieldShapes(unittest.TestCase):
         self.assertEqual([c["params"] for c in of(doc, "link")], [{"min": 1, "url": "https://example.invalid/order/42"}])
         self.assertEqual([c["params"] for c in of(doc, "hashtag")], [{"tags": ["#달빛동카페", "#달빛역카페", "#노을빛라떼"], "pick": "each"}])
 
+    def test_a_tag_list_to_choose_from_is_not_all_tags(self):
+        for ask in ("해시태그는 아래에서 3개 이상 달아 주세요", "해시태그 중 2개를 골라 주세요", "해시태그 예시예요", "추천 해시태그"):
+            doc, _ = build(f"{ask}\n#달빛동카페#달빛역카페#노을빛라떼\n")
+            self.assertEqual([c for c in of(doc, "hashtag") if c["params"].get("tags")], [], ask)
+
 
 class OneMap(unittest.TestCase):
     """AI가 지도를 주소 없는 링크로 읽거나, 두 개로 읽거나, 가이드에 없는 "하단"을 붙여도 지도는 하나예요."""
