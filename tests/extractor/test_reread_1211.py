@@ -65,5 +65,41 @@ class OneMap(unittest.TestCase):
         self.assertEqual([c["params"]["position"] for c in of(doc, "map")], ["bottom"])
 
 
+class ConveyAndNameSlot(unittest.TestCase):
+    """2026-12-11 카티 결정: "…강조"·"…어필"·"…소개" 줄은 판단 항목, 제목의 이름 자리 줄은 코드가 제목 항목 하나로."""
+
+    def test_a_line_to_emphasize_is_a_judgment(self):
+        guide = "★ 첫 방문 손님 10% 할인 혜택 강조\n- 노을빛 라떼가 동네에서 인기라는 점을 어필\n- \"달빛 세트\" 문구를 넣어 강조해 주세요\n"
+        doc, _ = build(guide, said("required_phrase", "★ 첫 방문 손님 10% 할인 혜택 강조", phrase="첫 방문 손님 10% 할인 혜택", scope="body"),
+                       said("required_phrase", "- 노을빛 라떼가 동네에서 인기라는 점을 어필", phrase="노을빛 라떼가 동네에서 인기", scope="body"),
+                       said("required_phrase", "- \"달빛 세트\" 문구를 넣어 강조해 주세요", phrase="달빛 세트", scope="body"))
+        kinds = {c["guide_quote"]["text"][:6]: (c["type"], c["countable"]) for c in doc["conditions"]}
+        self.assertEqual(kinds["★ 첫 방문"], ("judgment", False))
+        self.assertEqual(kinds["- 노을빛 "], ("judgment", False))
+        self.assertEqual(kinds['- "달빛 '], ("required_phrase", True))
+
+    def test_a_name_slot_line_is_one_title_item_however_the_ai_read_it(self):
+        guide = "1. 제목에 가게명을 꼭 넣어 주세요\n- 제목 앞에 가게명(상품명)과 키워드를 넣어 주세요\n키워드: 달빛역맛집\n"
+        line2 = "- 제목 앞에 가게명(상품명)과 키워드를 넣어 주세요"
+        readings = ((said("judgment", line2, question="제목에 가게명과 키워드가 있는가"),),
+                    (said("title_keyword", line2, keywords=["가게명", "상품명"], pick="each"),),
+                    (said("required_phrase", "1. 제목에 가게명을 꼭 넣어 주세요", phrase="가게명", scope="title"),), ())
+        for ai in readings:
+            doc, _ = build(guide, *ai)
+            got = [(c["type"], c["params"]) for c in doc["conditions"] if "제목" in c["label"] or c["type"] in ("title_keyword", "judgment")]
+            self.assertEqual(got, [("title_keyword", {"keywords": ["가게명"], "pick": "any"})], ai)
+
+    def test_the_draft_check_looks_for_the_confirmed_name(self):
+        from packages.checker import engine
+        from packages.draft import draft
+        doc, _ = build("1. 제목에 가게명을 꼭 넣어 주세요\n")
+        request = {"version": "0.4", "input_mode": "text", "counts_source": "user", "title": "노을빛백반 점심 후기", "draft_text": "글",
+                   "photo_count": 0, "video_count": 0, "has_map": False, "links": [], "hashtags": [], "media": []}
+        status = lambda d, title: engine.check(d, {**request, "title": title})["results"][0]["status"]
+        self.assertEqual(status(draft.named(doc, "노을빛백반"), "노을빛백반 점심 후기"), "kept")
+        self.assertEqual(status(draft.named(doc, "노을빛백반"), "시장 점심 후기"), "missing")
+        self.assertEqual(status(draft.named(doc, None), "노을빛백반 점심 후기"), "hold")        # 이름을 모르면 직접 확인
+
+
 if __name__ == "__main__":
     unittest.main()

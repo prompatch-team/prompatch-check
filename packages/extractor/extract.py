@@ -1262,20 +1262,63 @@ def described_disclosure(guide: str, kept: list[dict]) -> None:
             c["params"]["phrase"] = None
 
 
-def add_title_name(guide: str, kept: list[dict]) -> None:
-    """제목에 상품명·가게 이름을 꼭 넣으라는 줄을 제목 항목으로 (#22). 이름은 점검이 몰라서 직접 확인이에요 (engine의 SLOT_NOTE)."""
+SLOT_WORD = re.compile(rf"[\[(【<]?(?:{TITLE_NAME_WORDS})[\])】>]?(?:\((?:{TITLE_NAME_WORDS})\))?")
+
+
+def add_title_name(guide: str, kept: list[dict], dropped: list[dict]) -> list[tuple[int, int]]:
+    """제목에 상품명·가게 이름을 꼭 넣으라는 줄을 제목 항목 하나로 (#22). 이름 자리라서 점검은 블로거가 확인한 이름이 제목에 있는지 보고
+    (초안 점검: packages/draft/draft.py의 named), 이름을 모르면 직접 확인이에요 (engine의 SLOT_NOTE).
+    2026-12-11 카티 결정: 같은 줄을 AI가 판단·이름 자리 문구·"매장명"과 "제품명"을 따로 넣는 키워드로 읽을 때마다 달라서, 그 줄에서 AI가 낸
+    이름 자리 항목은 버리고 코드가 읽은 항목 하나만 둬요. 코드가 맡은 줄의 범위를 돌려줘요 (그 줄의 "직접 봐 주세요" 안내를 만들지 않게)."""
+    found = []
     for start, end, text in _guide_lines(guide):
         m = TITLE_NAME.search(text)
-        if not m or not TITLE_NAME_ASK.search(text) or TITLE_NAME_NOT.search(text) or len(text) > MAX_QUOTE:
-            continue
-        word = re.sub(r"\s*이름$", "명", m["a"] or m["b"]).replace(" ", "")
-        word = word + "명" if word == "상호" else word
+        if m and TITLE_NAME_ASK.search(text) and not TITLE_NAME_NOT.search(text) and len(text) <= MAX_QUOTE:
+            word = re.sub(r"\s*이름$", "명", m["a"] or m["b"]).replace(" ", "")
+            found.append((start, end, word + "명" if word == "상호" else word))
+    slots = lambda ws: bool(ws) and all(isinstance(w, str) and SLOT_WORD.fullmatch(w.strip()) for w in ws)
+    named_slot = lambda c: (c["type"] == "title_keyword" and slots(c["params"].get("keywords"))
+                            or c["type"] in ("required_phrase", "exact_phrase") and slots([c["params"].get("phrase") or c["params"].get("allowed")]))
+    covered = []
+    for start, end, word in found:
+        on = lambda c: any(q["start"] < end and start < q["end"] for q in (c["guide_quote"], *c.get("extra_quotes", [])))
+        for c in [c for c in kept if c.get("source") != "rule" and on(c) and (named_slot(c) or c["type"] == "judgment"
+                  and "제목" in f'{c["label"]} {c["params"].get("question") or ""}')]:
+            _drop(kept, dropped, c, DUPLICATE, "제목의 이름 자리 줄은 코드가 읽어요")
         if any(word in " ".join(c["params"].get("keywords") or [c["params"].get("phrase") or ""]) for c in kept
-               if c["type"] in ("title_keyword", "required_phrase", "exact_phrase")):
+               if c["type"] in ("title_keyword", "required_phrase", "exact_phrase") and not named_slot(c)):
+            continue                                  # 이름 자리와 키워드를 한 항목에 같이 넣은 것은 그대로 둬요
+        quote = {"text": guide[start:end], "start": start, "end": end}
+        same = next((c for c in kept if c["type"] == "title_keyword" and named_slot(c)), None)
+        if same:
+            if not on(same):
+                same.setdefault("extra_quotes", []).append(quote)
+        else:
+            kept.append({"id": "", "type": "title_keyword", "label": f"제목에 {word}", "countable": True,
+                         "params": {"keywords": [word], "pick": "any"}, "guide_quote": quote, "source": "rule"})
+        covered.append((start, end))
+    return covered
+
+
+# 2026-12-11 카티 결정: "…혜택 강조", "…임을 어필", "…를 소개"는 그 글자를 넣으라는 말이 아니라 그 내용을 드러내라는 말이에요.
+# AI가 이런 줄에서 꼭 넣을 문구를 내면 판단 항목으로 바꿔요. 문구를 그대로 넣으라는 말이 있는 줄은 그대로예요
+CONVEY = re.compile(r"^\s*['\"‘’“”]?\s*(?:(?:이?라는|다는|인|한)?\s*(?:점|것|부분|내용)?\s*(?:을|를|이|가|은|는|도|임을|함을)?\s*)?"
+                    r"(?:꼭\s*|잘\s*|많이\s*|적극\s*)?(?:강조|어필|소개|부각)")
+CONVEY_END = re.compile(r"(?:강조|어필|소개|부각)\s*(?:해\s*주세요|해\s*주시면[^\n]*|부탁\s*드[^\n]*|해\s*주시길[^\n]*|하기|해요|합니다)?\s*[.!~]*\s*$")
+CONVEY_WORDS = re.compile(r"문구|그대로|넣어|기재|포함|적어|표기|써\s*주")
+
+
+def conveyed_lines(guide: str, kept: list[dict]) -> None:
+    lines = _guide_lines(guide)
+    for c in kept:
+        if c["type"] != "required_phrase" or c.get("source") == "rule" or c["params"].get("scope") == "title":
             continue
-        kept.append({"id": "", "type": "title_keyword", "label": f"제목에 {word}", "countable": True,
-                     "params": {"keywords": [word], "pick": "any"},
-                     "guide_quote": {"text": guide[start:end], "start": start, "end": end}, "source": "rule"})
+        phrase = c["params"].get("phrase") or ""
+        line = _line_of(lines, c["guide_quote"]["start"]) or c["guide_quote"]["text"]
+        at = line.find(phrase) if phrase else -1
+        tells = CONVEY.match(line[at + len(phrase):]) if at >= 0 else CONVEY_END.search(line)
+        if tells and not CONVEY_WORDS.search(line):
+            c.update(type="judgment", countable=False, params={"question": f"글에 이 내용이 드러나 있는가: {phrase or line}"[:120]})
 
 
 # ── 가이드 안에서 말이 다른 곳 (10단계): 하나를 고르지 않고 "확인해 주세요"로 보여 줘요 ──
@@ -1785,7 +1828,8 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
     visit_lines_outside(guide, kept)         # 방문 때 할 일 줄의 꼭 넣을 문구는 글 밖 조건으로 (협찬 바로잡기보다 먼저: "체험단"이 든 말이 많아요)
     fill_gaps(guide, kept, dropped)          # 협찬 문구 바로잡기 → 협찬 표시·글자 수 메우기 (코드가 가이드 원문에서)
     described_disclosure(guide, kept)        # "…임을 알려 주세요"의 조각은 글자 그대로 찾지 않아요
-    add_title_name(guide, kept)              # 제목에 상품명·가게 이름을 넣으라는 줄
+    conveyed_lines(guide, kept)              # "…강조"·"…어필"·"…소개" 줄은 꼭 넣을 문구가 아니라 판단 항목
+    blocks = blocks + add_title_name(guide, kept, dropped)      # 제목에 상품명·가게 이름을 넣으라는 줄 (이름 자리 항목은 코드가 하나로)
     add_notices(guide, kept, dropped, blocks)
     gangnam_guideline_outside(guide, kept, shape)
     add_payback(guide, kept)                 # 사고 나서 돌려받는 캠페인이면 그 줄을 "원고 밖" 항목으로 (점검이 인용에서 알아봐요)
