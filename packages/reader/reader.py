@@ -296,7 +296,7 @@ def problems(data: dict, ctx: Ctx) -> list[str]:
 
 def user_message(ctx: Ctx, fix: list[str] | None = None, redo: dict | None = None) -> str:
     locked = [name for key, name in (("title", "제목"), ("first", "첫 문장"), ("cover", "대표 사진"), ("order", "글 차례")) if ctx.locked[key]]
-    musts = [] if ctx.locked["title"] else click_checks.title_musts(ctx)
+    musts = [] if ctx.locked["title"] else [list(g) for g in dict.fromkeys(map(tuple, click_checks.title_musts(ctx)))]      # 같은 묶음은 한 줄로 (이름 자리 둘이 같은 이름)
     parts = [f"<guide>\n{as_data(ctx.guide)}\n</guide>",
              f"<product>\n{as_data(ctx.product) or '(없음)'}\n</product>",
              f"<keywords>\n{as_data(', '.join(w['word'] for w in ctx.words)) or '(없음)'}\n</keywords>",
