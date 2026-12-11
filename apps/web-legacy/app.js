@@ -1012,7 +1012,11 @@ function applySuggest(t, btn) {
 // AI 초안·추천 제목을 청할 때 가이드 글도 같이 보내요 (2026-12-04): 서버가 생성형 AI 금지를 가이드로 다시 판단하는 데만 써요.
 // AI로 가지 않고 서버에 남지 않아요. 서버가 금지로 보면 그 까닭(ai_ban)을 조건 목록에 받아 적어서, 화면이 금지 안내로 바뀌어요.
 // 금지 캠페인에서 블로거가 경고를 보고 "알겠습니다"를 눌렀으면 그것도 같이 보내요 (ban_ack. 2026-12-04 밤). 저장하지 않아요
+// 금지 캠페인은 AI 요청마다 경고를 거쳐요 (2026-12-11 급한 버그: 다시 만들기는 경고를 거치지 않아서, 보관함에서 다시 연 뒤에는 확인 표시 없이 가서 막혔어요).
+// 이 캠페인에서 이미 "알겠습니다"를 눌렀으면 창 없이 지나가요. 확인한 것은 지금처럼 저장하지 않아요
+const BAN_CANCEL = '경고를 확인해야 AI로 만들 수 있어요.';
 async function askAi(send, request) {
+  if (typeof Draft === 'object' && !await Draft.warnBan(S.doc)) throw new Error(BAN_CANCEL);
   const guide = S.readGuide || currentGuide();
   const asked = typeof Draft === 'object' && Draft.banned(S.doc) && Draft.banAck() ? { ...request, ban_ack: true } : request;
   try {
@@ -1114,6 +1118,7 @@ function aiReader(held = false) {
 // 열쇠가 없거나 참여하지 않기로 했으면 null이라 카드와 요청이 전과 같아요. 참가 열쇠의 다시 만들기는 카드 하나의 단계마다 다섯 번까지예요 (서버도 세요)
 // ponytail: 남은 횟수와 카드 값은 화면 메모리에만 둬요. 보관함에서 다시 열면 새 카드로 세요
 const REDO_MAX = 5;
+const newCard = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
 function readerSteps(guide, base) {
   const admin = S.role === 'admin';
   if (!S.role || (!admin && S.testerOk === false)) return null;
@@ -1122,7 +1127,16 @@ function readerSteps(guide, base) {
     on: () => admin || S.testerOk === true,
     asking: () => !admin && S.testerOk !== true,
     left: stage => (admin ? null : REDO_MAX - (((cur() || {}).redos || {})[stage] || 0)),      // 관리자는 null (횟수 없음)
-    like: stage => Api.step({ action: 'like', stage }),
+    // 좋아요를 누른 단계는 다시 만들 수 없어요 (2026-12-11 카티 결정). 카드 값을 같이 보내서 서버도 같은 카드의 그 단계 다시 만들기를 막아요.
+    // 다시 만든 단계는 새 결과라서 좋아요를 다시 누를 수 있어요
+    liked: stage => !!((cur() || {}).liked || {})[stage],
+    like: async stage => {
+      const c = cur();
+      const card = c.card || newCard();
+      const got = await Api.step({ action: 'like', stage, card });
+      if (cur() === c) S.reader = { ...c, card, liked: { ...c.liked, [stage]: true } };
+      return got;
+    },
     join: async () => {
       await Api.step({ action: 'join' });
       S.testerOk = true;
@@ -1131,9 +1145,9 @@ function readerSteps(guide, base) {
     decline: async () => { S.testerOk = false; await Store.set({ [TESTER_OK_KEY]: false }); },
     redo: async (stage, reason) => {
       const c = cur();
-      const card = c.card || [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
+      const card = c.card || newCard();
       const got = await askAi(Api.reader, { ...base(), version: '0.3', redo: { stage, reason, card, keep: c.result } });
-      S.reader = { ...c, result: got, card, redos: { ...c.redos, [stage]: ((c.redos || {})[stage] || 0) + 1 } };
+      S.reader = { ...c, result: got, card, redos: { ...c.redos, [stage]: ((c.redos || {})[stage] || 0) + 1 }, liked: { ...c.liked, [stage]: false } };
       if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
       return got;
     } };

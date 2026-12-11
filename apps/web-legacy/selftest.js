@@ -1433,7 +1433,7 @@
         && !q('#reader-card section.step-box #reader-words') && !plain.includes('step-box');
       tap('[data-like="who"]');
       await settle();
-      const liked = boxed && JSON.stringify(stepCalls[1]) === JSON.stringify({ action: 'like', stage: 'who' });
+      const liked = boxed && (stepCalls[1] || {}).action === 'like' && stepCalls[1].stage === 'who' && /^[0-9a-f]{16}$/.test(stepCalls[1].card || '');      // 카드 값도 같이 가요 (2026-12-11)
       // 다시 만들기는 그 추천을 받을 때 보낸 키워드로 해요. 다시 연 캠페인에서 가이드에 키워드가 없어도 제품 이름으로 돌아가지 않아요
       const condsKept = S.doc.conditions;
       S.doc.conditions = condsKept.filter(c => !['title_keyword', 'keyword_count'].includes(c.type));
@@ -1444,8 +1444,8 @@
       // 까닭은 단계마다 3~4개이고 마지막은 "딱 맞는 까닭이 없어요"예요 (2026-12-11 감자님: 많아서 산만했어요)
       const reasonsOf = stage => all(`[data-step="${stage}"] [data-reason]`).map(b => `${b.dataset.reason}:${b.textContent}`).join('|');
       const fewReasons = reasonsOf('click') === 'title:제목이 아쉬워요|preview:미리보기가 아쉬워요|guide:가이드와 달라요|other:딱 맞는 까닭이 없어요'
-        && ['who', 'why', 'order', 'type'].every(s => { const n = all(`[data-step="${s}"] [data-reason]`).length; return n >= 3 && n <= 4; })
-        && ['who', 'why', 'order', 'type'].every(s => reasonsOf(s).endsWith('|other:딱 맞는 까닭이 없어요')) && !reasonsOf('click').includes('plain');
+        && ['why', 'order', 'type'].every(s => { const n = all(`[data-step="${s}"] [data-reason]`).length; return n >= 3 && n <= 4; })      // 읽을 사람은 좋아요를 눌러 단추가 없어요
+        && ['why', 'order', 'type'].every(s => reasonsOf(s).endsWith('|other:딱 맞는 까닭이 없어요')) && !reasonsOf('click').includes('plain');
       tap('[data-step="click"] [data-reason="title"]');
       await until(() => $('reader-card').textContent.includes('새로 받은 대표 사진 장면'));
       S.doc.conditions = condsKept;
@@ -1466,7 +1466,7 @@
       S.reader.redos = { ...S.reader.redos, click: 5 };
       render();
       await settle();
-      const capped = !!q('[data-redo="click"]') && q('[data-redo="click"]').disabled && !q('[data-redo="who"]').disabled;
+      const capped = !!q('[data-redo="click"]') && q('[data-redo="click"]').disabled && !q('[data-redo="why"]').disabled;          // 읽을 사람은 위에서 좋아요를 눌러 다시 만들기가 없어요 (2026-12-11)
       Object.assign(S, { role: 'admin', testerOk: null });                // 관리자 열쇠: 동의를 묻지 않고, 횟수 없이 다시 만들기
       render();
       await settle();
@@ -1489,8 +1489,8 @@
         }
         await until(() => !!$('draft-fail'));
         const stages = all('#reader-card [data-step]').map(b => b.dataset.step);
-        draftSteps = S.view === 'draft' && stages.join() === 'click,type,who,why,order' && all('#reader-card [data-like]').length === 5
-          && all('#reader-card [data-redo]').length === 5 && all('#reader-card section.step-box').length === 5
+        draftSteps = S.view === 'draft' && stages.join() === 'click,type,who,why,order' && all('#reader-card [data-like]').length === 4
+          && all('#reader-card [data-redo]').length === 4 && all('#reader-card section.step-box').length === 5 && q('[data-step="who"]').textContent === '좋아요를 눌렀어요'
           && !!$('reader-type-fold') && $('reader-type-fold').open && !!$('reader-more') && $('reader-more').open;
         Api.draft = realDraft;
         await toInput();
@@ -1604,6 +1604,99 @@
       }
       ok('단계별 확인: 다시 만들기를 누르면 그 단계의 네모 칸만 바뀌고 다른 칸과 칸 밖은 그대로 (2026-12-11)',
         onlyBox.join('|') === 'click:click:true|type:type:true|who:who:true|why:why:true|order:order:true');
+      // 아래 두 시험은 짧게 기다려요: 고치기 전 코드에서 기다림이 길면 시험 시간(가상 6초)을 넘겨 결과가 안 나와요
+      const soon = async test => { for (let i = 0; i < 40 && !test(); i++) await new Promise(r => setTimeout(r, 25)); return test(); };
+      // 좋아요를 누른 단계는 다시 만들 수 없어요 (2026-12-11 카티 결정). 단추 자리에 "좋아요를 눌렀어요"가 보이고 다시 그려도 그대로예요.
+      // 좋아요에는 카드 값이 같이 가요 (서버가 같은 카드의 그 단계 다시 만들기를 막아요). 다시 만든 단계의 새 결과에는 좋아요를 누를 수 있어요
+      {
+        Api.reader = async () => { const next = JSON.parse(JSON.stringify(fake)); next.reasons[0].text = '좋아요 시험의 새 고를 이유'; return next; };
+        Object.assign(S, { role: 'tester', testerOk: true });
+        openSaved({ ...saved, id: 'clike1', reader: JSON.parse(JSON.stringify(fake)) });
+        await check();
+        await settle();
+        const before = stepCalls.length;
+        tap('[data-like="who"]');
+        await soon(() => !!q('[data-step="who"]') && ((q('[data-step="who"]') || {}).textContent || '').includes('좋아요를 눌렀어요'));
+        const sent = stepCalls[before] || {};
+        const blocked = !q('[data-redo="who"]') && !q('[data-like="who"]') && ((q('[data-step="who"]') || {}).textContent || '').trim() === '좋아요를 눌렀어요'
+          && sent.action === 'like' && sent.stage === 'who' && /^[0-9a-f]{16}$/.test(sent.card || '') && !!q('[data-redo="why"]') && !!q('[data-like="why"]');
+        render();
+        await settle();
+        const kept = !q('[data-redo="who"]') && ((q('[data-step="who"]') || {}).textContent || '').trim() === '좋아요를 눌렀어요';
+        tap('[data-redo="why"]');
+        tap('[data-step="why"] [data-reason="other"]');
+        await soon(() => (($('reader-card') || {}).textContent || '').includes('좋아요 시험의 새 고를 이유'));
+        const again = !!q('[data-like="why"]') && !q('[data-like="why"]').disabled && !q('[data-redo="who"]')
+          && (S.reader || {}).card === sent.card;
+        tap('[data-like="why"]');
+        await soon(() => ((q('[data-step="why"]') || {}).textContent || '').includes('좋아요를 눌렀어요'));
+        ok('단계별 확인: 좋아요를 누르면 그 단계의 다시 만들기가 막히고 "좋아요를 눌렀어요"가 보이며, 다시 만든 단계의 새 결과에는 좋아요를 누를 수 있음',
+          blocked && kept && again && !q('[data-redo="why"]') && (stepCalls[stepCalls.length - 1] || {}).card === sent.card);
+      }
+      // AI 금지 캠페인 (2026-12-11 급한 버그): 초안 때 경고를 확인했는데, 보관함에서 다시 연 뒤 다시 만들기를 누르면 경고 없이 가서 서버가 막았어요.
+      // 경고를 이 캠페인에서 확인했으면 AI 요청마다 확인 표시(ban_ack)가 가고, 확인하지 않았으면 경고 창이 먼저 떠요
+      {
+        const BAN = { banned: true, quotes: [{ text: '- 지어낸 금지 줄: 생성형 AI 쓰지 않기', start: 0, end: 20 }] };
+        const realDraft = Api.draft, realTitle = Api.title;
+        const sentAi = [];
+        const gate = (kind, req) => {
+          sentAi.push(`${kind}:${req.ban_ack === true}`);
+          if (req.ban_ack !== true) { const e = new Error('이 캠페인은 가이드가 AI 사용을 막고 있어요. 까닭을 보고 다시 눌러 주세요.'); e.ai_ban = BAN; throw e; }
+        };
+        const one = '[예시] 지어낸 문장이에요.';
+        const drafted = () => ({ version: '0.6', model: 'claude-sonnet-5-5', title: '지어낸 금지 캠페인 제목', examples: 1,
+          blocks: [{ kind: 'text', text: one, parts: [{ text: one, from: ['example'], example: true }] }], progress: { items: 1, kept: 1, examples: 1, chars_short: 0, photos: 0 }, left: [] });
+        Api.draft = async (doc, req) => { gate(req.memo ? 'memo' : 'draft', req); return drafted(); };
+        Api.reader = async (doc, req) => { gate(req.redo ? 'redo' : 'reader', req); const next = JSON.parse(JSON.stringify(fake)); next.click.cover_photo = slot('금지 캠페인의 새 사진 장면'); return next; };
+        Api.title = async (doc, req) => { gate('title', req); return { title: '지어낸 금지 캠페인 추천 제목' }; };
+        Object.assign(S, { role: 'admin', testerOk: null });
+        // 가이드 글을 달리해서 보관함에 따로 들어가요 (다른 시험의 캠페인에 초안이 남지 않게. 끝에 지워요)
+        openSaved({ ...saved, id: 'cban11', guide: `${saved.guide}\n- 지어낸 금지 줄: 생성형 AI 쓰지 않기`, doc: { ...JSON.parse(JSON.stringify(saved.doc)), ai_ban: BAN },
+          reader: JSON.parse(JSON.stringify(fake)) });
+        await check();
+        await settle();
+        let warns = 0;
+        const pass = async done => {
+          for (let i = 0; i < 6 && !done(); i++) {
+            await soon(() => done() || !!$('product-ok') || !!$('ban-warn-ok') || !!$('ai-notice-ok') || !!$('ban-ok-go'));
+            if ($('product-ok')) $('product-ok').click();
+            else if ($('ban-warn-ok')) { warns += 1; $('ban-warn-ok').click(); }
+            else if ($('ai-notice-ok')) $('ai-notice-ok').click();
+            else if ($('ban-ok-go')) { $('draft-ban-ok').click(); $('ban-ok-go').click(); }
+            await settle();
+          }
+        };
+        $('draft-go-result').click();
+        await pass(() => S.view === 'draft' && !!$('draft-text'));
+        const firstWarn = warns === 1 && S.view === 'draft' && !!$('draft-text');
+        // 보관함에서 다시 열어요 (확인한 것은 저장하지 않아서 다시 물어요)
+        await soon(() => S.campaign !== 'cban11' && !!PromPatchVault.get(S.campaign));
+        const back = PromPatchVault.get(S.campaign);
+        if (back) openSaved(back, true);
+        await settle();
+        tap('[data-redo="click"]');
+        tap('[data-step="click"] [data-reason="other"]');
+        await pass(() => (($('reader-card') || {}).textContent || '').includes('금지 캠페인의 새 사진 장면') || (q('[data-step="click"] .step-msg') || {}).textContent === '이 캠페인은 가이드가 AI 사용을 막고 있어요. 까닭을 보고 다시 눌러 주세요.');
+        const redone = (($('reader-card') || {}).textContent || '').includes('금지 캠페인의 새 사진 장면') && warns === 2;
+        if ($('draft-memo-text')) { type($('draft-memo-text'), '지어낸 메모 한 줄'); $('draft-memo-go').click(); }
+        await pass(() => sentAi.some(x => x.startsWith('memo:')));
+        await settle();
+        // 추천 제목 받기는 점검 결과에서 aiTitle()이 만드는 것과 같은 길이에요: 확인 창(confirmAi) 다음에 askAi로 가요
+        const titleAsk = Object.assign(() => askAi(Api.title, { version: '0.1', title: null, text: '지어낸 내 글 한 줄' }), { confirm: () => confirmAi() });
+        const titleOk = await titleAsk.confirm();
+        const titleGot = titleOk ? await titleAsk().catch(e => ({ title: e.message })) : null;
+        await settle();
+        ok('AI 금지 캠페인: 경고 확인 → 초안 → (보관함에서 다시 열고) 다시 만들기 → 메모로 다듬기 → 추천 제목이 끊기지 않고, 모든 AI 요청에 확인 표시가 가며 다시 연 뒤에는 경고가 한 번 더 뜸',
+          !!back && firstWarn && redone && warns === 2 && !!titleGot && titleGot.title === '지어낸 금지 캠페인 추천 제목' && sentAi.every(x => x.endsWith(':true')) && ['draft', 'redo', 'memo', 'title'].every(k => sentAi.some(x => x.startsWith(`${k}:`))));
+        Api.draft = realDraft;
+        Api.title = realTitle;
+        Draft.forget();
+        if (back) forgetSaved(back.id);
+        await toInput();
+        openSaved(saved);                                                  // 아래 시험은 이 캠페인의 점검 결과 화면에서 이어져요
+        await check();
+        await settle();
+      }
       Api.step = realStep;
       Object.assign(S, { role: null, testerOk: null });
       Api.readerOn = realOn;

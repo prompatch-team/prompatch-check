@@ -645,14 +645,13 @@ const NEW_TAG = () => [h('span', { class: 'tag changed new', text: '새로' }), 
 // skip: 이 화면에서 빼는 까닭 코드 (초안 결과에서는 미리보기 줄이 초안을 따라가서 preview를 빼요. 2026-12-11)
 function stepBar(steps, stage, r, redraw, skip = []) {
   if (!steps || !steps.on() || r.version !== '0.3') return null;
+  // 좋아요를 누른 단계는 단추 자리에 한 줄만 보여요. 다시 만들 수 없어요 (2026-12-11 카티 결정)
+  if (steps.liked(stage)) return h('div', { class: 'step-bar', 'data-step': stage }, h('small', { class: 'hint step-liked', text: '좋아요를 눌렀어요' }));
   const msg = h('small', { class: 'hint step-msg' });
   const like = button('좋아요', 'quiet', async e => {
     const b = e.currentTarget;
     b.disabled = true;
-    try {
-      const got = await steps.like(stage);
-      msg.textContent = got && got.saved === false ? '관리자 열쇠라 남기지 않았어요' : '좋아요를 남겼어요';
-    } catch (err) { msg.textContent = err.message; b.disabled = false; }
+    try { await steps.like(stage); redraw(r, b); } catch (err) { msg.textContent = err.message; b.disabled = false; }
   }, { 'data-like': stage });
   const left = steps.left(stage);
   const reasons = h('div', { class: 'step-reasons', hidden: true }, h('small', { class: 'hint', text: '어디가 아쉬웠나요?' }),

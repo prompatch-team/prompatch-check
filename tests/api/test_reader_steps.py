@@ -203,7 +203,7 @@ class StepsApi(ServerCase):
             return answer(title="시장 백반 맛집 반찬 여섯 가지"), {"input_tokens": 2000, "output_tokens": 500}
 
         for target, value in ((ai_reader, ("call_llm", fake)), (server, ("reader_on", lambda: True)), (testers, ("STEPS_FILE", self.steps)),
-                              (server, ("_redos", {})), (server, ("DRAFT_PER_IP", 100))):   # 한도는 초안과 같은 값이라 시험에서만 넉넉히
+                              (server, ("_redos", {})), (server, ("_liked", set())), (server, ("DRAFT_PER_IP", 100))):   # 한도는 초안과 같은 값이라 시험에서만 넉넉히
             patcher = mock.patch.object(target, *value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -285,6 +285,21 @@ class StepsApi(ServerCase):
         self.assertEqual(len(self.calls), n)                                  # 거절한 요청은 AI를 부르지 않아요
         with mock.patch.dict("os.environ", {testers.SWITCH_ENV: "0"}):
             self.assertEqual(self.again().status_code, 403)                   # 시험 기간이 끝나면 다시 만들기도 없어요
+
+    def test_liked_stage_is_not_redone(self):
+        """좋아요를 누른 단계는 다시 만들지 않아요 (2026-12-11 카티 결정). 좋아요에 카드 값이 같이 와요. 다른 단계와 다른 카드는 따로예요."""
+        self.assertEqual(self.step({"action": "like", "stage": "click", "card": "card0001"}).status_code, 200)
+        n = len(self.calls)
+        r = self.again(stage="click", card="card0001")
+        self.assertEqual(r.status_code, 409, r.text)
+        self.assertIn("좋아요를 누른 단계", r.json()["error"])
+        self.assertEqual(len(self.calls), n)                                  # AI를 부르지 않아요
+        self.assertEqual(self.again(stage="order", card="card0001").status_code, 200)
+        self.assertEqual(self.again(stage="click", card="card0002").status_code, 200)
+        self.assertEqual(self.step({"action": "like", "stage": "who"}).status_code, 200)      # 카드 값 없는 옛 화면의 좋아요도 받아요
+        for bad in ({"action": "like", "stage": "who", "card": "카드"}, {"action": "like", "stage": "who", "card": 7}, {"action": "join", "card": "card0001"}):
+            self.assertEqual(self.step(bad).status_code, 422, bad)
+        self.assertNotIn("card0001", self.steps.read_text(encoding="utf-8"))   # 카드 값은 기록하지 않아요
 
     def test_five_per_stage_per_card(self):
         for _ in range(ai_reader.REDO_MAX):
