@@ -1218,6 +1218,26 @@ def content_ban(guide: str, start: int, end: int) -> dict:
             "guide_quote": {"text": guide[start:end], "start": start, "end": end}, "source": "rule"}
 
 
+# 연락처를 소개해 달라는 가이드 줄 (2026-12-11 카티 결정: 같은 줄의 지도 항목 때문에 AI가 낸 연락처 항목이 버려지거나, AI가 아예 놓쳤어요).
+# 셀 수 없는 글 내용 항목(판단 보류)으로 코드가 만들어요. 초안은 가이드에 번호가 없으면 빈칸으로 남겨요
+# ponytail: "연락처" 낱말과 소개하라는 말로만 봐요. "전화번호를 적어 주세요"처럼 다른 낱말이면 못 봐요
+CONTACT_LABEL = "연락처 소개"
+CONTACT_ASK = re.compile(r"연락처[^\n]{0,20}?(?:소개|기재|적어|넣어|남겨|표기|포함|첨부|언급|안내해)")
+CONTACT_NOT = re.compile(r"넣지|쓰지|적지|말아|마세요|금지|빼\s*주|제외|않")
+
+
+def add_contact(guide: str, kept: list[dict]) -> None:
+    if any("연락처" in s for c in kept for s in (c["label"], (c.get("params") or {}).get("question")) if isinstance(s, str)):
+        return
+    lines = _guide_lines(guide)
+    spans = other_review_spans(lines)
+    line = next((ln for ln in lines if (m := CONTACT_ASK.search(ln[2])) and not CONTACT_NOT.search(ln[2][m.start():])
+                 and len(ln[2]) <= MAX_QUOTE and not _not_blog(lines, spans, ln[0])), None)
+    if line:
+        kept.append({"id": "", "type": "judgment", "label": CONTACT_LABEL, "countable": False, "params": {"question": "본문에 가게 연락처를 소개했는가"},
+                     "guide_quote": {"text": guide[line[0]:line[1]], "start": line[0], "end": line[1]}, "source": "rule"})
+
+
 def add_no_cons(guide: str, kept: list[dict]) -> None:
     if any(isinstance(s, str) and phrases.NO_CONS.search(s) for c in kept for s in (c["label"], c["guide_quote"]["text"])):
         return
@@ -1865,6 +1885,7 @@ def _build(guide: str, raw: dict, guide_id: str | None, form: str | None) -> tup
     gangnam_guideline_outside(guide, kept, shape)
     add_payback(guide, kept)                 # 사고 나서 돌려받는 캠페인이면 그 줄을 "원고 밖" 항목으로 (점검이 인용에서 알아봐요)
     add_no_cons(guide, kept)                 # 부정적인 내용을 막은 줄을 AI가 놓쳤으면 항목으로 (초안의 bans_cons가 봐요)
+    add_contact(guide, kept)                 # 연락처를 소개해 달라는 줄을 AI가 놓쳤거나 같은 줄 규칙으로 버렸으면 항목으로 (2026-12-11)
     tidy_maps(kept)                          # 지도는 하나, 자리는 인용한 가이드 줄의 말로만
     kept.sort(key=lambda c: c["guide_quote"]["start"])     # 가이드에 나온 순서. 같은 자리는 LLM이 낸 순서
     for i, cond in enumerate(kept, 1):
