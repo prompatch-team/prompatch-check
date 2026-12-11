@@ -21,6 +21,41 @@
   const landingFirst = !!q('.landing') && !q('.landing').hidden && $('main').hidden;
   if (q('[data-open-dashboard]')) { q('[data-open-dashboard]').click(); q('[data-open-app]').click(); }
   ok('처음에는 랜딩이 보이고, "시작하기" → "계속 작성하기"로 점검 화면이 열림', landingFirst && q('.landing').hidden && $('dashboard').hidden && !$('main').hidden);
+  // 캠페인 이름 (2026-12-11 카티 결정): 편집 머리의 제목은 이름 칸에 적은 이름이 먼저이고, 없으면 가이드 첫 줄이에요. 가이드를 고쳐도 적은 이름이 남아요.
+  // 같은 가이드로 이미 넣어 둔 캠페인(점검 중에 저절로 넣은 것)도 적은 이름으로 바뀌어 보관함·대시보드에 같은 이름이 보여요
+  if ($('vault-name') && $('page-title')) {
+    const g = '지어낸 캠페인 첫 줄\n- 사진 10장 이상', doc = { version: '0.4', conditions: [] };
+    type($('guide'), g);
+    const fromGuide = $('page-title').textContent;
+    type($('vault-name'), '내가 정한 캠페인');
+    const typed = $('page-title').textContent;
+    type($('guide'), g + '\n- 지도 넣기');
+    const stays = $('page-title').textContent;
+    type($('guide'), g);
+    const typedName = VAULT.typed();
+    type($('vault-name'), '');
+    const back = $('page-title').textContent;
+    await VAULT.load();                          // 처음 여는 보관함 읽기가 끝난 뒤에 넣어요 (넣은 것을 읽기가 덮지 않게)
+    const id = await VAULT.keep(null, { guide: g, doc });
+    const first = VAULT.get(id).name;
+    type($('vault-name'), '내가 정한 캠페인');
+    await VAULT.keep(null, { guide: g, doc });
+    const renamed = VAULT.get(id).name, cleared = VAULT.typed();
+    type($('vault-name'), '다른 이름');
+    await VAULT.keep(id, { guide: g, doc });                 // 보관함에서 연 캠페인을 점검할 때: 적어 둔 이름으로 바꾸지 않아요
+    const kept = VAULT.get(id).name;
+    type($('vault-name'), '');
+    refreshDashboard();
+    const onDash = all('#dashboard-campaign-list strong').some(e => e.textContent === '내가 정한 캠페인');
+    render();
+    const onShelf = all('.vault-name').some(e => e.textContent === '내가 정한 캠페인');
+    await VAULT.remove(id);
+    type($('guide'), '');
+    render();
+    ok('캠페인 이름: 머리 제목은 적은 이름이 먼저(가이드를 고쳐도 남음), 비우면 가이드 첫 줄. 이미 넣은 같은 가이드 캠페인도 적은 이름으로 바뀌어 보관함·대시보드에 같은 이름',
+      fromGuide === '지어낸 캠페인 첫 줄' && typed === '내가 정한 캠페인' && stays === '내가 정한 캠페인' && typedName === '내가 정한 캠페인'
+      && back === '지어낸 캠페인 첫 줄' && first === '지어낸 캠페인 첫 줄' && renamed === '내가 정한 캠페인' && cleared === '' && kept === '내가 정한 캠페인' && onDash && onShelf && !VAULT.get(id));
+  }
   // 예시 가이드와 원고를 칸에 넣어요 (2026-12-04: 화면의 "예시로 해 보기"는 뺐고, 시험은 예시 데이터(mock-data.js)를 그대로 써요)
   const sample = async id => {
     const s = MOCK.scenarios.find(x => x.id === id);
