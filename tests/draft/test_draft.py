@@ -270,7 +270,7 @@ class Tidy(unittest.TestCase):
             (EX + "스스로 표시를 붙인 문장이에요.", True),         # 표시는 한 번만
             (EX + "어디서 왔는지 안 적은 문장이에요.", True)])
         self.assertTrue(all(p["from"] == ["example"] for b in got["blocks"] for p in b["parts"] if p["example"]))
-        self.assertEqual((got["examples"], got["version"]), (8, "0.6"))
+        self.assertEqual((got["examples"], got["version"]), (8, "0.7"))
         self.assertNotIn("○○", json.dumps(got, ensure_ascii=False))
 
     def test_memo_sentences_are_decided_by_the_code_not_the_ai(self):

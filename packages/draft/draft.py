@@ -40,7 +40,7 @@ from packages.extractor import client, extract, facts
 DEFAULT_MODEL = "claude-sonnet-5-5"     # .env의 PROMPATCH_DRAFT_MODEL로 바꿔요
 FALLBACK_MODEL = "claude-haiku-5-5"     # 초안 요청을 거절하면 이 모델로 한 번 더 불러요
 MODEL_ENV = "PROMPATCH_DRAFT_MODEL"
-VERSION = "0.6"
+VERSION = "0.7"
 EXAMPLE_MARK = "[예시] "                 # 예시 문장의 맨 앞 (packages/checker/engine.py의 p9가 이 글자를 세요)
 BLANK = "○○(직접 적어 주세요)"           # 가이드 뼈대(apps/web-legacy/draft.js)의 빈칸. AI 초안에서는 쓰지 않아요
 BLANK_MARK = "○○"                      # 지어내면 안 되는 자리의 빈칸: AI는 제품 사실 자리에만 쓰고, 코드가 지어낸 지역 이름과 숫자를 비울 때 써요 (blank_regions, blank_facts)

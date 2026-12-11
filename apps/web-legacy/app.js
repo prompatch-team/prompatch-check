@@ -472,7 +472,7 @@ function viewInput() {
     ? button('만든 초안 보기', 'quiet', () => show('draft', 'draft-page-title'), { id: 'draft-open' })
     : (S.draftStale && S.guide.trim() ? staleLine() : null);
   // 웹: 새 틀이 자리를 잡아요 (같은 칸과 조각을 넘겨요). 아래는 확장 패널의 화면이에요
-  if (WEBUI) return [WEBUI.input({ guide, draft, read, draftErr, live: liveBox, title, onboard: onboard(), voice: VOICE && VOICE.view(), draftBox,
+  if (WEBUI) return [WEBUI.input({ guide, draft, read, draftErr, live: liveBox, warn: banTop(), title, onboard: onboard(), voice: VOICE && VOICE.view(), draftBox,
     ext: getExtension(), shelf: shelfBox() }), chooseBar()];      // "칸 비우기"는 편집 머리에 있어요 (리릭님 화면)
 
   // 다이어리 화면: 왼쪽은 캠페인 인덱스 탭(보관함), 오른쪽은 종이 한 장 (2026-11-29 시안 나)
@@ -776,6 +776,11 @@ function viewDraft() {
   ];
 }
 
+// 초안에서 온 글을 점검하는 동안(입력 화면과 결과 화면) 금지 캠페인이면 초안 화면과 같은 경고를 위에 둬요 (2026-12-11 카티 결정)
+function banTop() {
+  const d = S.fromDraft && S.fromDraft === S.campaign && typeof Draft === 'object' ? Draft.current() : null;
+  return d && Draft.banMarked(d, S.doc) ? Draft.aiMark(d, S.doc, 'check-ban-mark') : null;
+}
 function withCheckButton(bar, made) {
   if (bar && made && !SOURCE && Draft.current()) bar.append(button('이 초안으로 점검', 'quiet', checkThisDraft, { id: 'draft-to-check' }));
   return bar;
@@ -1602,6 +1607,7 @@ function viewResult() {
       // 요약 한 줄은 화면에는 칩으로 보이고, 이 제목은 화면 읽기 프로그램과 초점 자리로 남겨요
       h('h1', { id: 'summary', class: 'offscreen', tabindex: '-1' }, sums.map((t, i) => [i ? h('span', { class: 'sep', text: ' · ' }) : null, h('span', { class: 'sum', text: t })])),
       pasted && h('p', { class: 'form-line', id: 'paste-line', text: pasted })),
+    banTop(),
     !exact && h('p', { class: 'banner', id: 'mock-banner', text:
       '예시 모드라서 미리 계산해 둔 결과예요. 붙여 넣은 글과 고친 숫자는 서버에 연결하면 반영돼요.' }),
     S.aiState === 'reading' && h('p', { class: 'banner reading', id: 'ai-status', role: 'status',

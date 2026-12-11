@@ -725,7 +725,7 @@
       await pickDraft();
       const items = () => all('#draft-fix > li').map(li => li.textContent), looks = () => all('#draft-look .draft-left > li').map(li => li.textContent);
       ok('AI 초안 화면 (2026-12-05: 초안 결과 화면): 왼쪽 초안에 "AI로 만든 초안이에요", 노란 [예시] 둘. 오른쪽에 초안을 점검한 결과와 남은 일 칩(고칠 것·바꿀 곳·사진에서 확인할 것·직접 확인할 것·더 다듬기, 0인 사진 자리는 없음. 남은 예시 문장은 고칠 것이 아니라 바꿀 곳). 아래 막대에 메모 칸(더 다듬기 단추는 없음). 경험 확인 목록 없음',
-        await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.'
+        await until(() => !!$('draft-ai-mark')) && $('draft-ai-mark').textContent === 'AI로 만든 초안이에요.' && !$('draft-ai-mark').hasAttribute('data-level')
         && S.view === 'draft' && !$('check') && q('.draft-proof > .draft-main').contains($('draft-box')) && $('side').contains($('draft-check'))
         && !$('draft-box').contains($('draft-check')) && $('back-input').textContent === '← 입력으로 돌아가기' && !$('to-side')
         // 남은 일 (2026-12-07 카티 결정): 초안 옆 목록 위의 칩이에요 (좁은 화면에서는 칩만 초안 위). 0인 칩은 없고, 처음에는 첫 칩의 묶음만 보여요
@@ -1791,7 +1791,7 @@
           if (req.ban_ack !== true) { const e = new Error('이 캠페인은 가이드가 AI 사용을 막고 있어요. 까닭을 보고 다시 눌러 주세요.'); e.ai_ban = BAN; throw e; }
         };
         const one = '[예시] 지어낸 문장이에요.';
-        const drafted = () => ({ version: '0.6', model: 'claude-sonnet-5-5', title: '지어낸 금지 캠페인 제목', examples: 1,
+        const drafted = () => ({ version: '0.7', ai_banned: true, model: 'claude-sonnet-5-5', title: '지어낸 금지 캠페인 제목', examples: 1,
           blocks: [{ kind: 'text', text: one, parts: [{ text: one, from: ['example'], example: true }] }], progress: { items: 1, kept: 1, examples: 1, chars_short: 0, photos: 0 }, left: [] });
         Api.draft = async (doc, req) => { gate(req.memo ? 'memo' : 'draft', req); return drafted(); };
         Api.reader = async (doc, req) => { gate(req.redo ? 'redo' : 'reader', req); const next = JSON.parse(JSON.stringify(fake)); next.click.cover_photo = slot('금지 캠페인의 새 사진 장면'); return next; };
@@ -1816,6 +1816,22 @@
         $('draft-go-result').click();
         await pass(() => S.view === 'draft' && !!$('draft-text'));
         const firstWarn = warns === 1 && S.view === 'draft' && !!$('draft-text');
+        // 금지 캠페인의 초안 (2026-12-11 카티 결정): "AI로 만든 초안이에요" 줄 대신 경고이고, "이 초안으로 점검"으로 넘어가도 같은 경고가 위에 있어요.
+        // 서버의 금지 판단(ai_banned)을 쓰고, 그 칸이 없는 옛 초안은 조건 목록의 ai_ban으로 봐요. 표시는 data-level="warn"뿐이에요
+        const banLine = !!$('draft-ai-mark') && $('draft-ai-mark').textContent === '이 캠페인은 AI 사용을 막고 있어요. 초안은 참고만 하고 내 글로 다시 써 주세요.'
+          && $('draft-ai-mark').dataset.level === 'warn';
+        const before = { draft: S.draft, base: S.base, pasted: S.pasted, pasteInfo: S.pasteInfo, scenario: S.scenario, title: S.extra.title };
+        $('draft-to-check').click();
+        await settle();
+        const banOnCheck = S.view === 'input' && !!$('check-ban-mark') && $('check-ban-mark').textContent === Draft.AI_BAN_MARK && $('check-ban-mark').dataset.level === 'warn'
+          && $('work').firstElementChild.nextElementSibling === $('check-ban-mark');
+        Object.assign(S, { draft: before.draft, base: before.base, pasted: before.pasted, pasteInfo: before.pasteInfo, scenario: before.scenario, fromDraft: null });
+        S.extra.title = before.title;
+        show('draft', 'draft-page-title');
+        await settle();
+        ok('AI 금지 캠페인의 초안: 위 줄이 경고 문구(경고 표시)로 바뀌고, 그 초안으로 점검하는 화면 위에도 같은 경고. 금지 판단이 없는 옛 초안은 가이드의 금지 칸으로 봄',
+          banLine && banOnCheck && Draft.banMarked({}, { ai_ban: { banned: true } }) === true && Draft.banMarked({ ai_banned: false }, { ai_ban: { banned: true } }) === false
+          && Draft.banMarked({}, {}) === false);
         // 보관함에서 다시 열어요 (확인한 것은 저장하지 않아서 다시 물어요)
         await soon(() => S.campaign !== 'cban11' && !!PromPatchVault.get(S.campaign));
         const back = PromPatchVault.get(S.campaign);

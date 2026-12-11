@@ -35,6 +35,12 @@ const Draft = (() => {
   const KEYWORD_KEEP = '굵은 글자는 가이드 키워드예요. 바꿔 쓸 때도 남겨 주세요.';     // [예시] 안에 키워드가 있을 때 (2026-12-02 저녁)
   const AI_NOTICE = '이 기능은 생성형 AI(Claude)로 초안을 만들어요.';
   const AI_MARK = 'AI로 만든 초안이에요.';
+  // AI 금지 캠페인의 초안 (2026-12-11 카티 결정): 위 줄 대신 이 경고를 보여 줘요. 서버의 금지 판단(초안 결과의 ai_banned)을 써요.
+  // 그 칸이 없는 옛 저장 초안은 조건 목록의 ai_ban으로 봐요. "경고" 표시(data-level="warn")만 달고 색은 리릭님이 정해요
+  const AI_BAN_MARK = '이 캠페인은 AI 사용을 막고 있어요. 초안은 참고만 하고 내 글로 다시 써 주세요.';
+  const banMarked = (d, doc) => (typeof (d && d.ai_banned) === 'boolean' ? d.ai_banned : banned(doc));
+  const aiMark = (d, doc, id = 'draft-ai-mark') => (banMarked(d, doc)
+    ? h('p', { class: 'ai-mark', id, 'data-level': 'warn', role: 'note', text: AI_BAN_MARK }) : h('p', { class: 'ai-mark', id, text: AI_MARK }));
   const AI_COPIED = 'AI로 만든 초안을 복사했어요. 내 경험으로 고쳐 쓴 뒤 올려 주세요.';       // AI 초안을 복사할 때 띄우는 안내
   const examplesLeft = n => `예시 문장이 ${n}곳 남아 있어요. 내 경험으로 바꿔 주세요.`;      // 복사할 때 (be/engine.py의 p9와 같은 말)
   // 만든 초안, 진행 글자, 실패 까닭. 초안과 메모는 캠페인에도 둬요 (tools.keep)
@@ -439,7 +445,7 @@ const Draft = (() => {
     const box = h('section', { class: 'draft-box', id: 'draft-box', 'aria-labelledby': 'draft-box-title', tabindex: '-1' },
       h('div', { class: 'draft-box-head' },
         h('h2', { id: 'draft-box-title', text: banned(doc) ? '초안 · 이 캠페인은 AI 사용이 금지돼 있어요' : '초안' }),
-        d ? h('p', { class: 'ai-mark', id: 'draft-ai-mark', text: AI_MARK }) : null,
+        d ? aiMark(d, doc) : null,
         topCopy, topSaid),
       busy && h('p', { class: 'banner reading', id: 'draft-busy', role: 'status', text: busy }),
       // 처음 만드는 동안에는 빈 글 모양을 보여 줘요 (2026-12-06. 멈춘 것처럼 보이지 않게). 꾸밈이라 읽어 주지 않아요
@@ -544,7 +550,7 @@ const Draft = (() => {
       groups.map(([id, , , ...kids]) => groupPanel('draft', id, kids)))];
   }
 
-  return { EXAMPLE_MARK, AI_MARK, AI_COPIED, MEMO_MAX, PRODUCT_MAX, guessProduct, productBox, productPart, banned, banReason, BAN_OK, banOk: () => banOk, BAN_WARN,
+  return { EXAMPLE_MARK, AI_MARK, AI_BAN_MARK, banMarked, aiMark, AI_COPIED, MEMO_MAX, PRODUCT_MAX, guessProduct, productBox, productPart, banned, banReason, BAN_OK, banOk: () => banOk, BAN_WARN,
     banAck: () => banAck, textOf, todo, places, placeSay, requestOf, confirm, warnBan, named: () => nameOk, make, view, checkView, memoBar: () => memoNode, has: () => !!(made || busy || error), examplesLeft,
     current: () => (made ? made.draft : null),
     titleText: d => titleNow(d).text,                 // 초안 제목 ("[예시]" 표시 없이). "이 초안으로 점검"이 제목 칸에 넣어요 (2026-12-11)      // 지금 보이는 초안 (다듬은 것도). 글 방향 추천의 미리보기 줄이 따라가요 (2026-12-10)

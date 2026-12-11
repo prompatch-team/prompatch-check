@@ -224,6 +224,7 @@ class DraftApi(ServerCase):
         with captured() as logs:
             r = self.post("/api/draft", {"conditions": banned, "request": {**REQUEST, "ban_ack": True}})
         self.assertEqual((r.status_code, len(self.calls)), (200, 1), r.text)          # 확인했으면 보통 캠페인과 똑같이 만들어요
+        self.assertIs(r.json()["ai_banned"], True)                                    # 금지 판단을 화면에 넘겨요: 초안 위 줄이 경고로 바뀌어요 (2026-12-11)
         self.assertNotIn("ban_ack", json.dumps(self.calls, ensure_ascii=False))       # 확인 칸은 AI로 가지 않고
         self.assertNotIn("ban_ack", json.dumps(logs.events, ensure_ascii=False))      # 기록에도 남지 않아요
         self.assertNotIn("refused", [e.get("event") for e in logs.events])
@@ -236,7 +237,8 @@ class DraftApi(ServerCase):
         named["conditions"].append({"id": "x1", "type": "outside_draft", "label": "추가 안내사항 (생성형 AI 금지)", "countable": False, "source": "rule",
                                     "params": {"what": "추가 안내사항"}, "guide_quote": {"text": "추가 안내사항", "start": 0, "end": 7}})
         for request in (REQUEST, {**REQUEST, "guide_text": "추가 안내사항\n- 사진 10장 이상"}):
-            self.assertNotEqual(self.post("/api/draft", {"conditions": named, "request": request}).status_code, 422)
+            r = self.post("/api/draft", {"conditions": named, "request": request})
+            self.assertEqual((r.status_code, r.json()["ai_banned"]), (200, False), r.text)      # 금지가 아니면 false (화면은 지금 그대로)
 
     def test_the_server_judges_the_ban_again_from_the_guide(self):
         """2026-12-04 카티 결정: ai_ban 칸이 없으면 통과시키지 않고 같이 받은 가이드 글로 다시 판단해요. 칸과 다시 판단한 것 가운데 하나라도 금지면 금지예요.

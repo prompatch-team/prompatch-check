@@ -437,7 +437,8 @@ def require_ai_allowed(conditions: dict, req: dict, route: str) -> str | None:
     """AI 초안·추천 제목을 만들기 전에: 금지인데 경고를 확인하지 않았으면 422(금지로 본 까닭 ai_ban도 같이), 알 수 없으면 422.
     2026-12-04 밤 카티 결정: 금지여도 블로거가 화면의 경고를 보고 "알겠습니다"를 눌렀으면(ban_ack) 만들어요. 알 수 없을 때는 눌렀어도 만들지 않아요.
     가이드 글과 확인 칸은 요청에서 빼요 (AI 쪽으로 넘기지 않고, 저장하거나 기록하지 않아요).
-    뺀 가이드 글을 돌려줘요: 가이드가 제목을 정했는지 보는 데만 써요 (2026-12-10, 독자 엔진과 같은 답)."""
+    뺀 가이드 글과, 금지 캠페인을 확인하고 만드는지(참·거짓)를 돌려줘요. 가이드 글은 가이드가 제목을 정했는지 보는 데만 써요 (2026-12-10, 독자 엔진과 같은 답).
+    금지 여부는 초안 결과의 ai_banned로 화면에 넘겨요: 화면이 "AI로 만든 초안이에요" 줄을 경고로 바꿔요 (2026-12-11 카티 결정)."""
     guide_text = req.pop("guide_text", None)
     ack = req.pop("ban_ack", None) is True
     if len(guide_text or "") > MAX_GUIDE:
@@ -446,7 +447,7 @@ def require_ai_allowed(conditions: dict, req: dict, route: str) -> str | None:
     if ban is None or (ban["banned"] and not ack):
         log_event("refused", code="AI_BAN_UNKNOWN" if ban is None else "AI_BANNED", **({} if route == "draft" else {"route": route}))
         raise Problem(422, AI_BAN_UNKNOWN) if ban is None else Problem(422, AI_BANNED, {"ai_ban": ban})
-    return guide_text
+    return guide_text, ban["banned"] is True
 
 
 def checked(route: str, conditions: dict, req: dict) -> dict:
@@ -668,7 +669,7 @@ async def api_draft(request: Request):
             + sum(len(f["label"]) + len(f["note"]) for f in req.get("fix") or []))
     if sent > DRAFT_MAX_PREVIOUS:                                    # 지난 초안도 AI로 가는 글이라 한도를 둬요
         raise Problem(413, "고칠 초안이 너무 길어요.")
-    guide_text = require_ai_allowed(conditions, req, "draft")
+    guide_text, banned = require_ai_allowed(conditions, req, "draft")
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 AI 초안을 만들 수 없어요.")       # 저장된 응답 모드에는 AI가 없어요
     growing = bool(req.get("grow") and req.get("previous"))                    # "더 길게 쓰기" (2026-12-11): 지난 초안에 새 문단만 더해요
@@ -705,6 +706,7 @@ async def api_draft(request: Request):
     made["fix"] = [] if fixing or growing else ai_draft.fixable(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)       # 고치기는 한 번만 해요. 키워드를 정한 횟수보다 많이 쓴 것도 넣어요
     made["left"] = ai_draft.left(result, made, conditions, req.get("memo"), req.get("style_card"), product=req.get("product_name"), guide_text=guide_text)        # 점검기로 본 결과를 초안과 같이 보여 줘요 (잘 지킨 것은 개수로만)
     made["advice"] = ai_draft.advice(result)       # 조언 카드 (업계 조언. 판정이 아니에요. 2026-12-02 밤)
+    made["ai_banned"] = banned                     # 금지 캠페인에서 경고를 확인하고 만든 초안인지 (0.7. 금지가 아니면 false)
     cost = ai_client.cost_krw(ai_draft.last_usage, ai_draft.last_model or "")
     # 비용은 초안을 만든 모델의 값으로 다시 계산해요 (tokens()는 조건 뽑기 모델의 값으로 계산해요)
     log_event("draft", ai_ms=ms(started), **{**tokens(ai_draft.last_usage), "cost_krw": cost}, model=made["model"], fixing=fixing, rewriting=rewriting, growing=growing,
@@ -729,7 +731,7 @@ async def api_title(request: Request):
     require_shape("conditions", conditions, "조건 목록")
     require_shape("title-request", req, "제목 요청")
     require_small(conditions)
-    guide_text = require_ai_allowed(conditions, req, "title")
+    guide_text, _ = require_ai_allowed(conditions, req, "title")
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 AI 제목을 만들 수 없어요.")
     if not allow("draft", request, me):

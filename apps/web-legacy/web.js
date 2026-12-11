@@ -191,6 +191,7 @@ const PromPatchWeb = (() => {
   function work(p) {
     return h('div', { class: 'work', id: 'work' },
       editorHead(),
+      p.warn,                                         // 초안에서 온 글을 점검할 때 AI 금지 캠페인의 경고 (2026-12-11. 자리만)
       S.error && S.error.where === 'top' ? h('p', { class: 'form-error', id: 'form-error', role: 'alert', tabindex: '-1', text: S.error.text }) : null,
       p.onboard,
       p.draftBox,

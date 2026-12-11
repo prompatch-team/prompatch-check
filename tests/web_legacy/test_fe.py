@@ -1220,7 +1220,8 @@ class DraftBox(unittest.TestCase):
         self.assertIn("tools.copy(textOf(d), btn, '복사했어요');", shown)                      # 초안 글 그대로 복사해요
         self.assertIn("const [topCopy, ...topSaid] = d ? copier() : [];", shown)        # 복사 단추는 초안 위에 하나예요 (2026-12-06)
         self.assertIn("copied.textContent = AI_COPIED;", shown)                                  # 복사하면 안내를 띄워요
-        self.assertIn("d ? h('p', { class: 'ai-mark', id: 'draft-ai-mark', text: AI_MARK }) : null,", shown)      # 화면의 표시는 그대로 (2026-12-06: 초안 제목 옆. 리릭님 화면: 그 옆에 복사 단추)
+        self.assertIn("d ? aiMark(d, doc) : null,", shown)
+        self.assertIn("h('p', { class: 'ai-mark', id, text: AI_MARK })", shown)      # 금지 캠페인이 아니면 그대로예요 (2026-12-11: 금지면 경고 줄)      # 화면의 표시는 그대로 (2026-12-06: 초안 제목 옆. 리릭님 화면: 그 옆에 복사 단추)
         code = read("draft.js")
         self.assertIn("이 기능은 생성형 AI(Claude)로 초안을 만들어요.", code)                 # 처음 누를 때 먼저 알리는 문구
         for words in ("생성형 AI(Anthropic의 Claude)", "가이드 항목 읽기", "AI로 확인하기", "AI 말투 초안", "AI로 만든 초안이에요"):
