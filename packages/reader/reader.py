@@ -42,7 +42,7 @@ from .subengines.path.checks import NO_WORDS, search_words  # noqa: F401
 
 DEFAULT_MODEL = "claude-haiku-5-5"      # 셀 수 없는 판단은 작은 모델부터 (CLAUDE.md). .env의 PROMPATCH_READER_MODEL로 바꿔요
 MODEL_ENV = "PROMPATCH_READER_MODEL"
-VERSION = "0.3"
+VERSION = "0.4"                         # 0.4 (2026-12-11): 제목 잠금 규칙이 바뀐 뒤예요. 기기에 둔 옛 추천은 화면이 버리고 다시 받아요 (apps/web-legacy/api.js READER_VERSION과 같이)
 BLANK = draft.BLANK_MARK
 EXAMPLE = draft.EXAMPLE_MARK
 QUOTE_MIN = 6                           # 이보다 짧은 인용은 가이드 문장으로 보지 않아요 (우리 기준)
