@@ -580,7 +580,7 @@ class Notices(unittest.TestCase):
         self.assertEqual(result["summary"], {"kept": 1, "missing": 0, "hold": 1})
         hold = next(r for r in result["results"] if r["status"] == "hold")
         self.assertEqual(hold["label"], "자동으로 확인하기 어려운 부분 (동영상)")      # 가이드 줄이 없어도 무슨 조건인지 붙여요 (2026-12-10)
-        self.assertIn("직접", hold["note"])
+        self.assertIn("확인해 주세요", hold["note"])
         self.assertNotIn("셀 수 없는", hold["note"])
 
     def test_small_differences_in_the_quote_are_the_same_quote(self):
@@ -794,8 +794,10 @@ class FixedFields(unittest.TestCase):
             self.skipTest("jsonschema가 없어요 (pip install -r packages/extractor/requirements.txt)")
         schema = json.loads((ROOT / "packages/contracts" / "conditions.schema.json").read_text(encoding="utf-8"))
         doc, _ = ex.build(self.read("guide-05.md"), {"campaign_type": "체험", "conditions": [
-            said("banned_terms", "1. 질병 이름은 직접 언급하지 말아주세요.", terms=["지어낸 금지어"])]})
-        self.assertEqual((len(rule_made(doc)), len(notices(doc))), (8, 1))
+            said("banned_terms", "1. 질병 이름은 직접 언급하지 말아주세요.", terms=["지어낸 금지어"]),
+            said("length", "가이드에 없는 지어낸 문장", min=500)]})
+        # 낱말 없는 금지 줄은 코드가 만든 글 내용 항목, 줄을 못 찾은 조건은 안내예요 (2026-12-11)
+        self.assertEqual((len(rule_made(doc)), len(notices(doc))), (9, 1))
         jsonschema.validate(doc, schema)
 
 

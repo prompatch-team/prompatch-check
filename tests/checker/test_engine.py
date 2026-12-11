@@ -359,13 +359,15 @@ class Rules(unittest.TestCase):
         holds = [
             one("judgment", {"question": "느낌이 있는가"}, req(text), countable=False),
             one("photo_count", {"min": 1, "subject": "매장 외관"}, req(text, photo_count=5), countable=False),
-            one("banned_terms", {"terms": [], "category": "질병 이름"}, req(text), countable=False),
             one("outside_draft", {"what": "기간"}, req(text), countable=False),
             one("required_phrase", {"phrase": "*안내 문구", "scope": "body", "after": "찻잎 문장"}, req(text)),
         ]
         for r in holds:
             self.assertEqual(r["status"], "hold")
             self.assertIn(ask, r["note"])
+        # 낱말 없이 종류만 막은 쓰면 안 되는 말은 무엇을 볼지 말해요 (2026-12-11)
+        self.assertEqual(one("banned_terms", {"terms": [], "category": "질병 이름"}, req(text), countable=False)["note"],
+                         "가이드가 쓰지 말라고 한 내용이 글에 없는지 확인해 주세요")
         doc = {"version": "0.4", "campaign_type": "기자단", "conditions": []}
         self.assertIn(ask, rule(engine.check(doc, req(text)), "p6")["note"])
         for sample, request in (("conditions.example.json", load("check-request.example.json")), ("conditions.example-2.json", GOOD2)):
@@ -2239,12 +2241,27 @@ class NotesSayWhatToCheck(unittest.TestCase):
             return run([c], req("글"))["results"][0]
         r = notice("자동으로 확인하기 어려운 부분 (본문 키워드)")
         self.assertEqual((r["status"], r["label"], r["note"]),                       # 이름은 조건 뽑기가 붙인 그대로예요
-                         ("hold", "자동으로 확인하기 어려운 부분 (본문 키워드)", "가이드의 키워드와 횟수가 본문에 맞는지 직접 봐 주세요"))
+                         ("hold", "자동으로 확인하기 어려운 부분 (본문 키워드)", "본문에 가이드 키워드가 정한 횟수만큼 들어갔는지 확인해 주세요"))
         r = notice("자동으로 확인하기 어려운 부분", "매장 안 좌석 사진을 꼭 넣어 주세요")
-        self.assertEqual((r["label"], r["note"]), ("자동으로 확인하기 어려운 부분", '가이드의 "매장 안 좌석 사진을 꼭 넣…" 줄을 내 글과 직접 맞춰 봐 주세요'))
+        self.assertEqual((r["label"], r["note"]), ("자동으로 확인하기 어려운 부분", '가이드의 "매장 안 좌석 사진을 꼭 넣…" 부분을 다시 읽고 내 글을 확인해 주세요'))
         r = notice("자동으로 확인하기 어려운 부분")
-        self.assertEqual(r["note"], "코드가 확인하지 못한 가이드 항목이 있어요. 가이드를 다시 봐 주세요")      # 무엇이 안 됐는지 한 줄로 (2026-12-10)
+        self.assertEqual(r["note"], "자동으로 확인하지 못한 가이드 항목이 있어요. 가이드를 다시 읽고 확인해 주세요")      # 무엇이 안 됐는지 한 줄로 (2026-12-10)
         self.assertNotIn("자동으로 확인하기 어려", r["note"])
+        r = notice("자동으로 확인하기 어려운 부분 (쓰면 안 되는 말: 최고, 1등)")                # 막은 낱말이 붙어도 같은 종류예요
+        self.assertEqual(r["note"], "가이드에 쓰지 말라는 표현이 있지만 자동으로 찾지 못했어요. 글에 그런 표현이 없는지 확인해 주세요")
+
+    def test_unverified_notes_ask_to_check_and_never_sound_checked(self):
+        """2026-12-11 카티 결정: 우리가 확인하지 않은 항목은 "확인해 주세요"로 끝내고, 확인을 마친 말("없어요" 등)은 쓰지 않아요."""
+        for kind, note in engine.CHECK_WHAT.items():
+            with self.subTest(kind=kind):
+                self.assertTrue(note.endswith("확인해 주세요"), note)
+                for done in ("직접 봐 주세요", "없어요", "검출", "않았어요"):
+                    self.assertNotIn(done, note)
+        self.assertEqual(engine.CHECK_WHAT["제목 키워드"], "제목에 가이드 키워드가 들어갔는지 확인해 주세요")
+        self.assertEqual(engine.CHECK_WHAT["글자 수"], "글자 수가 가이드 기준을 넘었는지 확인해 주세요")
+        self.assertEqual(engine.CHECK_WHAT["사진 수"], "사진이 가이드가 정한 장수만큼 있는지 확인해 주세요")
+        self.assertEqual(engine.CHECK_WHAT["꼭 넣을 문구"], "가이드가 꼭 넣으라고 한 문구가 글에 있는지 확인해 주세요")
+        self.assertEqual(engine.CHECK_WHAT["글 내용"], "가이드에서 글 내용을 정한 부분을 다시 읽고 확인해 주세요")
 
 
 class NameSlotsAndLockedTitle(unittest.TestCase):

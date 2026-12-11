@@ -1346,13 +1346,25 @@ HOLD_NOTES = {
 HOLD_DEFAULT = f"자동으로 세기 어려워요. 글을 보고 {CHECK_YOURSELF}"
 # 사진을 봐야 아는 조건 (judgment의 about: "photo". 사진의 분위기·느낌, 장수 없는 장면. 2026-12-01)
 HOLD_ABOUT_PHOTO = f"사진을 봐야 알 수 있어요. 사진을 보고 {CHECK_YOURSELF}"
+# 막은 낱말 없이 내용을 막은 가이드 줄 (2026-12-11). 조건 뽑기(packages/extractor의 content_ban)가 붙인 이름으로 알아봐요.
+# 낱말 없이 종류만 있는 쓰면 안 되는 말(category)도 같은 말이에요
+BAN_CONTENT_LABEL = "쓰면 안 되는 내용"
+BAN_CONTENT_NOTE = "가이드가 쓰지 말라고 한 내용이 글에 없는지 확인해 주세요"
+NO_CONS_NOTE = "부정적인 내용이 글에 없는지 확인해 주세요"
+HOLD_NOTES["banned_terms"] = BAN_CONTENT_NOTE
 # AI가 낸 조건을 코드가 확인하지 못해 "직접 봐 주세요" 안내로 남긴 조건 (params.unverified)은 아래 unverified()가 봐요
 
 
 def rule_hold(c, p, d):
-    """셀 수 없는 조건(outside_draft, judgment): 판단 보류."""
+    """셀 수 없는 조건(outside_draft, judgment, 낱말 없는 banned_terms): 판단 보류."""
     if c.get("type") == "judgment" and p.get("about") == "photo":
         return result(c, "hold", HOLD_ABOUT_PHOTO)
+    if c.get("type") == "judgment":
+        said = [s for s in (c.get("label"), p.get("question")) if isinstance(s, str)]
+        if any(phrases.NO_CONS.search(s) for s in said):      # "부정적인 내용 쓰지 않기" (AI가 붙인 같은 뜻의 이름·물음도)
+            return result(c, "hold", NO_CONS_NOTE)
+        if c.get("label") == BAN_CONTENT_LABEL:
+            return result(c, "hold", BAN_CONTENT_NOTE)
     return result(c, "hold", HOLD_NOTES.get(c.get("type"), HOLD_DEFAULT))
 
 
@@ -1379,20 +1391,23 @@ UNIT_WORD = {"장": "몇 장", "개": "몇 개", "회": "몇 번", "자": "몇 �
 
 
 # 확인하지 못해 남긴 안내 조건의 이름 끝 "(본문 키워드)" 같은 종류 → 무엇을 볼지 한 줄 (2026-12-08 카티 결정:
-# "자동으로 확인하기 어려운 부분"만으로는 무엇을 보라는지 몰랐어요). 이름은 조건 뽑기(packages/extractor)가 붙여요
-CHECK_WHAT = {"제목 키워드": "가이드의 제목 키워드가 제목에 있는지 직접 봐 주세요",
-              "본문 키워드": "가이드의 키워드와 횟수가 본문에 맞는지 직접 봐 주세요",
-              "글자 수": "가이드의 글자 수를 넘었는지 직접 봐 주세요",
-              "사진 수": "가이드의 사진 장수를 채웠는지 직접 봐 주세요",
-              "동영상": "가이드의 동영상을 넣었는지 직접 봐 주세요",
-              "링크": "가이드의 링크를 넣었는지 직접 봐 주세요",
-              "해시태그": "가이드의 태그를 넣었는지 직접 봐 주세요",
-              "이름 표기": "가이드가 정한 이름 표기를 지켰는지 직접 봐 주세요",
-              "쓰면 안 되는 말": "가이드가 막은 말을 쓰지 않았는지 직접 봐 주세요",
-              "꼭 넣을 문구": "가이드의 꼭 넣을 문구를 넣었는지 직접 봐 주세요",
-              "협찬 문구": "가이드의 협찬 문구를 넣었는지 직접 봐 주세요",
-              "글 내용": "가이드에서 글 내용을 정한 줄을 직접 다시 봐 주세요",
-              "글 밖 조건": "가이드에서 글 밖 조건을 정한 줄을 직접 다시 봐 주세요"}
+# "자동으로 확인하기 어려운 부분"만으로는 무엇을 보라는지 몰랐어요). 이름은 조건 뽑기(packages/extractor)가 붙여요.
+# 우리가 확인하지 않았다는 것이 보이게 "확인해 주세요"로 끝내요. "없어요"처럼 확인을 마친 말은 쓰지 않아요 (2026-12-11 카티 결정)
+CHECK_WHAT = {"제목 키워드": "제목에 가이드 키워드가 들어갔는지 확인해 주세요",
+              "본문 키워드": "본문에 가이드 키워드가 정한 횟수만큼 들어갔는지 확인해 주세요",
+              "글자 수": "글자 수가 가이드 기준을 넘었는지 확인해 주세요",
+              "사진 수": "사진이 가이드가 정한 장수만큼 있는지 확인해 주세요",
+              "동영상": "가이드가 정한 동영상을 넣었는지 확인해 주세요",
+              "링크": "가이드가 정한 링크를 넣었는지 확인해 주세요",
+              "해시태그": "가이드가 정한 해시태그를 넣었는지 확인해 주세요",
+              "이름 표기": "이름을 가이드가 정한 대로 썼는지 확인해 주세요",
+              "쓰면 안 되는 말": "가이드에 쓰지 말라는 표현이 있지만 자동으로 찾지 못했어요. 글에 그런 표현이 없는지 확인해 주세요",
+              BAN_CONTENT_LABEL: BAN_CONTENT_NOTE,
+              "사진 주의": "가이드가 사진에서 피하라고 한 것이 없는지 확인해 주세요",
+              "꼭 넣을 문구": "가이드가 꼭 넣으라고 한 문구가 글에 있는지 확인해 주세요",
+              "협찬 문구": "가이드가 정한 협찬 문구를 넣었는지 확인해 주세요",
+              "글 내용": "가이드에서 글 내용을 정한 부분을 다시 읽고 확인해 주세요",
+              "글 밖 조건": "가이드에서 글 밖 조건을 정한 부분을 다시 읽고 확인해 주세요"}
 QUOTE_HEAD = 15          # 종류를 모를 때 보여 줄 가이드 줄 앞부분 글자 수 (우리 기준)
 
 
@@ -1405,8 +1420,8 @@ def unverified(cond: dict) -> dict:
         return result(cond, "hold", CHECK_WHAT[kind])
     if quote:
         head = quote if len(quote) <= QUOTE_HEAD else quote[:QUOTE_HEAD] + "…"
-        return result(cond, "hold", f'가이드의 "{head}" 줄을 내 글과 직접 맞춰 봐 주세요')
-    return result(cond, "hold", "코드가 확인하지 못한 가이드 항목이 있어요. 가이드를 다시 봐 주세요")
+        return result(cond, "hold", f'가이드의 "{head}" 부분을 다시 읽고 내 글을 확인해 주세요')
+    return result(cond, "hold", "자동으로 확인하지 못한 가이드 항목이 있어요. 가이드를 다시 읽고 확인해 주세요")
 
 
 def judge(cond: dict, d: Draft) -> dict:

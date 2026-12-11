@@ -1207,15 +1207,23 @@ def tidy_maps(kept: list[dict]) -> None:
     keep["params"]["position"] = "bottom" if MAP_BOTTOM.search(said) else None
 
 
+def content_ban(guide: str, start: int, end: int) -> dict:
+    """막은 낱말 없이 내용을 막은 가이드 줄: 글 내용 항목이에요 (판단 보류. 2026-12-11).
+    이름은 점검(packages/checker/engine.py의 rule_hold)이 설명을 고를 때 봐요."""
+    no_cons = phrases.NO_CONS.search(guide[start:end])
+    said = " ".join(guide[start:end].split()).lstrip("-•·* ")       # 글 AI는 이름과 물음만 받아요. 무엇을 막았는지 물음에 실어요
+    said = said if len(said) <= BAN_QUOTE_MAX else said[:BAN_QUOTE_MAX] + "…"
+    return {"id": "", "type": "judgment", "label": NO_CONS_LABEL if no_cons else BAN_CONTENT_LABEL, "countable": False,
+            "params": {"question": "단점이나 아쉬운 점을 쓰지 않았는가" if no_cons else f'가이드의 "{said}" 줄에서 막은 내용을 쓰지 않았는가'},
+            "guide_quote": {"text": guide[start:end], "start": start, "end": end}, "source": "rule"}
+
+
 def add_no_cons(guide: str, kept: list[dict]) -> None:
     if any(isinstance(s, str) and phrases.NO_CONS.search(s) for c in kept for s in (c["label"], c["guide_quote"]["text"])):
         return
     line = next((ln for ln in _guide_lines(guide) if phrases.NO_CONS.search(ln[2]) and len(ln[2]) <= MAX_QUOTE), None)
     if line:
-        start, end, _ = line
-        kept.append({"id": "", "type": "judgment", "label": NO_CONS_LABEL, "countable": False,
-                     "params": {"question": "단점이나 아쉬운 점을 쓰지 않았는가"},
-                     "guide_quote": {"text": guide[start:end], "start": start, "end": end}, "source": "rule"})
+        kept.append(content_ban(guide, line[0], line[1]))
 
 
 # ── 지시 줄·협찬 설명·제목의 이름 (2026-12-10 품질 점검 #11·#13·#22) ──
@@ -1697,23 +1705,30 @@ KIND_NAMES = {"title_keyword": "제목 키워드", "keyword_count": "본문 키�
 # 가이드 줄이 없을 때도 무슨 조건이었는지 이름에 붙여요 (2026-12-10 C2). 셀 수 없는 조건은 정해진 이름으로만
 NO_LINE_KINDS = {**KIND_NAMES, "judgment": "글 내용", "outside_draft": "글 밖 조건"}
 # 쓰면 안 되는 말 (2026-12-10 C1): 가이드 줄에서 막은 낱말을 코드가 찾아 이름에 붙여요 (AI가 쓴 글자는 싣지 않아요).
-# 낱말이 없는 줄은 "쓰면 안 되는 내용", 사진 얘기 줄은 "사진 주의"예요
+# 낱말이 없는 줄은 "쓰면 안 되는 내용", 사진 얘기 줄은 "사진 주의"예요. 낱말이 없는 줄을 AI가 그대로 인용했으면
+# 안내가 아니라 글 내용 항목(content_ban)으로 남겨요 (2026-12-11)
 # ponytail: 따옴표 안 낱말과 "가, 나, 다 등" 꼴만 찾아요 (우리 기준). 다른 꼴은 낱말 없이 "쓰면 안 되는 내용"으로 남아요
+BAN_CONTENT_LABEL = "쓰면 안 되는 내용"
+BAN_QUOTE_MAX = 80               # 물음에 실을 가이드 줄 글자 수 (물음은 MAX_NOTE까지)
 QUOTED_WORD = re.compile(r"['\"‘’“”「」『』]([^'\"‘’“”「」『』\n]{1,15})['\"‘’“”「」『』]")
 LISTED_WORDS = re.compile(r"((?:[가-힣A-Za-z0-9]{1,10}\s*,\s*)+[가-힣A-Za-z0-9]{1,10})\s*(?:등|같은)")
 BANNED_WORDS_MAX = 5
 
 
-def banned_kind(line: str) -> str:
-    if PHOTO_WORD.search(line):
-        return "사진 주의"
+def banned_words(line: str) -> list[str]:
     words = [w.strip() for w in QUOTED_WORD.findall(line) if w.strip()]
     if not words and (m := LISTED_WORDS.search(line)):
         words = [w.strip() for w in m.group(1).split(",") if w.strip()]
-    words = list(dict.fromkeys(words))[:BANNED_WORDS_MAX]
+    return list(dict.fromkeys(words))[:BANNED_WORDS_MAX]
+
+
+def banned_kind(line: str) -> str:
+    if PHOTO_WORD.search(line):
+        return "사진 주의"
+    words = banned_words(line)
     head = KIND_NAMES["banned_terms"]
     named = f"{head}: {', '.join(words)}"
-    return named if words and len(f"{NOTICE_LABEL} ({named})") <= MAX_LABEL else "쓰면 안 되는 내용"
+    return named if words and len(f"{NOTICE_LABEL} ({named})") <= MAX_LABEL else BAN_CONTENT_LABEL
 
 
 NOTICE_QUESTION = "가이드의 이 부분을 직접 봐 주세요"
@@ -1771,6 +1786,13 @@ def add_notices(guide: str, kept: list[dict], dropped: list[dict], blocks: list[
         kind = KIND_NAMES.get(d.get("type")) if d.get("code") == SCHEMA_INVALID else None
         if d.get("type") == "banned_terms" and span:
             kind = banned_kind(guide[start:end])
+            line = guide[start:end]
+            # 막은 낱말 없이 내용을 막은 줄: 안내 대신 글 내용 항목 (같은 줄의 내용 항목이 있으면 그것으로 돼요).
+            # 인용이 닮기만 했으면 부정적인 내용 줄일 때만이에요 (그 줄인지 코드가 무늬로 알아봐요)
+            if not PHOTO_WORD.search(line) and not banned_words(line) and (exact or phrases.NO_CONS.search(line)):
+                if not any(c["type"] == "judgment" and c["guide_quote"]["start"] < end and start < c["guide_quote"]["end"] for c in kept):
+                    kept.append(content_ban(guide, start, end))
+                continue
         elif not span:
             kind = NO_LINE_KINDS.get(d.get("type"))
         kept.append({

@@ -40,16 +40,21 @@ class NoticeNames(unittest.TestCase):
                        said("banned_terms", "최상, 완벽, 기적 등의 표현은 금지예요", terms=[]))
         self.assertEqual([label for label, _ in notes(doc)],
                          ["자동으로 확인하기 어려운 부분 (쓰면 안 되는 말: 최고, 1등)", "자동으로 확인하기 어려운 부분 (쓰면 안 되는 말: 최상, 완벽, 기적)"])
-        self.assertEqual({note for _, note in notes(doc)}, {"가이드가 막은 말을 쓰지 않았는지 직접 봐 주세요"})
+        self.assertEqual({note for _, note in notes(doc)}, {"가이드에 쓰지 말라는 표현이 있지만 자동으로 찾지 못했어요. 글에 그런 표현이 없는지 확인해 주세요"})
 
     def test_a_caution_without_words_or_about_photos_has_its_own_name(self):
         guide = "안내\n- 과장 표현은 쓰지 말아 주세요\n- 사진에 다른 손님 얼굴이 나오지 않게 해 주세요\n"
         doc, _ = build(guide, said("banned_terms", "과장 표현은 쓰지 말아 주세요", terms=[]),
                        said("banned_terms", "사진에 다른 손님 얼굴이 나오지 않게 해 주세요", terms=[]))
-        got = notes(doc)
-        self.assertEqual([label for label, _ in got], ["자동으로 확인하기 어려운 부분 (쓰면 안 되는 내용)", "자동으로 확인하기 어려운 부분 (사진 주의)"])
-        self.assertEqual([note for _, note in got], ['가이드의 "- 과장 표현은 쓰지 말아 …" 줄을 내 글과 직접 맞춰 봐 주세요',
-                                                      '가이드의 "- 사진에 다른 손님 얼굴이…" 줄을 내 글과 직접 맞춰 봐 주세요'])
+        self.assertEqual(notes(doc), [("자동으로 확인하기 어려운 부분 (사진 주의)", "가이드가 사진에서 피하라고 한 것이 없는지 확인해 주세요")])
+        # 낱말이 없는 줄은 안내가 아니라 글 내용 항목이에요 (2026-12-11)
+        self.assertEqual([(c["label"], c["guide_quote"]["text"]) for c in doc["conditions"] if not c["params"].get("unverified")],
+                         [("쓰면 안 되는 내용", "- 과장 표현은 쓰지 말아 주세요")])
+        # 기기에 남은 옛 안내(낱말 없는 줄)도 무엇을 볼지 말해요
+        old = {"version": "0.4", "conditions": [{"id": "c1", "type": "judgment", "label": "자동으로 확인하기 어려운 부분 (쓰면 안 되는 내용)",
+                                                  "countable": False, "params": {"question": ex.NOTICE_QUESTION, "unverified": True},
+                                                  "guide_quote": {"text": "- 과장 표현은 쓰지 말아 주세요", "start": 0, "end": 18}}]}
+        self.assertEqual(notes(old), [("자동으로 확인하기 어려운 부분 (쓰면 안 되는 내용)", "가이드가 쓰지 말라고 한 내용이 글에 없는지 확인해 주세요")])
 
     def test_a_notice_without_a_guide_line_says_what_was_not_checked(self):
         guide = "안내\n- 사진은 넉넉히 넣어 주세요\n"
@@ -59,9 +64,9 @@ class NoticeNames(unittest.TestCase):
         got = notes(doc)
         self.assertEqual([label for label, _ in got], ["자동으로 확인하기 어려운 부분 (동영상)", "자동으로 확인하기 어려운 부분 (글 내용)",
                                                         "자동으로 확인하기 어려운 부분"])
-        self.assertEqual([note for _, note in got], ["가이드의 동영상을 넣었는지 직접 봐 주세요",
-                                                      "가이드에서 글 내용을 정한 줄을 직접 다시 봐 주세요",
-                                                      "코드가 확인하지 못한 가이드 항목이 있어요. 가이드를 다시 봐 주세요"])
+        self.assertEqual([note for _, note in got], ["가이드가 정한 동영상을 넣었는지 확인해 주세요",
+                                                      "가이드에서 글 내용을 정한 부분을 다시 읽고 확인해 주세요",
+                                                      "자동으로 확인하지 못한 가이드 항목이 있어요. 가이드를 다시 읽고 확인해 주세요"])
 
 
 class NoConsLine(unittest.TestCase):
@@ -81,6 +86,61 @@ class NoConsLine(unittest.TestCase):
         line = "- 부정적인 표현은 자제해 주세요"
         doc, _ = build(f"안내\n{line}\n", said("judgment", line, "부정 표현 금지", question="부정적인 내용이 없는가"))
         self.assertEqual([c["label"] for c in doc["conditions"]], ["부정 표현 금지"])          # AI가 이미 낸 줄에는 더하지 않아요
+
+
+def checked(doc: dict, text: str = "글", title=None) -> list[tuple[str, str, str]]:
+    """조건마다 (이름, 판정, 설명)."""
+    request = {"version": "0.4", "input_mode": "text", "counts_source": "user", "title": title, "draft_text": text, "photo_count": 0,
+               "video_count": 0, "has_map": False, "links": [], "hashtags": [], "media": []}
+    return [(r["label"], r["status"], r["note"]) for r in engine.check(doc, request)["results"]]
+
+
+class WordlessBan(unittest.TestCase):
+    """12/11: 막은 낱말이 없는 금지 줄은 "쓰면 안 되는 말" 안내가 아니라 글 내용 항목이에요 (판단 보류). 지어낸 가이드 줄이에요."""
+
+    def test_a_negative_content_line_becomes_a_content_item(self):
+        from packages.draft import draft
+        line = "- 리뷰에 부정적인 이야기는 피해 주시면 좋겠어요"
+        doc, _ = build(f"안내\n{line}\n- 사진 10장 이상\n", said("banned_terms", line, "금지어", terms=[]))
+        got = [c for c in doc["conditions"] if c["guide_quote"]["text"] == line]
+        self.assertEqual([(c["type"], c["countable"], c["label"], c["params"].get("unverified")) for c in got],
+                         [("judgment", False, ex.NO_CONS_LABEL, None)])
+        self.assertEqual(notes(doc), [])                                                    # "자동으로 확인하기 어려운 부분" 안내는 없어요
+        self.assertEqual(checked(doc), [(ex.NO_CONS_LABEL, "hold", "부정적인 내용이 글에 없는지 확인해 주세요")])
+        # 초안: 가이드 글 없이 항목만으로도 부정 금지를 알아보고, 메모의 아쉬운 점은 빼고 한 줄로 알려요 (12/10 규칙)
+        self.assertTrue(draft.bans_cons(doc))
+        (n,) = draft.memo_cons_notes({"blocks": []}, doc, "의자가 딱딱해서 아쉬웠음")
+        self.assertTrue(n["note"].endswith("줄은 뺐어요. 가이드가 부정적인 내용을 막았어요"), n)
+
+    def test_other_wordless_ban_lines_ask_to_check_the_content(self):
+        line = "- 과장된 표현은 넣지 말아 주세요"
+        doc, _ = build(f"안내\n{line}\n", said("banned_terms", line, "금지어", terms=[]))
+        self.assertEqual([(c["type"], c["countable"], c["label"]) for c in doc["conditions"]], [("judgment", False, "쓰면 안 되는 내용")])
+        self.assertEqual(checked(doc), [("쓰면 안 되는 내용", "hold", "가이드가 쓰지 말라고 한 내용이 글에 없는지 확인해 주세요")])
+        # 글 AI는 이름과 물음만 받아요: 무엇을 막았는지 물음에 가이드 줄이 들어 있어요
+        from packages.extractor import judge
+        (c,) = judge.qualitative(doc)
+        self.assertIn("과장된 표현은 넣지 말아 주세요", judge.question(c))
+
+    def test_a_near_miss_quote(self):
+        """인용이 닮기만 했으면: 부정적인 내용 줄은 글 내용 항목 하나, 다른 줄은 전처럼 안내예요."""
+        line = "- 리뷰에 부정적인 이야기는 피해 주시면 좋겠어요"
+        doc, _ = build(f"안내\n{line}\n", said("banned_terms", "리뷰에 부정적인 이야기는 피해 주세요", "금지어", terms=[]))
+        self.assertEqual([(c["label"], c["guide_quote"]["text"]) for c in doc["conditions"]], [(ex.NO_CONS_LABEL, line)])
+        line = "- 과장된 표현은 넣지 말아 주세요"
+        doc, _ = build(f"안내\n{line}\n", said("banned_terms", "과장된 표현은 넣지 마세요", "금지어", terms=[]))
+        self.assertEqual(notes(doc), [("자동으로 확인하기 어려운 부분 (쓰면 안 되는 내용)", "가이드가 쓰지 말라고 한 내용이 글에 없는지 확인해 주세요")])
+
+    def test_a_line_with_words_stays_a_notice_even_when_the_name_is_too_long(self):
+        line = "- '첫째로아주긴지어낸금지낱말', '둘째로아주긴지어낸금지낱말', '셋째로아주긴지어낸금지낱말', '넷째로아주긴지어낸금지낱말' 같은 말은 쓰지 마세요"
+        doc, _ = build(f"안내\n{line}\n", said("banned_terms", line, "금지어", terms=[]))
+        self.assertEqual([c["label"] for c in doc["conditions"]], ["자동으로 확인하기 어려운 부분 (쓰면 안 되는 내용)"])
+        self.assertTrue(doc["conditions"][0]["params"]["unverified"])
+
+    def test_known_words_not_in_the_text_stay_kept(self):
+        line = "- '최고'라는 말은 쓰지 마세요"
+        doc, _ = build(f"안내\n{line}\n", said("banned_terms", line, "쓰면 안 되는 말", terms=["최고"]))
+        self.assertEqual(checked(doc, "라떼가 고소했어요.", "이슬결 카페 후기"), [("쓰면 안 되는 말", "kept", "쓰면 안 되는 말이 없어요")])
 
 
 class DisclosureSlot(unittest.TestCase):

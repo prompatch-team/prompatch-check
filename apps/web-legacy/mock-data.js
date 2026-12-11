@@ -3463,7 +3463,7 @@ const MOCK = {
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "자동으로 세기 어려워요. 글을 보고 직접 확인해 주세요",
+      "note": "가이드가 쓰지 말라고 한 내용이 글에 없는지 확인해 주세요",
       "draft_spans": []
      },
      {
@@ -3553,7 +3553,7 @@ const MOCK = {
       "expected": null,
       "actual": null,
       "unit": null,
-      "note": "가이드의 글자 수를 넘었는지 직접 봐 주세요",
+      "note": "글자 수가 가이드 기준을 넘었는지 확인해 주세요",
       "draft_spans": []
      },
      {
