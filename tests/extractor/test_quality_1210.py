@@ -34,13 +34,25 @@ def notes(doc: dict) -> list[tuple[str, str]]:
 class NoticeNames(unittest.TestCase):
     """C1·C2: "자동으로 확인하기 어려운 부분" 안내가 무엇을 볼지 말해요."""
 
-    def test_banned_words_from_the_guide_line_show_in_the_name(self):
+    def test_banned_words_from_the_guide_line_are_checked_in_the_post(self):
+        """막은 낱말을 코드가 가이드 줄에서 찾으면 셀 수 있는 "쓰면 안 되는 말" 항목이에요 (2026-12-11 카티 결정):
+        글에 있으면 고칠 것(자리도), 없으면 지킴. "자동으로 찾지 못했어요"는 낱말을 모를 때만이에요."""
         guide = "안내\n- '최고', '1등' 같은 말은 쓰지 말아 주세요\n- 최상, 완벽, 기적 등의 표현은 금지예요\n"
         doc, _ = build(guide, said("banned_terms", "'최고', '1등' 같은 말은 쓰지 말아 주세요", terms=[]),
                        said("banned_terms", "최상, 완벽, 기적 등의 표현은 금지예요", terms=[]))
-        self.assertEqual([label for label, _ in notes(doc)],
-                         ["자동으로 확인하기 어려운 부분 (쓰면 안 되는 말: 최고, 1등)", "자동으로 확인하기 어려운 부분 (쓰면 안 되는 말: 최상, 완벽, 기적)"])
-        self.assertEqual({note for _, note in notes(doc)}, {"가이드에 쓰지 말라는 표현이 있지만 자동으로 찾지 못했어요. 글에 그런 표현이 없는지 확인해 주세요"})
+        self.assertEqual(notes(doc), [])
+        bans = [c for c in doc["conditions"] if c["type"] == "banned_terms"]
+        self.assertEqual([(c["label"], c["params"]["terms"], c["countable"]) for c in bans],
+                         [("쓰면 안 되는 말: 최고, 1등", ["최고", "1등"], True), ("쓰면 안 되는 말: 최상, 완벽, 기적", ["최상", "완벽", "기적"], True)])
+        request = lambda text: {"version": "0.4", "input_mode": "text", "counts_source": "user", "title": "지어낸 후기", "draft_text": text, "photo_count": 0,
+                                "video_count": 0, "has_map": False, "links": [], "hashtags": [], "media": []}
+        text = "국물이 진했어요. 이 동네 최고 맛집이에요."
+        got = {r["condition_id"]: r for r in engine.check(doc, request(text))["results"]}
+        first, second = (got[c["id"]] for c in bans)
+        self.assertEqual(first["status"], "missing")
+        self.assertEqual([text[s["start"]:s["end"]] for s in first["draft_spans"]], ["최고"])
+        self.assertEqual(second["status"], "kept")
+        self.assertNotIn("자동으로 찾지 못했어요", first["note"] + second["note"])
 
     def test_a_caution_without_words_or_about_photos_has_its_own_name(self):
         guide = "안내\n- 과장 표현은 쓰지 말아 주세요\n- 사진에 다른 손님 얼굴이 나오지 않게 해 주세요\n"
@@ -131,11 +143,14 @@ class WordlessBan(unittest.TestCase):
         doc, _ = build(f"안내\n{line}\n", said("banned_terms", "과장된 표현은 넣지 마세요", "금지어", terms=[]))
         self.assertEqual(notes(doc), [("자동으로 확인하기 어려운 부분 (쓰면 안 되는 내용)", "가이드가 쓰지 말라고 한 내용이 글에 없는지 확인해 주세요")])
 
-    def test_a_line_with_words_stays_a_notice_even_when_the_name_is_too_long(self):
-        line = "- '첫째로아주긴지어낸금지낱말', '둘째로아주긴지어낸금지낱말', '셋째로아주긴지어낸금지낱말', '넷째로아주긴지어낸금지낱말' 같은 말은 쓰지 마세요"
+    def test_a_line_with_long_words_is_still_checked(self):
+        """낱말이 길어 이름에 다 못 붙여도 코드가 찾은 낱말로 글을 직접 봐요 (2026-12-11 카티 결정. 전에는 안내로 남겼어요)."""
+        words = ["첫째로아주긴지어낸금지낱말", "둘째로아주긴지어낸금지낱말", "셋째로아주긴지어낸금지낱말", "넷째로아주긴지어낸금지낱말"]
+        line = "- " + ", ".join(f"'{w}'" for w in words) + " 같은 말은 쓰지 마세요"
         doc, _ = build(f"안내\n{line}\n", said("banned_terms", line, "금지어", terms=[]))
-        self.assertEqual([c["label"] for c in doc["conditions"]], ["자동으로 확인하기 어려운 부분 (쓰면 안 되는 내용)"])
-        self.assertTrue(doc["conditions"][0]["params"]["unverified"])
+        (c,) = doc["conditions"]
+        self.assertEqual((c["type"], c["countable"], c["params"]["terms"]), ("banned_terms", True, words))
+        self.assertLessEqual(len(c["label"]), ex.MAX_LABEL)
 
     def test_known_words_not_in_the_text_stay_kept(self):
         line = "- '최고'라는 말은 쓰지 마세요"
