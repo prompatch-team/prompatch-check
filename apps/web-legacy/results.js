@@ -624,9 +624,12 @@ const orderLine = (t, end) => (t && t.order_locked) || end.locked
   : end.order.length ? h('p', { class: 'hint', id: 'reader-order-line', text: `글 차례: ${end.order.map(x => x.part).join(' → ')}` }) : null;
 const READER_WORDS_HINT = '키워드를 적으면 검색어도 추천해 드려요';
 // 단계별 확인 시험 (2026-12-05): 시험 기간 이용 열쇠가 있는 블로거에게만 카드 묶음마다 "좋아요"와 "다시 만들기"가 생겨요.
+// 단추가 어느 칸 것인지 보이게 단계마다 네모 칸으로 두르고 머리에 엔진 번호와 이름을 붙여요. 단추는 칸 맨 아래예요 (2026-12-11 카티 결정).
+// 검색어는 코드가 정해서 칸도 번호도 단추도 없어요
 // 열쇠가 없거나 참여하지 않기로 했으면 steps가 null이라 카드가 전과 같아요. 까닭에는 글칸이 없어요 (글은 받지 않아요)
 // 까닭은 단계마다 3~4개예요 (2026-12-11 감자님: 다섯 개가 산만하고 "기타"를 눌러야 하나 고민됐어요). 서버(packages/reader/reader.py의 STAGE_REASONS)와 같은 코드·말이에요
 const STEP_OTHER = ['other', '딱 맞는 까닭이 없어요'];
+const STEP_ENGINES = { click: [1, '첫 화면'], type: [2, '독자 유형'], who: [3, '읽을 사람'], why: [4, '고를 이유'], order: [5, '끝까지 읽히는 글 차례'] };
 const STEP_REASONS = {
   who: [['fit', '읽을 사람이 달라요'], ['guide', '가이드와 달라요'], STEP_OTHER],
   why: [['plain', '이유가 너무 뻔해요'], ['fit', '내 경험과 달라요'], ['guide', '가이드와 달라요'], STEP_OTHER],
@@ -651,7 +654,6 @@ function stepBar(steps, stage, r, redraw, skip = []) {
       msg.textContent = got && got.saved === false ? '관리자 열쇠라 남기지 않았어요' : '좋아요를 남겼어요';
     } catch (err) { msg.textContent = err.message; b.disabled = false; }
   }, { 'data-like': stage });
-  if (stage === 'path') return h('div', { class: 'step-bar', 'data-step': stage }, like, msg);        // 검색어는 코드가 정해서 다시 만들 것이 없어요
   const left = steps.left(stage);
   const reasons = h('div', { class: 'step-reasons', hidden: true }, h('small', { class: 'hint', text: '어디가 아쉬웠나요?' }),
     STEP_REASONS[stage].filter(([key]) => !skip.includes(key)).map(([key, text]) => button(text, 'quiet', async e => {
@@ -689,6 +691,14 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
     card.replaceChildren(...tidy(readerHead(got), readerResult(got, copy, steps, open, places, names, checkTitle, draft)));
   };
   const bar = stage => stepBar(steps, stage, r, redraw, draft ? ['preview'] : []);
+  // 단계 하나의 부분: 시험 중(단추가 있음)이면 네모 칸, 아니면 전과 같은 제목과 목록이에요
+  const part = (stage, heading, list) => {
+    const b = bar(stage);
+    if (!b) return list ? [heading, list] : null;
+    const [n, name] = STEP_ENGINES[stage];
+    return h('section', { class: 'step-box', 'data-box': stage, 'aria-label': `엔진 ${n} · ${name}` },
+      h('h3', { class: 'step-box-head', text: `엔진 ${n} · ${name}` }), list, b);
+  };
   const testing = !!(steps && steps.on());
   const line = text => h('li', { text });
   // 다시 만든 카드면 앞 추천과 견줘서 지난번에 없던 항목에 "새로"를 붙여요 (2026-12-11)
@@ -773,21 +783,20 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
   const consent = stepConsent(steps, redraw, r);
   const rest = [
     ...(out ? [] : lead),
-    slots.length ? [h('h3', { text: '첫 화면' }), h('ul', { class: 'reader-list', id: 'reader-click', onclick: e => { const b = e.target.closest('button.n.rec'); if (b) toPlace(b.dataset.rec); } },
-      slots)] : null, bar('click'),
+    part('click', h('h3', { text: '첫 화면' }), slots.length ? h('ul', { class: 'reader-list', id: 'reader-click', onclick: e => { const b = e.target.closest('button.n.rec'); if (b) toPlace(b.dataset.rec); } },
+      slots) : null),
     t ? readerShape(t, open) : null,
     open ? null : orderLine(t, end),
     r.to_check.length ? [h('h3', { text: '직접 확인할 것' }), h('p', { class: 'hint', text: '가이드에 없어서 비워 둔 것이에요.' }),
       h('ul', { class: 'reader-list', id: 'reader-check' }, r.to_check.map(x => h('li', { text: x })))] : null,
     h('details', { class: 'more reader-more', id: 'reader-more', open: testing ? '' : null }, h('summary', { text: '자세히' }), ...tidy(
-      t ? readerAxes(t, a => fresh(`${a.axis}:${a.label}`, before.axes)) : null,
-      t ? bar('type') : null,
+      t ? part('type', ...readerAxes(t, a => fresh(`${a.axis}:${a.label}`, before.axes))) : null,
       r.failed ? h('p', { class: 'hint', id: 'reader-failed', text: `한 번 더 받아도 남은 것: ${r.failed}` }) : null,
-      r.readers.length ? [h('h3', { text: '읽을 사람' }), h('ul', { class: 'reader-list', id: 'reader-who' }, r.readers.map(x => freshLine(readerWho(x), before.who)))] : null, bar('who'),
-      r.reasons.length ? [h('h3', { text: '고를 이유' }), h('ul', { class: 'reader-list', id: 'reader-why' }, r.reasons.map(x => freshLine(x.text, before.why)))] : null, bar('why'),
-      r.search.words.length ? [h('h3', { text: '검색어' }), h('ul', { class: 'reader-list', id: 'reader-words' }, r.search.words.map(x => line(x.word)))] : null, bar('path'),
-      !end.locked && end.order.length ? [h('h3', { text: '끝까지 읽히는 글 차례' }),
-        h('ol', { class: 'reader-list', id: 'reader-order' }, end.order.map(x => h('li', {}, fresh(x.part, before.order), x.part, h('small', { class: 'why', text: ` ${x.why}` }))))] : null, bar('order'))),
+      part('who', h('h3', { text: '읽을 사람' }), r.readers.length ? h('ul', { class: 'reader-list', id: 'reader-who' }, r.readers.map(x => freshLine(readerWho(x), before.who))) : null),
+      part('why', h('h3', { text: '고를 이유' }), r.reasons.length ? h('ul', { class: 'reader-list', id: 'reader-why' }, r.reasons.map(x => freshLine(x.text, before.why))) : null),
+      r.search.words.length ? [h('h3', { text: '검색어' }), h('ul', { class: 'reader-list', id: 'reader-words' }, r.search.words.map(x => line(x.word)))] : null,
+      part('order', h('h3', { text: '끝까지 읽히는 글 차례' }), !end.locked && end.order.length
+        ? h('ol', { class: 'reader-list', id: 'reader-order' }, end.order.map(x => h('li', {}, fresh(x.part, before.order), x.part, h('small', { class: 'why', text: ` ${x.why}` })))) : null))),
     ...(out ? [] : [note]),
   ];
   return [consent, ...(t ? [readerType(t, rest, testing || !!consent), ...(out ? [...lead, note] : [])] : rest)];

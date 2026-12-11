@@ -34,7 +34,9 @@ KEYS_FILE = Path(__file__).resolve().parent / "data" / "access-keys.json"       
 STEPS_FILE = Path(__file__).resolve().parent / "data" / "reader-steps.jsonl"
 MAX_BYTES = 5_000_000
 KEEP_DAYS = 183
-STAGES = ("who", "why", "path", "click", "order", "type")
+# 검색어(path)는 코드가 정해서 좋아요도 받지 않아요 (2026-12-11 카티 결정). 지난 기록의 검색어 좋아요는 표 아래에 따로 세요
+STAGES = ("who", "why", "click", "order", "type")
+OLD_STAGES = ("path",)
 ACTIONS = ("join", "like", "regen")
 # 표의 까닭 칸: 단계마다 받는 코드(packages/reader/reader.py의 STAGE_REASONS)를 모두 모은 것. title·preview는 2026-12-11에 더했어요
 REASONS = ("fit", "guide", "plain", "awkward", "title", "preview", "other")
@@ -197,6 +199,10 @@ def table(lines: list[str]) -> str:
         why = Counter(r["reason"] for r in mine if r["action"] == "regen")
         out.append(f"| {s} | {len({r['p'] for r in mine})} | {sum(r['action'] == 'like' for r in mine)} | "
                    f"{sum(r['action'] == 'regen' for r in mine)} | " + " | ".join(str(why[k]) for k in REASONS) + " |")
+    for s in OLD_STAGES:
+        old = [r for r in rows if r["stage"] == s and r["action"] == "like"]
+        if old:
+            out += ["", f"지난 기록: {s} 좋아요 {len(old)}개 (참가자 {len({r['p'] for r in old})}명, 지금은 받지 않는 단계)"]
     return "\n".join(out)
 
 

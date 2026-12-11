@@ -1421,12 +1421,19 @@
       $('step-join').click();
       await until(() => !!q('#reader-card [data-step]'));
       const joined = stepCalls.length === 1 && JSON.stringify(stepCalls[0]) === '{"action":"join"}' && !$('step-consent')
-        && all('#reader-card [data-step]').length === 6 && !q('[data-step="path"] [data-redo]') && S.testerOk === true
+        && all('#reader-card [data-step]').length === 5 && !q('[data-step="path"]') && S.testerOk === true
         && $('reader-type-fold').open && $('reader-more').open;                 // 참여를 누른 뒤 다시 그린 카드도 띠와 자세히가 펼쳐져 있어요 (2026-12-10)
       const tap = sel => { const b = q(sel); if (b) b.click(); };          // 단추가 없으면 멈추지 않고 아래 확인이 실패해요
-      tap('[data-like="path"]');
+      // 단계마다 네모 칸, 머리에 엔진 번호·이름, 단추는 칸 맨 아래예요. 검색어는 칸도 단추도 없어요 (2026-12-11 카티 결정)
+      const boxes = all('#reader-card section.step-box');
+      const boxed = boxes.map(b => `${b.dataset.box}:${b.firstElementChild.textContent}`).join('|')
+          === 'click:엔진 1 · 첫 화면|type:엔진 2 · 독자 유형|who:엔진 3 · 읽을 사람|why:엔진 4 · 고를 이유|order:엔진 5 · 끝까지 읽히는 글 차례'
+        && boxes.every(b => b.lastElementChild.matches('.step-bar') && b.lastElementChild.dataset.step === b.dataset.box)
+        && all('#reader-card .step-bar').every(bar => bar.parentElement.matches('section.step-box')) && !q('[data-like="path"]')
+        && !q('#reader-card section.step-box #reader-words') && !plain.includes('step-box');
+      tap('[data-like="who"]');
       await settle();
-      const liked = JSON.stringify(stepCalls[1]) === JSON.stringify({ action: 'like', stage: 'path' });
+      const liked = boxed && JSON.stringify(stepCalls[1]) === JSON.stringify({ action: 'like', stage: 'who' });
       // 다시 만들기는 그 추천을 받을 때 보낸 키워드로 해요. 다시 연 캠페인에서 가이드에 키워드가 없어도 제품 이름으로 돌아가지 않아요
       const condsKept = S.doc.conditions;
       S.doc.conditions = condsKept.filter(c => !['title_keyword', 'keyword_count'].includes(c.type));
@@ -1482,8 +1489,8 @@
         }
         await until(() => !!$('draft-fail'));
         const stages = all('#reader-card [data-step]').map(b => b.dataset.step);
-        draftSteps = S.view === 'draft' && stages.join() === 'click,type,who,why,path,order' && all('#reader-card [data-like]').length === 6
-          && all('#reader-card [data-redo]').length === 5 && !q('[data-step="path"] [data-redo]')
+        draftSteps = S.view === 'draft' && stages.join() === 'click,type,who,why,order' && all('#reader-card [data-like]').length === 5
+          && all('#reader-card [data-redo]').length === 5 && all('#reader-card section.step-box').length === 5
           && !!$('reader-type-fold') && $('reader-type-fold').open && !!$('reader-more') && $('reader-more').open;
         Api.draft = realDraft;
         await toInput();
@@ -1566,8 +1573,37 @@
       const oldNone = !!$('reader-hypo') && !q('#reader-card [data-step]');
       ok('단계별 확인: 열쇠가 없거나 참여 안 하면 카드가 같고 요청이 없으며, 참가 열쇠는 동의한 뒤에만 좋아요·다시 만들기(단계마다 5번), 관리자 열쇠는 묻지 않고 횟수 없음',
         quiet && asking && joined && liked && redone && capped && admin && oldNone);
-      ok('단계별 확인: 초안 결과 화면에서도 단계 여섯 곳(첫 화면·유형·읽을 사람·고를 이유·검색어·글 차례)에 단추가 보이고 띠와 자세히가 펼쳐져 있음', draftSteps);
+      ok('단계별 확인: 초안 결과 화면에서도 단계 다섯 곳(첫 화면·유형·읽을 사람·고를 이유·글 차례)이 네모 칸이고 단추가 보이며 띠와 자세히가 펼쳐져 있음', draftSteps);
       ok('단계별 확인: 초안 결과에서 첫 화면을 다시 만들어도 오른쪽 카드만 바뀌고, 고른 제목·제목 칸의 추천 셋·바꿀 곳 번호표는 그대로', draftKept);
+      // 다시 만들기를 누르면 그 칸만 바뀌어요 (2026-12-11 카티 결정). 단계마다 새 캠페인을 열고 그 단계의 칸만 다르게 돌려줘요
+      const changes = {
+        click: ['새로 받은 대표 사진 장면', (x, s) => { x.click.cover_photo = slot(s); }], type: ['새로 받은 유형 까닭', (x, s) => { x.promreader.axes[0].say = s; }],
+        who: ['새로 받은 읽을 사람', (x, s) => { x.readers[0].who = s; }], why: ['새로 받은 고를 이유', (x, s) => { x.reasons[0].text = s; }],
+        order: ['새로 받은 차례', (x, s) => { x.read_to_end.order[0].part = s; }] };
+      const onlyBox = [];
+      Object.assign(S, { role: 'tester', testerOk: true });
+      for (const [stage, [said, change]] of Object.entries(changes)) {
+        Api.reader = async () => { const next = JSON.parse(JSON.stringify(fake)); change(next, said); return next; };
+        openSaved({ ...saved, id: `cbox-${stage}`, reader: JSON.parse(JSON.stringify(fake)) });
+        await check();
+        await settle();
+        const look = () => {
+          const card = $('reader-card').cloneNode(true);
+          const inBox = Object.fromEntries([...card.querySelectorAll('section.step-box')].map(b => [b.dataset.box, b.textContent]));
+          card.querySelectorAll('section.step-box').forEach(b => b.remove());
+          if (stage === 'order') card.querySelector('#reader-order-line').remove();        // 띠 위의 "글 차례" 한 줄은 엔진 5의 요약이라 같이 바뀌어요
+          return { inBox, rest: card.textContent };
+        };
+        const was = look();
+        tap(`[data-redo="${stage}"]`);
+        tap(`[data-step="${stage}"] [data-reason="other"]`);
+        await until(() => !!q(`[data-box="${stage}"]`) && q(`[data-box="${stage}"]`).textContent.includes(said));
+        const now = look();
+        const moved = Object.keys(was.inBox).filter(k => was.inBox[k] !== now.inBox[k]);
+        onlyBox.push(`${stage}:${moved.join('+')}:${was.rest === now.rest}`);
+      }
+      ok('단계별 확인: 다시 만들기를 누르면 그 단계의 네모 칸만 바뀌고 다른 칸과 칸 밖은 그대로 (2026-12-11)',
+        onlyBox.join('|') === 'click:click:true|type:type:true|who:who:true|why:why:true|order:order:true');
       Api.step = realStep;
       Object.assign(S, { role: null, testerOk: null });
       Api.readerOn = realOn;
