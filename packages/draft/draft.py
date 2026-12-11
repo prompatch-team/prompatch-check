@@ -2233,18 +2233,45 @@ def is_head_block(b: dict) -> bool:
     return b.get("kind") == "text" and len(b.get("parts") or []) == 1 and b["parts"][0].get("from") == ["head"]
 
 
+WRAP_TEXT = re.compile(r"^(정리하면|정리해 보면|정리하자면|한 줄로 정리|마무리하면|총평|결론적으로)")
+WRAP_HEAD = re.compile(r"정리|마무리|마치며|총평")
+
+
 def closing_at(blocks: list[dict]) -> int:
-    """새 문단을 넣을 자리: 마무리 문단 바로 앞 (2026-12-11 카티 결정). 마무리 문단은 마지막 글 문단이에요 (코드가 넣은 줄, 말투 카드의
-    마무리 인사, 소제목은 빼요. 그 뒤에 사진·지도 자리가 있어도 그대로 뒤에 둬요). 바로 위가 소제목이면 소제목 앞이에요. 글 문단이 없으면 끝의 코드 줄 앞이에요."""
-    real = [i for i, b in enumerate(blocks) if b.get("kind") == "text" and not b.get("fixed") and not is_head_block(b)
-            and not all(p.get("from") == ["style"] for p in b.get("parts") or [{}])]
+    """새 문단을 넣을 자리: 마무리 부분 바로 앞 (2026-12-11 카티 결정). 마무리 문단은 [예시]·메모가 든 마지막 글 문단이에요
+    (코드가 넣은 줄, 말투 카드의 마무리 인사, 소제목, 가이드 안내 줄은 빼요. 그 뒤의 사진·지도 자리는 그대로 뒤에 둬요).
+    글 뒤쪽 절반에 정리 문단("정리하면"), 정리 소제목("마치며"), 지도·링크 자리가 마무리 문단보다 앞에 있으면 그 앞이에요
+    (9회차: 새 문단이 정리·지도 뒤에 들어가 앞 장면으로 되돌아갔어요). 지도·링크 바로 위가 소제목이면 소제목 앞이고,
+    넣을 자리 바로 앞의 가이드 안내 줄과 지도·링크 자리도 넘어가요. 글 문단이 없으면 끝의 코드 줄 앞이에요."""
+    own = lambda b: b.get("kind") == "text" and not b.get("fixed") and not is_head_block(b) and any(
+        p.get("from") and p["from"][0] in ("example", "memo") for p in b.get("parts") or [])
+    real = [i for i, b in enumerate(blocks) if own(b)]
     if not real:
         end = len(blocks)
         while end and blocks[end - 1].get("fixed"):
             end -= 1
         return end
     last = real[-1]
-    return last - 1 if last and is_head_block(blocks[last - 1]) else last
+    at = last - 1 if last and is_head_block(blocks[last - 1]) else last
+    for i in range(len(blocks) // 2, at):
+        b = blocks[i]
+        said = b.get("text") or " ".join(p.get("text") or "" for p in b.get("parts") or [])
+        if (is_head_block(b) and WRAP_HEAD.search(said)) or (own(b) and WRAP_TEXT.match(unmark(said))):
+            at = i - 1 if i and is_head_block(blocks[i - 1]) else i
+            break
+        if b.get("kind") in ("map", "link"):
+            j = i
+            while j and blocks[j - 1].get("kind") == "text" and not is_head_block(blocks[j - 1]) and not own(blocks[j - 1]):
+                j -= 1                                   # 지도 바로 앞의 가이드 안내 줄
+            k = j - 1                                    # 사진 없이 이어진 위치 문단 위의 소제목
+            while k > 0 and blocks[k].get("kind") == "text" and not is_head_block(blocks[k]):
+                k -= 1
+            at = k if k >= len(blocks) // 2 and is_head_block(blocks[k]) else j
+            break
+    while at and (blocks[at - 1].get("kind") in ("map", "link") or (blocks[at - 1].get("kind") == "text" and not blocks[at - 1].get("fixed")
+                  and not is_head_block(blocks[at - 1]) and not own(blocks[at - 1]) and not all(p.get("from") == ["style"] for p in blocks[at - 1].get("parts") or [{}]))):
+        at -= 1                                          # 넣을 자리 바로 앞의 가이드 안내 줄·지도·링크도 넘어가요
+    return at
 
 
 def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = None, product: str | None = None, guide_text: str | None = None,

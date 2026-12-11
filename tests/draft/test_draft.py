@@ -1864,6 +1864,25 @@ class Quality1210q(unittest.TestCase):
         only_max = {"version": "0.4", "conditions": [cond("c1", "length", max=1500)]}
         self.assertIsNone(draft.goal_chars(only_max, 2000))
 
+    def test_new_paragraphs_go_before_the_wrap_up_part_not_after_a_summary_or_map(self):
+        """9회차 채점 (2026-12-11): 새 문단이 정리 문단·정리 소제목·위치와 지도 뒤에 들어가 앞 장면으로 되돌아갔어요.
+        글 뒤쪽 절반의 정리 문단·정리 소제목·지도 자리가 마무리 문단보다 앞에 있으면 그 앞에 넣어요. 가이드 안내 줄은 마무리 문단으로 세지 않아요."""
+        e = lambda s: block("text", part(s, "example"))
+        g = lambda s: block("text", part(s, "guide"))
+        head = lambda s: block("text", part(s, "head"))
+        photo = block("photo", part("장면", "example"))
+        where = [e("국물이 진했어요."), photo, e("면이 얇았어요."), photo, head("후기"), e("또 먹고 싶었어요."), head("위치"), e("역에서 가까웠어요."),
+                 block("map"), e("다음에 또 올게요.")]
+        self.assertEqual(draft.closing_at(where), 6)                                       # "위치" 소제목 앞
+        summary = [e("문을 열고 들어갔어요."), photo, e("국물이 진했어요."), photo, e("면이 얇았어요."), e("반찬이 많았어요."),
+                   e("정리하면 국물이 좋은 집이에요."), e("다음에 또 올게요.")]
+        self.assertEqual(draft.closing_at(summary), 6)                                     # 정리 문단 앞
+        early = [e("정리하면 국물이 좋은 집이에요."), photo, e("면이 얇았어요."), photo, e("반찬이 많았어요."), e("다음에 또 올게요.")]
+        self.assertEqual(draft.closing_at(early), 5)                                       # 앞쪽 절반의 첫머리 결론은 마무리가 아니에요
+        info = [e("국물이 진했어요."), photo, e("면이 얇았어요."), photo, e("반찬이 많았어요."), g("여는 시간은 열한 시예요."), e("다음에 또 올게요."),
+                block("text", {"text": "오늘도 읽어 주셔서 고마워요.", "from": ["style"]}), block("map")]
+        self.assertEqual(draft.closing_at(info), 5)                                        # 가이드 안내 줄 앞, 말투 카드 인사와 끝의 지도는 그대로 뒤에
+
     def test_new_paragraphs_go_before_the_last_text_even_with_a_photo_or_map_after_it(self):
         """마무리 문단 뒤에 사진·지도 자리와 태그가 있어도 새 문단은 마무리 문단 앞에 들어가요. 말투 카드로 나누는 것도 새 문단만이에요."""
         doc = {"version": "0.4", "conditions": [cond("c1", "length", min=300, count_spaces=False)]}
