@@ -49,9 +49,11 @@ const PromPatchVault = (() => {
       name: name.trim() || Calendar.nameOf(now.guide), deadlineFrom: 'guide',
       deadline: due && Calendar.addDays(due, KEEP_AFTER_DEADLINE) >= Calendar.today() ? due : null };
     // 이름 칸에 적은 이름이 있으면, 같은 가이드로 이미 넣어 둔 캠페인(점검 중에 저절로 넣은 것)도 그 이름으로 바꿔요 (2026-12-11 카티 결정:
-    // 가이드 첫 줄 이름이 남아서 보관함·대시보드에 적은 이름이 안 보였어요). 적은 이름은 한 번 쓰고 비워요
-    const named = name.trim() ? { name: Array.from(name.trim()).slice(0, 30).join('') } : {};
-    name = '';
+    // 가이드 첫 줄 이름이 남아서 보관함·대시보드에 적은 이름이 안 보였어요). 적은 이름은 한 번 쓰고 비워요.
+    // 보관함에서 연 캠페인(id로 찾은 것)은 이름 칸이 없는 화면이라 바꾸지 않아요 (적어 두고 다른 캠페인을 열어 점검해도 그 이름이 그대로예요)
+    const opened = !!(id && items[id]);
+    const named = name.trim() && !opened ? { name: Array.from(name.trim()).slice(0, 30).join('') } : {};
+    if (!opened) name = '';
     items[c.id] = { ...c, ...now, ...named };
     await save();
     return c.id;
