@@ -66,6 +66,11 @@ const Draft = (() => {
   const MEMO_HELP = '좋았던 점, 아쉬운 점을 짧게 적어 주세요. 메모에 있는 경험만 [예시] 자리에 넣어요.';
   const MEMO_SENT = '누를 때만 이 초안과 메모가 AI 서비스(Anthropic)로 가요.';
   const MEMO_NONE = '남은 [예시] 문장이 없어요.';
+  // 대가를 받지 않았다는 말 (2026-12-11 카티 결정): 메모에 있으면 메모 칸 아래에 알려요. 서버는 그 줄을 AI로 보내지 않고 초안에도 넣지 않아요.
+  // 무늬는 서버(packages/draft/draft.py의 DENIAL)와 글자 그대로 같아요 (시험이 대조해요)
+  const DENIAL = /내\s*돈\s*내\s*산|[내제]\s*돈\s*(?:을\s*)?(?:주고|내고|들여)\s*(?:직접\s*)?(?:산|샀|사|구매|구입|결제)|[내제]\s*돈\s*으로|(?:광고|협찬|체험단)\s*(?:이|가|은|는|도|글이|글은|글도)?\s*(?:절대\s*|전혀\s*)?(?:아님|아니|아닙|아닌)|(?:광고|협찬)\s*(?:은|는|도)?\s*(?:없|X|x|ㄴㄴ)|(?:광고|협찬|제공|대가)\s*(?:을|를|은|는|도)?\s*(?:전혀\s*)?(?:안\s*받|받지\s*(?:않|못)|받은\s*(?:게|것이|건)\s*아니)|대가\s*(?:가|는|도)?\s*없|사비로|자비로|직접\s*(?:구매|샀|사서)|구[매입]\s*(?:후기|리뷰|기)/;
+  const DENIED = '협찬 글에는 이 말을 쓸 수 없어요. 초안에는 넣지 않아요.';
+  const denialOf = text => { const m = DENIAL.exec(text || ''); return m ? `메모의 "${m[0].trim()}" · ${DENIED}` : ''; };
 
   const params = c => c.params || {};
   const of = (doc, type) => doc.conditions.filter(c => c.type === type && c.countable !== false);
@@ -410,9 +415,10 @@ const Draft = (() => {
         if (memoOpen) area.focus();
       };
       const area = h('textarea', { id: 'draft-memo-text', class: 'paper-input memo-input', spellcheck: 'false', maxlength: String(MEMO_MAX),
-        'aria-describedby': 'draft-memo-help draft-memo-said', placeholder: '맛있었음, 직원 친절, 주차 불편' });
+        'aria-describedby': 'draft-memo-help draft-memo-denial draft-memo-said', placeholder: '맛있었음, 직원 친절, 주차 불편' });
       area.value = memo;
-      area.addEventListener('input', () => { memo = area.value; });
+      const denial = h('p', { class: 'field-err', id: 'draft-memo-denial', role: 'alert', text: denialOf(memo) });
+      area.addEventListener('input', () => { memo = area.value; const now = denialOf(memo); if (denial.textContent !== now) denial.textContent = now; });
       area.addEventListener('change', () => tools.keep(made.draft, memo));
       const off = !!busy || !d.examples;
       return h('section', { class: 'bar draft-memo', id: 'draft-memo', 'aria-labelledby': 'draft-memo-title', 'data-open': memoOpen },
@@ -421,7 +427,7 @@ const Draft = (() => {
           h('div', { class: 'draft-memo-field' },
             h('h3', { id: 'draft-memo-title' }, h('label', { for: 'draft-memo-text', text: '내 경험·느낌 메모' })),
             h('p', { class: 'hint', id: 'draft-memo-help', text: MEMO_HELP }),
-            area),
+            area, denial),
           h('div', { class: 'draft-memo-go' },
             button(busy === REFINING ? '다듬고 있어요' : '메모로 다듬기', 'primary', refine, { id: 'draft-memo-go', 'aria-disabled': off ? 'true' : null, 'aria-describedby': 'draft-memo-sent' }),
             h('p', { class: 'hint', id: 'draft-memo-sent', text: d.examples ? MEMO_SENT : MEMO_NONE }),

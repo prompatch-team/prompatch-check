@@ -711,6 +711,18 @@
         if (small) tog.click();
         ok('메모 칸: 넓은 화면에서는 늘 펴져 있고, 좁은 화면에서는 막대의 단추를 누르면 펴지며 메모 칸으로 초점이 감', first && body()
           && (!small || (tog.getAttribute('aria-expanded') === 'true' && document.activeElement === $('draft-memo-text'))));
+        // 대가를 받지 않았다는 말 (2026-12-11 카티 결정): 메모에 적으면 메모 칸 아래에 바로 알리고, 지우면 알림도 없어져요
+        const memoArea = $('draft-memo-text'), memoWas = memoArea.value;
+        memoArea.value = '맛있었음. 이번엔 협찬이 아니라 제가 결제함';
+        memoArea.dispatchEvent(new Event('input'));
+        const warned = $('draft-memo-denial').textContent;
+        memoArea.value = '맛있었음';
+        memoArea.dispatchEvent(new Event('input'));
+        const cleared = $('draft-memo-denial').textContent;
+        memoArea.value = memoWas;
+        memoArea.dispatchEvent(new Event('input'));
+        ok('메모에 대가를 받지 않았다는 말을 적으면 메모 칸 아래에 "협찬 글에는 이 말을 쓸 수 없어요"를 알림', warned.includes('"협찬이 아니"')
+          && warned.includes('협찬 글에는 이 말을 쓸 수 없어요') && cleared === '' && $('draft-memo-text').getAttribute('aria-describedby').includes('draft-memo-denial'));
       }
       {
         // 초안의 제목 칸 (2026-12-06 밤 카티 결정): 추천 제목 셋에서 하나 고르면 초안 제목이 되고, 칸에서 바로 고칠 수 있어요.

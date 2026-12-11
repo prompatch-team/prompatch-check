@@ -228,8 +228,22 @@ BODY_CHANGE = re.compile(r"(?:몸|어깨|다리|목)[이가]? ?(?:한결 ?|훨�
 # 사진 장면에 쓰지 않는 것 (2026-12-02 카티 결정): 얼굴, 피부 상태, 사용 전후 비교. 가이드가 그 장면을 직접 요구했을 때만 써요
 # ponytail: 낱말 무늬라서 돌려 말한 장면은 놓칠 수 있어요. 걸리면 장면 없이 "[사진 N]" 자리만 둬요
 PRIVATE_SCENE = re.compile(r"얼굴|민낯|생얼|셀카|피부 ?(상태|결|톤|변화|사진)|모공|잡티|각질|전후|사용 ?전|바르기 ?전|쓰기 ?전|비포|애프터|before|after", re.I)
-# 대가를 받지 않았다는 말 (2026-12-02 저녁 카티 결정): 협찬 글 초안의 제목·본문에 쓰지 않아요. 본문 문장은 빼고, 제목에서는 그 말만 지워요
-DENIAL = re.compile(r"내\s*돈\s*내\s*산|광고\s*(아님|아니|아닙|없)|협찬\s*(아님|아니|아닙|없|X|x|ㄴㄴ)|대가\s*(없|를?\s*받지)|제\s*돈으로|사비로|자비로|직접\s*(구매|샀|사서)|구[매입]\s*(후기|리뷰|기)")
+# 대가를 받지 않았다는 말 (2026-12-02 저녁 카티 결정): 협찬 글 초안의 제목·본문에 쓰지 않아요. 본문 문장은 빼고, 제목에서는 그 말만 지워요.
+# 조사나 다른 말이 낀 것도 잡아요 (2026-12-11 카티 결정: "협찬이 아니라"를 못 잡아 메모 문장이 초안에 들어갔어요).
+# 화면(apps/web-legacy/draft.js의 DENIAL)도 글자 그대로 같은 무늬로 메모 칸 아래에 알려요. 바꾸면 둘 다 바꿔요 (시험이 대조해요)
+# ponytail: 낱말 무늬라서 돌려 말한 것("돈 내고 갔어요")은 못 잡아요. 걸린 말이 나오면 무늬를 늘려요
+DENIAL = re.compile(r"내\s*돈\s*내\s*산|[내제]\s*돈\s*(?:을\s*)?(?:주고|내고|들여)\s*(?:직접\s*)?(?:산|샀|사|구매|구입|결제)|[내제]\s*돈\s*으로"
+                    r"|(?:광고|협찬|체험단)\s*(?:이|가|은|는|도|글이|글은|글도)?\s*(?:절대\s*|전혀\s*)?(?:아님|아니|아닙|아닌)"
+                    r"|(?:광고|협찬)\s*(?:은|는|도)?\s*(?:없|X|x|ㄴㄴ)|(?:광고|협찬|제공|대가)\s*(?:을|를|은|는|도)?\s*(?:전혀\s*)?(?:안\s*받|받지\s*(?:않|못)|받은\s*(?:게|것이|건)\s*아니)"
+                    r"|대가\s*(?:가|는|도)?\s*없|사비로|자비로|직접\s*(?:구매|샀|사서)|구[매입]\s*(?:후기|리뷰|기)")
+
+
+def without_denial(memo: str | None) -> str | None:
+    """메모에서 대가를 받지 않았다는 말이 든 줄을 빼요 (2026-12-11 카티 결정). 그 줄은 AI로 보내지 않고 초안에도 넣지 않아요.
+    블로거에게는 화면이 메모 칸 아래에 "협찬 글에는 이 말을 쓸 수 없어요"로 알려요."""
+    if not memo:
+        return memo
+    return "".join(piece for piece in re.split(r"(?<=[\n.!?])", memo) if not DENIAL.search(piece))
 # 지어낸 지역 이름 (2026-12-03 카티 결정): 가이드 항목·메모·말투 카드 인사에 없는 동네·역·도시 이름은 코드가 빈칸(○○)으로 바꿔요.
 # - 목록의 이름(packages/checker/phrases.py의 REGIONS)은 낱말 맨 앞에 있고 뒤가 구역 끝말·조사·장소 말일 때만 지역으로 봐요 ("대구탕", "성수기", "1분당"은 아니에요).
 # - 목록에 없는 이름은 "○○동", "○○역" 바로 뒤에 장소 말이 오거나 대괄호가 닫힐 때만 봐요 ("감동 맛집", "지하철역 근처"는 아니에요).
@@ -2184,6 +2198,7 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
     처음 만든 초안이 목표 글자 수(goal_chars)에 모자라면 이어 쓰기(grow)를 한 번만 더 불러요 (2026-12-11 카티 결정). 고치기·메모로 다듬기는 이어 쓰지 않아요."""
     global last_usage, last_model
     conditions = named(conditions, product)
+    memo = without_denial(memo)
     name = model_name(model)
     try:
         data, usage = call_llm(build_request(conditions, card, fix, previous, name, memo, product, reader, guide_text, chosen))
@@ -2373,6 +2388,7 @@ def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = No
     global last_usage, last_model
     last_usage, last_model = None, None          # AI를 부르지 않고 끝나면 비용 기록이 지난 요청의 값을 쓰지 않게요
     conditions = named(conditions, product)
+    memo = without_denial(memo)
     goal = goal_chars(conditions, chosen)
     need = keyword_gaps(draft, conditions)
     short = 0 if only_keywords or not goal else goal - nospace_chars(draft, conditions)

@@ -1064,6 +1064,25 @@ class DraftTags(unittest.TestCase):
         self.assertIn("대가를 숨기는 태그", labels)
         self.assertIn("비슷한 태그 반복", labels)
 
+    def test_denial_with_particles_is_caught_and_its_memo_line_never_goes_to_the_ai(self):
+        """대가를 받지 않았다는 말은 조사나 다른 말이 껴도 잡아요 (2026-12-11 카티 결정). 메모의 그 줄은 AI로 보내지 않고 초안에도 넣지 않아요.
+        화면(draft.js)도 글자 그대로 같은 무늬예요."""
+        said = ["이번에는 협찬이 아니라 제가 결제했어요", "광고가 아니에요", "협찬은 아니고", "내돈내산이에요", "내 돈 주고 산 거예요", "제 돈으로 샀어요",
+                "협찬을 받지 않았어요", "대가는 받지 않았어요", "제공받지 않은 후기", "체험단이 아닌", "협찬 받은 게 아니라"]
+        fine = ["주차 제공 없음", "광고판이 아니라 간판", "협찬 문구를 넣었어요", "직접 주문해서 받았어요", "협찬받아 다녀왔어요", "제공받아 써 봤어요"]
+        self.assertEqual([s for s in said if not draft.DENIAL.search(s)], [])
+        self.assertEqual([s for s in fine if draft.DENIAL.search(s)], [])
+        page = (ROOT / "apps/web-legacy/draft.js").read_text(encoding="utf-8")
+        self.assertIn("const DENIAL = /" + draft.DENIAL.pattern.replace("/", "\\/") + "/;", page)
+        self.assertEqual(draft.without_denial("맛있었음. 협찬이 아니라 제가 결제했어요. 직원 친절"), "맛있었음. 직원 친절")
+        calls = []
+        answer = {"title": "x", "blocks": [{**block("text", part("국물이 진했어요.", "example"), part("이번엔 광고가 아니라 제 돈으로 먹었어요.", "memo")), "text": "국물이 진했어요."}]}
+        with mock.patch.object(draft, "call_llm", lambda r: (calls.append(r), (json.loads(json.dumps(answer)), None))[1]):
+            got = draft.make({"version": "0.4", "conditions": []}, None, previous={"title": "x", "blocks": [{**block("text", part("국물이 진했어요.", "example")), "text": "국물이 진했어요."}]},
+                             memo="국물 진함. 이번엔 광고가 아니라 제 돈으로 먹음")
+        self.assertNotIn("광고가 아니라", calls[0]["messages"][0]["content"])
+        self.assertNotIn("광고가 아니라", json.dumps(got, ensure_ascii=False))
+
     def test_checked_draft_keeps_the_hashtag_item(self):
         """초안을 점검하면 해시태그 항목이 지킴이에요 (점검기의 태그 세기와 맞물려요)."""
         from packages.checker import engine
