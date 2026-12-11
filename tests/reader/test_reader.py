@@ -252,6 +252,56 @@ class MeetFixedEverywhere(unittest.TestCase):
             self.assertIn("대표 메뉴", parts)
 
 
+class GuideFacts1211(unittest.TestCase):
+    """가이드에 적힌 가게 정보는 "가서 확인할 것"이 아니에요 (2026-12-11 카티). 가이드·가게 이름은 지어낸 것이에요 (samples/reader/06-visit-facts.md)."""
+    SKEWER = (ROOT / "samples" / "reader" / "06-visit-facts.md").read_text(encoding="utf-8")
+    READERS = [{"who": "모임 장소를 찾는 직장인", "situation": "열 명이 모이는", "when": "금요일 저녁 전에", "wants": "다 같이 앉을 수 있는지",
+                "alternative": "근처 다른 고깃집", "quote": ""}]
+    REASONS = [{"text": "2층 전체가 모임 자리", "quote": "2층 전체가 모임 자리라 열 명까지 한 번에 앉을 수 있음"}]
+
+    def doc(self):
+        """코드가 읽은 항목(제목의 가게명 자리 등)에, AI가 읽었을 제목 검색어 항목 하나를 더해요."""
+        from packages.extractor import extract
+        doc, _ = extract.build(self.SKEWER, {"campaign_type": None, "conditions": []})
+        quote = "제목에 넣을 검색어: 달빛역 양꼬치, 달빛역 모임장소"
+        at = self.SKEWER.index(quote)
+        doc["conditions"].append({"id": "t2", "type": "title_keyword", "label": "제목 검색어", "countable": True,
+                                  "params": {"keywords": ["달빛역 양꼬치", "달빛역 모임장소"], "pick": "any"},
+                                  "guide_quote": {"text": quote, "start": at, "end": at + len(quote)}})
+        return doc
+
+    def test_to_check_drops_what_the_guide_already_says(self):
+        """운영 시간·주소·대기는 가이드에 있어서 빼요. 여럿을 묶은 것은 가이드에 없는 것만 남겨요 (연락처, 메뉴 구성).
+        종류 말이 있어도 가이드 줄에 없는 낱말이 붙으면 남겨요 (주차 위치, 브레이크타임, 단체 예약, 꼬치 메뉴 가격)."""
+        fake = Fake(answer(readers=self.READERS, reasons=self.REASONS, title="달빛역 양꼬치 모임 자리",
+                           to_check=["운영 시간", "주소 및 연락처", "금요일 대기 여부와 메뉴 구성", "꼬치 메뉴 가격", "콜키지 비용",
+                                     "주차 위치", "브레이크타임 여부", "단체 예약 가능 여부"]))
+        out = run(fake, guide=self.SKEWER, conditions=self.doc(), product_name="별무리양꼬치")
+        self.assertEqual([t for t in out["to_check"] if t != reader.BLANK_CHECK],
+                         ["연락처", "메뉴 구성", "꼬치 메뉴 가격", "주차 위치", "브레이크타임 여부", "단체 예약 가능 여부"])
+        sent = fake.calls[0]["messages"][0]["content"]
+        self.assertIn("<guide_facts>", sent)
+        self.assertIn("은하시 별무리구 달빛로12길 8 (2층)", sent)
+
+    def test_a_store_name_and_keyword_rule_without_a_finished_title_does_not_lock(self):
+        """"제목에 가게명과 검색어"만 말한 가이드는 제목을 정한 게 아니에요. 추천 제목 셋이 나오고 초안도 잠그지 않아요.
+        12/11 main에서도 통과해요: 실제 경로(가이드 읽기 코드 → 독자 엔진, 초안 요청)로 잠금을 다시 만들지 못했어요. 같은 모양의 가이드를 지키는 시험이에요."""
+        from packages.draft import draft
+        titles = ["별무리양꼬치에서 달빛역 양꼬치로 열 명 모임", "달빛역 모임장소 찾다 간 별무리양꼬치 2층 자리",
+                  "직원이 구워 주는 별무리양꼬치 달빛역 양꼬치 저녁", "달빛역 모임장소 별무리양꼬치 2층은 몇 명까지 앉을까?"]
+        doc = self.doc()
+        out = run(Fake(answer(readers=self.READERS, reasons=self.REASONS, title=titles[0], more_titles=titles[1:], to_check=[])),
+                  guide=self.SKEWER, conditions=doc, product_name="별무리양꼬치")
+        self.assertFalse(out["click"]["title"]["locked"])
+        got = [t["text"] for t in out["click"]["titles"]]
+        self.assertEqual(len(got), 3, got)
+        for t in got:
+            self.assertIn("별무리양꼬치", t)
+            self.assertTrue(any(w in t for w in ("달빛역 양꼬치", "달빛역 모임장소")), t)
+        asked = draft.build_request(draft.named(doc, "별무리양꼬치"), None, guide_text=self.SKEWER)["messages"][0]["content"]
+        self.assertIn(draft.MAIN_KEYWORD_RULE, asked)                   # 초안에도 메인 키워드 지시가 가요 (제목을 잠그면 빠져요)
+
+
 class KindsInContract(unittest.TestCase):
     """2026-12-11 품질 점검 5회차 N13: 코드가 내는 업종이 결과 형식의 목록에 없으면 서버가 형식 검사에서 막아요 (시술·관리)."""
 

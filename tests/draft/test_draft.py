@@ -2159,3 +2159,49 @@ class Quality1211(unittest.TestCase):
         for s in ("다음에 또 가 볼게요.", "다시 와 볼게요.", "꼭 들러 볼게요.", "생강차도 먹어 볼게요.", "남은 건 집에서 써 볼게요."):
             self.assertTrue(mark(s), s)
         self.assertFalse(mark("메뉴판부터 살펴볼게요."))
+
+
+SKEWER = (ROOT / "samples" / "reader" / "06-visit-facts.md").read_text(encoding="utf-8")
+
+
+class GuideFacts1211(unittest.TestCase):
+    """가이드에 적힌 가게 정보(주소·영업시간·가격·예약·웨이팅)를 초안이 받아서 빈칸 없이 써요 (2026-12-11 카티). 가이드는 지어낸 것이에요."""
+    DOC = {"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["달빛역 양꼬치"], min=1, pick="any", scope="body")]}
+
+    def made(self, answer):
+        with mock.patch.object(draft, "call_llm", lambda request: (json.loads(json.dumps(answer)), None)):
+            return draft.make(self.DOC, None, guide_text=SKEWER)
+
+    def test_the_request_carries_the_guide_facts_but_not_campaign_admin_lines(self):
+        body = draft.build_request(self.DOC, None, guide_text=SKEWER)["messages"][0]["content"]
+        self.assertIn("<guide_facts>", body)
+        for line in ("은하시 별무리구 달빛로12길 8 (2층)", "운영 시간: 화~일 12:00~23:30 (월요일 쉼)", "콜키지는 병마다 20,000원",
+                     "예약은 받지 않아요. 금요일 저녁에는 줄을 설 수 있어요.", "방문 가능 시간: 체험할 수 있는 시간: 매일 12:00~21:00"):
+            self.assertIn(line, body)
+        for admin in ("페널티", "문의 게시판", "본인 부담", "2주 안에", "1월 5일"):
+            self.assertNotIn(admin, body)
+        self.assertNotIn("<guide_facts>", draft.build_request(self.DOC, None)["messages"][0]["content"])      # 가이드 글이 없으면 없어요
+
+    def test_a_guide_price_written_another_way_is_not_blanked(self):
+        """가이드의 "20,000원"을 AI가 "2만 원"으로 써도 같은 값이라 비우지 않아요 (2026-12-11: 다듬은 초안이 콜키지 값을 ○○로 비웠어요)."""
+        made = self.made({"title": "달빛역 양꼬치 모임", "blocks": [block("text", part("콜키지는 한 병에 2만 원이에요.", "guide"),
+                                                                       part("가게는 은하시 별무리구 달빛로12길 8 2층이에요.", "guide"))]})
+        self.assertIn("콜키지는 한 병에 2만 원이에요.", draft.text_of(made))
+        self.assertEqual([p["example"] for b in made["blocks"] if b["kind"] == "text" for p in b["parts"] if "콜키지" in p["text"] or "달빛로" in p["text"]],
+                         [False, False])                                                 # 가이드 정보 문장은 [예시]가 아니에요
+        self.assertIn("○○만 원", draft.blank_facts("콜키지는 한 병에 3만 원이에요.", SKEWER))      # 가이드에 없는 값은 지금처럼 비워요
+
+    def test_a_memo_line_that_differs_from_the_guide_gets_one_line(self):
+        """예약을 받지 않는 가이드인데 메모에 예약하고 갔다고 적으면 한 줄로 알려요 (2026-12-11 카티. 코드 규칙만, AI는 더 부르지 않아요)."""
+        made = self.made({"title": "달빛역 양꼬치 모임", "blocks": [block("text", part("꼬치가 맛있었어요.", "example"))]})
+        empty = {"results": [], "principles": []}
+        notes = lambda memo, guide=SKEWER: [x for x in draft.left(empty, made, self.DOC, memo, None, guide_text=guide) if x["label"] == "메모와 가이드가 달라요"]
+        got = notes("금요일 7시에 예약하고 감\n꼬치 맛있었음")
+        self.assertEqual([(x["status"], '"…예약하고 감"' in x["note"]) for x in got], [("hold", True)])
+        for memo in ("7시에 예약함", "예약 후 감", "전화로 예약해둠"):                    # 음슴체 메모도
+            self.assertEqual(len(notes(memo)), 1, memo)
+        self.assertEqual(notes("예약 없이 그냥 감\n꼬치 맛있었음"), [])                     # 가이드와 같은 메모
+        self.assertEqual(notes("예약 안 함"), [])
+        self.assertEqual(notes("예약하고 감", "- 하루 전 예약 필수예요.\n- 당일 예약 불가예요."), [])     # 예약을 받는 가이드의 "당일 예약 불가"
+        self.assertEqual(notes("금요일 7시에 예약하고 감", "예약은 전화로 받아요."), [])      # 예약을 받는 가이드
+        self.assertEqual(notes(""), [])
