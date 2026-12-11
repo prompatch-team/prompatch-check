@@ -33,9 +33,12 @@ def answer():
 class DraftApi(ServerCase):
     def setUp(self):
         super().setUp()
-        self.calls = []
+        self.calls, self.grows = [], []
 
         def fake(request):
+            if request["output_config"]["format"]["schema"] is ai_draft.GROW_SCHEMA:      # 글자 수가 모자라 부른 이어 쓰기 (2026-12-11). 초안 부름과 따로 세요
+                self.grows.append(request)
+                return {"paragraphs": []}, {"input_tokens": 100, "output_tokens": 10, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
             self.calls.append(request)
             return answer(), {"input_tokens": 3000, "output_tokens": 800, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
 
@@ -309,8 +312,43 @@ class DraftApi(ServerCase):
         with mock.patch.object(server.recorded, "active", lambda ready: True):
             self.assertEqual(self.draft().status_code, 503)                            # 저장된 응답 모드에는 AI가 없어요
 
+    def test_grow_adds_new_paragraphs_and_keeps_the_sent_draft(self):
+        """"더 길게 쓰기" (2026-12-11 카티 결정): 지난 초안의 문장·제목은 그대로, 새 문단만 마무리 문단 앞에. 고칠 것 다시 부르기는 없어요."""
+        first = self.draft().json()
+        previous = {"title": "블로거가 고친 제목", "blocks": first["blocks"]}
+        more = {"paragraphs": [{"parts": [part("지어낸 새 문단의 문장이에요.", "example")]}]}
+        sent = []
+        with mock.patch.object(ai_draft, "call_llm", lambda request: sent.append(request) or (more, None)), captured() as logs:
+            r = self.draft(version="0.7", grow=True, previous=previous, memo="아무도몰라야하는메모")
+        self.assertEqual(r.status_code, 200, r.text)
+        got = r.json()
+        self.assertEqual((got["title"], got["fix"], len(sent)), ("블로거가 고친 제목", [], 1))
+        texts = [b["text"] for b in got["blocks"]]
+        self.assertIn("[예시] 지어낸 새 문단의 문장이에요.", texts)
+        self.assertEqual([t for t in texts if t != "[예시] 지어낸 새 문단의 문장이에요."], [b["text"] for b in first["blocks"]])      # 지난 초안은 차례 그대로
+        self.assertIs(sent[0]["output_config"]["format"]["schema"], ai_draft.GROW_SCHEMA)
+        event = [e for e in logs.events if e["event"] == "draft"][-1]
+        self.assertEqual((event["growing"], event["fixing"], event["rewriting"]), (True, False, False))
+        self.assertNotIn("아무도몰라야하는메모", "\n".join(logs.output))
+
+    def test_a_chosen_size_is_used_only_without_a_guide_length(self):
+        """고른 길이(size, 2026-12-11)는 가이드에 글자 수가 없을 때만 써요. 고칠 것이 아니라 모자란 글자(chars_short)로만 보여요."""
+        bare = {**DOC, "conditions": [c for c in DOC["conditions"] if c["type"] != "length"]}
+        r = self.post("/api/draft", {"conditions": bare, "request": {**REQUEST, "version": "0.7", "size": 1500}})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn("1,650자", self.calls[-1]["messages"][0]["content"])
+        p = r.json()["progress"]
+        self.assertEqual(p["chars_short"], 0)                                          # 고른 길이에 모자란 글자는 화면이 chars로 세요 (고칠 것이 아니에요)
+        self.assertGreater(p["chars"], 0)
+        self.draft(version="0.7", size=2000)                                           # 가이드 글자 수(450자)가 있으면 고른 길이는 안 써요
+        self.assertNotIn("2,200자", self.calls[-1]["messages"][0]["content"])
+        self.assertIn("495자", self.calls[-1]["messages"][0]["content"])
+        self.assertEqual(self.draft(version="0.7", size=1234).status_code, 422)        # 고를 수 있는 길이만
+
     def test_refusal_falls_back_to_the_small_model_and_says_which(self):
         def refuse_sonnet(request):
+            if request["output_config"]["format"]["schema"] is ai_draft.GROW_SCHEMA:
+                return {"paragraphs": []}, None                      # 이어 쓰기는 초안을 만든 모델로 불러요
             self.calls.append(request)
             if request["model"] == "claude-sonnet-5-5":
                 raise ai_client.AIError(ai_client.AI_REFUSAL, "거절")
