@@ -893,7 +893,7 @@ class TitleHabit(unittest.TestCase):
     def test_habit_reaches_the_prompt_as_kinds_and_numbers(self):
         said = draft.describe({**CARD, "title": self.HABIT})
         for line in ("길이 40~56자", "대괄호 [ ]로 시작 (안에 넣는 것: 지역)", "조각 차례: 대괄호 → 키워드 → 어떻게 → 좋은 점 → 글 종류",
-                     "키워드 2개를 문장 안에 넣음", "핵심 키워드를 앞에 둠", '끝맺음 "후기"'):
+                     "키워드 2개를 문장 안 서로 떨어진 자리에 넣음 (나란히 붙이지 않음)", "핵심 키워드를 앞에 둠", '끝맺음 "후기"'):
             self.assertIn(line, said)
         self.assertNotIn("자 (보통", draft.describe({**CARD, "title": {"made_from": 2, "bracket": 0, "emoji": 0, "separators": [], "tails": []}}))   # 예전 카드
 
@@ -1505,6 +1505,18 @@ class Quality1210q(unittest.TestCase):
         self.assertNotIn("우리 기준", notes[0]["note"])                                 # 직접 확인할 것으로 보여요
         self.assertNotIn("메모의 아쉬운 점", [f["label"] for f in draft.fixable({"results": [], "principles": []}, made, doc, memo)])  # AI에 다시 넣으라고 하지 않아요
 
+    def test_a_memo_downside_said_without_downside_words_is_left_out_when_the_guide_bans_it(self):
+        """메모의 '아쉬운 점:' 줄을 아쉬운 말 없이 옮겨도("앉을 데가 없었어요") 부정 금지 가이드면 빼고 알려요 (2026-12-11)."""
+        doc = {**DOC, "conditions": [*DOC["conditions"], self.BAN]}
+        memo = "국물 진하고 좋았음\n아쉬운 점: 기다리는 동안 앉을 데가 없었음"
+        back = [block("text", part("국물이 진했어요.", "example"), part("기다리는 동안 앉을 데가 없었어요.", "memo")),
+                block("text", part("다시 가고 싶어요.", "example"))]
+        made, left = self.rewrite(doc, back, memo)
+        self.assertNotIn("앉을 데", draft.text_of(made))
+        self.assertIn('"기다리는 동안', next(x["note"] for x in left if x["label"] == "메모의 아쉬운 점"))    # 줄 머리 "아쉬운 점:"은 빼고 보여요
+        made, left = self.rewrite(DOC, back, memo)                                     # 막지 않는 가이드면 그대로 둬요
+        self.assertIn("앉을 데가 없었어요.", draft.text_of(made))
+
     def test_a_downside_in_the_memo_goes_in_or_is_flagged_when_the_guide_allows_it(self):
         self.assertIn("아쉬운 점 문단", draft.MEMO_REWRITE)
         memo = "국물 진하고 좋았음\n주차가 불편했음"
@@ -1738,6 +1750,23 @@ class Quality1210q(unittest.TestCase):
         인사 다음 첫 문장(검색 미리보기 줄)은 그대로 둬요. 메모 문장을 그 앞에 넣지 않아요."""
         for said in ("메모의 사실과 부딪히면", "첫 문장은 <previous> 그대로", "첫 문장 앞에 넣지 마"):
             self.assertIn(said, draft.MEMO_REWRITE)
+
+    def test_honorific_past_from_the_guide_is_an_example(self):
+        """가이드 줄로 적혀 와도 "~셨어요"는 겪은 일이라 [예시]예요 (2026-12-11). 가이드 안내 문장은 그대로 표시 없이 둬요."""
+        doc = {"version": "0.4", "conditions": []}
+        t = lambda s: draft.tidy({"title": "", "blocks": [block("text", part(s, "guide"))]}, doc, None)["blocks"][0]["parts"][0]["example"]
+        self.assertTrue(t("원장님이 디자인을 여러 가지 보여 주셨어요."))
+        self.assertFalse(t("예약은 하루 전까지 해 주세요."))
+
+    def test_a_guess_that_borrows_memo_words_keeps_the_example_mark(self):
+        """메모 낱말을 빌려도 메모에 없는 것을 주어로 세운 짐작 문장은 [예시]예요 (2026-12-11). 메모를 옮긴 문장은 표시 없이 둬요."""
+        doc = {"version": "0.4", "conditions": []}
+        memo = "둘이 토요일 저녁에 걸어감\n창가 자리가 넓었음"
+        t = lambda s: draft.tidy({"title": "", "blocks": [block("text", part(s, "memo"))]}, doc, None, memo)["blocks"][0]["parts"][0]["example"]
+        self.assertTrue(t("토요일 저녁이라 손님이 꽤 있었어요."))
+        self.assertFalse(t("창가 자리가 넓었어요."))
+        self.assertFalse(t("토요일 저녁에 둘이 걸어갔어요."))
+        self.assertFalse(t("창가 자리가 넓어서 기분이 좋았어요."))                 # 느낌 말은 새 사실로 보지 않아요
 
     def test_a_downside_not_in_the_memo_keeps_the_example_mark_even_with_memo_words(self):
         """메모에 없는 아쉬운 말("짠")이 든 문장은 메모 낱말(꼬치·하이볼)을 빌려도 [예시]예요 (2026-12-10 감사). 메모에 그 말이 있으면 메모의 말이에요."""

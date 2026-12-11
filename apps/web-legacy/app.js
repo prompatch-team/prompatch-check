@@ -1323,7 +1323,7 @@ function needs() {
   }
   for (const c of doc.conditions.filter(c => c.params && c.params.free === true)) {
     out.push([`need-free-${c.id}`, '자율 키워드', h('input', { type: 'text', id: `need-free-${c.id}`, value: (c.params.keywords || []).join(', '),
-      autocomplete: 'off' }), '강남맛집 가이드는 지정 키워드 말고 직접 고른 키워드도 3번 이상 써야 해요. 고른 키워드를 적어 주세요.']);
+      autocomplete: 'off' }), '일부 체험단 플랫폼 가이드는 지정 키워드 말고 직접 고른 키워드도 3번 이상 써야 해요. 고른 키워드를 적어 주세요.']);
   }
   for (const c of doc.conditions.filter(c => c.params && c.params.needs_review === true && Number.isInteger(c.params.min))) {
     out.push([`need-min-${c.id}`, `가이드 숫자: ${c.label}`, h('span', { class: 'with-unit' },
@@ -1339,7 +1339,7 @@ function needs() {
     out.push(['need-tags', cut || askTagArea ? '블로그 아래 태그 칸의 태그' : '에디터 태그 칸의 태그',
       h('input', { type: 'text', id: 'need-tags', value: S.extra.tags, placeholder: '#태그1, #태그2', autocomplete: 'off' }),
       cut ? '하단 태그는 직접 붙여 넣어 주세요. 발행된 글에서 복사하면 아래 태그가 일부만 따라와요.'
-        : askTagArea ? '블로그 아래 태그 칸에 넣은 태그를 적어 주시면 함께 셀게요. 강남맛집은 태그 칸의 키워드도 횟수에 들어가요.'
+        : askTagArea ? '블로그 아래 태그 칸에 넣은 태그를 적어 주시면 함께 셀게요. 일부 체험단 플랫폼은 태그 칸의 키워드도 횟수에 들어가요.'
         : '태그 칸에 넣은 태그는 복사할 때 따라오지 않아요. 넣었다면 적어 주세요.']);
   }
   if (!out.length) return null;

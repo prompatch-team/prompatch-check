@@ -128,7 +128,8 @@ def title_problem(text: str, data: dict, ctx: common.Ctx) -> str | None:
     if gone and len(gone) > 1:      # 여럿 가운데 하나: 고를 수 있는 것을 모두 알려 줘요 (제품 이름과 비슷한 키워드를 제품 이름으로 바꿔 쓰는 일이 있어요)
         return "title마다 " + ", ".join(f"'{w}'" for w in gone) + " 가운데 하나를 글자 그대로 넣어 주세요 (비슷한 말이나 제품 이름으로 바꿔 쓰지 마세요)"
     if gone:
-        return f"title마다 메인 키워드 '{gone[0]}'{common.josa(gone[0], '을를')} 글자 그대로 넣어 주세요"
+        return (f"title마다 메인 키워드 '{gone[0]}'{common.josa(gone[0], '을를')} 글자 그대로 넣어 주세요"
+                + (": 다른 키워드 바로 옆에 붙이지 말고 문장의 다른 자리에 넣어요" if len(title_musts(ctx)) > 1 else ""))
     known = common.squeeze(ctx.known)
     new = next((k for k in data.get("sub_keywords") or [] if isinstance(k, str) and k.strip() and common.squeeze(k) in flat and common.squeeze(k) not in known), None)
     if new:
@@ -177,11 +178,21 @@ def tacked(text: str, ctx: common.Ctx) -> str | None:
     return None
 
 
+def stuck(text: str, ctx: common.Ctx) -> bool:
+    """가이드 키워드 둘이 띄어쓰기나 쉼표만 사이에 두고 나란히 붙은 제목 (2026-12-11 카티 결정: 키워드를 이어 붙인 꼴).
+    초안 점검과 같은 함수예요 (draft.stuck_keywords). 키워드 + 가게 이름은 기본 틀이라 보지 않아요."""
+    words = {w for g in title_musts(ctx) for w in g} | {w for c in ctx.conditions.get("conditions") or [] if c.get("type") == "title_keyword"
+                                                      for w in (c.get("params") or {}).get("keywords") or [] if isinstance(w, str) and not draft.blank_word(w)}
+    return draft.stuck_keywords(text, sorted(words - {ctx.product}))
+
+
 def check_tacked(data: dict, ctx: common.Ctx) -> list[str]:
     """보여 줄 추천 제목에 이어 붙인 꼴이 남았을 때만 다시 불러요. 다시 부르기만 하고 못 넘은 기준으로 세지 않아요 (reader.build)."""
-    if ctx.locked["title"] or not any(tacked(t["text"], ctx) for t in recommended(data, ctx)):
+    shown = [] if ctx.locked["title"] else recommended(data, ctx)
+    if not any(tacked(t["text"], ctx) or stuck(t["text"], ctx) for t in shown):
         return []
-    return [f"title 끝에 메인 키워드를 구분 기호나 끝난 문장 뒤에 {TACKED} 마세요: 키워드를 문장 안에 넣어 한 문장으로 써 주세요"]
+    return [f"title 끝에 메인 키워드를 구분 기호나 끝난 문장 뒤에 {TACKED} 마세요. 키워드 둘을 띄어쓰기나 쉼표만 두고 나란히 붙이지도 마세요: "
+            "키워드마다 문장의 다른 자리에 넣어 한 문장으로 써 주세요"]
 
 
 def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
@@ -189,16 +200,17 @@ def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
     반복 낱말은 지우지 않아요 (2026-12-06 밤 카티 결정: 지워서 어색해지는 것보다 반복이 나아요). 두 번까지는 그대로 두고, 세 번 넘으면 그 제목을 빼요 (too_many)."""
     out: list[dict] = []
     for raw in titles_of(data, RECEIVED_MAX):
-        text = draft.blank_facts(draft.blank_regions(common.cut(raw, 180), ctx.known), ctx.known)
+        # 끝에 괄호나 구분 기호로 덧붙인 키워드는 떼요 (2026-12-11 카티 결정. 떼도 메인 키워드가 모두 있을 때만)
+        text = draft.untack(draft.blank_facts(draft.blank_regions(common.cut(raw, 180), ctx.known), ctx.known), title_musts(ctx))
         if (not text or common.bad_words(text, ctx) or common.who_guess(text, ctx) or too_many(text) or title_problem(text, data, ctx)
                 or draft.title_banned(text, ctx.conditions)      # 가이드의 금지어 (고른 제목이 초안 제목이 돼서 같이 봐요)
                 or vague_question(text, ctx)      # 두루뭉술한 질문형은 보통 제목이 모자라도 쓰지 않아요: 그럴 때는 둘만 보여 줘요 (2026-12-06 밤 카티 결정)
                 or any(common.squeeze(text) == common.squeeze(t["text"]) for t in out)):
             continue
         out.append({"text": text, "marks": title_marks(text, data, ctx)})
-    clean = [t for t in out if not tacked(t["text"], ctx)]      # 키워드를 끝에 이어 붙인 제목은 빼요. 셋 밑으로 줄면 그대로 둬요 (2026-12-11)
-    if len(clean) >= TITLES_MAX:
-        out = clean
+    # 키워드를 끝에 이어 붙이거나 나란히 붙인 제목은 빼요. 셋 밑으로 줄면 빼지 않고 뒤로 보내요: 고르지 않았을 때의 제목(첫째)이 초안 제목이에요 (2026-12-11)
+    clean = [t for t in out if not tacked(t["text"], ctx) and not stuck(t["text"], ctx)]
+    out = clean if len(clean) >= TITLES_MAX else clean + [t for t in out if t not in clean]
     # 질문형은 하나만 남겨 맨 뒤(셋째)에 둬요 (2026-12-06 밤 카티 결정. 실제 AI가 질문형을 둘 쓰거나 첫째에 쓰기도 해요).
     # 나머지 자리는 보통 제목으로 채우고, 보통 제목이 모자랄 때만 받은 질문형을 그대로 더 써요. 고르지 않았을 때의 제목(첫째)은 보통 제목이에요
     asks = [t for t in out if is_question(t["text"])]

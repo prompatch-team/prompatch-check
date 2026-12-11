@@ -209,7 +209,8 @@ CLAIMS = ("맛있", "맛나", "고소", "달콤", "담백", "부드럽", "부드
 ADVICE = re.compile(r"보세요|보셔도|보시길|보시면|추천해|추천드|추천합|권해|권합|권하|들러 ?보|참고해|참고하|어떠세요|어떨까요|강추|드셔 ?보|가 ?보시|써 ?보시"
                     r"|좋겠습니다|좋겠어요|하시길|하세요")
 # 겪은 일을 말하는 문장의 모양: 지난 일을 말하는 어미 (우리 기준). "guide"라고 적힌 문장에 이게 있으면 가이드 안내가 아니라 예시로 봐요.
-EXPERIENCE = re.compile(r"[았었였했웠왔갔봤됐났렸겼졌](어요|어서|습니다|음|다\b|고요|네요|지만|는데|던|답니다)|더라고요|더라구요|더라")
+# 높임 과거 "셨"도요 (2026-12-11 품질 6회차: 가이드 줄로 적힌 "보여 주셨어요"가 [예시] 없이 남았어요)
+EXPERIENCE = re.compile(r"[았었였했웠왔갔봤됐났렸겼졌셨](어요|어서|습니다|음|다\b|고요|네요|지만|는데|던|답니다)|더라고요|더라구요|더라")
 # 화장품·건강 제품의 효능을 단정하는 말 (2026-12-02 카티 결정: 예시로도 쓰지 않아요). 이 말이 든 문장은 코드가 빼요 (가이드가 정한 낱말 안은 빼고 봐요).
 # ponytail: 낱말 무늬라서 "기분이 회복됐어요"처럼 효능이 아닌 문장도 빠질 수 있어요. 빠져도 예시 문장 하나라 블로거가 채우면 돼요
 EFFICACY = re.compile(r"진정|미백|주름|재생|치료|치유|완치|완화|회복|염증|여드름|아토피|탈모|흉터|기미|노화|안티에이징|면역|혈압|혈당|살이 ?빠|체중"
@@ -293,6 +294,8 @@ def memo_key(word: str) -> str:
     return k[0] + "~" if len(k) == 2 and k[1] in STEM_END and k not in MEMO_STOP else k
 
 
+SUBJECT_ENDS = set("이가은는을를")     # 메모 대조: 메모에 없는 낱말에 이 조사가 붙으면 새 사실로 봐요 (from_memo)
+FEELING = {"기분", "마음"}              # 그 규칙에서 빼는 느낌 말 ("침구가 깨끗해서 기분이 좋았어요"는 메모 "침구 깨끗했음"을 옮긴 문장)
 FILLER = {"편이", "편인", "느낌", "부분"}       # 메모 대조에서 내용 낱말로 세지 않는 말 ("딱딱한 편이라")
 MEMO_LINE_HITS = 3                      # 메모 한 줄의 내용 낱말이 이만큼 든 문장은 메모로 쓴 문장이에요 (우리 기준)
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
@@ -437,7 +440,8 @@ def title_habit_lines(habits: dict) -> list[str]:
     said = [f'길이 {size["min"]}~{size["max"]}자 (보통 {size.get("median") or size["min"]}자, 띄어쓰기 포함)' if size.get("min") and size.get("max") else "",
             ("대괄호 [ ]로 시작" + (f' (안에 넣는 것: {", ".join(habits["bracket_kinds"])})' if habits.get("bracket_kinds") else "")) if often(habits.get("bracket")) else "",
             f'조각 차례: {" → ".join(habits["order"])}' if habits.get("order") else "",
-            f'키워드 {habits["keywords"]}개를 문장 안에 넣음' if habits.get("keywords") else "",
+            # 서로 떨어진 자리에 (2026-12-11 품질 6회차: "키워드 2개" 습관을 "[지역] 키워드 키워드 이름"처럼 나란히 붙여 따랐어요)
+            f'키워드 {habits["keywords"]}개를 문장 안 서로 떨어진 자리에 넣음 (나란히 붙이지 않음)' if habits.get("keywords") else "",
             ("핵심 키워드를 앞에 둠" if often(habits.get("keyword_front")) else "핵심 키워드를 앞에 두지 않음") if habits.get("keyword_front") is not None else "",
             "끝에 괄호 ( )" if often(habits.get("paren_end")) else "",
             f'구분 기호 {" ".join(habits.get("separators") or [])}' if habits.get("separators") else "",
@@ -796,6 +800,11 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
     memo_down_lines = [{w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", line)} - MEMO_STOP for line in MEMO_LINE.split(memo or "")
                        if leaning(line) == "down" or any(w in line for w in MEMO_DOWN)]
     memo_stems = {memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", memo_text)} - MEMO_STOP      # 메모 한 줄 규칙에만 써요
+    # 메모의 아쉬운 줄을 아쉬운 말 없이 옮긴 문장 (2026-12-11 품질 6회차: "아쉬운 점: 앉을 데가 없었음"이 "앉을 데가 없었어요"로 남았어요).
+    # 부정 금지 가이드에서만 써요. 그 줄의 아쉬운 말 밖 낱말(둘 이상)의 절반 넘게 든 문장이에요 (memo_cons_notes가 초안에 있는지 보는 눈과 같아요)
+    down_cores = [core for line in memo_down_lines for core in [{k for k in line if not any(d.startswith(k) or k.startswith(d[:2]) for d in MEMO_DOWN)}]
+                  if len(core) >= 2]
+    carries_down = lambda s: any(len(core & ({w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", s)} - MEMO_STOP)) * 2 > len(core) for core in down_cores)
     memo_lines = [k for k in ({memo_key(w) for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", line)} - MEMO_STOP for line in MEMO_LINE.split(memo or "")) if k]
     memo_numbers = set(NUMBER.findall(memo_text))
     # 지역 이름은 가이드 항목(가이드 문장 포함), 메모, 말투 카드 인사·마무리에 있는 것만 아는 이름이에요
@@ -869,6 +878,10 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
         # 평가 낱말은 메모에 있어야 해요. 메모 낱말 안에 든 것("불편했어요"의 "편했")은 메모의 말이에요
         if new_claims:
             return False
+        # 메모에 없는 것을 주어·목적어로 세운 문장은 메모의 말이 아니에요 (2026-12-11 품질 6회차: 메모의 "일요일 오후"만 빌린
+        # "일요일 오후라 사람이 꽤 있었어요"가 표시를 잃었어요). 좁게 봐요: 세 글자 넘는 낱말 끝에 조사 이·가·은·는·을·를이 붙은 것만
+        if any(len(w) >= 3 and w[-1] in SUBJECT_ENDS and w[:2] not in memo_all and w[:2] not in MEMO_STOP | FILLER | FEELING for w in words):
+            return False
         return hits >= 1 and hits * 2 >= len(keys)
 
     habit = lambda sentence: card_habit(sentence, card)
@@ -936,7 +949,7 @@ def tidy(data: dict, conditions: dict, card: dict | None, memo: str | None = Non
             if BODY_CHANGE.search(without_terms(sentence)) and not {"guide", "style"} & set(source) and not from_memo(sentence):
                 gone(sentence)
                 continue                              # 몸이 바뀌었다는 예시 문장 (2026-12-10 감사 #25)
-            if no_cons and not {"guide", "style"} & set(source) and leaning(sentence) == "down":
+            if no_cons and not {"guide", "style"} & set(source) and (leaning(sentence) == "down" or carries_down(sentence)):
                 gone(sentence)
                 continue                              # 가이드가 부정적인 내용을 막았어요: 메모의 아쉬운 점도 빼요 (2026-12-10. 뺀 메모 줄은 memo_cons_notes가 알려요)
             if not is_head(sentence) and not {"guide", "style"} & set(source) and any(same_fact(sentence, s) for s in said):
@@ -1172,6 +1185,8 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
     given = given_title(conditions)                   # 가이드가 그대로 쓰라고 한 제목 (2026-12-10): 그 제목 그대로, 키워드를 붙이거나 대괄호를 달지 않아요
     # 가이드 글 줄로만 정한 제목(title_locked, 제목 글자는 없음)도 코드가 손대지 않아요 (2026-12-10: 점검기 title_lock 한 곳의 답)
     hands_off = bool(given) or title_locked
+    if not hands_off:
+        draft["title"] = untack(draft["title"], title_needs(conditions, product))
     for p in ([] if hands_off else wants):
         words = [w for w in p.get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)]
         if not p.get("loose"):                        # 가이드 제목 키워드가 띄어쓰기만 다르면 가이드 표기로 (2026-12-10 2회차 #13: 점검이 다른 키워드로 셌어요)
@@ -1454,6 +1469,21 @@ def has_musts(title: str, musts: list[list[str]]) -> bool:
     """제목에 메인 키워드 묶음(title_musts)이 모두 있는지. 띄어쓰기는 빼고 봐요 (제목 다시 점검과 같아요)."""
     squeeze = lambda t: re.sub(r"\s", "", unmark(t))
     return all(any(squeeze(w) in squeeze(title) for w in g) for g in musts)
+
+
+# 제목 끝에 괄호나 구분 기호로 덧붙인 키워드 하나 ("… 후기 (○○맛집)", "… 후기 | ○○맛집"). 2026-12-11 카티 결정: 키워드를 이어 붙인 꼴, 괄호 꼴 포함
+TAIL_KEYWORD = re.compile(r"\s*(?:\(\s*([^()]+?)\s*\)|[,·|/–—-]\s*([^,·|/–—()-]+?))\s*$")
+
+
+def untack(title: str, musts: list[list[str]]) -> str:
+    """끝에 덧붙인 키워드가 없어도 메인 키워드 묶음이 모두 있으면 그 꼬리를 떼요 (하나를 고르는 키워드를 둘 넣은 제목).
+    떼면 묶음이 빠지는 제목(그 키워드가 하나뿐인 제목)은 그대로 둬요. [예시] 표시는 지켜요."""
+    body = unmark(title or "")
+    m = TAIL_KEYWORD.search(body)
+    words = {re.sub(r"\s", "", w) for g in musts for w in g}
+    if not m or re.sub(r"\s", "", m.group(1) or m.group(2) or "") not in words or not has_musts(body[:m.start()], musts):
+        return title
+    return (EXAMPLE_MARK if (title or "").startswith(EXAMPLE_MARK) else "") + body[:m.start()].rstrip(" ,·|/–—-")
 
 
 def drop_words(title: str, keyword: str) -> str:
@@ -1904,7 +1934,8 @@ def memo_cons_notes(draft: dict, conditions: dict, memo: str | None, guide_text:
         keys = stems(line)
         if not keys or leaning(line) != "down" or any(len(keys & s) * 2 >= len(keys) for s in sentences):
             continue
-        head = line if len(line) <= MEMO_HEAD else line[:MEMO_HEAD] + "…"
+        said = re.sub(r"^(?:아쉬운\s*점|단점)\s*[:：]\s*", "", line) or line      # 줄 머리 "아쉬운 점:"은 알림에 다시 쓰지 않아요 (2026-12-11)
+        head = said if len(said) <= MEMO_HEAD else said[:MEMO_HEAD] + "…"
         out.append({"label": "메모의 아쉬운 점", "note": f'메모의 "{head}" 줄은 뺐어요. 가이드가 부정적인 내용을 막았어요' if banned
                     else f'메모의 "{head}" 줄이 초안에 없어요. 아쉬운 점 문단에 넣어 주세요'})
     return out

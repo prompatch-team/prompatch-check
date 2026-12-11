@@ -1798,7 +1798,7 @@ class HunCheck(unittest.TestCase):
                 "성수동나들이 때 들러 보세요.\n\n성수동산책 뒤에 가기 좋아요. 성수동주말 나들이로 추천해요.")
         out = run(conds, req(body, title="성수동맛집 달빛정원 후기", tag_area=["#달빛정원"]))
         title, count = out["results"]
-        why = "'성수동맛집'처럼 붙여 쓴 말은 강남맛집 기준에서 세지 않아요. '성수동 맛집'처럼 띄어 써 주세요"
+        why = "'성수동맛집'처럼 붙여 쓴 말은 일부 체험단 플랫폼 기준에서 세지 않아요. '성수동 맛집'처럼 띄어 써 주세요"
         self.assertEqual((title["status"], title["actual"]), ("missing", 0))        # 제목 키워드도 "제목 0"과 같은 기준이에요
         self.assertTrue(title["note"].endswith(why), title["note"])
         self.assertEqual((count["status"], count["actual"]), ("missing", 0))

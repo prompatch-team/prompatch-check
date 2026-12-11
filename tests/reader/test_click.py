@@ -5,6 +5,7 @@ AI API를 부르지 않아요. AI 자리에 가짜 응답을 넣어요. 가이�
 """
 import unittest
 
+from packages.draft import draft
 from packages.reader import reader
 from packages.reader.subengines.click import checks, prompt
 from tests.reader.test_reader import GUIDE, SIDE_LINE, Fake, answer, conds, run
@@ -320,6 +321,35 @@ class GuideTitleLock1210(unittest.TestCase):
         self.assertTrue(out["click"]["title"]["locked"])
         self.assertEqual(out["click"]["titles"], [])
         self.assertNotIn("같은 낱말이 너무 많아서", str(out))
+
+
+class StuckAndTailKeyword1211b(unittest.TestCase):
+    """2026-12-11 카티 결정: 키워드를 이어 붙인 제목(괄호 꼴 포함). 지어낸 가이드예요."""
+
+    def test_a_tail_keyword_comes_off_only_if_the_keywords_still_hold(self):
+        musts = [["시장 백반 맛집", "시장 점심 맛집"]]
+        self.assertEqual(draft.untack("시장 백반 맛집 찾는다면, 노을빛백반 반찬 여섯 가지 (시장 점심 맛집)", musts),
+                         "시장 백반 맛집 찾는다면, 노을빛백반 반찬 여섯 가지")
+        self.assertEqual(draft.untack("[예시] 시장 백반 맛집 노을빛백반 한 상 후기 | 시장 점심 맛집", musts), "[예시] 시장 백반 맛집 노을빛백반 한 상 후기")
+        for title in ("노을빛백반 반찬 여섯 가지 (시장 점심 맛집)", "시장 백반 맛집 노을빛백반 후기 (반찬 여섯 가지)"):
+            self.assertEqual(draft.untack(title, musts), title)                 # 하나뿐인 키워드나 키워드가 아닌 괄호는 그대로
+        c = {"version": "0.4", "conditions": [{"id": "c1", "type": "title_keyword", "label": "제목 키워드", "countable": True,
+                                                "params": {"keywords": musts[0], "pick": "any"}, "guide_quote": {"text": "제목 키워드", "start": 0, "end": 6}}]}
+        out = run(Fake(answer(title="시장 백반 맛집 찾는다면, 노을빛백반 반찬 여섯 가지 (시장 점심 맛집)")), conditions=c)
+        self.assertEqual(out["click"]["titles"][0]["text"], "시장 백반 맛집 찾는다면, 노을빛백반 반찬 여섯 가지")
+
+    def test_side_by_side_keywords_are_asked_again_and_go_to_the_back(self):
+        c = conds("시장 백반", "노을빛 점심")
+        bad = "시장 백반 노을빛 점심 반찬 여섯 가지 후기"
+        good = ["시장 백반 한 상으로 즐긴 노을빛 점심 반찬 여섯 가지", "노을빛 점심이 짧은 날 고른 시장 백반 반찬 여섯 가지"]
+        ask = "시장 백반 반찬 여섯 가지는 노을빛 점심에 매일 바뀔까요?"
+        fake = Fake(answer(title=bad, more_titles=[good[0], ask]), answer(title=good[1], more_titles=[good[0], ask]))
+        out = run(fake, conditions=c)
+        self.assertEqual(len(fake.calls), 2)
+        self.assertIn("나란히 붙이지", fake.calls[1]["messages"][0]["content"].split("<fix>")[1])
+        self.assertNotIn(bad, [t["text"] for t in out["click"]["titles"]])
+        still = run(Fake(answer(title=bad, more_titles=[good[0], ask])), conditions=c)
+        self.assertEqual([t["text"] for t in still["click"]["titles"]], [good[0], bad, ask])     # 셋 밑이면 빼지 않고 뒤로 (첫째가 초안 제목)
 
 
 class TackedKeyword1211(unittest.TestCase):
