@@ -1336,9 +1336,27 @@ CONVEY_END = re.compile(r"(?:강조|어필|소개|부각)\s*(?:해\s*주세요|�
 CONVEY_WORDS = re.compile(r"문구|그대로|넣어|기재|포함|적어|표기|써\s*주")
 
 
+# 2026-12-11 카티 결정: "영업시간과 주차 안내를 본문에 적어 주세요"처럼 적을 내용을 말하는 줄은 그 글자를 넣으라는 말이 아니에요.
+# 따옴표로 묶지 않은 말 뒤에 조사가 오고 "본문·글에 적어/기재/작성/써/넣어/언급/안내"로 끝나는 줄의 꼭 넣을 문구는 적을 내용(판단 항목)이에요.
+# "문구·그대로·표기·글자"가 든 줄과 협찬 표시 말이 든 문구(공정위)는 그대로 문구예요. 애매하면 문구로 남겨요
+WRITE_ABOUT = re.compile(r"^\s*(?:을|를|과|와|및|,|은|는|도|이나|나)\s*[^'\"‘’“”「」『』\n]{0,40}?(?:본문|글|내용|포스팅|리뷰|후기)\s*(?:에|안에|속에|에도)?\s*"
+                         r"(?:꼭\s*|반드시\s*|함께\s*|같이\s*)?(?:적어|기재|작성|써|넣어|언급|안내해)")
+WRITE_VERBATIM = re.compile(r"문구|그대로|표기|글자|똑같이")
+QUOTES = "'\"‘’“”「」『』"
+
+
 def conveyed_lines(guide: str, kept: list[dict]) -> None:
     lines = _guide_lines(guide)
     for c in kept:
+        phrase = c["params"].get("phrase") or "" if c["type"] == "required_phrase" else ""
+        line = _line_of(lines, c["guide_quote"]["start"]) or c["guide_quote"]["text"] if phrase else ""
+        at = line.find(phrase) if phrase else -1
+        if (at >= 0 and c.get("source") != "rule" and c["params"].get("scope") != "title" and not WRITE_VERBATIM.search(line)
+                and not any(t in phrase for t in (*phrases.DISCLOSURE_TERMS, *phrases.UNCLEAR_TERMS)) and (at == 0 or line[at - 1] not in QUOTES)
+                and WRITE_ABOUT.match(line[at + len(phrase):])):
+            c.update(type="judgment", countable=False, label=f"본문에 적을 내용: {phrase}"[:40],
+                     params={"question": f"글에 이 내용을 적었는가: {phrase}"[:120]})
+            continue
         if c["type"] != "required_phrase" or c.get("source") == "rule" or c["params"].get("scope") == "title":
             continue
         phrase = c["params"].get("phrase") or ""
