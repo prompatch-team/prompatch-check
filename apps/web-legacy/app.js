@@ -64,6 +64,7 @@ const S = {
   photo: { state: 'idle' }, photoDone: null,
   selected: null,
   campaign: null,                   // 보관함에서 고른(또는 방금 넣은) 캠페인
+  fromDraft: null,                  // 내 글 칸의 글이 "이 초안으로 점검"으로 온 캠페인 (그 글만 고칠 때마다 캠페인에 둬요. 붙여 넣으면 풀려요)
   // 시험 기간 이용 열쇠 (2026-12-05): role은 서버가 알려 준 열쇠 종류(admin·tester, 시험 기간이 아니면 null), locked면 열쇠 창이 떠요.
   // testerOk는 참가 열쇠의 단계별 확인 시험 동의(참·거짓, 아직이면 null). 열쇠와 동의는 이 기기 안에만 둬요
   role: null, locked: false, keyMsg: '', testerOk: null,
@@ -240,7 +241,7 @@ function campHead() {
 // 보관함의 캠페인을 지금 가이드로 올려요. 가이드를 다시 읽지 않아요 (AI를 다시 부르지 않아요)
 function openSaved(c, toDraft) {
   Object.assign(S, { guide: c.guide, campaign: c.id, edits: clone(c.edits || {}), gone: new Set(c.gone || []), formPick: null, error: null,
-    draftStale: false });
+    draftStale: false, fromDraft: null });
   // 다른 캠페인의 초안은 보여 주지 않고, 이 캠페인에 둔 마지막 초안과 메모를 다시 보여 줘요 (2026-12-06)
   if (typeof Draft === 'object') { Draft.forget(); Draft.restore(VAULT && VAULT.made(c.id)); }
   // 생성형 AI 금지 칸(ai_ban)이 없는 옛 저장 캠페인은 화면이 채우지 않아요 (2026-12-04). AI 초안·제목을 청할 때 서버가 가이드 글로 판단해요 (askAi)
@@ -259,7 +260,7 @@ function openSaved(c, toDraft) {
 function forgetSaved(id) {
   if (S.campaign === id && typeof Draft === 'object') Draft.forget();      // 그 캠페인의 초안과 메모도 화면에서 지워요
   if (S.campaign === id) Object.assign(S, { guide: '', campaign: null, doc: null, original: null, readGuide: null, res: null, last: null,
-    changed: null, judged: null, edits: {}, gone: new Set(), aiState: 'idle', aiMsg: '', draftStale: false, reader: null });
+    changed: null, judged: null, edits: {}, gone: new Set(), aiState: 'idle', aiMsg: '', draftStale: false, reader: null, fromDraft: null });
   show('input', 'page-title');
 }
 
@@ -425,6 +426,7 @@ function viewInput() {
   guide.addEventListener('input', () => {              // 새 가이드는 형식을 다시 알아봐요. 보관함에서 고른 가이드를 고치면 새 캠페인이에요
     S.guide = guide.value;
     S.formPick = null;
+    S.fromDraft = null;
     if (S.campaign) { S.campaign = null; $('vault').replaceWith(shelfBox(null)); $('vault-picked').replaceWith(VAULT.saveRow(null)); }
     if ($('draft-open') && !draftReady()) { S.draftStale = true; $('draft-open').replaceWith(staleLine()); }
   });
@@ -439,7 +441,7 @@ function viewInput() {
     e.preventDefault();                                 // 붙여 넣은 서식을 화면에 넣지 않고 분석만 해요
     const got = Reader.fromPaste(e.clipboardData.getData('text/html'), e.clipboardData.getData('text/plain'));
     if (got.error) { draftErr.textContent = got.error; return; }
-    Object.assign(S, { base: got.request, pasteInfo: got.info, scenario: null, draft: got.request.draft_text, pasted: got.request.draft_text });
+    Object.assign(S, { base: got.request, pasteInfo: got.info, scenario: null, draft: got.request.draft_text, pasted: got.request.draft_text, fromDraft: null });
     // 보기 화면 복사는 제목을 찾아 채워요. 블로거가 먼저 적은 제목이 있으면 그대로 둬요
     if (got.request.title && !S.extra.title.trim()) { S.extra.title = got.request.title; title.value = got.request.title; }
     draft.value = S.draft;                               // 읽은 본문 글자만 칸에 보여 줘요
@@ -447,7 +449,10 @@ function viewInput() {
     read.textContent = readLine();
     syncChoose();
   });
-  draft.addEventListener('input', () => { S.draft = draft.value; read.textContent = readLine(); syncChoose(); });
+  draft.addEventListener('input', () => { S.draft = draft.value; read.textContent = readLine(); syncChoose(); liveCount(); });
+  // 코드 점검 요약 한 줄 (2026-12-11 카티 결정. 웹만: 확장에는 내 글 칸이 없어요). 자리만 잡고 꾸미기는 리릭님 몫이에요
+  liveBox = SOURCE ? null : h('p', { class: 'hint draft-live', id: 'draft-live', role: 'status' });
+  if (S.fromDraft) liveCount();
   // 제목 한 줄 (필수 아님). 글쓰기 화면 복사에는 제목이 오지 않아서 따로 받아요. 결과 화면의 "블로그 글 제목"과 같은 값이에요
   const title = h('input', { type: 'text', id: 'post-title', class: 'title-input', autocomplete: 'off', 'aria-describedby': 'post-title-help',
     placeholder: '블로그 글 제목 (없어도 돼요)' });
@@ -467,7 +472,7 @@ function viewInput() {
     ? button('만든 초안 보기', 'quiet', () => show('draft', 'draft-page-title'), { id: 'draft-open' })
     : (S.draftStale && S.guide.trim() ? staleLine() : null);
   // 웹: 새 틀이 자리를 잡아요 (같은 칸과 조각을 넘겨요). 아래는 확장 패널의 화면이에요
-  if (WEBUI) return [WEBUI.input({ guide, draft, read, draftErr, title, onboard: onboard(), voice: VOICE && VOICE.view(), draftBox,
+  if (WEBUI) return [WEBUI.input({ guide, draft, read, draftErr, live: liveBox, title, onboard: onboard(), voice: VOICE && VOICE.view(), draftBox,
     ext: getExtension(), shelf: shelfBox() }), chooseBar()];      // "칸 비우기"는 편집 머리에 있어요 (리릭님 화면)
 
   // 다이어리 화면: 왼쪽은 캠페인 인덱스 탭(보관함), 오른쪽은 종이 한 장 (2026-11-29 시안 나)
@@ -687,6 +692,62 @@ async function makeDraft() {
 // 초안 결과 화면 (2026-12-05 카티 결정): 왼쪽은 초안, 오른쪽은 글 방향 추천과 그 초안을 점검한 결과예요 (점검 결과 화면과 같은 짜임).
 // 좁은 화면에서는 남은 일 칩 → 초안 → 고른 묶음 차례예요 (2026-12-07 카티 결정, 안 2 그림. 전에는 맨 위에 "결과로 바로 가기"가 있었어요): 칩을 누르면 초안 아래의 그 묶음으로 가요.
 // 초안 점검은 초안 응답에 이미 들어 있어서 서버를 더 부르지 않아요
+// ── 초안 → 점검 (2026-12-11 카티 결정. 웹만) ─────────────────────────────────────────────
+// "이 초안으로 점검": 초안 글("[예시]" 표시째)과 제목을 내 글 칸에 넣고 입력 화면으로 가요. 그 캠페인에 고친 글이 있으면 그 글을 넣어요.
+// 칸에서 고치다 잠깐 멈추면 서버의 코드 점검만 다시 불러 요약 한 줄(고칠 것, 글자 수, 키워드, 남은 예시)을 바꿔요.
+// AI 세부 점검·사진 확인·말투 카드·결과 저장은 하지 않아요 ("점검하기"를 눌렀을 때만). 초안에서 온 글만 고칠 때마다 그 캠페인에 둬요
+// 다시 세는 것도 초안에서 온 글일 때만이에요: 직접 붙여 넣은 글은 지금처럼 "점검하기"를 누를 때만 서버로 가요
+const LIVE_WAIT = 800;                  // 멈춘 뒤 다시 세기까지 (ms). 치는 동안에는 부르지 않아요
+let liveBox = null, liveTimer = 0, liveTurn = 0;
+function checkThisDraft() {
+  const d = typeof Draft === 'object' && Draft.current();
+  if (!d) return;
+  const saved = VAULT && S.campaign ? VAULT.made(S.campaign) : null;
+  Object.assign(S, { draft: saved && saved.edited ? saved.edited : Draft.textOf(d), base: null, pasted: null, pasteInfo: null, scenario: null,
+    error: null, fromDraft: S.campaign || null });
+  S.extra.title = Draft.titleText(d);
+  show('input', 'draft');
+}
+function liveCount() {
+  clearTimeout(liveTimer);
+  const turn = ++liveTurn;
+  liveTimer = setTimeout(async () => {
+    if (S.fromDraft && S.fromDraft === S.campaign && VAULT) VAULT.keepEdited(S.campaign, S.draft).catch(() => {});
+    const box = liveBox;
+    if (!box || !box.isConnected) return;
+    if (Api.mock || !S.fromDraft || !S.doc || S.readGuide !== S.guide.replace(/\r\n?/g, '\n') || !S.draft.trim()) { box.replaceChildren(); return; }
+    const base = draftRequest();
+    if (base.error) return;
+    const was = S.request;
+    S.request = base.request || base;
+    const req = finalRequest();
+    S.request = was;
+    let got;
+    try { got = await Api.check(S.doc, req, null); } catch { return; }      // 못 받으면(너무 자주 등) 지난 줄을 그대로 둬요
+    if (turn !== liveTurn || !box.isConnected) return;
+    box.replaceChildren(...liveLine(got.result).map(([k, text]) => h('span', { 'data-k': k, text })));
+  }, LIVE_WAIT);
+}
+// 숫자는 모두 서버 결과에서 와요. 고칠 것은 결과 화면의 "고칠 것"과 같은 셈(빠진 것 모두)이에요. 남은 예시는 p9가 찾은 곳 수예요
+function liveLine(r) {
+  const cond = id => S.doc.conditions.find(c => c.id === id) || {};
+  const all = [...r.results, ...r.principles];
+  const p9 = r.principles.find(p => p.rule_id === 'p9');
+  const len = r.results.find(x => cond(x.condition_id).type === 'length' && Number.isFinite(x.actual));
+  const range = (c, x, unit) => {
+    const p = c.params || {};
+    return p.min != null ? ` (가이드 ${x.expected.toLocaleString()}${unit} 이상)` : p.max != null ? ` (가이드 ${x.expected.toLocaleString()}${unit} 이하)` : '';
+  };
+  return [
+    ['fix', `고칠 것 ${all.filter(x => x.status === 'missing').length}개`],
+    ['chars', len ? `글자 ${len.actual.toLocaleString()}자${range(cond(len.condition_id), len, '자')}` : `글자 ${Array.from(S.draft).length.toLocaleString()}자`],
+    ...r.results.filter(x => cond(x.condition_id).type === 'keyword_count' && Number.isFinite(x.actual)).map(x => {
+      const c = cond(x.condition_id);
+      return ['keyword', `키워드 "${((c.params || {}).keywords || []).join('/')}" ${x.actual}회${range(c, x, '회')}`];
+    }),
+    ['examples', `남은 예시 ${p9 && p9.status === 'missing' ? p9.draft_spans.length : 0}곳`]];
+}
+
 function viewDraft() {
   const tools = draftTools();
   const reader = aiReader(true);
@@ -710,9 +771,14 @@ function viewDraft() {
     h('div', { class: 'proof draft-proof' },
       h('div', { class: 'draft-main' }, chips, box || (WEBUI && WEBUI.draftEmpty ? WEBUI.draftEmpty() : h('p', { class: 'hint', text: '만든 초안이 없어요.' }))),
       side),
-    // 아래 막대: 경험 메모와 "메모로 다듬기" (2026-12-07)
-    Draft.memoBar(),
+    // 아래 막대: 경험 메모와 "메모로 다듬기" (2026-12-07). 웹에서는 "이 초안으로 점검"도 여기 둬요 (2026-12-11. 자리만, 꾸미기는 리릭님 몫)
+    withCheckButton(Draft.memoBar(), !!box),
   ];
+}
+
+function withCheckButton(bar, made) {
+  if (bar && made && !SOURCE && Draft.current()) bar.append(button('이 초안으로 점검', 'quiet', checkThisDraft, { id: 'draft-to-check' }));
+  return bar;
 }
 
 // 가이드의 나머지 조건(AI가 읽는 것)을 받아 조건 목록을 바꾸고 다시 점검해요. 코드 결과는 그동안 그대로 보여요.

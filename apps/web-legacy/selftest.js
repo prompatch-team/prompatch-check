@@ -305,6 +305,35 @@
       && left().textContent.startsWith('직접 볼 것 · 제목 키워드: ') && sent('/api/title-check') === 2 && untouched() && S.res === res && sent('/api/check') === checked);
     render();
     ok('화면을 다시 그려도 고친 추천 제목과 다시 본 결과가 남음', at('reader-title-text').value === '모래알 좌석 후기' && !!left() && untouched());
+    // 초안 → 점검 (2026-12-11 카티 결정): 초안에서 가져온 글을 내 글 칸에서 고치다 멈추면 서버의 코드 점검만 한 번 다시 불러 요약 한 줄을 바꿔요.
+    // AI 세부 점검(judge)은 부르지 않아요. 남은 [예시]는 고칠 것으로 세요. 직접 붙여 넣은 글은 다시 세지 않아요
+    {
+      const was = { draft: S.draft, base: S.base, pasted: S.pasted, fromDraft: S.fromDraft };
+      show('input', 'draft');
+      await settle();
+      const id = S.campaign;
+      const one = '[예시] 지어낸 문장이에요.';
+      if (id) await PromPatchVault.keepMade(id, { version: '0.6', model: 'claude-sonnet-5-5', title: '지어낸 제목', examples: 1,
+        blocks: [{ kind: 'text', text: one, parts: [{ text: one, from: ['example'], example: true }] }], progress: { items: 1, kept: 1, examples: 1, chars_short: 0, photos: 0 }, fix: [], left: [] }, '');
+      Object.assign(S, { base: null, pasted: null, fromDraft: id || 'c시험' });
+      const checks0 = sent('/api/check'), judges0 = sent('/api/judge');
+      const body = `${two.request.draft_text}\n\n[예시] 라떼가 고소했어요.\n\n[예시] 다시 가고 싶어요.`;
+      type($('draft'), body.slice(0, -3));
+      type($('draft'), body);                              // 이어 쳐도 멈춘 뒤 한 번만 불러요
+      const span = k => q(`#draft-live [data-k="${k}"]`);
+      await until(() => !!span('examples'));
+      const fix = span('fix') && +((span('fix').textContent.match(/고칠 것 (\d+)개/) || [])[1]);
+      const savedEdit = !!id && (PromPatchVault.made(id) || {}).edited === body;
+      ok('초안에서 온 글을 고치면 멈춘 뒤 코드 점검만 한 번 다시 불러 요약(고칠 것·글자·남은 예시)을 바꾸고, 남은 [예시]는 고칠 것에 셈. AI 판단은 부르지 않고, 고친 글은 그 캠페인에 둠',
+        !!span('examples') && span('examples').textContent === '남은 예시 2곳' && fix >= 1 && !!span('chars')
+        && sent('/api/check') === checks0 + 1 && sent('/api/judge') === judges0 && savedEdit);
+      S.fromDraft = null;
+      type($('draft'), body + ' 붙여 넣은 글');
+      await new Promise(r => setTimeout(r, 1200));
+      ok('직접 넣은 글(초안에서 온 표시가 없는 글)은 고쳐도 다시 세지 않고 캠페인에 두지 않음', sent('/api/check') === checks0 + 1 && (!id || PromPatchVault.made(id).edited === body));
+      Object.assign(S, was);
+      if (id) { delete PromPatchVault.get(id).made; await PromPatchVault.keep(id, {}); }      // 다른 시험에 남지 않게 지워요
+    }
     // 대시보드 빠른 초안 (2026-12-09): 골라 둔 캠페인이 있을 때 빠른 초안 칸의 가이드를 고쳐 만들면, 입력 칸처럼 고친 가이드의 캠페인으로 만들어요.
     // 골라 둔 캠페인은 그대로예요. 초안과 글 방향 추천은 지어낸 실패로 바꿔서 AI로 가지 않아요
     {
@@ -987,6 +1016,32 @@
           !!kept && kept.memo === '라떼 고소했음' && kept.result.examples === 1 && kept.result.title === '시험 제목' && again && shown && reasked && calls === 2
           && PromPatchVault.made('c없는캠페인') === null);
         Api.draft = first;
+      }
+      // 초안 → 점검 (2026-12-11 카티 결정): "이 초안으로 점검"은 아래 막대에 있고, 누르면 초안 글([예시] 표시째)과 제목이 내 글 칸에 들어가요.
+      // 그 글을 고치면 그 캠페인에 두고(다시 누르면 고친 글), 직접 붙여 넣은 글은 두지 않아요. 예시 모드에서는 다시 세지 않아요 (서버 시험에서 봐요)
+      {
+        const id = S.campaign, cur = Draft.current();
+        const inBar = !!$('draft-to-check') && !!q('.bar #draft-to-check');
+        $('draft-to-check').click();
+        await settle();
+        const put = S.view === 'input' && $('draft').value === Draft.textOf(cur) && $('draft').value.includes('[예시]')
+          && $('post-title').value === Draft.titleText(cur) && S.fromDraft === id && !!id;
+        const edited = $('draft').value + '\n\n내가 고친 문장이에요.';
+        type($('draft'), edited);
+        const quietMock = !!$('draft-live') && $('draft-live').textContent === '';
+        await PromPatchVault.keepEdited(id, edited);           // 멈춘 뒤 저절로 두는 길은 서버 시험에서 봐요 (여기는 시간이 짧아요)
+        show('draft', 'draft-page-title');
+        await settle();
+        $('draft-to-check').click();
+        await settle();
+        const again = $('draft').value === edited;
+        paste($('draft'), '', '내가 직접 쓴 글이에요. 붙여 넣었어요.');
+        ok('"이 초안으로 점검": 아래 막대의 단추를 누르면 초안 글([예시] 표시째)과 제목이 내 글 칸에 들어가고, 그 캠페인에 고친 글이 있으면 그 글이 들어감. 붙여 넣으면 초안에서 온 표시가 풀림',
+          inBar && put && quietMock && again && S.fromDraft === null);
+        Object.assign(S, { draft: '', base: null, pasted: null, pasteInfo: null });
+        S.extra.title = '';
+        show('draft', 'draft-page-title');
+        await settle();
       }
       Api.draft = realDraft;
       S.doc.conditions = S.doc.conditions.filter(c => !['c97', 'c95', 'c94'].includes(c.id));
