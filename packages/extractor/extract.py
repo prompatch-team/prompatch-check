@@ -1417,6 +1417,7 @@ KEYWORD_FILL = re.compile(r"키워드[^\d\n]{0,20}(?P<n>\d+)\s*(?:회|번)\s*이
 LINK_FILL = re.compile(r"링크[^\n.,]{0,15}(?:첨부|삽입|넣어|포함|걸어|달아|필수)")
 LINK_NOT = re.compile(r"금지|불가|마세요|말아|않")
 TAG_ONLY = re.compile(r"(?:#[^\s#]+\s*){2,}")
+TAG_SOME = re.compile(r"예시|추천|참고|중|골라|고르|선택|\d+\s*개")      # 몇 개만 고르거나 보기로 든 태그 목록은 "모두"로 읽지 않아요 (AI에 맡겨요)
 URL_IN = re.compile(r"https?://[^\s<>\"')]+")
 ADDRESS_ASK = re.compile(r"(?:주소|링크)[^\n]{0,12}(?:기입|넣어|첨부|삽입|포함|소개|기재)")
 NOT_LINK = re.compile(r"배너|공정위|가이드|참고|금지|불가")
@@ -1630,7 +1631,7 @@ def fill_gaps(guide: str, kept: list[dict], dropped: list[dict]) -> None:
     for before, ln in zip(whole, whole[1:]):
         # 해시태그를 말한 줄 바로 아래 #태그만 있는 줄 → 그 태그 모두
         tags = TAG_ONLY.fullmatch(ln[2]) and re.findall(r"#[^\s#]+", ln[2])
-        if tags and len(tags) >= 2 and "해시태그" in before[2] and not on_line(ln, "hashtag"):
+        if tags and len(tags) >= 2 and "해시태그" in before[2] and not TAG_SOME.search(before[2]) and not on_line(ln, "hashtag"):
             kept.append(_rule(guide, ln, {"type": "hashtag", "label": "해시태그 모두 넣기", "tags": list(dict.fromkeys(tags)), "pick": "each"}))
         # 주소·링크를 넣으라는 줄 바로 아래 주소 줄 → 그 주소를 넣는 링크. ponytail: 요청과 주소가 한 줄인 꼴은 AI에 맡겨요
         url = URL_IN.search(ln[2])
