@@ -437,7 +437,8 @@ def title_habit_lines(habits: dict) -> list[str]:
     said = [f'길이 {size["min"]}~{size["max"]}자 (보통 {size.get("median") or size["min"]}자, 띄어쓰기 포함)' if size.get("min") and size.get("max") else "",
             ("대괄호 [ ]로 시작" + (f' (안에 넣는 것: {", ".join(habits["bracket_kinds"])})' if habits.get("bracket_kinds") else "")) if often(habits.get("bracket")) else "",
             f'조각 차례: {" → ".join(habits["order"])}' if habits.get("order") else "",
-            f'키워드 {habits["keywords"]}개를 문장 안에 넣음' if habits.get("keywords") else "",
+            # 서로 떨어진 자리에 (2026-12-11 품질 6회차: "키워드 2개" 습관을 "[지역] 키워드 키워드 이름"처럼 나란히 붙여 따랐어요)
+            f'키워드 {habits["keywords"]}개를 문장 안 서로 떨어진 자리에 넣음 (나란히 붙이지 않음)' if habits.get("keywords") else "",
             ("핵심 키워드를 앞에 둠" if often(habits.get("keyword_front")) else "핵심 키워드를 앞에 두지 않음") if habits.get("keyword_front") is not None else "",
             "끝에 괄호 ( )" if often(habits.get("paren_end")) else "",
             f'구분 기호 {" ".join(habits.get("separators") or [])}' if habits.get("separators") else "",
@@ -1172,6 +1173,8 @@ def fill_fixed(draft: dict, conditions: dict, card: dict | None = None, memo: st
     given = given_title(conditions)                   # 가이드가 그대로 쓰라고 한 제목 (2026-12-10): 그 제목 그대로, 키워드를 붙이거나 대괄호를 달지 않아요
     # 가이드 글 줄로만 정한 제목(title_locked, 제목 글자는 없음)도 코드가 손대지 않아요 (2026-12-10: 점검기 title_lock 한 곳의 답)
     hands_off = bool(given) or title_locked
+    if not hands_off:
+        draft["title"] = untack(draft["title"], title_needs(conditions, product))
     for p in ([] if hands_off else wants):
         words = [w for w in p.get("keywords") or [] if isinstance(w, str) and w.strip() and not blank_word(w)]
         if not p.get("loose"):                        # 가이드 제목 키워드가 띄어쓰기만 다르면 가이드 표기로 (2026-12-10 2회차 #13: 점검이 다른 키워드로 셌어요)
@@ -1454,6 +1457,21 @@ def has_musts(title: str, musts: list[list[str]]) -> bool:
     """제목에 메인 키워드 묶음(title_musts)이 모두 있는지. 띄어쓰기는 빼고 봐요 (제목 다시 점검과 같아요)."""
     squeeze = lambda t: re.sub(r"\s", "", unmark(t))
     return all(any(squeeze(w) in squeeze(title) for w in g) for g in musts)
+
+
+# 제목 끝에 괄호나 구분 기호로 덧붙인 키워드 하나 ("… 후기 (○○맛집)", "… 후기 | ○○맛집"). 2026-12-11 카티 결정: 키워드를 이어 붙인 꼴, 괄호 꼴 포함
+TAIL_KEYWORD = re.compile(r"\s*(?:\(\s*([^()]+?)\s*\)|[,·|/–—-]\s*([^,·|/–—()-]+?))\s*$")
+
+
+def untack(title: str, musts: list[list[str]]) -> str:
+    """끝에 덧붙인 키워드가 없어도 메인 키워드 묶음이 모두 있으면 그 꼬리를 떼요 (하나를 고르는 키워드를 둘 넣은 제목).
+    떼면 묶음이 빠지는 제목(그 키워드가 하나뿐인 제목)은 그대로 둬요. [예시] 표시는 지켜요."""
+    body = unmark(title or "")
+    m = TAIL_KEYWORD.search(body)
+    words = {re.sub(r"\s", "", w) for g in musts for w in g}
+    if not m or re.sub(r"\s", "", m.group(1) or m.group(2) or "") not in words or not has_musts(body[:m.start()], musts):
+        return title
+    return (EXAMPLE_MARK if (title or "").startswith(EXAMPLE_MARK) else "") + body[:m.start()].rstrip(" ,·|/–—-")
 
 
 def drop_words(title: str, keyword: str) -> str:

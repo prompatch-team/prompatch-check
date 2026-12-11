@@ -893,7 +893,7 @@ class TitleHabit(unittest.TestCase):
     def test_habit_reaches_the_prompt_as_kinds_and_numbers(self):
         said = draft.describe({**CARD, "title": self.HABIT})
         for line in ("길이 40~56자", "대괄호 [ ]로 시작 (안에 넣는 것: 지역)", "조각 차례: 대괄호 → 키워드 → 어떻게 → 좋은 점 → 글 종류",
-                     "키워드 2개를 문장 안에 넣음", "핵심 키워드를 앞에 둠", '끝맺음 "후기"'):
+                     "키워드 2개를 문장 안 서로 떨어진 자리에 넣음 (나란히 붙이지 않음)", "핵심 키워드를 앞에 둠", '끝맺음 "후기"'):
             self.assertIn(line, said)
         self.assertNotIn("자 (보통", draft.describe({**CARD, "title": {"made_from": 2, "bracket": 0, "emoji": 0, "separators": [], "tails": []}}))   # 예전 카드
 
