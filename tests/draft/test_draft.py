@@ -1848,13 +1848,36 @@ class Quality1210q(unittest.TestCase):
         with mock.patch.object(draft, "call_llm", lambda r: self.fail("부르면 안 돼요")):
             self.assertIs(draft.grow(doc, None, sent), sent)                               # 고른 길이도 가이드 글자 수도 없으면 그대로
 
-    def test_progress_counts_short_against_the_chosen_size_only_without_a_guide_length(self):
+    def test_progress_gives_the_no_space_count_and_keeps_chars_short_for_the_guide(self):
+        """chars는 공백 뺀 본문 글자 수예요. 고른 길이는 가이드 항목이 아니라서 chars_short(고칠 것)에 넣지 않아요 (화면이 글 길이 줄에서 세요)."""
         doc = {"version": "0.4", "conditions": []}
         d = draft.tidy({"title": "t", "blocks": [block("text", part("국물이 진했어요.", "example"))]}, doc, None)
-        result = {"results": [], "principles": []}
-        p = draft.progress(d, result, doc, 1500)
-        self.assertEqual((p["chars"], p["chars_short"]), (draft.nospace_chars(d, doc), 1500 - draft.nospace_chars(d, doc)))
-        self.assertEqual(draft.progress(d, result, doc)["chars_short"], 0)
+        p = draft.progress(d, {"results": [], "principles": []}, doc)
+        self.assertEqual((p["chars"], p["chars_short"]), (len("국물이진했어요."), 0))
+
+    def test_a_guide_max_caps_the_goal_and_any_guide_length_turns_off_the_chosen_size(self):
+        """가이드가 먼저: max가 있으면 넉넉하게 쓰는 목표가 max를 넘지 않아요. 가이드에 글자 수 항목이 있으면 (max만 있어도) 고른 길이를 쓰지 않아요."""
+        both = {"version": "0.4", "conditions": [cond("c1", "length", min=1000, max=1050, count_spaces=False)]}
+        self.assertEqual(draft.goal_chars(both), 1050)
+        spaced = {"version": "0.4", "conditions": [cond("c1", "length", min=1000, max=1400)]}
+        self.assertEqual(draft.goal_chars(spaced), 1050)                                   # 공백을 세는 max는 공백 빼고 75%로 어림해요 (우리 기준)
+        only_max = {"version": "0.4", "conditions": [cond("c1", "length", max=1500)]}
+        self.assertIsNone(draft.goal_chars(only_max, 2000))
+
+    def test_new_paragraphs_go_before_the_last_text_even_with_a_photo_or_map_after_it(self):
+        """마무리 문단 뒤에 사진·지도 자리와 태그가 있어도 새 문단은 마무리 문단 앞에 들어가요. 말투 카드로 나누는 것도 새 문단만이에요."""
+        doc = {"version": "0.4", "conditions": [cond("c1", "length", min=300, count_spaces=False)]}
+        card = {**CARD, "paragraph": {"sentences_median": 1}}
+        long_old = block("text", part("국물이 진했어요.", "example"), part("면이 얇았어요.", "example"))
+        sent = draft.tidy({"title": "t", "blocks": [long_old, block("text", part("또 오고 싶어요.", "example")), block("photo", part("가게 앞", "example")),
+                                                    block("map")]}, doc, None)
+        sent["blocks"].append({"kind": "text", "text": "#태그", "fixed": True, "parts": [{"text": "#태그", "from": ["guide"], "example": False}]})
+        old = [b["text"] for b in sent["blocks"]]
+        answer = {"paragraphs": [{"parts": [part("수저는 서랍에 있었어요.", "example"), part("물은 셀프였어요.", "example")]}]}
+        with mock.patch.object(draft, "call_llm", lambda r: (answer, None)):
+            got = draft.grow(doc, card, sent)
+        texts = [b["text"] for b in got["blocks"]]
+        self.assertEqual(texts, [old[0], "[예시] 수저는 서랍에 있었어요.", "[예시] 물은 셀프였어요.", *old[1:]])      # 지난 두 문장 문단은 나누지 않아요
 
     def test_a_sentence_that_carries_a_short_memo_line_loses_the_example_mark(self):
         """짧은 메모 줄(내용 낱말 둘·셋)을 옮긴 문장도 [예시]를 떼요 (2026-12-11 품질 7회차). 메모 밖 낱말은 하나까지, 그 줄을 다 담았으면 둘까지예요.

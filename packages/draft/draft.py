@@ -566,23 +566,36 @@ def length_need(conditions: dict) -> tuple[int, bool] | None:
 SIZE_CHOICES = (1000, 1500, 2000)       # 가이드에 글자 수가 없을 때 블로거가 고르는 길이 (2026-12-11 카티 결정. 공백 빼고)
 
 
+def length_items(conditions: dict) -> list[dict]:
+    """가이드의 글자 수 항목 (셀 수 있고 min이나 max가 있는 것)."""
+    return [c["params"] for c in conditions.get("conditions") or [] if c.get("type") == "length" and c.get("countable") is not False
+            and any(isinstance((c.get("params") or {}).get(k), int) for k in ("min", "max"))]
+
+
 def want_chars(conditions: dict, size: int | None = None) -> int | None:
-    """맞출 글자 수: 가이드 글자 수(가장 큰 min). 가이드에 없을 때만 블로거가 고른 길이. 둘 다 없으면 None."""
+    """맞출 글자 수: 가이드 글자 수(가장 큰 min). 가이드에 글자 수 항목이 아예 없을 때만 블로거가 고른 길이. 둘 다 없으면 None."""
     need = length_need(conditions)
     if need:
         return need[0]
-    return size if size in SIZE_CHOICES else None
+    return size if size in SIZE_CHOICES and not length_items(conditions) else None
 
 
 def goal_chars(conditions: dict, size: int | None = None) -> int | None:
-    """초안이 넘길 글자 수 (공백 빼고): 맞출 글자 수보다 10% 넉넉하게 (2026-12-11 카티 결정: 블로거가 [예시]를 고치면 글이 줄어요)."""
+    """초안이 넘길 글자 수 (공백 빼고): 맞출 글자 수보다 10% 넉넉하게 (2026-12-11 카티 결정: 블로거가 [예시]를 고치면 글이 줄어요).
+    가이드에 max가 있으면 넘지 않아요 (가이드가 먼저)."""
     want = want_chars(conditions, size)
-    return want + (want * round(LENGTH_OVER * 100) + 99) // 100 if want else None
+    if not want:
+        return None
+    goal = want + (want * round(LENGTH_OVER * 100) + 99) // 100
+    # ponytail: 공백을 세는 max는 공백 뺀 글자를 그 75%로 어림해요 (한국어 블로그 글의 띄어쓰기 비율. 우리 기준). 넘침이 잦으면 공백 포함으로 세어 견줘요
+    caps = [p["max"] if p.get("count_spaces") is False else int(p["max"] * 0.75) for p in length_items(conditions) if isinstance(p.get("max"), int)]
+    return max(want, min([goal, *caps])) if caps else goal
 
 
 def nospace_chars(draft: dict, conditions: dict) -> int:
-    """점검과 같은 셈(소제목·사진 자리·태그 등을 빼요)의 본문 글자 수, 공백 빼고."""
-    return rules.Draft(to_request(draft, conditions=conditions)).chars
+    """점검과 같은 셈(소제목·사진 자리·태그 등을 빼요)의 본문 글자 수, 공백 빼고. "[예시]" 표시는 블로거가 바꿀 글이라 빼고 세요."""
+    bare = {**draft, "blocks": [{**b, "text": re.sub(r"\[예시\]\s*", "", b.get("text") or "")} for b in draft["blocks"]]}
+    return rules.Draft(to_request(bare, conditions=conditions)).chars
 
 
 def shape_of(conditions: dict, card: dict | None, size: int | None = None) -> tuple[int, int, int] | None:
@@ -1707,7 +1720,7 @@ def to_request(draft: dict, conditions: dict | None = None) -> dict:
     return request
 
 
-def progress(draft: dict, result: dict, conditions: dict | None = None, chosen: int | None = None) -> dict:
+def progress(draft: dict, result: dict, conditions: dict | None = None) -> dict:
     """초안을 코드로 점검한 결과(check-result)에서 화면 한 줄에 쓸 숫자만 뽑아요:
     "가이드 항목 N개 중 M개 반영 · 남은 일: 예시 문장 K곳 바꾸기, 글 X자 더, 사진 올린 뒤 다시 점검"."""
     judged = [r for r in result["results"] if r["status"] in ("kept", "missing")]
@@ -1716,9 +1729,7 @@ def progress(draft: dict, result: dict, conditions: dict | None = None, chosen: 
     out = {"items": len(judged), "kept": sum(1 for r in judged if r["status"] == "kept"), "examples": draft["examples"],
            "chars_short": max(short, default=0), "photos": sum(1 for b in draft["blocks"] if b["kind"] == "photo")}
     if conditions is not None:
-        out["chars"] = nospace_chars(draft, conditions)          # 공백 빼고 (2026-12-11: 고른 길이에 모자란 글자를 화면이 세요)
-        if not length_need(conditions) and chosen in SIZE_CHOICES:
-            out["chars_short"] = max(0, chosen - out["chars"])   # 가이드에 글자 수가 없으면 고른 길이로 세요 (가이드 항목이 아니라서 고칠 것에는 넣지 않아요)
+        out["chars"] = nospace_chars(draft, conditions)          # 공백 빼고 (2026-12-11). 고른 길이에 모자란 글자는 화면이 세요 (가이드 항목이 아니라서 chars_short·고칠 것에 넣지 않아요)
     return out
 
 
@@ -2155,9 +2166,9 @@ def make(conditions: dict, card: dict | None, fix: list[dict] | None = None, pre
         # 이어 쓰기가 실패해도 처음 초안은 버리지 않아요
         try:
             draft = grow(conditions, card, draft, memo, product, guide_text, chosen, reader, model=name)
-            last_usage = add_usage(usage, last_usage)
-        except client.AIError:
-            last_usage, last_model = usage, name
+        except Exception:        # 이어 쓰기에서 무엇이 잘못돼도 처음 초안은 그대로 돌려줘요
+            pass
+        last_usage, last_model = add_usage(usage, last_usage), name      # grow가 부르기 전에 비워 둬서, 부르지 못했으면 처음 초안의 토큰만이에요
     return draft
 
 
@@ -2208,20 +2219,22 @@ def grow_request(conditions: dict, card: dict | None, draft: dict, short: int, m
             "output_config": {"effort": EFFORT, "format": {"type": "json_schema", "schema": GROW_SCHEMA}}}
 
 
+def is_head_block(b: dict) -> bool:
+    return b.get("kind") == "text" and len(b.get("parts") or []) == 1 and b["parts"][0].get("from") == ["head"]
+
+
 def closing_at(blocks: list[dict]) -> int:
-    """새 문단을 넣을 자리: 마무리 문단 바로 앞 (2026-12-11 카티 결정). 끝의 코드 줄(태그 등)과 말투 카드의 마무리 줄 앞의 마지막 글 문단이
-    마무리 문단이고, 그 바로 위가 소제목이면 소제목 앞이에요. 글 문단이 없으면 끝의 코드 줄 앞이에요."""
-    end = len(blocks)
-    while end and (blocks[end - 1].get("fixed") or (blocks[end - 1].get("kind") == "text"
-                   and all(p.get("from") == ["style"] for p in blocks[end - 1].get("parts") or [{}]))):
-        end -= 1
-    last = end - 1
-    if last < 0 or blocks[last].get("kind") != "text":
+    """새 문단을 넣을 자리: 마무리 문단 바로 앞 (2026-12-11 카티 결정). 마무리 문단은 마지막 글 문단이에요 (코드가 넣은 줄, 말투 카드의
+    마무리 인사, 소제목은 빼요. 그 뒤에 사진·지도 자리가 있어도 그대로 뒤에 둬요). 바로 위가 소제목이면 소제목 앞이에요. 글 문단이 없으면 끝의 코드 줄 앞이에요."""
+    real = [i for i, b in enumerate(blocks) if b.get("kind") == "text" and not b.get("fixed") and not is_head_block(b)
+            and not all(p.get("from") == ["style"] for p in b.get("parts") or [{}])]
+    if not real:
+        end = len(blocks)
+        while end and blocks[end - 1].get("fixed"):
+            end -= 1
         return end
-    head = last - 1
-    if head >= 0 and blocks[head].get("kind") == "text" and len(blocks[head].get("parts") or []) == 1 and blocks[head]["parts"][0].get("from") == ["head"]:
-        return head
-    return last
+    last = real[-1]
+    return last - 1 if last and is_head_block(blocks[last - 1]) else last
 
 
 def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = None, product: str | None = None, guide_text: str | None = None,
@@ -2229,6 +2242,7 @@ def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = No
     """이어 쓰기 한 번: 목표 글자 수(goal_chars)까지 모자란 만큼 새 문단을 받아 마무리 문단 앞에 넣어요. 모자라지 않으면 그대로예요.
     "더 길게 쓰기" 단추도 이 함수예요 (서버가 지난 초안을 받아서). 제목은 받은 그대로예요."""
     global last_usage, last_model
+    last_usage, last_model = None, None          # AI를 부르지 않고 끝나면 비용 기록이 지난 요청의 값을 쓰지 않게요
     conditions = named(conditions, product)
     goal = goal_chars(conditions, chosen)
     short = goal - nospace_chars(draft, conditions) if goal else 0
@@ -2248,12 +2262,11 @@ def grow(conditions: dict, card: dict | None, draft: dict, memo: str | None = No
         return draft
     told = json.dumps(reader, ensure_ascii=False) if isinstance(reader, dict) else ""
     made = tidy({"title": "", "blocks": new}, conditions, card, memo, product, frozenset(), told, guide_text)
-    added = [b for b in made["blocks"] if not (len(b["parts"]) == 1 and b["parts"][0]["from"] == ["head"])]      # 소제목은 넣지 않아요
+    added = {"blocks": [b for b in made["blocks"] if not is_head_block(b)]}      # 소제목은 넣지 않아요
+    split_paragraphs(added, card)                # 새 문단만 나눠요. 지난 초안의 문단은 그대로예요
     blocks = list(draft["blocks"])
     at = closing_at(blocks)
-    grown = {**draft, "blocks": blocks[:at] + added + blocks[at:]}
-    split_paragraphs(grown, card)
-    return count(grown)
+    return count({**draft, "blocks": blocks[:at] + added["blocks"] + blocks[at:]})
 
 
 # ── 점검 결과의 "추천 제목 받기" (2026-12-02 밤 카티 결정) ──

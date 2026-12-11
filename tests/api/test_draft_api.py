@@ -338,7 +338,8 @@ class DraftApi(ServerCase):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertIn("1,650자", self.calls[-1]["messages"][0]["content"])
         p = r.json()["progress"]
-        self.assertEqual(p["chars_short"], 1500 - p["chars"])
+        self.assertEqual(p["chars_short"], 0)                                          # 고른 길이에 모자란 글자는 화면이 chars로 세요 (고칠 것이 아니에요)
+        self.assertGreater(p["chars"], 0)
         self.draft(version="0.7", size=2000)                                           # 가이드 글자 수(450자)가 있으면 고른 길이는 안 써요
         self.assertNotIn("2,200자", self.calls[-1]["messages"][0]["content"])
         self.assertIn("495자", self.calls[-1]["messages"][0]["content"])

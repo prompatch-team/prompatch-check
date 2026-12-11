@@ -69,9 +69,11 @@ const Draft = (() => {
 
   const params = c => c.params || {};
   const of = (doc, type) => doc.conditions.filter(c => c.type === type && c.countable !== false);
-  const hasLength = doc => !!doc && of(doc, 'length').some(c => Number.isInteger((c.params || {}).min));
+  // 가이드에 글자 수 항목(min이나 max)이 하나라도 있으면 길이를 고르지 않아요 (서버의 length_items와 같아요)
+  const hasLength = doc => !!doc && of(doc, 'length').some(c => Number.isInteger((c.params || {}).min) || Number.isInteger((c.params || {}).max));
   const sizePart = doc => (hasLength(doc) ? {} : { size });
-  // 모자란 글자: 가이드 글자 수가 있으면 서버가 센 것(점검과 같아요), 없으면 고른 길이와 본문 글자 수(공백 빼고)로 세요
+  // 모자란 글자: 가이드 글자 수가 있으면 서버가 센 것(점검과 같아요), 없으면 고른 길이와 본문 글자 수(공백 빼고)로 세요.
+  // 고른 길이는 가이드 항목이 아니라서 글 길이 줄에만 보이고 "고칠 것" 칩에는 넣지 않아요
   const shortOf = (doc, d) => {
     const p = (d && d.progress) || {};
     return hasLength(doc) || typeof p.chars !== 'number' ? p.chars_short || 0 : Math.max(0, size - p.chars);
@@ -499,7 +501,7 @@ const Draft = (() => {
           }) : null)))) : null;
     if (!Array.isArray(d.left)) return [reader, tips];
     // 묶음: 고칠 것 / 바꿀 곳 / 사진 자리 / 사진에서 확인할 것 / 직접 확인할 것 / 더 다듬기 / 추천. 칩의 말은 할 일(todo)과 같아요 (글자 수가 모자라면 "고칠 것"에 붙어요)
-    const says = Object.fromEntries(todo({ ...d.progress, chars_short: shortOf(tools.doc && tools.doc(), d) }, leftOf(d), placeSay(where)).map(t => [t.key, t.what]));
+    const says = Object.fromEntries(todo(d.progress, leftOf(d), placeSay(where)).map(t => [t.key, t.what]));
     const groups = [
       miss.length || says.fix ? ['fix', says.fix || `고칠 것 ${miss.length}개`, 'has-fix',
         h('h3', { class: 'fix-head', id: 'draft-fix-title', text: miss.length ? `고칠 것 ${miss.length}개` : says.fix }),
