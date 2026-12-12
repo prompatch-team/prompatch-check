@@ -363,7 +363,7 @@ def user_message(ctx: Ctx, fix: list[str] | None = None, redo: dict | None = Non
                 "받은 자료로 소개하는 글이야.\n</press>"] if ctx.conditions.get("campaign_type") == click_checks.PRESS else []),
              "<preview>\n맨 위 협찬 줄(코드가 넣음):\n" + as_data("\n".join(ctx.sponsor)) + f"\n네가 쓸 줄 수: {0 if ctx.locked['first'] else ctx.free_lines}\n</preview>"]
     if again:
-        parts.append("<keep>\n" + as_data(json.dumps({k: v for k, v in kept(again["old"], None).items() if k not in [STAGE_NAMES[s] for s in again["stages"]]},
+        parts.append("<keep>\n" + as_data(json.dumps({k: v for k, v in kept(again["old"], None).items() if k not in (STAGE_NAMES["who"], STAGE_NAMES["why"])},
                                                      ensure_ascii=False)) + "\n</keep>")
     parts += [f"<{k}>\n" + as_data("\n".join(rows)) + f"\n</{k}>" for k, rows in ctx.given.items() if rows]
     if redo:
@@ -640,40 +640,34 @@ def with_old_facts(req: dict, old: dict) -> dict:
     return {**req, "said": "\n".join(x for x in (req.get("said"), keep("blogger")) if x), "memo": req.get("memo") or keep("memo")}
 
 
-def again(conditions: dict, req: dict, old: dict, stages: list[str], model: str | None = None) -> dict:
-    """메모 반영해서 다시 보기 (2026-12-12 카티 결정): 블로거가 준 사실(said 한 줄, memo, post)로 읽을 사람과 고를 이유만 다시 받아요.
-    첫 화면, 독자 유형, 글 차례, 검색어, 확인할 것은 앞 결과와 글자까지 같아요. 좋아요를 누른 단계는 stages에서 빠져 와요. 가설 문장만 다시 셈해요."""
+def again(conditions: dict, req: dict, old: dict, model: str | None = None) -> dict:
+    """메모 반영해서 다시 보기 (2026-12-12 카티 결정): 블로거가 준 사실(said 한 줄, memo, post)로 읽을 사람과 고를 이유를 늘 둘 다 다시 받아요.
+    첫 화면, 독자 유형, 글 차례, 검색어, 확인할 것은 앞 결과와 글자까지 같아요. 가설 문장만 다시 셈해요."""
     global last_usage, last_model, last_tries
     ctx = Ctx(conditions, with_old_facts(req, old))
     name = model_name(model)
-    job = {"old": old, "stages": stages}
-    # 그대로 두는 단계는 앞 결과를 넣고 봐요 (고를 이유의 차례가 화면에 있는 읽을 사람을 따라가게)
-    mine = lambda d: {**d, **{k: old[k] for s, k in (("who", "readers"), ("why", "reasons")) if s not in stages}}
-    watch = [k for s, k in (("who", "readers"), ("why", "reasons")) if s in stages]      # 인용이 어긋난 것은 보지 않아요: 출처는 코드가 글과 대조해서 정하고, 안 맞으면 짐작이에요
-    found = lambda d: [p for p in problems(d, ctx) if any(w in p for w in watch)] + (usp_checks.check_own(d, ctx) if "why" in stages else [])
+    job = {"old": old}
+    watch = ("readers", "reasons")      # 인용이 어긋난 것은 보지 않아요: 출처는 코드가 글과 대조해서 정하고, 안 맞으면 짐작이에요
+    found = lambda d: [p for p in problems(d, ctx) if any(w in p for w in watch)] + usp_checks.check_own(d, ctx)
     data, usage = ask(ctx, name, again=job)
-    data = mine(data)
     left, tries, other = found(data), 1, None
     if left:
         second, more = ask(ctx, name, left, again=job)
-        usage, tries, second = add_usage(usage, more), 2, mine(second)
+        usage, tries = add_usage(usage, more), 2
         left_again = found(second)
         other = second
         if len(left_again) <= len(left):
             other, data, left = data, second, left_again
     last_usage, last_model, last_tries = usage, name, tries
-    if "who" in stages:
-        data = icp_checks.fill(data, other, ctx)
+    data = icp_checks.fill(data, other, ctx)
     fresh = build(data, ctx, left, name)
     out = json.loads(json.dumps(old))
     links = dict(old["hypothesis"]["links"])
-    if "who" in stages:
-        out["readers"] = fresh["readers"]
-        links["problem"] = "ok" if out["readers"] and data.get("problem_ok") is True else "broken"
-    if "why" in stages:
-        reasons = usp_checks.with_own(fresh["reasons"], ctx)
-        out["reasons"], out["reasons_thin"] = reasons, usp_own.thin(reasons, ctx)
-        links["versus"] = "ok" if out["readers"] and reasons and data.get("versus_ok") is True else "broken"
+    out["readers"] = fresh["readers"]
+    links["problem"] = "ok" if out["readers"] and data.get("problem_ok") is True else "broken"
+    reasons = usp_checks.with_own(fresh["reasons"], ctx)
+    out["reasons"], out["reasons_thin"] = reasons, usp_own.thin(reasons, ctx)
+    links["versus"] = "ok" if out["readers"] and reasons and data.get("versus_ok") is True else "broken"
     if left and fresh["hypothesis"]["links"]["facts"] == "broken":
         links["facts"] = "broken"
     meet = (old.get("promreader") or {}).get("industry", {}).get("meet") or data.get("meet")
