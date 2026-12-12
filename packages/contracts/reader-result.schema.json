@@ -30,7 +30,7 @@
                                "source": {"$ref": "#/$defs/source"}, "quote": {"$ref": "#/$defs/quote"}}}
     },
     "reasons": {
-      "type": "array", "maxItems": 6, "description": "고를 이유 후보. 앞이 고른 것이에요. 처음에는 셋까지이고, 다시 보기(2026-12-12 보태기)로 더하면 여섯까지예요. 초안과 제목 요청에는 앞의 셋만 실어요",
+      "type": "array", "maxItems": 6, "description": "고를 이유 후보. 앞이 고른 것이에요. 처음에는 셋까지이고, 다시 보기(2026-12-12 보태기)로 더하면 여섯까지예요. 초안과 제목을 쓸 때는 앞의 셋만 봐요",
       "items": {"type": "object", "required": ["text", "source", "quote"], "additionalProperties": false,
                 "properties": {"text": {"type": "string", "maxLength": 60}, "source": {"$ref": "#/$defs/source"}, "quote": {"$ref": "#/$defs/quote"}}}
     },

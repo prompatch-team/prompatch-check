@@ -1276,7 +1276,7 @@ function readerForDraft() {
   const click = r.click || {};
   const title = click.title && !click.title.locked ? bare(click.title.text) : '';
   const lines = click.first_lines && !click.first_lines.locked ? click.first_lines.lines.filter(x => x.from === 'guess').map(x => bare(x.text)).filter(Boolean) : [];
-  return { who: who.who, situation: who.situation, reasons: r.reasons.slice(0, 3).map(x => x.text).filter(Boolean),
+  return { who: who.who, situation: who.situation, reasons: r.reasons.map(x => x.text).filter(Boolean),
     order: r.read_to_end.locked ? [] : r.read_to_end.order.map(x => x.part).filter(Boolean),
     ...(title ? { title } : {}), ...(lines.length ? { first_lines: lines } : {}),
     ...(t ? { type: { code: t.code, name: t.name }, layout: t.layout.map(b => ({ part: b.part, chars: b.chars, photos: b.photos })),

@@ -165,7 +165,7 @@ class Again(unittest.TestCase):
         mid = again(Fake(more([("트러플 크림 토스트", "트러플 크림 토스트", 0)])), self.old, guide=PLAIN, said="트러플 크림 토스트")
         self.assertEqual(mid["reasons"][0], {"text": "트러플 크림 토스트", "source": "blogger", "quote": None})
         out = again(Fake(more([("창가에서 보이는 호수", "", 0), ("트러플 크림 토스트", "", 0)])), mid, guide=PLAIN, memo=MEMO)
-        self.assertEqual(self.texts(out), ["창가에서 보이는 호수", "트러플 크림 토스트", "조용한 브런치 자리", "천천히 먹는 아침"])          # 짐작이던 "창가의 여유" 자리에 들어가요
+        self.assertEqual(self.texts(out), ["창가에서 보이는 호수", "트러플 크림 토스트", "조용한 브런치 자리", "창가의 여유", "천천히 먹는 아침"])          # "창가" 하나만 같은 것은 밀어내지 않아요
         self.assertEqual([r["source"] for r in out["reasons"]][:2], ["memo", "blogger"])
         newer = again(Fake(more([("마당 감나무", "", 0)])), out, guide=PLAIN, memo="마당에 감나무가 있음")
         self.assertEqual((self.texts(newer)[0], "창가에서 보이는 호수" in self.texts(newer), len(newer["reasons"])), ("마당 감나무", False, len(out["reasons"])))

@@ -1443,12 +1443,8 @@
       Api.reader = async () => { throw new Error('1분 뒤에 다시 해 주세요.'); };
       const failed = await run(null).then(() => false, () => JSON.stringify(S.reader.result) === same0);
       Api.reader = okReader;
-      // 초안과 제목 요청에는 앞의 셋만 실어요 (요청 형식이 셋까지예요)
-      S.reader = { ...S.reader, result: { ...S.reader.result, reasons: ['하나', '둘', '셋', '넷', '다섯'].map(text => ({ text, source: 'memo', quote: null })) } };
-      const three = readerForDraft().reasons.join('|') === '하나|둘|셋' && readerForTitle().reader.reasons.length === 3;
-      S.reader = { ...S.reader, result: JSON.parse(same0) };
-      ok('다시 보기는 보태기: 새 이유만 "새로"가 붙어 맨 앞에 오고 나머지는 그대로, 더할 것이 없거나 실패하면 원래 추천 그대로, 초안·제목 요청에는 앞의 셋만',
-        added && nothing && failed && three);
+      ok('다시 보기는 보태기: 새 이유만 "새로"가 붙어 맨 앞에 오고 나머지는 그대로, 더할 것이 없거나 실패하면 원래 추천 그대로',
+        added && nothing && failed);
       const memoed = !('stages' in b) && b.memo === '뚝배기가 끓으면서 나옴' && b.post === '창가 자리가 넓었어요.' && b.card === 'card000000000001' && !('said' in b)
         && S.reader.result.reasons[0].source === 'memo' && JSON.stringify(S.reader.liked) === '{"who":false,"why":false,"click":true}' && !JSON.stringify(savedNow()).includes('창가 자리가 넓었어요');     // 내 글은 기기에도 저장하지 않아요
       // 초안 화면에서 메모를 고치고 칸을 떠나면 단추가 다시 나와요 (화면을 다시 그리지 않아요)

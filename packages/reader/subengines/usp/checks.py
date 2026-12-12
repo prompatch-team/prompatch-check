@@ -57,7 +57,7 @@ def check_some(reasons: list[dict]) -> list[str]:
     return out
 
 
-MAX = 6                                                     # 결과에 두는 고를 이유의 끝: 처음 셋에 다시 보기로 더한 것까지 (우리 기준. 초안에는 앞의 셋만 가요)
+MAX = 6                                                     # 결과에 두는 고를 이유의 끝: 처음 셋에 다시 보기로 더한 것까지 (우리 기준. 초안과 제목을 쓰는 AI에는 앞의 셋만 가요)
 
 
 def merge(old: list[dict], given: list[dict], ctx: common.Ctx) -> list[dict]:
@@ -76,7 +76,8 @@ def merge(old: list[dict], given: list[dict], ctx: common.Ctx) -> list[dict]:
             continue
         named_old = old[n - 1] if 0 < n <= len(old) else None
         loose = [x for x in rest if not (x["source"] == "guide" and own.own_fact(x, ctx))]
-        gone = next((x for x in loose if own.covers(x["text"], text) or own.covers(text, x["text"])), None) \
+        # 낱말 하나("케이크")만 같은 것은 다른 이야기라 바꾸지 않고 더해요
+        gone = next((x for x in loose if own.covers(x["text"], text) or (len(own.words(x["text"])) > 1 and own.covers(text, x["text"]))), None) \
             or next((x for x in loose if x is named_old and own.words(x["text"]) & own.words(f"{text} {r.get('quote') or ''}")), None) \
             or next(filter(stale, loose), None)
         if gone:

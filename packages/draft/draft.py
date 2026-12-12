@@ -552,6 +552,8 @@ def reader_part(reader, rule: str, keys: tuple, cons: bool = True) -> str | None
     if not isinstance(reader, dict) or not str(reader.get("who") or "").strip():
         return None
     picked = {k: reader.get(k) for k in keys if k in reader or k in ("who", "situation", "reasons", "order")}
+    if isinstance(picked.get("reasons"), list):
+        picked["reasons"] = picked["reasons"][:3]              # 다시 보기로 늘어도 앞의 셋만 (2026-12-12)
     # 글 차례의 "협찬 표시" 칸은 보내지 않아요 (2026-12-06 밤. 실제 AI로 불러 보니 이 칸을 보고 협찬 문장을 한 줄 더 썼어요). 협찬 줄은 코드가 넣어요
     if isinstance(picked.get("order"), list):
         picked["order"] = [x for x in picked["order"] if not SPONSOR_WORDS.search(str(x))]
