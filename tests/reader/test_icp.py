@@ -4,6 +4,7 @@ AI API를 부르지 않아요. AI 자리에 가짜 응답을 넣어요. 가이�
 2026-12-05에 tests/reader/test_reader.py에서 옮겼어요. 가짜 답과 돌리는 함수는 그 파일 것을 같이 써요.
 """
 import unittest
+from unittest import mock
 
 from packages.reader import reader
 from tests.reader.test_reader import GUIDE, Fake, answer, conds, run
@@ -72,7 +73,9 @@ class Grounding(unittest.TestCase):
     def test_generic_reader(self):
         from packages.reader.subengines.icp import checks
         self.assertTrue(checks.generic({"who": "가벼운 청소기를 찾는 사람"}))
-        self.assertFalse(checks.generic({"who": "근처 직장인"}))
+        self.assertTrue(checks.generic({"who": "처음 네일숍을 찾는 사람"}))
+        for who in ("근처 직장인", "주말에 친구와 만날 장소를 찾는 사람", "숲길 산책 뒤 쉴 곳을 찾는 사람"):      # 그 사람의 사정이 있어요 (2026-12-12)
+            self.assertFalse(checks.generic({"who": who}), who)
 
     def test_build_downgrades_and_drops(self):
         from packages.reader.subengines.icp import checks
@@ -82,9 +85,62 @@ class Grounding(unittest.TestCase):
         menu_person = {**base, "who": "시장 구경 온 사람", "situation": "장 보러 나온", "quote": side}
         generic = {**base, "who": "백반집을 찾는 사람", "situation": "배고픈", "quote": ""}
         out = checks.build({"readers": [menu_person, generic, base]}, ctx)
-        self.assertEqual([(r["who"], r["source"]) for r in out], [("근처 직장인", "guide"), ("시장 구경 온 사람", "guess")])
+        self.assertEqual([(r["who"], r["source"]) for r in out], [("근처 직장인", "guide"), ("시장 구경 온 사람", "guess"), ("백반집을 찾는 사람", "guess")])
+        full = checks.build({"readers": [generic, *answer()["readers"]]}, ctx)
+        self.assertNotIn("백반집을 찾는 사람", [r["who"] for r in full])            # 어디에나 맞는 사람은 셋을 채울 때만 맨 뒤에 (2026-12-12)
         only = checks.build({"readers": [generic]}, ctx)
         self.assertEqual([r["who"] for r in only], ["백반집을 찾는 사람"])          # 하나뿐이면 남겨요
+
+    def test_the_same_person_in_other_words_counts_once(self):
+        from packages.reader.subengines.icp import checks
+        ctx, base = reader.Ctx(conds(), {"guide_text": GUIDE}), {**answer()["readers"][1], "situation": ""}
+        who = lambda *names: [r["who"] for r in checks.build({"readers": [{**base, "who": n} for n in names]}, ctx)]
+        self.assertEqual(who("근처 직장인", "가게 근처 직장인", "모임을 잡는 총무", "모임 잡는 총무"), ["근처 직장인", "가게 근처 직장인", "모임을 잡는 총무"])
+        self.assertEqual(who("근처 직장인", "주변 직장인"), ["근처 직장인"])
+        self.assertEqual(len(who("가 사람", "나 사람", "다 사람", "라 사람")), 3)
+
+
+class ThreeReaders(unittest.TestCase):
+    """주 독자 한 명과 곁 독자 두 명 (2026-12-12 카티 결정): 코드가 거른 뒤의 수를 세요."""
+    MAIN, SIDE, LAST = answer()["readers"]
+    NAMES = [r["who"] for r in (MAIN, SIDE, LAST)]
+
+    def names(self, out):
+        return [r["who"] for r in out["readers"]]
+
+    def test_fewer_than_three_is_asked_again_once(self):
+        fake = Fake(answer(readers=[self.MAIN]), answer())
+        out = run(fake)
+        self.assertEqual((len(fake.calls), self.names(out), out["failed"]), (2, self.NAMES, None))
+        self.assertIn("readers에서 쓸 수 있는 사람이 1명뿐이에요", fake.calls[1]["messages"][0]["content"].split("<fix>")[1])
+
+    def test_counts_after_dropping_not_what_the_ai_sent(self):
+        generic = {**self.SIDE, "who": "백반집을 찾는 사람"}
+        mom = {**self.SIDE, "who": "아이를 둔 주부"}
+        out = run(Fake(answer(readers=[generic, self.MAIN, self.SIDE])))
+        self.assertEqual(self.names(out), ["근처 직장인", "시장 구경 온 사람", "백반집을 찾는 사람"])      # 다시 불러도 같으면 나온 만큼 보여 줘요
+        for bad in (generic, mom, {**self.MAIN, "quote": ""}):
+            fake = Fake(answer(readers=[self.MAIN, self.SIDE, bad]), answer())
+            self.assertEqual((self.names(run(fake)), len(fake.calls)), (self.NAMES, 2), bad["who"])
+
+    def test_two_answers_are_put_together_and_what_is_short_stays_short(self):
+        out = run(Fake(answer(readers=[self.MAIN]), answer(readers=[self.SIDE, self.LAST])))
+        self.assertEqual(sorted(self.names(out)), sorted(self.NAMES))
+        self.assertEqual(self.names(out)[0], "근처 직장인")                       # 가이드가 정해 준 사람이 주 독자예요
+        fake = Fake(answer(readers=[self.MAIN]))
+        out = run(fake)
+        self.assertEqual((self.names(out), len(fake.calls), out["failed"]), (["근처 직장인"], 2, None))    # 화면이 "더 찾지 못했어요"로 알려요
+
+    def test_redo_of_this_stage_also_gets_three(self):
+        old = run(Fake(answer()))
+        fake = Fake(answer(readers=[self.SIDE]), answer(readers=[self.LAST, self.MAIN]))
+        with mock.patch.object(reader, "call_llm", fake):
+            out = reader.redo(conds("시장 백반 맛집"), {"guide_text": GUIDE}, old, "who", "fit")
+        self.assertEqual((sorted(self.names(out)), len(fake.calls)), (sorted(self.NAMES), 2))
+        once = Fake(answer(readers=[self.SIDE]))
+        with mock.patch.object(reader, "call_llm", once):
+            out = reader.redo(conds("시장 백반 맛집"), {"guide_text": GUIDE}, old, "order", "awkward")
+        self.assertEqual((len(once.calls), out["readers"]), (1, old["readers"]))      # 다른 단계를 다시 받을 때는 사람 수를 보지 않아요
 
 
 if __name__ == "__main__":

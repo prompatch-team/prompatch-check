@@ -482,6 +482,7 @@ const READER_SLOTS = [['title', '제목'], ['first_lines', '미리보기 첫 두
 // 사람과 같은 낱말을 되풀이하면 꾸밈말을 빼요 (packages/reader와 같아요). 꾸밈말 꼴이 아니면(문장 끝꼴 등) "사람 (상황)"으로 둬요
 // ponytail: 꾸밈말인지는 끝 글자 받침(ㄴ·ㄹ)만 봐요. "연말"처럼 ㄴ·ㄹ로 끝나는 이름씨도 앞에 붙어요
 const whoWords = s => (String(s).match(/[가-힣A-Za-z0-9]{2,}/g) || []).map(w => (w.length > 2 ? w.replace(/(으로|에서|이랑|에게|까지|부터|은|는|이|가|을|를|의|에|도|와|과|로|랑)$/, '') : w));
+const READERS_WANT = 3;                     // 주 독자 한 명과 곁 독자 두 명 (2026-12-12 카티 결정)
 function readerWho(x) {
   const who = String(x.who || '').trim(), sit = String(x.situation || '').trim().replace(/[.!?。]+$/, '');
   if (!sit || whoWords(sit).some(w => whoWords(who).includes(w))) return who;
@@ -794,7 +795,9 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
     h('details', { class: 'more reader-more', id: 'reader-more', open: testing ? '' : null }, h('summary', { text: '자세히' }), ...tidy(
       t ? part('type', ...readerAxes(t, a => fresh(`${a.axis}:${a.label}`, before.axes))) : null,
       r.failed ? h('p', { class: 'hint', id: 'reader-failed', text: `한 번 더 받아도 남은 것: ${r.failed}` }) : null,
-      part('who', h('h3', { text: '읽을 사람' }), r.readers.length ? h('ul', { class: 'reader-list', id: 'reader-who' }, r.readers.map(x => freshLine(readerWho(x), before.who))) : null),
+      part('who', h('h3', { text: '읽을 사람' }), r.readers.length ? h('ul', { class: 'reader-list', id: 'reader-who' }, [
+        ...r.readers.map((x, i) => h('li', {}, fresh(readerWho(x), before.who), h('strong', { text: i ? '곁 독자: ' : '주 독자: ' }), readerWho(x))),
+        r.readers.length < READERS_WANT ? h('li', { class: 'hint', id: 'reader-who-few', text: '더 찾지 못했어요' }) : null]) : null),
       part('why', h('h3', { text: '고를 이유' }), r.reasons.length ? h('ul', { class: 'reader-list', id: 'reader-why' }, r.reasons.map(x => freshLine(x.text, before.why))) : null),
       r.search.words.length ? [h('h3', { text: '검색어' }), h('ul', { class: 'reader-list', id: 'reader-words' }, r.search.words.map(x => line(x.word)))] : null,
       part('order', h('h3', { text: '끝까지 읽히는 글 차례' }), !end.locked && end.order.length

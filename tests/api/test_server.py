@@ -117,7 +117,7 @@ def fake_reader(request: dict):
     fake_reader.calls += 1
     cafe = "모래알 카페" in request["messages"][0]["content"]
     who, line, photo, reason, quote, title, more = (
-        ("쉴 자리를 찾는 사람", "좌석이 넉넉해서 오래 앉아 있기 좋았어요.", "매장 외관이 보이는 장면", "오래 앉기 편한 좌석",
+        ("산책하다 쉬어 가는 사람", "좌석이 넉넉해서 오래 앉아 있기 좋았어요.", "매장 외관이 보이는 장면", "오래 앉기 편한 좌석",
          "매장 분위기와 좌석에 대한 솔직한 느낌을 적어 주세요.", "전포동 카페 좌석과 분위기 살펴보기",
          ["전포동 카페 매장 외관부터 좌석까지", "전포동 카페 고를 때 볼 좌석과 지도", "전포동 카페 매장 외관은 어떤 모습일까요?"]) if cafe else
         ("자리에서 차를 마시는 직장인", "사무실 책상에서 바로 타 마시기 좋은 차예요.", "사무실 책상 위에 놓인 제품", "책상에서 바로 타는 차",
@@ -125,7 +125,9 @@ def fake_reader(request: dict):
     return {
         "meet": "visit" if cafe else "ship",
         "readers": [{"who": who, "situation": "오후가 긴", "when": "평일 오후에", "wants": "앉기 편한지" if cafe else "타기 쉬운지",
-                     "alternative": "근처 다른 곳" if cafe else "다른 티백 차", "quote": ""}],
+                     "alternative": "근처 다른 곳" if cafe else "다른 티백 차", "quote": ""},
+                    *({"who": w, "situation": "", "when": "주말 낮에", "wants": "편한지", "alternative": "다른 곳" if cafe else "다른 차", "quote": ""}
+                      for w in ("노트북으로 일하는 사람", "친구와 약속을 잡은 사람"))],
         "reasons": [{"text": reason, "quote": quote}],
         "title": title, "more_titles": more, "sub_keywords": [], "guesses": [],
         "first_lines": [line, "둘째 줄은 협찬 줄 때문에 쓰지 않아요."], "cover_photo": photo,

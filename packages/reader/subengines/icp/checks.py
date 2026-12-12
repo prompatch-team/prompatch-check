@@ -15,6 +15,9 @@ PERSON_WORDS = re.compile(r"(?<![\d\s])\s?분(?:께|들|도|이|은|을|에게|�
 COMMON_TOKENS = {"사람", "하는", "있는", "찾는", "싶은", "고르는", "근처", "주변", "함께", "처음", "새로", "가는", "오는"}
 JOSA = re.compile(r"(?:으로|에서|에게|까지|부터|과|와|을|를|이|가|은|는|에|의|도|로|만)$")
 # 어디에나 맞는 꼴: 제품·업종에 "찾는 사람"만 붙인 사람 ("가벼운 청소기를 찾는 사람")
+WANT = 3                                                   # 주 독자 한 명과 곁 독자 두 명 (2026-12-12 카티 결정)
+FEW = "readers에서 쓸 수 있는 사람이"                        # 모자란 까닭의 앞머리. 다시 부르기만 하고 못 넘은 기준으로 세지 않아요 (reader.build). 화면은 "더 찾지 못했어요"로 알려요
+SAME = 0.6                                                 # who의 낱말이 이만큼 겹치면 같은 사람으로 봐요 (우리 기준)
 GENERIC_WHO = re.compile(r"[을를]\s*(?:찾는|고르는|사려는|알아보는|구하는)\s*(?:사람|분)$")
 
 
@@ -39,8 +42,20 @@ def about_reader(reader: dict, quote: str) -> bool:
 
 
 def generic(reader: dict) -> bool:
-    """어디에나 맞는 사람: who가 "~를 찾는 사람" 꼴이에요. 다른 사람이 있으면 빼요 (그 하나뿐이면 남겨요)."""
-    return bool(GENERIC_WHO.search((reader.get("who") or "").strip()))
+    """어디에나 맞는 사람: who가 제품·업종에 "찾는 사람"만 붙인 꼴이에요 ("가벼운 청소기를 찾는 사람"). 셋을 채울 때만 맨 뒤에 써요.
+    앞에 낱말이 셋 넘으면 그 사람의 사정이 있는 거라 어디에나 맞는 사람이 아니에요 ("주말에 친구와 만날 장소를 찾는 사람").
+    2026-12-12: 전에는 꼴만 보고 모두 빼서, AI가 준 세 명이 한 명만 남았어요 (테스터 의견)."""
+    who = (reader.get("who") or "").strip()
+    m = GENERIC_WHO.search(who)
+    return bool(m) and len([w for w in who[:m.start()].split() if JOSA.sub("", w) not in COMMON_TOKENS]) <= 2
+
+
+def same(a: dict, b: dict) -> bool:
+    """말만 바꾼 같은 사람인지 ("근처 직장인"과 "가게 근처 직장인")."""
+    x, y = (tokens(r.get("who") or "") for r in (a, b))
+    if not x or not y:
+        return common.squeeze(a.get("who") or "") == common.squeeze(b.get("who") or "")
+    return len(x & y) / len(x | y) >= SAME
 
 
 def who_guess(text: str, ctx: common.Ctx) -> str | None:
@@ -71,8 +86,23 @@ def check_who(readers: list[dict], ctx: common.Ctx) -> list[str]:
     return out
 
 
+def check_count(data: dict, ctx: common.Ctx) -> list[str]:
+    """세 명인지 코드가 세요 (2026-12-12). AI가 적은 수가 아니라 걸린 사람, 겹친 사람, 어디에나 맞는 사람을 뺀 뒤의 수예요."""
+    n = sum(not generic(r) for r in build(data, ctx))
+    if not named(data) or n >= WANT:                       # 아예 비었으면 check_some이 말해요
+        return []
+    return [f"{FEW} {n}명뿐이에요: 서로 다른 사람으로 꼭 {WANT}명을 써 주세요. \"~를 찾는 사람\"처럼 어디에나 맞는 말과 가이드에 없는 나이·성별 말은 빼고 세요"]
+
+
+def fill(data: dict, other: dict | None, ctx: common.Ctx) -> dict:
+    """다시 불러도 모자라면 다른 쪽 답의 사람으로 채워요 (거르기와 차례는 build가 똑같이 봐요)."""
+    if not other or len(build(data, ctx)) >= WANT:
+        return data
+    return {**data, "readers": [*named(data), *named(other)]}
+
+
 def build(data: dict, ctx: common.Ctx) -> list[dict]:
-    """AI 답 → 결과의 readers. 걸린 사람은 빼고, 숫자·지역은 비우고, 출처를 달아요."""
+    """AI 답 → 결과의 readers. 걸린 사람은 빼고, 숫자·지역은 비우고, 출처를 달아요. 첫째가 주 독자, 나머지가 곁 독자예요."""
     readers = []
     for r in data.get("readers") or []:
         if not isinstance(r, dict) or not (r.get("who") or "").strip():
@@ -83,7 +113,8 @@ def build(data: dict, ctx: common.Ctx) -> list[dict]:
         q = (r.get("quote") or "").strip()
         good = bool(q) and common.in_guide(q, ctx.guide) and about_reader(item, q)     # 인용이 그 사람을 말할 때만 가이드 근거예요
         readers.append({**item, "source": "guide" if good else "guess", "quote": common.cut(q, 300) if good else None})
-    if any(not generic(r) for r in readers):
-        readers = [r for r in readers if not generic(r)]                       # 어디에나 맞는 사람은 다른 사람이 있으면 빼요
-    readers = sorted(readers, key=lambda r: r["source"] != "guide")[:3]       # 가이드가 정해 준 사람이 먼저예요 (가이드가 먼저)
-    return readers
+    out: list[dict] = []
+    for r in sorted(readers, key=lambda r: (generic(r), r["source"] != "guide")):      # 가이드가 정해 준 사람이 먼저, 어디에나 맞는 사람은 맨 뒤
+        if not any(same(r, o) for o in out):
+            out.append(r)
+    return out[:WANT]
