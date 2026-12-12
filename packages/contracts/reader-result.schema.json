@@ -20,7 +20,7 @@
     "link": {"enum": ["ok", "broken", "unknown"]}
   },
   "properties": {
-    "version": {"enum": ["0.2", "0.3", "0.4"], "description": "서버는 0.4로 내요 (2026-12-11 제목 잠금 규칙이 바뀐 뒤). 기기에 둔 0.4보다 옛 추천은 화면이 버리고 다시 받아요"},
+    "version": {"enum": ["0.2", "0.3", "0.4", "0.5"], "description": "서버는 0.5로 내요 (2026-12-12 까닭 문장에서 엔진 안쪽 말을 뺀 뒤). 기기에 둔 0.5보다 옛 추천은 화면이 버리고 다시 받아요"},
     "readers": {
       "type": "array", "maxItems": 3, "description": "읽을 사람 후보. 앞이 고른 것이에요. 가이드가 정해 준 사람이 있으면 맨 앞",
       "items": {"type": "object", "required": ["who", "situation", "when", "wants", "alternative", "source", "quote"], "additionalProperties": false,

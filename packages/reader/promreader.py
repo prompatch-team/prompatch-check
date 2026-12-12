@@ -166,51 +166,53 @@ def say(axis: str, side: str, by: str, text: str, quote: str | None = None) -> d
 
 
 def axes(ind: dict, conditions: dict, guide: str, words: list[str], reason: str, ai: dict) -> list[dict]:
-    """네 축을 정해진 차례로: 고르는 기준 → 찾는 때 → 읽는 법 → 글 꼴. 화면에 보일 까닭 한 줄을 같이 만들어요."""
+    """네 축을 정해진 차례로: 고르는 기준 → 찾는 때 → 읽는 법 → 글 꼴. 화면에 보일 까닭 한 줄을 같이 만들어요.
+    까닭은 블로거가 바로 알아듣는 말로만 써요 (2026-12-12, 테스터 의견: "쓰임 쪽", "끼니 말"을 못 알아들었어요. inner_words.py의 말은 쓰지 않아요).
+    우리가 어림한 것은 "~로 봤어요"로 말해요."""
     if not reason:
-        value = say("value", "worth", "code", "고를 이유가 없어서 실속으로 뒀어요")
+        value = say("value", "worth", "code", "고를 이유를 아직 못 찾아서 실속으로 뒀어요")
     elif AURA.search(reason):
-        value = say("value", "aura", "code", "고를 이유가 분위기 쪽이라 특별함이에요 (우리 기준)")
+        value = say("value", "aura", "code", "고를 이유가 분위기나 특별한 점이에요")
     else:
-        value = say("value", "worth", "code", "고를 이유가 쓰임 쪽이라 실속이에요 (우리 기준)")
+        value = say("value", "worth", "code", "고를 이유가 실제로 도움이 되는 점이에요")
 
     joined = " ".join(words)
     if ind["meet"] != "visit":
-        side, why = "save", "받아서 쓰는 거라 저장해 두는 쪽이에요"
+        side, why = "save", "받아서 쓰는 거라 미리 찾아 저장해 둘 사람으로 봤어요"
     elif ind["kind"] in SAVE_KINDS:
-        side, why = "save", "미리 알아보는 업종이라 저장 쪽이에요 (우리 기준)"
+        side, why = "save", "미리 알아보고 정하는 것이라 저장해 둘 사람으로 봤어요"
     elif rules.REGION.search(joined) or MEAL.search(joined):
-        side, why = "now", "가서 쓰고 키워드에 지역·끼니 말이 있어요"
+        side, why = "now", "키워드를 보면 바로 갈 곳을 찾는 사람으로 봤어요"
     else:
-        side, why = "save", "키워드에 지역·끼니 말이 없어서 저장 쪽이에요"
+        side, why = "save", "키워드에 동네나 식사 이야기가 없어서 미리 찾는 사람으로 봤어요"
     if ai.get("time") in ("now", "save") and ai["time"] != side and ai.get("time_quote"):
-        time = say("time", ai["time"], "ai", "가이드 문장을 보고 바꿨어요", ai["time_quote"])
+        time = say("time", ai["time"], "ai", "가이드 문장을 보고 정했어요", ai["time_quote"])
     else:
         time = say("time", side, "code", why)
 
     chars = mins(conditions, "length")
     if chars is None:
-        read = say("read", "skim", "code", "가이드에 글자 수가 없어서 훑기 쪽이에요 (우리 기준)")
+        read = say("read", "skim", "code", "가이드에 글자 수가 없어서 빠르게 훑어볼 사람으로 봤어요")
     elif chars < SKIM_BELOW:
-        read = say("read", "skim", "code", f"가이드가 {chars:,}자라 훑기 쪽이에요 (우리 기준)")
+        read = say("read", "skim", "code", f"가이드가 {chars:,}자라 빠르게 훑어볼 글로 봤어요")
     elif chars >= FULL_FROM:
-        read = say("read", "full", "code", f"가이드가 {chars:,}자 이상이라 끝까지 읽는 쪽이에요")
+        read = say("read", "full", "code", f"가이드가 {chars:,}자 이상이라 천천히 읽을 글로 봤어요")
     elif DETAIL.search(guide):
-        read = say("read", "full", "code", "가이드가 자세히 쓰라고 해서 끝까지 읽는 쪽이에요")
+        read = say("read", "full", "code", "가이드가 자세히 쓰라고 해서 천천히 읽을 글로 봤어요")
     elif time["side"] == "now":
-        read = say("read", "skim", "code", "지금 쓸 것을 찾는 사람이라 훑어보는 쪽이에요")
+        read = say("read", "skim", "code", "바로 정하려는 사람이라 빠르게 훑어볼 것으로 봤어요")
     else:
-        read = say("read", "full", "code", "나중에 쓸 것을 찾는 사람이라 끝까지 읽는 쪽이에요")
+        read = say("read", "full", "code", "미리 알아보는 사람이라 천천히 읽을 것으로 봤어요")
 
     ref = (INDUSTRY.get(ind["kind"]) or OTHER)[1]
     if conditions.get("campaign_type") == "기자단":
-        shape = say("shape", "criteria", "rule", "기자단 가이드라 기준별로 써요")       # 체험한 것처럼 쓰면 안 돼서예요 (p6)
+        shape = say("shape", "criteria", "rule", "기자단이라 다녀온 것처럼 쓰지 않고 항목을 나눠 소개해요")       # 체험한 것처럼 쓰면 안 돼서예요 (p6)
     elif ai.get("shape") == ref:
         shape = say("shape", ref, "ai", "가이드와 업종을 보고 골랐어요")
     elif ai.get("shape") in ("story", "criteria") and ai.get("shape_quote"):
         shape = say("shape", ai["shape"], "ai", "가이드 문장을 보고 골랐어요", ai["shape_quote"])
     else:
-        shape = say("shape", ref, "ref", "업종에서 흔한 꼴로 뒀어요 (우리 기준)")
+        shape = say("shape", ref, "ref", "비슷한 글에서 흔히 쓰는 방식으로 뒀어요")
     return [read, time, value, shape]
 
 

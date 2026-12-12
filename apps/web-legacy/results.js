@@ -5,7 +5,7 @@
 //   이 파일을 그대로 쓸 수 있어요.
 
 // 서버가 내는 글 방향 추천의 판 (packages/reader VERSION과 같이 올려요). 기기에 둔 다른 판 추천은 쓰지 않고 다시 받아요 (app.js openSaved. 2026-12-11: 옛 추천의 제목 잠금이 남았어요)
-const READER_VERSION = '0.4';
+const READER_VERSION = '0.5';
 // - 글은 글자(textContent)로만 넣어요. 서식(HTML)으로 넣지 않고, 사진을 불러오지 않아요.
 'use strict';
 
@@ -609,15 +609,15 @@ const readerHead = r => (r && r.promreader ? null : h('p', { class: 'hint', text
 function readerShape(t, brief = false) {
   const size = t.size;
   if (brief) return [h('h3', { text: '글 꼴' }), h('p', { class: 'hint', id: 'reader-size', text: `전체 ${size.chars.toLocaleString()}자쯤 · 사진 ${size.photos}장` })];
-  const sizeLine = `전체 ${size.chars.toLocaleString()}자쯤${size.chars_from === 'guide' ? ' (가이드보다 조금 넘게)' : ' (우리 기준)'}`
-    + ` · 사진 ${size.photos}장${size.photos_from === 'guide' ? '' : ' (우리 기준)'}`;
+  const sizeLine = `전체 ${size.chars.toLocaleString()}자쯤${size.chars_from === 'guide' ? ' (가이드보다 조금 넘게)' : ' (어림)'}`
+    + ` · 사진 ${size.photos}장${size.photos_from === 'guide' ? '' : ' (어림)'}`;
   return [
     t.shots.length ? [h('h3', { text: '찍을 사진' }), h('ul', { class: 'reader-list', id: 'reader-shots' }, t.shots.map(s => h('li', {}, `${s.scene} (${s.count}장)`)))] : null,
     t.notes.length ? h('ul', { class: 'reader-list hint', id: 'reader-shot-notes' }, t.notes.map(n => h('li', { text: n }))) : null,
     h('h3', { text: '글 꼴' }), h('p', { class: 'hint', id: 'reader-size', text: sizeLine }),
     t.order_locked ? null : [h('ol', { class: 'reader-list', id: 'reader-layout' }, t.layout.map(b => h('li', {}, b.part,
         h('small', { class: 'why', text: [b.chars ? ` ${b.chars}자쯤` : '', b.photos ? ` 사진 ${b.photos}장` : '', b.locked ? ' 가이드대로' : ''].join('') })))),
-      h('p', { class: 'hint', text: '블록마다 글자 수는 우리 기준이에요.' })],
+      h('p', { class: 'hint', text: '글자 수는 어림이에요. 꼭 맞추지 않아도 돼요.' })],
   ];
 }
 // 글 차례 안내 한 줄 (2026-12-08 카티 결정): 가이드가 차례를 정했으면 그 말만 한 번, 아니면 차례를 화살표로 이어 한 줄. 차례마다의 까닭은 "자세히" 안이에요
