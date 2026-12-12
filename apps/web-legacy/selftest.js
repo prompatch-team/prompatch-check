@@ -1446,7 +1446,7 @@
       const restored = more => Draft.restore({ result: { ...d0, title: '옛 하나', title_marks: [], title_picks: ['옛 하나', '옛 둘', '옛 셋?'].map(text => ({ text, marks: [] })), ...more }, memo: '뚝배기가 끓으면서 나옴' });
       const oldOnes = named(0, ['옛 하나', '옛 둘', '옛 셋?']);
       const tryTitles = async (more, pick) => {
-        S.reader = { ...base0, result: oldOnes };
+        S.reader = { ...base0, ownNext: false, result: oldOnes };
         restored(more);
         if (pick) TITLE_NOW.set(oldOnes.click, pick);
         next = named(1, ['새 하나', '새 둘', '새 셋?']);
@@ -1456,6 +1456,24 @@
         return out;
       };
       const say1 = '적은 말에서 나온 것을 더했어요. 추천 제목도 새로 받았어요.', say2 = '적은 말에서 나온 것을 더했어요. 고른 제목은 두고 나머지 제목만 바꿨어요.';
+      // 새 이유가 들어오면 언제 초안에 들어가는지 한 줄로 알려요 (2026-12-13 카티 결정). 초안을 다시 만들면 사라져요
+      const nextLine = () => ($('reader-own-next') || {}).textContent || '';
+      await tryTitles({});
+      const shownNext = nextLine(), realEvent = Api.event;
+      Api.event = () => {};
+      draftTools().event('draft_copy');
+      render();
+      const afterCopy = nextLine();
+      draftTools().event('draft_make');
+      render();
+      const afterMake = nextLine();
+      Api.event = realEvent;
+      S.reader = { ...base0, ownNext: false, result: oldOnes };
+      next = JSON.parse(JSON.stringify(oldOnes));
+      await run(null);
+      const noneNew = nextLine();
+      ok('다시 보기로 새 이유가 들어오면 "새 이유는 초안을 다시 만들 때 들어가요." 한 줄이 보이고, 초안을 다시 만들거나 새 이유가 없으면 보이지 않음',
+        shownNext === '새 이유는 초안을 다시 만들 때 들어가요.' && afterCopy === shownNext && afterMake === '' && noneNew === '');
       const t1 = await tryTitles({}), t2 = await tryTitles({ title: '옛 둘' }), t3 = await tryTitles({ title: '내가 고친 3일 제목', title_marks: ['3일'] });
       const marked = JSON.stringify(S.reader.result.click.titles[0].marks) === '[{"start":6,"end":8}]' && S.reader.result.click.title.text === '[예시] 내가 고친 3일 제목';
       const t4 = await tryTitles({ title_mine: true }), t5 = await tryTitles({ title: '옛 셋?' }), t6 = await tryTitles({}, { text: '카드에서 고친 제목', marks: [] });
