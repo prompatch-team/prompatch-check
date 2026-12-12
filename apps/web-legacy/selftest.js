@@ -1395,6 +1395,74 @@
       await until(() => !!$('reader-more'));
       $('reader-more').open = true;
     }
+    // 메모 반영해서 다시 보기 (2026-12-12 카티 결정): 고를 이유가 가이드를 옮긴 말뿐이면 한 줄 적는 칸, 첫 초안 뒤 메모나 내 글이 들어오면 단추.
+    // 누를 때만 읽을 사람과 고를 이유만 다시 받고, 좋아요를 누른 단계는 빼고 보내요
+    {
+      const keep = S.reader, realText = S.res.request.draft_text, none = !$('reader-own');
+      const thin = JSON.parse(JSON.stringify(fake));
+      thin.reasons_thin = true;
+      thin.reasons = [{ text: '2인 정식 세트', source: 'guide', quote: '2인 정식 1회' }];
+      const again = (text, source) => { const x = JSON.parse(JSON.stringify(thin)); x.reasons = [{ text, source, quote: null }]; x.reasons_thin = false; return x; };
+      let sent = [], next = null;
+      Api.reader = async (doc, request) => { sent.push(request); return next; };
+      const show_ = async () => { render(); await settle(); };
+      S.reader = { guide: readerGuide(), result: thin };
+      await show_();
+      const asked1 = $('reader-own').textContent.includes('이 가게 대표 메뉴나 특징을 한 줄 적어 주세요') && !$('reader-type-fold').contains($('reader-own'))
+        && $('reader-own-again').hidden && sent.length === 0;
+      $('reader-own-go').click();
+      await settle();
+      const empty = sent.length === 0 && $('reader-own-said').textContent === '한 줄 적어 주세요.';
+      next = again('들기름에 무친 묵은지', 'blogger');
+      $('reader-own-text').value = ' 들기름에 무친 묵은지 ';
+      $('reader-own-go').click();
+      await until(() => !$('reader-own-ask'));
+      const a = (sent[0] || {}).again || {};
+      const told = sent.length === 1 && sent[0].version === '0.4' && JSON.stringify(a.stages) === '["who","why"]' && a.said === '들기름에 무친 묵은지' && !('memo' in a) && !('post' in a)
+        && a.keep.reasons[0].text === '2인 정식 세트' && !('redo' in sent[0]) && $('reader-why').textContent === '새로 들기름에 무친 묵은지' && $('reader-more').open
+        && $('reader-own-said').textContent === '읽을 사람과 고를 이유를 다시 봤어요.';
+      // 첫 초안 뒤: 우리가 만든 초안의 문장과 [예시] 문장은 내 글로 보내지 않아요
+      S.res.request.draft_text = '초안에 있던 문장이에요.\n창가 자리가 넓었어요. [예시] 맛있었어요.';
+      Draft.restore({ result: { title: '지어낸 제목', blocks: [{ kind: 'text', text: '초안에 있던 문장이에요.', parts: [{ text: '초안에 있던 문장이에요.', from: ['c1'] }] }], examples: 1,
+        progress: { items: 1, kept: 1, examples: 1, chars_short: 0, photos: 0 }, fix: [], left: [] }, memo: '뚝배기가 끓으면서 나옴' });
+      await show_();
+      const ready = !!$('reader-own-memo') && !$('reader-own-again').hidden && $('reader-own-memo').textContent === '메모 반영해서 다시 보기';
+      next = again('끓으면서 나오는 뚝배기', 'memo');
+      S.reader = { ...S.reader, liked: { who: true }, card: 'card000000000001' };
+      await show_();
+      $('reader-own-memo').click();
+      await until(() => sent.length === 2 && $('reader-own-again') && $('reader-own-again').hidden);
+      const b = (sent[1] || {}).again || {};
+      const memoed = JSON.stringify(b.stages) === '["why"]' && b.memo === '뚝배기가 끓으면서 나옴' && b.post === '창가 자리가 넓었어요.' && b.card === 'card000000000001' && !('said' in b)
+        && S.reader.result.reasons[0].source === 'memo' && S.reader.liked.who === true && !JSON.stringify(savedNow()).includes('창가 자리가 넓었어요');     // 내 글은 기기에도 저장하지 않아요
+      S.reader = { ...S.reader, liked: { who: true, why: true } };
+      await show_();
+      const hiddenAll = !$('reader-own');
+      // 초안 화면에서 메모를 고치고 칸을 떠나면 단추가 다시 나와요 (화면을 다시 그리지 않아요)
+      S.reader = { ...S.reader, liked: {}, ownUsed: JSON.stringify(['뚝배기가 끓으면서 나옴', '']) };
+      show('draft');
+      await settle();
+      const camp = S.campaign;
+      S.campaign = null;                                 // 메모 칸을 떠나면 캠페인에 저장해요. 여기서는 지어낸 초안을 보관함에 남기지 않아요
+      const area = $('draft-memo-text'), wasHidden = !!$('reader-own-again') && $('reader-own-again').hidden;
+      area.value = '뚝배기가 끓으면서 나옴\n창가 자리가 넓음';
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+      area.dispatchEvent(new Event('change', { bubbles: true }));
+      const typedMemo = wasHidden && !$('reader-own-again').hidden && $('draft-memo-text') === area;
+      S.campaign = camp;
+      show('result');
+      await settle();
+      ok('고를 이유가 가이드를 옮긴 말뿐이면 한 줄 적는 칸이 카드 위에 나오고, 빈칸이면 보내지 않으며, 적으면 읽을 사람·고를 이유만 다시 받음',
+        none && asked1 && empty && told);
+      ok('초안 뒤에 메모나 내 글이 들어오면 "메모 반영해서 다시 보기"가 나오고, 초안에 있던 문장과 [예시]는 보내지 않으며, 좋아요를 누른 단계는 빼고, 반영한 뒤에는 사라짐',
+        ready && memoed && hiddenAll && typedMemo);
+      S.res.request.draft_text = realText;
+      Draft.forget();
+      Api.reader = async (doc, request) => { readerAsks += 1; asked = request; return fake; };
+      S.reader = keep;
+      await show_();
+      $('reader-more').open = true;
+    }
     // 글 방향 추천에 보내는 키워드 (2026-12-06 밤: 키워드 칸은 단추와 같이 없앴어요): 가이드에 키워드가 있으면 보내지 않아요.
     // 없으면 블로거가 확인 창에서 확인한 제품 이름만 키워드로 가요 (코드가 가이드에서 찾은 어림 이름은 키워드로 보내지 않아요). 적은 키워드가 있으면 그것이 가요
     {

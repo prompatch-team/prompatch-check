@@ -250,6 +250,45 @@ class StepsApi(ServerCase):
             self.assertEqual(self.again(key=admin).status_code, 200)
         self.assertEqual(self.rows(), [])
 
+    def own(self, key=None, **more):
+        part = {"stages": ["who", "why"], "memo": f"{SECRET_WORD} 창가에서 호수가 보임", "keep": self.old, **more}
+        return self.post("/api/reader", {"conditions": DOC, "request": {**REQUEST, "version": "0.4", "again": {k: v for k, v in part.items() if v is not None}}},
+                         headers=self.head(key))
+
+    def test_again_with_the_bloggers_facts(self):
+        """메모 반영해서 다시 보기 (2026-12-12): 읽을 사람과 고를 이유만 바뀌고, 다시 만들기 횟수와 시험 기록에 들어가지 않고, 적은 글은 기록에 글자 수만 남아요."""
+        self.calls.clear()
+        with mock.patch.object(server, "log_event") as log:
+            r = self.own()
+        self.assertEqual(r.status_code, 200, r.text)
+        got = r.json()
+        self.assertEqual(got["reasons"][0]["source"], "memo")
+        self.assertEqual({k: got[k] for k in ("click", "promreader", "read_to_end")}, {k: self.old[k] for k in ("click", "promreader", "read_to_end")})
+        self.assertIn(SECRET_WORD, self.calls[0]["messages"][0]["content"])
+        self.assertNotIn(SECRET_WORD, str(log.call_args_list))
+        self.assertEqual(log.call_args_list[-1].kwargs["memo_chars"], len(f"{SECRET_WORD} 창가에서 호수가 보임"))
+        self.assertEqual((self.rows(), server._redos), ([], {}))
+        self.assertEqual(self.again("click", "title", keep=got).status_code, 200)                      # 다시 본 추천으로 카드 한 단계를 또 다시 만들 수 있어요
+        with mock.patch.object(server, "allow", lambda *a, **k: False):
+            self.assertEqual(self.own().status_code, 429)                                              # 요청 한도는 첫 추천과 같이 써요
+
+    def test_again_is_refused_when_it_should_be(self):
+        self.calls.clear()
+        self.assertEqual(self.own(memo="내돈내산이에요").status_code, 422)                              # 쓸 수 있는 말이 없으면 AI를 부르지 않아요
+        self.assertEqual(self.own(memo=None).status_code, 422)
+        self.assertEqual(self.own(stages=["click"]).status_code, 422)
+        self.assertEqual(self.own(keep={**self.old, "version": "0.4"}).status_code, 422)
+        self.step({"action": "like", "stage": "why", "card": "card0001"})
+        self.assertEqual(self.own(card="card0001").status_code, 409)                                  # 좋아요를 누른 단계는 그대로 둬요
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.own(card="card0001", stages=["who"]).status_code, 200)
+        banned = {"conditions": DOC, "request": {**REQUEST, "version": "0.4", "guide_text": REQUEST["guide_text"] + "\n- 생성형 AI 이용 불가",
+                                                 "again": {"stages": ["why"], "said": "들기름 묵은지", "keep": self.old}}}
+        self.calls.clear()
+        self.assertEqual((self.post("/api/reader", banned, headers=self.head()).status_code, self.calls), (422, []))       # 금지 캠페인은 지금 규칙 그대로
+        banned["request"]["ban_ack"] = True
+        self.assertEqual(self.post("/api/reader", banned, headers=self.head()).status_code, 200)
+
     def test_redo_changes_one_stage_and_logs_a_number_row(self):
         r = self.again("click", "title")
         self.assertEqual(r.status_code, 200, r.text)

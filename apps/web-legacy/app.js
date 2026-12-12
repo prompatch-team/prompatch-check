@@ -1182,6 +1182,7 @@ function aiReader(held = false) {
   const base = () => { const w = sentWords() || readerKeywords(); return { ...Draft.productPart(productNow()), ...(w.length ? { keywords: w } : {}) }; };
   return { copy: copyText, got: () => (S.reader && S.reader.guide === guide ? S.reader.result : null), steps: readerSteps(guide, base),
     state: () => (S.readerRun && S.readerRun.guide === guide ? S.readerRun : null),
+    own: readerOwn(guide, base),
     places: () => (S.view === 'result' ? recsNow() : null), names: () => Api.readerNames(), open: held,
     draft: () => (held ? Draft.current() : null),          // 초안 결과 화면: 미리보기 첫 두 줄이 지금 초안을 따라가요 (2026-12-10)
     // 점검 결과의 추천 제목을 고르거나 고치면 초안의 제목 칸과 같은 길로 그 제목만 코드로 다시 봐요 (2026-12-07 카티 결정. AI로 가지 않아요)
@@ -1226,6 +1227,45 @@ function readerSteps(guide, base) {
       return got;
     } };
 }
+// 메모 반영해서 다시 보기 (2026-12-12 카티 결정): 첫 초안 뒤에 메모나 내 글이 들어오면 엔진 3·4(읽을 사람, 고를 이유)만 다시 받아요.
+// 고를 이유가 가이드를 옮긴 말뿐이면(reasons_thin) 카드에 한 줄 적는 칸이 나와요. 블로거가 누를 때만 AI로 가고, 금지 캠페인은 askAi가 경고를 거쳐요.
+// 좋아요를 누른 단계는 빼고 보내요. 적은 한 줄은 따로 저장하지 않아요 (받은 추천의 고를 이유에 남아요)
+function readerOwn(guide, base) {
+  const cur = () => (S.reader && S.reader.guide === guide ? S.reader : null);
+  const stages = () => ['who', 'why'].filter(s => !((cur() || {}).liked || {})[s]);
+  // 내 글은 점검 결과 화면에서만, 우리가 만든 초안에 없는 문장만 보내요 (AI가 쓴 문장이 블로거의 사실이 되지 않게)
+  const facts = () => {
+    const d = Draft.current();
+    if (!d) return {};
+    const lines = text => String(text || '').split(/\n+|(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean);
+    const ours = new Set(lines(Draft.textOf(d)).map(s => s.replace(/\s+/g, '')));
+    const memo = Draft.memo().trim();
+    const post = S.view === 'result' && S.res ? lines(S.res.request.draft_text).filter(s => !s.includes('[예시]') && !ours.has(s.replace(/\s+/g, ''))).join('\n').slice(0, 20000) : '';
+    return { ...(memo ? { memo } : {}), ...(post ? { post } : {}) };
+  };
+  const sign = f => JSON.stringify([f.memo || '', f.post || '']);
+  return {
+    stages, said: () => (cur() || {}).ownSaid || '',
+    made: () => !!Draft.current(),
+    ready: () => { const f = facts(); return !!cur() && Object.keys(f).length > 0 && sign(f) !== cur().ownUsed; },
+    run: async said => {
+      const c = cur(), part = facts(), want = stages();
+      const got = await askAi(Api.reader, { ...base(), version: '0.4', again: { stages: want, keep: c.result, ...part, ...(said ? { said } : {}), ...(c.card ? { card: c.card } : {}) } });
+      if (cur() !== c) throw new Error('그 사이 추천이 바뀌었어요. 다시 눌러 주세요.');
+      const found = !want.includes('why') || got.reasons.some(x => ['memo', 'blogger'].includes(x.source));
+      S.reader = { ...c, result: got, ownUsed: sign(part), ownSaid: found ? '읽을 사람과 고를 이유를 다시 봤어요.' : '적은 말에서 고를 이유를 찾지 못했어요.' };
+      REDONE.set(got, c.result);
+      if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
+      render();
+      const say = $('reader-own-said');
+      if (say) say.focus();
+    } };
+}
+// 메모를 적으면 단추가 나와요 (화면을 다시 그리지 않고 보이기만 바꿔요)
+document.addEventListener('change', e => {
+  const box = e.target.id === 'draft-memo-text' ? $('reader-own-again') : null, reader = box && aiReader(true);
+  if (reader) box.hidden = !reader.own.ready();
+});
 // 초안·추천 제목 요청에 싣는 글 방향 추천 (draft-request·title-request의 reader): 받은 추천이 지금 가이드의 것일 때만. 읽을 사람 한 명, 고를 이유, 글 차례 (가이드가 정했으면 빈 목록)
 function readerForDraft() {
   const r = S.reader && S.reader.guide === readerGuide() ? S.reader.result : null;
