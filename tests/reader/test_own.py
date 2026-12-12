@@ -4,6 +4,7 @@ AI API를 부르지 않아요. 가이드와 메모는 지어낸 것이에요.
 """
 import json
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from packages.reader import reader
@@ -50,6 +51,24 @@ class Thin(unittest.TestCase):
     def test_shop_lines_that_only_look_like_orders(self):
         for line, text in (("주문 즉시 화덕에 구워요", "주문 즉시 굽는 화덕"), ("두툼한 돈가스", "두툼한 돈가스"), ("한옥 마루의 고즈넉한 분위기", "한옥 마루"), ("숯불에 굽는 고기", "숯불구이")):
             self.assertFalse(self.thin(text, line, "솔담집 안내\n[소개]\n- " + line + "\n"), line)
+
+    def test_trial_conditions_are_not_features(self):
+        """방문 시간, 대여 기간, 사용 장소, 리뷰 올리는 방법, 글에 적을 내용은 특징이 아니에요 (2026-12-12 카티 결정). 특징으로 잘못 봤던 지어낸 가이드 다섯이에요."""
+        unseen = Path(__file__).resolve().parents[2] / "samples" / "unseen"
+        for name, text, quote in (("u16", "평일 낮에 가기 좋은 방문 시간", "방문은 평일 10시~17시에 가능"),
+                                  ("u08", "2주 동안 직접 써 본 후기", "토리별 유모차 1대를 2주 동안 빌려 드려요."),
+                                  ("u08", "2주 동안 타 보는 유모차", "토리별 유모차 1대를 2주 동안 빌려 드려요."),
+                                  ("u08", "접는 과정이 보이는 사진", "접는 과정이 꼭 보이게요."),
+                                  ("u14", "침실·책상 사용 장소", "침실·책상 등 사용 장소를 구체적으로"),
+                                  ("u23", "배달 받은 당일 사진 리뷰", "배달 받은 당일, 배달 앱에 사진 리뷰 작성"),
+                                  ("u32", "강사 설명과 수업 순서", "수업 진행 순서, 강사 설명, 완성품 사진"),
+                                  ("u32", "완성품을 택배로 받는 체험", "완성 작품 1점은 가마에 구워 3주 뒤 택배 발송")):
+            self.assertTrue(self.thin(text, quote, (unseen / f"{name}.md").read_text(encoding="utf-8")), text)
+
+    def test_shop_lines_that_only_look_like_conditions(self):
+        for line, text in (("한 번 충전으로 2주 동안 사용", "충전 한 번에 2주"), ("24시간 이용 가능한 무인 스튜디오", "24시간 무인 스튜디오"), ("평일만 방문 가능, 화덕에 굽는 빵", "화덕에 굽는 빵"),
+                           ("아침 6시 반 수업이 있어요", "아침 6시 반 수업"), ("2주 동안 숙성한 반죽", "2주 숙성 반죽")):
+            self.assertFalse(self.thin(text, line, "솔담집 안내\n- 후기 내용\n  : 사진 10장\n- " + line + "\n"), line)      # 글에 적을 내용은 다음 줄머리에서 끝나요
 
     def test_a_fact_of_the_shop_is_not_thin(self):
         self.assertFalse(run(Fake(answer()))["reasons_thin"])                                              # 매일 새로 무친 반찬
