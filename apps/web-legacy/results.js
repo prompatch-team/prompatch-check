@@ -684,14 +684,39 @@ function stepConsent(steps, redraw, r) {
     }, { id: 'step-join' }),
     button('참여하지 않아요', 'quiet', async e => { const el = e.currentTarget; await steps.decline(); redraw(r, el); }, { id: 'step-no' }), msg);
 }
+// 메모 반영해서 다시 보기 (2026-12-12 카티 결정. app.js의 readerOwn): 접힌 띠 밖, 카드 맨 위예요. 보여 줄 것이 없으면 칸이 없어요.
+// 고를 이유에 이 가게만의 말이 없으면(서버의 reasons_thin) 한 줄 적는 칸, 첫 초안 뒤에 메모나 내 글이 들어오면 단추예요
+function readerOwnBox(own, r) {
+  if (!own || r.version !== READER_VERSION || !own.stages().length) return null;
+  const ask = !!r.reasons_thin && own.stages().includes('why');
+  if (!ask && !own.made() && !own.said()) return null;
+  const say = h('p', { class: 'hint', id: 'reader-own-said', role: 'status', tabindex: '-1', text: own.said() });
+  const go = said => async e => {
+    const b = e.currentTarget, text = said ? said() : '';
+    if (said && !text) { say.textContent = '한 줄 적어 주세요.'; return; }
+    b.disabled = true;
+    say.textContent = '다시 보고 있어요.';
+    try { await own.run(text); } catch (err) { say.textContent = err.message; b.disabled = false; }
+  };
+  const input = h('input', { type: 'text', id: 'reader-own-text', class: 'paper-input', maxlength: '100', autocomplete: 'off' });
+  const shop = ((r.promreader || {}).industry || {}).meet === 'visit';
+  return h('div', { class: 'reader-own', id: 'reader-own' },
+    ask ? h('div', { id: 'reader-own-ask' },
+      h('label', { for: 'reader-own-text', text: shop ? '이 가게 대표 메뉴나 특징을 한 줄 적어 주세요' : '이 제품의 특징을 한 줄 적어 주세요' }), input,
+      button('적은 말로 다시 보기', 'quiet', go(() => input.value.trim()), { id: 'reader-own-go' }),
+      h('p', { class: 'hint', text: own.made() ? '적은 말과 가이드, 메모와 점검한 내 글이 AI로 가요.' : '적은 말과 가이드가 AI로 가요.' })) : null,
+    h('div', { id: 'reader-own-again', hidden: !own.ready() },
+      button('메모 반영해서 다시 보기', 'quiet', go(null), { id: 'reader-own-memo' }),
+      h('p', { class: 'hint', text: '가이드, 메모와 점검한 내 글이 AI로 가요.' })), say);
+}
 // open: 초안 결과 화면이에요 (2026-12-10: 찍을 사진·블록 목록·글 차례 한 줄을 빼고 글 꼴은 한 줄). 단계별 확인 중이면 어느 화면에서나 띠와 "자세히"를 펼쳐 둬요
 // places: 내 글과 이을 수 있는 칸 (recPlaces. 점검 결과에서만). 그 칸 앞에 글자표 가·나·다를 붙이고, 누르면 글의 자리로 가요 (2026-12-06)
 // names: PromReader 이름표 (renamed). 저장된 옛 추천에 지금 이름을 다시 붙여요
 // draft: 초안 결과 화면의 지금 초안 (미리보기 첫 두 줄이 따라가요. 2026-12-10). 점검 결과에서는 null이에요
-function readerResult(r, copy, steps = null, open = false, places = null, names = null, checkTitle = null, draft = null) {
+function readerResult(r, copy, steps = null, open = false, places = null, names = null, checkTitle = null, draft = null, own = null) {
   const redraw = (got, el) => {                             // 다시 만든 카드를 그 자리에 다시 그려요 (시험 중이면 띠와 "자세히"가 펼쳐진 채로 그려져요)
     const card = el.closest('#reader-card');
-    card.replaceChildren(...tidy(readerHead(got), readerResult(got, copy, steps, open, places, names, checkTitle, draft)));
+    card.replaceChildren(...tidy(readerHead(got), readerResult(got, copy, steps, open, places, names, checkTitle, draft, own)));
   };
   const bar = stage => stepBar(steps, stage, r, redraw, draft ? ['preview'] : []);
   // 단계 하나의 부분: 시험 중(단추가 있음)이면 네모 칸, 아니면 전과 같은 제목과 목록이에요
@@ -792,7 +817,7 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
     open ? null : orderLine(t, end),
     r.to_check.length ? [h('h3', { text: '직접 확인할 것' }), h('p', { class: 'hint', text: '가이드에 없어서 비워 둔 것이에요.' }),
       h('ul', { class: 'reader-list', id: 'reader-check' }, r.to_check.map(x => h('li', { text: x })))] : null,
-    h('details', { class: 'more reader-more', id: 'reader-more', open: testing ? '' : null }, h('summary', { text: '자세히' }), ...tidy(
+    h('details', { class: 'more reader-more', id: 'reader-more', open: testing || was ? '' : null }, h('summary', { text: '자세히' }), ...tidy(
       t ? part('type', ...readerAxes(t, a => fresh(`${a.axis}:${a.label}`, before.axes))) : null,
       r.failed ? h('p', { class: 'hint', id: 'reader-failed', text: `한 번 더 받아도 남은 것: ${r.failed}` }) : null,
       part('who', h('h3', { text: '읽을 사람' }), r.readers.length ? h('ul', { class: 'reader-list', id: 'reader-who' }, [
@@ -804,14 +829,14 @@ function readerResult(r, copy, steps = null, open = false, places = null, names 
         ? h('ol', { class: 'reader-list', id: 'reader-order' }, end.order.map(x => h('li', {}, fresh(x.part, before.order), x.part, h('small', { class: 'why', text: ` ${x.why}` })))) : null))),
     ...(out ? [] : [note]),
   ];
-  return [consent, ...(t ? [readerType(t, rest, testing || !!consent), ...(out ? [...lead, note] : [])] : rest)];
+  return [consent, readerOwnBox(own, r), ...(t ? [readerType(t, rest, testing || !!consent || !!was), ...(out ? [...lead, note] : [])] : rest)];
 }
 function readerCard(onReader) {
   const box = h('div', { class: 'suggest reader-card', id: 'reader-card' });
   const done = onReader.got();
   const places = () => (onReader.places ? onReader.places() : null);
   const names = () => (onReader.names ? onReader.names() : null);
-  if (done) { box.append(...tidy(readerHead(done), readerResult(done, onReader.copy, onReader.steps, onReader.open, places(), names(), onReader.checkTitle, onReader.draft ? onReader.draft() : null))); return box; }
+  if (done) { box.append(...tidy(readerHead(done), readerResult(done, onReader.copy, onReader.steps, onReader.open, places(), names(), onReader.checkTitle, onReader.draft ? onReader.draft() : null, onReader.own || null))); return box; }
   // 단추 없이 자동으로 받아요 (2026-12-06 밤 카티 결정). 받는 중이거나 못 받았을 때는 한 줄만 보여요. 아직 부르지 않았으면 카드가 없어요
   const at = onReader.state ? onReader.state() : null;
   if (!at) return null;

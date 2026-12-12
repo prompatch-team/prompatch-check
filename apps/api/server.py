@@ -799,7 +799,9 @@ async def api_reader(request: Request):
     require_ai_allowed(conditions, req, "reader")             # 가이드 글과 확인 칸을 요청에서 빼요
     if recorded.active(AI_READY):
         raise Problem(503, "지금은 독자 추천을 받을 수 없어요.")
-    redo = req.pop("redo", None)
+    redo, again = req.pop("redo", None), again_job(req.pop("again", None), me)
+    if redo and again:
+        raise Problem(422, "보낸 내용을 읽지 못했어요.")
     if not allow("reader", request, me):
         log_event("limited", route="reader")
         raise Problem(429, f"독자 추천을 너무 자주 받았어요. {READER_RETRY}.")
@@ -808,6 +810,8 @@ async def api_reader(request: Request):
     try:
         if job:
             made = await _in_thread(ai_reader.redo, conditions, {**req, "guide_text": guide_text}, job["keep"], job["stage"], job["reason"])
+        elif again:
+            made = await _in_thread(ai_reader.again, conditions, {**req, "guide_text": guide_text, **again["facts"]}, again["keep"], again["stages"])
         else:
             made = await _in_thread(ai_reader.make, conditions, {**req, "guide_text": guide_text})
     except ai_client.AIError as why:
@@ -816,7 +820,8 @@ async def api_reader(request: Request):
     cost = ai_client.cost_krw(ai_reader.last_usage, ai_reader.last_model or "")
     log_event("reader", ai_ms=ms(started), **{**tokens(ai_reader.last_usage), "cost_krw": cost}, model=made["model"],
               tries=ai_reader.last_tries, grade=made["hypothesis"]["grade"], failed=made["failed"] is not None,
-              guide_chars=len(guide_text), readers=len(made["readers"]), reasons=len(made["reasons"]), **({"redo": job["stage"]} if job else {}))
+              guide_chars=len(guide_text), readers=len(made["readers"]), reasons=len(made["reasons"]), **({"redo": job["stage"]} if job else {}),
+              **({"again": len(again["stages"]), **{f"{k}_chars": len(v) for k, v in again["facts"].items()}} if again else {}))      # 적은 글은 글자 수만 (2026-12-12)
     require_shape("reader-result", made, "독자 엔진 결과")
     if job and job["n"] is not None:                 # 관리자 열쇠는 세지도 기록하지도 않아요
         with _redo_lock:
@@ -833,6 +838,23 @@ _redo_lock = threading.Lock()
 # ponytail: 횟수처럼 서버 메모리에만 둬요. 서버를 다시 켜면 비어요
 _liked: set[tuple] = set()
 CARD = re.compile(r"[0-9a-z]{8,32}")                 # reader-request의 redo.card와 같은 꼴
+
+
+def again_job(again, me: dict | None) -> dict | None:
+    """메모 반영해서 다시 보기 (2026-12-12): 블로거가 준 사실로 읽을 사람과 고를 이유만 다시 받아요. 시험 열쇠가 없어도 되고, 다시 만들기 횟수와 기록에는 들어가지 않아요."""
+    if again is None:
+        return None
+    require_shape("reader-result", again["keep"], "앞 추천")
+    if again["keep"]["version"] != ai_reader.VERSION:
+        raise Problem(422, "예전 추천이에요. 추천을 새로 받아 주세요.")
+    facts = {k: again[k] for k in ("said", "memo", "post") if k in again}
+    if not any(ai_reader.usp_own.lines(v) for v in facts.values()):      # 대가를 부정하는 줄, 예시 문장, 빈칸뿐이에요
+        raise Problem(422, "추천에 쓸 수 있는 내용이 없어요. 다른 말로 적어 주세요.")
+    n = me["n"] if me and me["role"] == "tester" else None
+    with _redo_lock:
+        if me and any((n, s, again.get("card")) in _liked for s in again["stages"]):
+            raise Problem(409, "좋아요를 누른 단계는 다시 만들 수 없어요.")
+    return {"keep": again["keep"], "stages": again["stages"], "facts": facts}
 
 
 def redo_job(redo, me: dict | None) -> dict | None:

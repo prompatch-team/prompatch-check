@@ -1,0 +1,347 @@
+{
+  "version": "0.4",
+  "guide_text": "노을빛백반 체험단 안내 (지어낸 가이드)\n\n[가게 소개]\n- 오래된 시장 골목 안쪽의 백반집이에요. 반찬 여섯 가지를 매일 아침 새로 무쳐요.\n- 점심에 혼자 오셔도 편하게 드실 수 있게 1인 자리를 따로 두었어요.\n- 이런 분께 알려 주세요: 점심시간이 짧아서 빨리, 그래도 집밥처럼 먹고 싶은 근처 직장인\n\n[제공 내역]\n- 2인 백반 정식 1회\n\n[작성 안내]\n- 제목 키워드: 시장 백반 맛집\n- 본문 키워드: 혼밥 백반 (3회 이상)\n- 사진 12장 이상, 본문 1,200자 이상\n- 글 맨 위에 공정위 문구를 넣어 주세요: 이 글은 노을빛백반에서 식사를 제공받아 썼어요.\n- 지도를 글 하단에 첨부해 주세요.\n",
+  "product_name": "노을빛백반",
+  "again": {
+    "stages": [
+      "who",
+      "why"
+    ],
+    "said": "들기름에 무친 묵은지",
+    "memo": "창가 자리가 조용했음\n주차는 불편",
+    "keep": {
+      "version": "0.5",
+      "readers": [
+        {
+          "who": "근처 직장인",
+          "situation": "점심시간이 짧은",
+          "when": "평일 점심 전에",
+          "wants": "빨리 나오는지",
+          "alternative": "근처 다른 백반집",
+          "source": "guide",
+          "quote": "이런 분께 알려 주세요: 점심시간이 짧아서 빨리, 그래도 집밥처럼 먹고 싶은 근처 직장인"
+        },
+        {
+          "who": "시장 구경 온 사람",
+          "situation": "장 보러 나온",
+          "when": "주말 낮에",
+          "wants": "혼자 먹기 편한지",
+          "alternative": "시장 분식집",
+          "source": "guess",
+          "quote": null
+        }
+      ],
+      "reasons": [
+        {
+          "text": "매일 새로 무친 반찬",
+          "source": "guide",
+          "quote": "반찬 여섯 가지를 매일 아침 새로 무쳐요."
+        }
+      ],
+      "reasons_thin": false,
+      "promreader": {
+        "code": "QGVJ",
+        "name": "서둘러 고르는 사람",
+        "axes": [
+          {
+            "axis": "read",
+            "side": "skim",
+            "title": "읽는 법",
+            "label": "훑어봐요",
+            "by": "code",
+            "say": "바로 정하려는 사람이라 빠르게 훑어볼 것으로 봤어요",
+            "quote": null
+          },
+          {
+            "axis": "time",
+            "side": "now",
+            "title": "찾는 때",
+            "label": "지금 쓸 것",
+            "by": "code",
+            "say": "키워드를 보면 바로 갈 곳을 찾는 사람으로 봤어요",
+            "quote": null
+          },
+          {
+            "axis": "value",
+            "side": "worth",
+            "title": "고르는 기준",
+            "label": "실속",
+            "by": "code",
+            "say": "고를 이유가 실제로 도움이 되는 점이에요",
+            "quote": null
+          },
+          {
+            "axis": "shape",
+            "side": "story",
+            "title": "이 독자에게 맞는 글 꼴",
+            "label": "겪어 본 듯이",
+            "by": "ai",
+            "say": "가이드와 업종을 보고 골랐어요",
+            "quote": null
+          }
+        ],
+        "industry": {
+          "kind": "음식점",
+          "meet": "visit",
+          "claims": "none"
+        },
+        "layout": [
+          {
+            "part": "협찬 문구",
+            "chars": 0,
+            "photos": 0,
+            "locked": false
+          },
+          {
+            "part": "총평",
+            "chars": 100,
+            "photos": 0,
+            "locked": false
+          },
+          {
+            "part": "대표 사진",
+            "chars": 0,
+            "photos": 1,
+            "locked": false
+          },
+          {
+            "part": "위치 한 줄",
+            "chars": 75,
+            "photos": 0,
+            "locked": false
+          },
+          {
+            "part": "한눈에 정리",
+            "chars": 75,
+            "photos": 0,
+            "locked": false
+          },
+          {
+            "part": "들어가는 길",
+            "chars": 120,
+            "photos": 2,
+            "locked": false
+          },
+          {
+            "part": "자리",
+            "chars": 105,
+            "photos": 2,
+            "locked": false
+          },
+          {
+            "part": "주문",
+            "chars": 105,
+            "photos": 2,
+            "locked": false
+          },
+          {
+            "part": "대표 메뉴",
+            "chars": 105,
+            "photos": 2,
+            "locked": false
+          },
+          {
+            "part": "곁들임",
+            "chars": 105,
+            "photos": 1,
+            "locked": false
+          },
+          {
+            "part": "먹는 장면",
+            "chars": 105,
+            "photos": 1,
+            "locked": false
+          },
+          {
+            "part": "계산",
+            "chars": 105,
+            "photos": 1,
+            "locked": false
+          },
+          {
+            "part": "아쉬운 점",
+            "chars": 100,
+            "photos": 0,
+            "locked": false
+          },
+          {
+            "part": "가는 길",
+            "chars": 75,
+            "photos": 0,
+            "locked": false
+          },
+          {
+            "part": "지도",
+            "chars": 0,
+            "photos": 0,
+            "locked": false
+          },
+          {
+            "part": "마무리 · 태그",
+            "chars": 75,
+            "photos": 0,
+            "locked": false
+          }
+        ],
+        "order_locked": false,
+        "shots": [
+          {
+            "scene": "반찬 여섯 가지가 한 상에 놓인 장면",
+            "part": "대표 사진",
+            "count": 1,
+            "from": "reason",
+            "cover": true
+          },
+          {
+            "scene": "가게 앞과 입구",
+            "part": "들어가는 길",
+            "count": 2,
+            "from": "industry",
+            "cover": false
+          },
+          {
+            "scene": "앉은 자리와 둘레",
+            "part": "자리",
+            "count": 2,
+            "from": "industry",
+            "cover": false
+          },
+          {
+            "scene": "메뉴판",
+            "part": "주문",
+            "count": 2,
+            "from": "industry",
+            "cover": false
+          },
+          {
+            "scene": "대표 메뉴 가까이",
+            "part": "대표 메뉴",
+            "count": 2,
+            "from": "industry",
+            "cover": false
+          },
+          {
+            "scene": "반찬과 곁들임",
+            "part": "곁들임",
+            "count": 1,
+            "from": "industry",
+            "cover": false
+          },
+          {
+            "scene": "먹는 장면 (손만)",
+            "part": "먹는 장면",
+            "count": 1,
+            "from": "industry",
+            "cover": false
+          },
+          {
+            "scene": "계산하는 곳",
+            "part": "계산",
+            "count": 1,
+            "from": "industry",
+            "cover": false
+          }
+        ],
+        "notes": [
+          "대표 사진은 작게 보여도 알아보게 가까이 한 장 더 찍어요",
+          "다른 손님 얼굴이 나오지 않게 찍어요"
+        ],
+        "size": {
+          "chars": 1250,
+          "photos": 12,
+          "chars_from": "guide",
+          "photos_from": "guide"
+        }
+      },
+      "search": {
+        "words": [
+          {
+            "word": "시장 백반 맛집",
+            "source": "guide"
+          }
+        ],
+        "note": null
+      },
+      "click": {
+        "title": {
+          "text": "시장 백반 맛집에서 반찬 여섯 가지 점심",
+          "locked": false,
+          "source": "guess",
+          "note": null
+        },
+        "titles": [
+          {
+            "text": "시장 백반 맛집에서 반찬 여섯 가지 점심",
+            "marks": []
+          },
+          {
+            "text": "시장 백반 맛집, 두 번 가 보고 고른 점심 자리",
+            "marks": [
+              {
+                "start": 10,
+                "end": 13
+              }
+            ]
+          },
+          {
+            "text": "시장 백반 맛집, 반찬 여섯 가지가 매일 바뀔까요?",
+            "marks": []
+          }
+        ],
+        "first_lines": {
+          "lines": [
+            {
+              "text": "이 글은 노을빛백반에서 식사를 제공받아 썼어요.",
+              "from": "guide"
+            },
+            {
+              "text": "혼자 와도 반찬 여섯 가지가 매일 새로 나와요.",
+              "from": "guess"
+            }
+          ],
+          "locked": false,
+          "note": null
+        },
+        "cover_photo": {
+          "text": "반찬 여섯 가지가 한 상에 놓인 장면",
+          "locked": false,
+          "source": "guess",
+          "note": null
+        }
+      },
+      "read_to_end": {
+        "order": [
+          {
+            "part": "협찬 표시",
+            "why": "공정위는 첫 부분에 두라고 안내해요"
+          },
+          {
+            "part": "가게 찾아가는 길",
+            "why": "처음 가는 사람이 먼저 궁금해해요"
+          },
+          {
+            "part": "반찬과 백반",
+            "why": "고를 이유를 보여 줘요"
+          }
+        ],
+        "locked": false,
+        "note": null
+      },
+      "hypothesis": {
+        "sentence": "점심시간이 짧은 근처 직장인은 평일 점심 전에 검색창에 '시장 백반 맛집'을 쳐 볼 거예요. 근처 다른 백반집 대신 매일 새로 무친 반찬 때문에 여기를 고를 거예요.",
+        "links": {
+          "problem": "ok",
+          "versus": "ok",
+          "search": "ok",
+          "facts": "ok"
+        },
+        "grade": "holds"
+      },
+      "to_check": [
+        "백반 가격"
+      ],
+      "failed": null,
+      "model": "claude-haiku-5-5"
+    }
+  }
+}
