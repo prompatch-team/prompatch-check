@@ -9,6 +9,7 @@ import re
 from packages.checker import engine as rules
 from packages.draft import draft
 from ... import reader as common
+from ..usp import own as usp_own
 
 # 가이드가 정한 자리 (제목, 첫 문단, 대표 사진). 잠그는 일은 common.locks가 해요
 # 제목은 점검기의 title_lock 한 곳에서 봐요 (2026-12-10: 초안·점검과 같은 답). 이 이름은 옛 import를 위해 남겨 둬요
@@ -106,7 +107,7 @@ def vague_question(title: str, ctx: common.Ctx) -> bool:
     for name in sorted(filter(None, names), key=len, reverse=True):
         rest = rest.replace(name, " ")
     skip = GENERIC | {w for name in names for w in draft.title_words(name or "")}
-    guide = common.squeeze(ctx.guide)
+    guide = common.squeeze(ctx.guide + "".join(row for _, rows in ctx.own for row in rows))      # 블로거가 알려 준 사실을 물어도 돼요 (다시 보기)
     return not (re.search(r"\d", rest) or any(w not in skip and w in guide for w in draft.title_words(rest)))
 
 
@@ -210,7 +211,11 @@ def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
         out.append({"text": text, "marks": title_marks(text, data, ctx)})
     # 키워드를 끝에 이어 붙이거나 나란히 붙인 제목은 빼요. 셋 밑으로 줄면 빼지 않고 뒤로 보내요: 고르지 않았을 때의 제목(첫째)이 초안 제목이에요 (2026-12-11)
     clean = [t for t in out if not tacked(t["text"], ctx) and not stuck(t["text"], ctx)]
-    out = clean if len(clean) >= TITLES_MAX else clean + [t for t in out if t not in clean]
+    return shown(clean if len(clean) >= TITLES_MAX else clean + [t for t in out if t not in clean])
+
+
+def shown(out: list[dict]) -> list[dict]:
+    """보여 줄 제목 셋 고르기 (앞에 있는 것부터)."""
     # 질문형은 하나만 남겨 맨 뒤(셋째)에 둬요 (2026-12-06 밤 카티 결정. 실제 AI가 질문형을 둘 쓰거나 첫째에 쓰기도 해요).
     # 나머지 자리는 보통 제목으로 채우고, 보통 제목이 모자랄 때만 받은 질문형을 그대로 더 써요. 고르지 않았을 때의 제목(첫째)은 보통 제목이에요
     asks = [t for t in out if is_question(t["text"])]
@@ -218,6 +223,29 @@ def recommended(data: dict, ctx: common.Ctx) -> list[dict]:
     picked = plain[:TITLES_MAX - 1 if asks else TITLES_MAX]
     spare = asks[1:][:TITLES_MAX - len(picked) - len(asks[:1])]
     return picked + spare + asks[:1]
+
+
+def first_of(titles: list[dict]) -> dict:
+    """추천 제목의 첫째로 만든 click.title. 고칠 자리가 있으면 [예시]로 시작해요."""
+    return {"text": (common.EXAMPLE if titles[0]["marks"] else "") + titles[0]["text"], "locked": False, "source": "guess", "note": None}
+
+
+def keys_of(fresh: list[str], old: list[str], ctx: common.Ctx) -> set[str]:
+    """새로 들어온 고를 이유를 제목에서 알아볼 낱말: 어느 제목에나 있는 키워드·제품 이름과 지난 이유의 낱말은 빼요 (메모 대조와 같은 열쇠)."""
+    words = lambda rows: set().union(*map(usp_own.words, rows))
+    said = words(fresh) - words([ctx.product, *(w["word"] for w in ctx.words), *(w for g in title_musts(ctx) for w in g)])
+    return said - words(old) or said
+
+
+def shows(title: str, keys: set[str]) -> bool:
+    return bool(usp_own.words(title) & keys)
+
+
+def merge(old: list[dict], new: list[dict], keys: set[str]) -> list[dict]:
+    """다시 보기의 추천 제목 (2026-12-12 카티 결정): 새로 받은 것을 쓰고, 새 이유가 보이는 제목을 앞에 둬요. 모자라면 지난 제목으로 채워요.
+    블로거가 고르거나 고친 제목을 그대로 두는 일은 화면이 해요 (apps/web-legacy/app.js의 keepTitle. 서버는 무엇을 골랐는지 몰라요)."""
+    new = sorted(new, key=lambda t: not shows(t["text"], keys))
+    return shown(new + [t for t in old if all(common.squeeze(t["text"]) != common.squeeze(n["text"]) for n in new)])
 
 
 # 블로거가 고르거나 고친 제목을 다시 볼 때의 화면 말 (이름, 상태, 설명). 상태는 고칠 것(missing) 또는 직접 볼 것(hold)이에요
@@ -329,7 +357,7 @@ def build(data: dict, ctx: common.Ctx, reasons: list[dict] | None = None) -> dic
     reasons(결과에 남는 것)를 주면 미리보기에 고를 이유가 없을 때 칸 아래에 알려요 (#180)."""
     # 추천 제목 셋 (2026-12-06 밤): title은 그 가운데 첫째예요 (옛 화면과 초안 요청이 읽는 칸). 고칠 자리가 있으면 [예시]로 시작해요
     titles = [] if ctx.locked["title"] else recommended(data, ctx)
-    first = ({"text": (common.EXAMPLE if titles[0]["marks"] else "") + titles[0]["text"], "locked": False, "source": "guess", "note": None} if titles
+    first = (first_of(titles) if titles
              else common.slot("", ctx, ctx.locked["title"], title=True))
     lines = preview(data, ctx)
     if lines["note"] is None and any(x["from"] == "guess" for x in lines["lines"]) and missing_reason(data, ctx, reasons or []):

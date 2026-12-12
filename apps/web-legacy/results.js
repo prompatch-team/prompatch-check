@@ -556,7 +556,7 @@ function titlePicker(id, titles, now, at) {
     h('div', { class: 'title-line' }, input, button('제목 복사', 'quiet', e => at.copy(input.value.trim(), e.currentTarget, '복사했어요'), { id: `${id}-copy` })),
     fix, picks);
 }
-// 점검 결과의 추천 카드에서 고르거나 고친 제목 (그 추천 결과에만 붙여 둬요. 저장하지 않아요)
+// 점검 결과의 추천 카드에서 고르거나 고친 제목 (그 추천 결과에만 붙여 둬요. 다시 보기를 하면 새 추천의 첫째로 옮겨요: app.js의 keepTitle)
 const TITLE_NOW = new WeakMap();
 // 고르거나 고친 추천 제목을 코드로 다시 본 결과 (2026-12-07 카티 결정): 제목 칸 아래에만 보여 줘요.
 // 블로거가 적은 제목과 내 글 점검 결과("고칠 것" 개수)는 바꾸지 않아요. left가 없으면(아직 고르지 않았거나 못 받았으면) 아무 줄도 없어요

@@ -1439,6 +1439,35 @@
       next = JSON.parse(same0);
       await run(null);
       const nothing = JSON.stringify(S.reader.result) === same0 && $('reader-own-said').textContent === '새로 더할 것을 찾지 못해서 그대로 뒀어요.' && !all('#reader-why li').some(li => li.textContent.startsWith('새로'));
+      // 추천 제목도 새로 받아요 (2026-12-12 카티 결정): 고르거나 고친 제목은 첫 자리에 그대로, 고르지 않았으면 새 첫째가 초안 제목이에요
+      const named = (n, list) => { const x = again(`새 이유 ${n}`, 'memo'); x.click = { ...x.click, title: { text: list[0], locked: false, source: 'guess', note: null }, titles: list.map(text => ({ text, marks: [] })) }; return x; };
+      const texts = r => titlesOf(r).map(t => t.text).join('|'), base0 = S.reader, d0 = Draft.current(), { keep: keep0, keepMade: made0 } = VAULT;
+      VAULT.keep = VAULT.keepMade = async () => S.campaign;      // 지어낸 제목을 보관함에 남기지 않아요
+      const restored = more => Draft.restore({ result: { ...d0, title: '옛 하나', title_marks: [], title_picks: ['옛 하나', '옛 둘', '옛 셋?'].map(text => ({ text, marks: [] })), ...more }, memo: '뚝배기가 끓으면서 나옴' });
+      const oldOnes = named(0, ['옛 하나', '옛 둘', '옛 셋?']);
+      const tryTitles = async (more, pick) => {
+        S.reader = { ...base0, result: oldOnes };
+        restored(more);
+        if (pick) TITLE_NOW.set(oldOnes.click, pick);
+        next = named(1, ['새 하나', '새 둘', '새 셋?']);
+        await run(null);
+        const out = [texts(S.reader.result), Draft.titleText(Draft.current()), Draft.current().title_picks.map(t => t.text).join('|'), $('reader-own-said').textContent, S.reader.result.click.title.text].join(' / ');
+        TITLE_NOW.delete(oldOnes.click);
+        return out;
+      };
+      const say1 = '적은 말에서 나온 것을 더했어요. 추천 제목도 새로 받았어요.', say2 = '적은 말에서 나온 것을 더했어요. 고른 제목은 두고 나머지 제목만 바꿨어요.';
+      const t1 = await tryTitles({}), t2 = await tryTitles({ title: '옛 둘' }), t3 = await tryTitles({ title: '내가 고친 3일 제목', title_marks: ['3일'] });
+      const marked = JSON.stringify(S.reader.result.click.titles[0].marks) === '[{"start":6,"end":8}]' && S.reader.result.click.title.text === '[예시] 내가 고친 3일 제목';
+      const t4 = await tryTitles({ title_mine: true }), t5 = await tryTitles({ title: '옛 셋?' }), t6 = await tryTitles({}, { text: '카드에서 고친 제목', marks: [] });
+      const carried = (TITLE_NOW.get(S.reader.result.click) || {}).text === '카드에서 고친 제목' && $('reader-title-text').value === '카드에서 고친 제목';
+      ok('다시 보면 추천 제목도 새로 받음: 고르거나 고친 제목은 첫 자리에 그대로 두고 나머지만, 고르지 않았으면 초안 제목도 새 첫째',
+        t1 === `새 하나|새 둘|새 셋? / 새 하나 / 새 하나|새 둘|새 셋? / ${say1} / 새 하나` && t2 === `옛 둘|새 하나|새 셋? / 옛 둘 / 옛 둘|새 하나|새 셋? / ${say2} / 옛 둘`
+        && t3.startsWith('내가 고친 3일 제목|새 하나|새 셋? / 내가 고친 3일 제목 / ') && marked && t4.startsWith('옛 하나|새 하나|새 셋? / 옛 하나 / ') && t5.startsWith('옛 셋?|새 하나|새 둘 / 옛 셋? / ')
+        && t6.startsWith('카드에서 고친 제목|새 하나|새 셋? / 새 하나 / 새 하나|새 둘|새 셋? / ') && carried);
+      S.reader = base0;
+      Object.assign(VAULT, { keep: keep0, keepMade: made0 });
+      Draft.restore({ result: d0, memo: '뚝배기가 끓으면서 나옴' });
+      await show_();
       const okReader = Api.reader;
       Api.reader = async () => { throw new Error('1분 뒤에 다시 해 주세요.'); };
       const failed = await run(null).then(() => false, () => JSON.stringify(S.reader.result) === same0);
