@@ -21,9 +21,9 @@ MEMO = "창가에서 호수가 보임\n빵을 매장에서 직접 구움\n주차
 OTHERS = ("click", "promreader", "read_to_end", "search", "to_check")
 
 
-def again(fake, old, stages=("who", "why"), guide=GUIDE, **facts):
+def again(fake, old, guide=GUIDE, **facts):
     with mock.patch.object(reader, "call_llm", fake):
-        out = reader.again(conds("시장 백반 맛집"), {"guide_text": guide, **facts}, old, list(stages))
+        out = reader.again(conds("시장 백반 맛집"), {"guide_text": guide, **facts}, old)
     assert not [e.message for e in RESULT.iter_errors(out)]
     return out
 
@@ -81,12 +81,11 @@ class Again(unittest.TestCase):
         out = again(Fake(reasons(("트러플 크림 토스트", "트러플 크림 토스트"))), self.old, guide=PLAIN, said="트러플 크림 토스트")
         self.assertEqual(out["reasons"], [{"text": "트러플 크림 토스트", "source": "blogger", "quote": None}])
 
-    def test_a_liked_engine_stays(self):
-        fake = Fake(answer(readers=[{**answer()["readers"][1], "who": "새로 온 사람"}], reasons=[{"text": "창가에서 보이는 호수", "quote": ""}]))
-        out = again(fake, self.old, stages=["why"], guide=PLAIN, memo=MEMO)
-        self.assertEqual((out["readers"], out["reasons"][0]["source"], len(fake.calls)), (self.old["readers"], "memo", 1))      # 그대로 두는 단계의 사람 수는 보지 않아요
-        out = again(Fake(answer()), self.old, stages=["who"], guide=PLAIN, memo=MEMO)
-        self.assertEqual((out["reasons"], out["reasons_thin"]), (self.old["reasons"], True))
+    def test_both_are_always_made_again(self):
+        new = reasons(("창가에서 보이는 호수", ""))
+        new["readers"][0] = {**new["readers"][0], "who": "호수 산책 뒤에 쉬어 갈 곳을 찾는 이웃"}
+        out = again(Fake(new), self.old, guide=PLAIN, memo=MEMO)
+        self.assertEqual((out["readers"][0]["who"], out["reasons"][0]["source"]), ("호수 산책 뒤에 쉬어 갈 곳을 찾는 이웃", "memo"))
 
     def test_asked_again_once_then_the_line_itself(self):
         fake = Fake(reasons(("메뉴 2개와 음료 2잔 구성", "브런치 메뉴 2개와 음료 2잔")))

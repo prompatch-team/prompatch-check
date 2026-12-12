@@ -685,24 +685,25 @@ function stepConsent(steps, redraw, r) {
     button('참여하지 않아요', 'quiet', async e => { const el = e.currentTarget; await steps.decline(); redraw(r, el); }, { id: 'step-no' }), msg);
 }
 // 메모 반영해서 다시 보기 (2026-12-12 카티 결정. app.js의 readerOwn): 접힌 띠 밖, 카드 맨 위예요. 보여 줄 것이 없으면 칸이 없어요.
-// 고를 이유에 이 가게만의 말이 없으면(서버의 reasons_thin) 한 줄 적는 칸, 첫 초안 뒤에 메모나 내 글이 들어오면 단추예요
+// 고를 이유에 이 가게만의 말이 없으면(서버의 reasons_thin) 한 줄 적는 칸(안 적어도 되는 칸이에요), 첫 초안 뒤에 메모나 내 글이 들어오면 단추예요
 function readerOwnBox(own, r) {
-  if (!own || r.version !== READER_VERSION || !own.stages().length) return null;
-  const ask = !!r.reasons_thin && own.stages().includes('why');
+  if (!own || r.version !== READER_VERSION) return null;
+  const ask = !!r.reasons_thin;
   if (!ask && !own.made() && !own.said()) return null;
   const say = h('p', { class: 'hint', id: 'reader-own-said', role: 'status', tabindex: '-1', text: own.said() });
   const go = said => async e => {
     const b = e.currentTarget, text = said ? said() : '';
-    if (said && !text) { say.textContent = '한 줄 적어 주세요.'; return; }
+    if (said && !text) { say.textContent = '적은 말이 없어요.'; return; }
     b.disabled = true;
     say.textContent = '다시 보고 있어요.';
     try { await own.run(text); } catch (err) { say.textContent = err.message; b.disabled = false; }
   };
-  const input = h('input', { type: 'text', id: 'reader-own-text', class: 'paper-input', maxlength: '100', autocomplete: 'off' });
+  const input = h('input', { type: 'text', id: 'reader-own-text', class: 'paper-input', maxlength: '100', autocomplete: 'off', 'aria-describedby': 'reader-own-why' });
   const shop = ((r.promreader || {}).industry || {}).meet === 'visit';
   return h('div', { class: 'reader-own', id: 'reader-own' },
     ask ? h('div', { id: 'reader-own-ask' },
-      h('label', { for: 'reader-own-text', text: shop ? '이 가게 대표 메뉴나 특징을 한 줄 적어 주세요' : '이 제품의 특징을 한 줄 적어 주세요' }), input,
+      h('label', { for: 'reader-own-text', text: shop ? '이 가게 대표 메뉴나 특징 한 줄 (선택)' : '이 제품의 특징 한 줄 (선택)' }),
+      h('p', { class: 'hint', id: 'reader-own-why', text: '적으면 추천이 더 정확해져요.' }), input,
       button('적은 말로 다시 보기', 'quiet', go(() => input.value.trim()), { id: 'reader-own-go' }),
       h('p', { class: 'hint', text: own.made() ? '적은 말과 가이드, 메모와 점검한 내 글이 AI로 가요.' : '적은 말과 가이드가 AI로 가요.' })) : null,
     h('div', { id: 'reader-own-again', hidden: !own.ready() },
