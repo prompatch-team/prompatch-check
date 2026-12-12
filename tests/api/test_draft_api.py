@@ -96,6 +96,8 @@ class DraftApi(ServerCase):
             self.assertNotEqual(send().status_code, 422)
             sent = json.dumps(self.calls[0], ensure_ascii=False)
             self.assertEqual([f"이유표식{n}" in sent for n in range(6)], [True] * 3 + [False] * 3)
+            self.assertLess(sent.index("이유표식0"), sent.index("이유표식1"))                              # 새로 들어온 이유가 맨 앞이에요 (카티 결정)
+            self.assertTrue("reasons의 앞에 있는 것부터 먼저" in sent or "reasons의 첫째부터" in sent)
         self.draft()
         self.assertNotIn("<reader>", self.calls[-1]["messages"][0]["content"])
 
