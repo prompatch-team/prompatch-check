@@ -1265,8 +1265,8 @@
       click: { title: slot(null, true, '가이드가 제목을 정했어요. 가이드대로 써요'), cover_photo: slot('반찬이 놓인 한 상'),
         first_lines: { lines: [{ text: '지어낸 백반집에서 식사를 제공받아 썼어요.', from: 'guide' }, { text: '[예시] 점심이 짧은 날 찾았어요.', from: 'guess' }], locked: false, note: null } },
       promreader: { code: 'QGVJ', name: '지어낸 유형 이름',
-        axes: [axis('read', 'skim', '읽는 법', '훑어봐요', 'code', '지금 쓸 것을 찾는 사람이라 훑어보는 쪽이에요'), axis('time', 'now', '찾는 때', '지금 쓸 것', 'code', '가서 쓰고 키워드에 지역·끼니 말이 있어요'),
-          axis('value', 'worth', '고르는 기준', '실속', 'code', '고를 이유가 쓰임 쪽이라 실속이에요 (우리 기준)'),
+        axes: [axis('read', 'skim', '읽는 법', '훑어봐요', 'code', '바로 정하려는 사람이라 빠르게 훑어볼 것으로 봤어요'), axis('time', 'now', '찾는 때', '지금 쓸 것', 'code', '키워드를 보면 바로 갈 곳을 찾는 사람으로 봤어요'),
+          axis('value', 'worth', '고르는 기준', '실속', 'code', '고를 이유가 실제로 도움이 되는 점이에요'),
           axis('shape', 'story', '이 독자에게 맞는 글 꼴', '겪어 본 듯이', 'ai', '가이드 문장을 보고 골랐어요', '방문 후기로 써 주세요')],
         industry: { kind: '음식점', meet: 'visit', claims: 'none' },
         layout: [{ part: '협찬 문구', chars: 0, photos: 0, locked: false }, { part: '총평', chars: 50, photos: 0, locked: false }, { part: '대표 사진', chars: 0, photos: 1, locked: true }],
@@ -1300,7 +1300,7 @@
     await until(() => !!$('reader-hypo'));
     const once = readerAsks === 1 && (await autoReader()) === fake && readerAsks === 1;      // 받아 뒀으면 다시 부르지 않아요
     const folded = !!$('reader-more') && !$('reader-more').open && $('reader-more').contains($('reader-who'))      // 목록은 "자세히" 안 (2026-12-08)
-      && !/가설|성립|임시|못 세움|추정/.test($('reader-card').textContent);                                           // 안에서 쓰는 이름은 화면에 없어요
+      && !/가설|성립|임시|못 세움|추정|우리 기준|블록|끼니|쓰임/.test($('reader-card').textContent);                       // 안에서 쓰는 이름은 화면에 없어요 (2026-12-12: 화면이 붙이는 글도)
     // 2026-12-08 카티 결정: 가설 두 문장 아래에 읽을 사람·고를 이유를 또 쓰지 않고, 검색어가 비면 키워드 안내 한 줄. 첫 화면·찍을 사진·글 꼴·글 차례 한 줄·직접 확인할 것은 "자세히" 밖
     const outside = ['reader-click', 'reader-shots', 'reader-size', 'reader-layout', 'reader-order-line', 'reader-check'].every(id => !!$(id) && !$('reader-more').contains($(id)));
     const inside = ['reader-axes', 'reader-who', 'reader-why', 'reader-order'].every(id => $('reader-more').contains($(id)));
@@ -1319,7 +1319,7 @@
       && !$('reader-more').contains($('reader-type')) && all('#reader-axes li').length === 4
       && q('#reader-axes [data-axis="shape"]').textContent.includes('겪어 본 듯이') && q('#reader-axes [data-axis="shape"]').textContent.includes('가이드 문장: 방문 후기로 써 주세요')
       && all('#reader-layout li').length === 3 && q('#reader-layout li:last-child').textContent.includes('가이드대로')
-      && $('reader-size').textContent === '전체 650자쯤 (가이드보다 조금 넘게) · 사진 5장 (우리 기준)' && all('#reader-shots li').length === 1
+      && $('reader-size').textContent === '전체 650자쯤 (가이드보다 조금 넘게) · 사진 5장 (어림)' && all('#reader-shots li').length === 1
       && all('#reader-click [data-slot="first_lines"] .reader-line').length === 2
       && q('#reader-click [data-slot="first_lines"] .reader-line').textContent.startsWith('지어낸 백반집에서 식사를 제공받아 썼어요.')
       && !!q('#reader-click [data-copy="first_lines"]');

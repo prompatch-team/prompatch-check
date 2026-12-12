@@ -97,7 +97,7 @@ const PromPatchVault = (() => {
   }
   // 글 방향 추천(#162)은 화면이 그릴 수 있는 모양일 때만 가져와요
   // 옛 추천(0.1)도 받아요: PromReader 줄과 미리보기 첫 두 줄 없이 그려요 (2026-12-05). 지금 서버가 내는 0.3도 받아요 (2026-12-10)
-  const readerOk = r => !!r && ['0.1', '0.2', '0.4'].includes(r.version) && Array.isArray(r.readers) && Array.isArray(r.reasons) && !!r.search && Array.isArray(r.search.words)
+  const readerOk = r => !!r && ['0.1', '0.2', '0.5'].includes(r.version) && Array.isArray(r.readers) && Array.isArray(r.reasons) && !!r.search && Array.isArray(r.search.words)
     && !!r.click && !!r.read_to_end && Array.isArray(r.read_to_end.order) && Array.isArray(r.to_check) && !!r.hypothesis;
   // 가져온 캠페인은 아는 칸만 남겨요 (모양이 다르면 버려요)
   function fromFile(c) {
