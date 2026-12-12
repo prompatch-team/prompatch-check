@@ -1227,12 +1227,11 @@ function readerSteps(guide, base) {
       return got;
     } };
 }
-// 메모 반영해서 다시 보기 (2026-12-12 카티 결정): 첫 초안 뒤에 메모나 내 글이 들어오면 엔진 3·4(읽을 사람, 고를 이유)만 다시 받아요.
+// 메모 반영해서 다시 보기 (2026-12-12 카티 결정): 첫 초안 뒤에 메모나 내 글이 들어오면 엔진 3·4(읽을 사람, 고를 이유)를 늘 둘 다 다시 받아요.
 // 고를 이유가 가이드를 옮긴 말뿐이면(reasons_thin) 카드에 한 줄 적는 칸이 나와요. 블로거가 누를 때만 AI로 가고, 금지 캠페인은 askAi가 경고를 거쳐요.
-// 좋아요를 누른 단계는 빼고 보내요. 적은 한 줄은 따로 저장하지 않아요 (받은 추천의 고를 이유에 남아요)
+// 좋아요를 눌렀어도 다시 받고, 새 결과라서 그 둘의 좋아요는 지워요. 적은 한 줄은 따로 저장하지 않아요 (받은 추천의 고를 이유에 남아요)
 function readerOwn(guide, base) {
   const cur = () => (S.reader && S.reader.guide === guide ? S.reader : null);
-  const stages = () => ['who', 'why'].filter(s => !((cur() || {}).liked || {})[s]);
   // 내 글은 점검 결과 화면에서만, 우리가 만든 초안에 없는 문장만 보내요 (AI가 쓴 문장이 블로거의 사실이 되지 않게)
   const facts = () => {
     const d = Draft.current();
@@ -1245,15 +1244,15 @@ function readerOwn(guide, base) {
   };
   const sign = f => JSON.stringify([f.memo || '', f.post || '']);
   return {
-    stages, said: () => (cur() || {}).ownSaid || '',
+    said: () => (cur() || {}).ownSaid || '',
     made: () => !!Draft.current(),
     ready: () => { const f = facts(); return !!cur() && Object.keys(f).length > 0 && sign(f) !== cur().ownUsed; },
     run: async said => {
-      const c = cur(), part = facts(), want = stages();
-      const got = await askAi(Api.reader, { ...base(), version: '0.4', again: { stages: want, keep: c.result, ...part, ...(said ? { said } : {}), ...(c.card ? { card: c.card } : {}) } });
+      const c = cur(), part = facts();
+      const got = await askAi(Api.reader, { ...base(), version: '0.4', again: { keep: c.result, ...part, ...(said ? { said } : {}), ...(c.card ? { card: c.card } : {}) } });
       if (cur() !== c) throw new Error('그 사이 추천이 바뀌었어요. 다시 눌러 주세요.');
-      const found = !want.includes('why') || got.reasons.some(x => ['memo', 'blogger'].includes(x.source));
-      S.reader = { ...c, result: got, ownUsed: sign(part), ownSaid: found ? '읽을 사람과 고를 이유를 다시 봤어요.' : '적은 말에서 고를 이유를 찾지 못했어요.' };
+      const found = got.reasons.some(x => ['memo', 'blogger'].includes(x.source));
+      S.reader = { ...c, result: got, liked: { ...c.liked, who: false, why: false }, ownUsed: sign(part), ownSaid: found ? '읽을 사람과 고를 이유를 다시 봤어요.' : '적은 말에서 고를 이유를 찾지 못했어요.' };
       REDONE.set(got, c.result);
       if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
       render();

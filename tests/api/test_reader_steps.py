@@ -251,7 +251,7 @@ class StepsApi(ServerCase):
         self.assertEqual(self.rows(), [])
 
     def own(self, key=None, **more):
-        part = {"stages": ["who", "why"], "memo": f"{SECRET_WORD} 창가에서 호수가 보임", "keep": self.old, **more}
+        part = {"memo": f"{SECRET_WORD} 창가에서 호수가 보임", "keep": self.old, **more}
         return self.post("/api/reader", {"conditions": DOC, "request": {**REQUEST, "version": "0.4", "again": {k: v for k, v in part.items() if v is not None}}},
                          headers=self.head(key))
 
@@ -276,18 +276,24 @@ class StepsApi(ServerCase):
         self.calls.clear()
         self.assertEqual(self.own(memo="내돈내산이에요").status_code, 422)                              # 쓸 수 있는 말이 없으면 AI를 부르지 않아요
         self.assertEqual(self.own(memo=None).status_code, 422)
-        self.assertEqual(self.own(stages=["click"]).status_code, 422)
         self.assertEqual(self.own(keep={**self.old, "version": "0.4"}).status_code, 422)
-        self.step({"action": "like", "stage": "why", "card": "card0001"})
-        self.assertEqual(self.own(card="card0001").status_code, 409)                                  # 좋아요를 누른 단계는 그대로 둬요
         self.assertEqual(self.calls, [])
-        self.assertEqual(self.own(card="card0001", stages=["who"]).status_code, 200)
         banned = {"conditions": DOC, "request": {**REQUEST, "version": "0.4", "guide_text": REQUEST["guide_text"] + "\n- 생성형 AI 이용 불가",
-                                                 "again": {"stages": ["why"], "said": "들기름 묵은지", "keep": self.old}}}
+                                                 "again": {"said": "들기름 묵은지", "keep": self.old}}}
         self.calls.clear()
         self.assertEqual((self.post("/api/reader", banned, headers=self.head()).status_code, self.calls), (422, []))       # 금지 캠페인은 지금 규칙 그대로
         banned["request"]["ban_ack"] = True
         self.assertEqual(self.post("/api/reader", banned, headers=self.head()).status_code, 200)
+
+    def test_again_ignores_likes_and_clears_them(self):
+        """다시 보기는 좋아요를 눌렀어도 둘 다 다시 받아요 (2026-12-12 카티 결정). 새 결과라서 그 둘의 좋아요만 지워요. 옛 화면이 보내는 stages는 보지 않아요."""
+        for stage in ("why", "click"):
+            self.step({"action": "like", "stage": stage, "card": "card0001"})
+        self.assertEqual(self.again("why").status_code, 409)
+        got = self.own(card="card0001", stages=["who"])
+        self.assertEqual((got.status_code, got.json()["reasons"][0]["source"]), (200, "memo"))
+        self.assertEqual(self.again("why", keep=got.json()).status_code, 200)
+        self.assertEqual(self.again("click", keep=got.json()).status_code, 409)
 
     def test_redo_changes_one_stage_and_logs_a_number_row(self):
         r = self.again("click", "title")
