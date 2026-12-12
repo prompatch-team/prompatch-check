@@ -188,7 +188,7 @@ def call_llm(request: dict) -> tuple[dict, dict | None]:
 
 def as_data(text: str) -> str:
     """자료 속의 태그가 우리 태그를 닫고 나오지 못하게 한 칸 띄워요 (프롬프트 주입 막기)."""
-    return re.sub(r"<(/?)\s*(guide|product|keywords|locked|preview|fix|said|memo|post|keep|redo)", r"<\1 \2", text, flags=re.IGNORECASE)
+    return re.sub(r"<(/?)\s*(guide|product|keywords|locked|preview|fix|now|said|memo|post|keep|redo)", r"<\1 \2", text, flags=re.IGNORECASE)
 
 
 def squeeze(text: str) -> str:
