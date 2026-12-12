@@ -310,7 +310,7 @@ def as_reason(text: str) -> str:
     for end, say_ in NOUN_END.items():
         if text.endswith(end) and len(text) > len(end):
             return text[: -len(end)] + say_
-    return text
+    return f"'{text}'라는 점" if text.endswith("요") else text        # 문장으로 온 이유 ("먼저 그려 줘요")
 
 
 FACT = "!"                               # 사실 고리(쓰면 안 되는 말, 가이드에 없는 인용)에 걸린 까닭의 표시. AI에 줄 때는 떼요

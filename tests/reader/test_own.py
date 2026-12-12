@@ -41,6 +41,12 @@ class Thin(unittest.TestCase):
                             ("호수가 보이는 창가", ""), ("시장 백반 맛집", "제목 키워드: 시장 백반 맛집")):          # 근거 없는 짐작도 이 가게의 사실이 아니에요
             self.assertTrue(self.thin(text, quote), text)
 
+    def test_other_shapes_of_orders_and_provided_lines(self):
+        guide = "구름빵집 안내\n가. 체험 내용\n   식빵 만들기 1회\n<글 조건>\n- 반죽 표면이 보이게 찍을 것\n- 굽는 순서 꼭 설명하기\n- 현장에서 돈 낼 일 없음\n"
+        for text, quote in (("식빵 만들기 1회", "식빵 만들기 1회"), ("반죽 표면이 보이는 컷", "반죽 표면이 보이게 찍을 것"), ("굽는 순서 설명", "굽는 순서 꼭 설명하기"),
+                            ("현장 추가금 없음", "현장에서 돈 낼 일 없음")):
+            self.assertTrue(self.thin(text, quote, guide), text)
+
     def test_a_fact_of_the_shop_is_not_thin(self):
         self.assertFalse(run(Fake(answer()))["reasons_thin"])                                              # 매일 새로 무친 반찬
         self.assertFalse(self.thin("직접 뽑은 생면", "매일 뽑는 생면을 강조해 주세요", PLAIN + "- 매일 뽑는 생면을 강조해 주세요\n"))      # 시키는 줄이어도 특징을 알려 줘요
@@ -95,6 +101,10 @@ class Again(unittest.TestCase):
         sent = fake.calls[0]["messages"][0]["content"]
         self.assertNotIn("<redo>", sent)                                                                       # 자료 속 태그는 우리 태그가 되지 못해요
         self.assertIn("<post>\n직접 구운 빵이에요.\n</post>", sent)
+
+    def test_a_reason_written_as_a_sentence_reads_well(self):
+        out = again(Fake(reasons(("창가 자리를 먼저 보여 줘요", ""))), self.old, guide=PLAIN, memo="창가 자리를 먼저 보여 줌")
+        self.assertIn("'창가 자리를 먼저 보여 줘요'라는 점 때문에", out["hypothesis"]["sentence"])
 
     def test_efficacy_in_the_line_is_not_used(self):
         out = again(Fake(reasons(("피부 재생 크림", "피부 재생 크림"))), self.old, guide=PLAIN, said="피부 재생 크림")
