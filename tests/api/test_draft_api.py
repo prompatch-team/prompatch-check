@@ -85,6 +85,19 @@ class DraftApi(ServerCase):
         self.assertIn("아무도몰라야하는독자", self.calls[0]["messages"][0]["content"])
         self.assertNotIn("아무도몰라야하는독자", "\n".join(logs.output))
         self.assertEqual(self.draft(reader={"who": ""}).status_code, 422)
+
+    def test_more_than_three_reasons_are_accepted_and_three_go_to_ai(self):
+        """다시 보기로 고를 이유가 여섯까지 늘 수 있어요 (2026-12-12). 이미 깔린 확장은 모두 보내서, 서버가 받고 AI에는 앞의 셋만 줘요."""
+        reader = {"who": "근처 직장인", "situation": "점심시간이 짧은", "reasons": [f"이유표식{n}" for n in range(6)], "order": ["메뉴"]}
+        title = {"conditions": json.loads((ROOT / "packages/contracts" / "conditions.example.json").read_text(encoding="utf-8")),
+                 "request": {"version": "0.1", "title": None, "text": "점심에 다녀왔어요.", "reader": reader}}
+        for send in (lambda: self.draft(reader=reader), lambda: self.post("/api/title", title)):
+            self.calls.clear()
+            self.assertNotEqual(send().status_code, 422)
+            sent = json.dumps(self.calls[0], ensure_ascii=False)
+            self.assertEqual([f"이유표식{n}" in sent for n in range(6)], [True] * 3 + [False] * 3)
+            self.assertLess(sent.index("이유표식0"), sent.index("이유표식1"))                              # 새로 들어온 이유가 맨 앞이에요 (카티 결정)
+            self.assertTrue("reasons의 앞에 있는 것부터 먼저" in sent or "reasons의 첫째부터" in sent)
         self.draft()
         self.assertNotIn("<reader>", self.calls[-1]["messages"][0]["content"])
 

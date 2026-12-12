@@ -44,6 +44,9 @@ def lines(text: str | None) -> list[str]:
     return [s.strip() for w in whole if draft.EXAMPLE_MARK not in w and draft.BLANK_MARK not in w for s in CUT.split(w) if s.strip()]
 
 
+# 메모에 없어도 덧붙인 사실로 세지 않는 말 ("마당 감나무가 보이는 자리"의 자리). 값이나 솜씨를 말하는 낱말(직접, 무료, 신선)은 넣지 않아요
+PLACE = {"자리", "공간", "모습", "서비", "매장", "가게", "카페", "제품", "상품", "음식", "메뉴"}
+LIGHT = {f"{c}~" for c in "보있없하되나주오가"}        # 어디에나 붙는 동사 ("보이는", "나오는"). 이것만 같으면 같은 이야기가 아니에요
 ENDS = set("은는이임움운인")                # 메모 대조 열쇠(draft.memo_key)에 더 보는 어미: "작은"과 "작아서", "보이는"과 "보임", "구운"과 "구움"
 
 
@@ -57,13 +60,16 @@ def source_of(text: str, quote: str, own: list[tuple[str, list[str]]], known: st
     """이유가 블로거가 준 어느 글에서 왔는지 (memo, blogger). 아니면 None.
     그 글의 한 줄과 낱말이 겹치고(댄 줄이면 하나, 아니면 절반), 아는 글에 없는 낱말이 하나 넘게 붙지 않았을 때만이에요 (지어낸 것을 블로거의 사실로 두지 않아요)."""
     words, flat = stems(text), "".join((quote or "").split())
-    if not words or len(words - stems(known)) > 1:
+    if not words:
         return None
+    extra = words - stems(known) - PLACE
     for kind, rows in own:
         for row in rows:
             hit, line = words & stems(row), "".join(row.split())
             named = len(flat) >= 2 and (flat in line or line in flat)
-            if hit and (named or len(hit) * 2 >= len(words)):
+            # 댄 줄의 낱말과 첫 글자가 같은 것은 어미만 바꾼 말로 봐요 ("끓으면서"와 "끓여")
+            made_up = {w for w in extra if not (named and any(w[0] == s[0] for s in stems(row)))}
+            if hit and len(made_up) <= 1 and (named or len(hit) * 2 >= len(words)):
                 return None if draft.leaning(row) == "down" or any(w in text for w in draft.MEMO_DOWN) else kind
     return None
 
@@ -72,6 +78,22 @@ def down(text: str, own: list[tuple[str, list[str]]]) -> bool:
     """아쉬운 점을 옮긴 이유인지 ("주차 불편"). 고를 이유로 쓰지 않아요."""
     words = stems(text)
     return any(draft.leaning(row) == "down" and len(words & stems(row)) * 2 >= len(words) for _, rows in own for row in rows) if words else False
+
+
+def fixed(ctx) -> set[str]:
+    """제품 이름과 키워드의 낱말 앞 두 글자."""
+    return {w[:2] for w in draft.title_words(" ".join([ctx.product, *(w["word"] for w in ctx.words)]))}
+
+
+def words(text: str) -> set[str]:
+    """견줄 낱말 (어느 가게에나 맞는 흔한 말은 빼요)."""
+    return stems(text) - COMMON - LIGHT
+
+
+def covers(a: str, b: str) -> bool:
+    """a가 b의 이야기를 이미 하는지: b의 낱말이 모두 a에 있거나, 둘의 낱말이 60% 넘게 같아요 (우리 기준)."""
+    x, y = words(a), words(b)
+    return bool(x and y) and (y <= x or len(x & y) / len(x | y) >= 0.6)
 
 
 def condition(text: str) -> bool:
@@ -103,8 +125,7 @@ def about_shop(quote: str, guide: str, text: str = "") -> bool:
 
 def special(text: str, ctx) -> bool:
     """흔한 낱말·키워드·이름 밖의 말이 있는지."""
-    fixed = {w[:2] for w in draft.title_words(" ".join([ctx.product, *(w["word"] for w in ctx.words)]))}
-    return bool({w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", text)} - COMMON - draft.MEMO_STOP - fixed)
+    return bool({w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", text)} - COMMON - draft.MEMO_STOP - fixed(ctx))
 
 
 def own_fact(reason: dict, ctx) -> bool:

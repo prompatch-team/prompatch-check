@@ -57,27 +57,35 @@ def check_some(reasons: list[dict]) -> list[str]:
     return out
 
 
-NO_OWN = "reasons에 블로거가 적은 사실이"            # 다시 볼 때 블로거가 준 사실이 빠진 까닭의 앞머리. 다시 부르기만 하고 못 넘은 기준으로 세지 않아요 (reader.build)
+MAX = 6                                                     # 결과에 두는 고를 이유의 끝: 처음 셋에 다시 보기로 더한 것까지 (우리 기준. 초안과 제목을 쓰는 AI에는 앞의 셋만 가요)
 
 
-def check_own(data: dict, ctx: common.Ctx) -> list[str]:
-    """다시 보기(2026-12-12): 블로거가 적은 사실이 고를 이유에 하나는 들어가야 해요."""
-    if not ctx.own or any(r["source"] in ("memo", "blogger") for r in build(data, ctx)):
-        return []
-    return [f"{NO_OWN} 하나도 없어요: <said>, <memo>, <post>에 있는 이 가게만의 사실을 짧은 명사구로 쓰고, 그 줄을 quote에 글자 그대로 옮겨 주세요"]
-
-
-def with_own(reasons: list[dict], ctx: common.Ctx) -> list[dict]:
-    """다시 볼 때의 고를 이유: 이 가게만의 사실이 있으면 제공 내역이나 시키는 말을 옮긴 이유와 짐작은 빼요.
-    다시 불러도 AI가 블로거의 사실을 쓰지 않았으면 적은 줄을 그대로 맨 앞에 둬요 (막는 말, 아쉬운 점, 흔한 말뿐인 줄, "~요·~다" 문장, 긴 줄은 빼요)."""
-    if not any(r["source"] in ("memo", "blogger") for r in reasons):
-        for kind, row in ((k, row.rstrip(".!? ")) for k, rows in ctx.own for row in rows):
-            if len(row) <= 30 and own.special(row, ctx) and not row.endswith(("요", "다")) and not common.bad_words(row, ctx) \
-                    and not common.find_inner(row, ctx.known) and draft.leaning(row) != "down" and not any(w in row for w in draft.MEMO_DOWN):
-                reasons = [{"text": row, "source": kind, "quote": None}, *reasons]
-                break
-    mine = [r for r in reasons if own.own_fact(r, ctx)]
-    return (mine or reasons)[:3]
+def merge(old: list[dict], given: list[dict], ctx: common.Ctx) -> list[dict]:
+    """다시 보기의 보태기 (2026-12-12 카티 결정): 메모나 적은 말에서 온 새 이유만 맨 앞에 넣고, 나머지는 원래 것을 차례까지 그대로 둬요. 개수는 줄지 않아요.
+    - 새 이유는 코드가 블로거의 글과 대조해서 맞을 때만 받아요 (build). 이미 있는 사실을 다시 말한 것은 받지 않아요.
+    - 바꾸는 것: 같은 이야기를 하던 짐작, AI가 짚었고 낱말이 겹치는 것, 지금 메모에 없는 옛 메모의 이유. 가이드의 사실은 바꾸지 않고 옆에 더해요."""
+    rest, new, memo = list(old), [], ctx.given["memo"]
+    stale = lambda r: r["source"] == "memo" and memo and not own.source_of(r["text"], "", [("memo", memo)], ctx.known)
+    for r in given:
+        item = next(iter(build({"reasons": [r]}, ctx)), None)
+        if not item or item["source"] not in ("memo", "blogger") or not own.special(item["text"], ctx) \
+                or common.BLANK in item["text"] or common.find_inner(item["text"], ctx.known):
+            continue
+        text, n = item["text"], r.get("replaces") or 0
+        if any(own.covers(x["text"], text) for x in new) or any(own.covers(x["text"], text) and own.own_fact(x, ctx) and not stale(x) for x in rest):
+            continue
+        named_old = old[n - 1] if 0 < n <= len(old) else None
+        loose = [x for x in rest if not (x["source"] == "guide" and own.own_fact(x, ctx))]
+        # 낱말 하나("케이크")만 같은 것은 다른 이야기라 바꾸지 않고 더해요
+        gone = next((x for x in loose if own.covers(x["text"], text) or (len(own.words(x["text"])) > 1 and own.covers(text, x["text"]))), None) \
+            or next((x for x in loose if x is named_old and own.words(x["text"]) & own.words(f"{text} {r.get('quote') or ''}")), None) \
+            or next(filter(stale, loose), None)
+        if gone:
+            rest = [x for x in rest if x is not gone]
+        elif len(rest) + len(new) >= MAX:
+            continue
+        new.append(item)
+    return [*new, *rest]
 
 
 RANK = {"blogger": 0, "memo": 0, "guide": 1, "guess": 2}
