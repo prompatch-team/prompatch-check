@@ -33,6 +33,14 @@ class Order(unittest.TestCase):
         self.assertNotIn("것이다", sentence)
         self.assertNotIn("것이고", sentence)
 
+    def test_no_downside_place_unless_the_guide_asks(self):
+        """아쉬운 점 자리는 가이드가 적어 달라고 했을 때만 둬요 (2026-12-12 카티 결정). 좋은 점과 같이 적은 자리는 좋았던 점으로 남겨요."""
+        order = [{"part": p, "why": "골라 읽기 쉬워요"} for p in ("자리", "좋았던 점과 아쉬운 점", "아쉬운 점", "마무리")]
+        parts = lambda guide: [o["part"] for o in run(Fake(answer(order=order, shape="story")), guide=guide)["read_to_end"]["order"]]
+        self.assertFalse([p for p in parts(GUIDE) if "아쉬운" in p])
+        self.assertIn("좋았던 점", parts(GUIDE))
+        self.assertIn("아쉬운 점", parts(GUIDE + "\n- 아쉬운 점도 적어 주세요."))
+
     def test_order_follows_guide_size_and_puts_map_last(self):
         """차례 수는 가이드 글자 수·사진 장수의 상한까지예요 (우리 기준). 마지막 자리는 남기고, 글 하단을 정한 지도는 맨 끝이에요 (#179)."""
         names = ["가게 앞", "자리", "지도 안내", "대표 메뉴", "반찬", "먹는 장면", "마무리"]
