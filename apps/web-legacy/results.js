@@ -708,7 +708,8 @@ function readerOwnBox(own, r) {
       h('p', { class: 'hint', text: own.made() ? '적은 말과 가이드, 메모와 점검한 내 글이 AI로 가요.' : '적은 말과 가이드가 AI로 가요.' })) : null,
     h('div', { id: 'reader-own-again', hidden: !own.ready() },
       button('메모 반영해서 다시 보기', 'quiet', go(null), { id: 'reader-own-memo' }),
-      h('p', { class: 'hint', text: '가이드, 메모와 점검한 내 글이 AI로 가요.' })), say);
+      h('p', { class: 'hint', text: '가이드, 메모와 점검한 내 글이 AI로 가요.' })), say,
+    own.next() ? h('p', { class: 'hint', id: 'reader-own-next', text: '새 이유는 초안을 다시 만들 때 들어가요.' }) : null);      // 2026-12-13 카티 결정
 }
 // open: 초안 결과 화면이에요 (2026-12-10: 찍을 사진·블록 목록·글 차례 한 줄을 빼고 글 꼴은 한 줄). 단계별 확인 중이면 어느 화면에서나 띠와 "자세히"를 펼쳐 둬요
 // places: 내 글과 이을 수 있는 칸 (recPlaces. 점검 결과에서만). 그 칸 앞에 글자표 가·나·다를 붙이고, 누르면 글의 자리로 가요 (2026-12-06)

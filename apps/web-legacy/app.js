@@ -654,7 +654,8 @@ async function draftAndPrint(request) {
 }
 // retry (2026-12-06): 초안을 못 만들었을 때 "다시 만들기". 확인 창은 이 캠페인에서 아직 안 본 것만 떠요 (서버가 금지로 새로 알려 준 캠페인의 경고 등)
 // doc: 초안 점검을 네 묶음으로 나눌 때 조건(사진 조건인지)을 찾아요 (2026-12-08)
-const draftTools = () => ({ copy: copyText, draft: draftAndPrint, event: name => Api.event(name), product: productNow, doc: () => S.doc,
+const draftTools = () => ({ copy: copyText, draft: draftAndPrint, product: productNow, doc: () => S.doc,
+  event: name => { if (name === 'draft_make' && S.reader) S.reader.ownNext = false; return Api.event(name); },      // 새 초안에는 새 이유가 실려 갔어요 (readerOwn의 next)
   reader: readerForDraft, redraw: () => { if (S.view === 'draft') render(); },
   // titles: 받은 추천의 제목 셋 (2026-12-06 밤). 초안의 제목 칸에서 하나 골라요. 추천이 없거나 가이드가 제목을 정했으면 비어 있어요
   titles: () => titlesOf(S.reader && S.reader.guide === readerGuide() ? S.reader.result : null),
@@ -1245,6 +1246,7 @@ function readerOwn(guide, base) {
   const sign = f => JSON.stringify([f.memo || '', f.post || '']);
   return {
     said: () => (cur() || {}).ownSaid || '',
+    next: () => !!(cur() || {}).ownNext,                  // 새 이유가 들어왔고 그 뒤로 초안을 다시 만들지 않았어요
     made: () => !!Draft.current(),
     ready: () => { const f = facts(); return !!cur() && Object.keys(f).length > 0 && sign(f) !== cur().ownUsed; },
     run: async said => {
@@ -1258,6 +1260,7 @@ function readerOwn(guide, base) {
       const next = titled ? keepTitle(got, mine) : got;
       if (picked) TITLE_NOW.set(next.click, picked);
       S.reader = { ...c, result: next, liked: { ...c.liked, who: false, why: false }, ownUsed: sign(part),
+        ownNext: !!c.ownNext || JSON.stringify(got.reasons) !== JSON.stringify(c.result.reasons),
         ownSaid: !found ? '새로 더할 것을 찾지 못해서 그대로 뒀어요.' : !titled ? '적은 말에서 나온 것만 더했어요. 나머지는 그대로예요.'
           : `적은 말에서 나온 것을 더했어요. ${mine ? '고른 제목은 두고 나머지 제목만 바꿨어요.' : '추천 제목도 새로 받았어요.'}` };
       // 고친 제목에는 "새로"를 붙이지 않아요 (블로거가 쓴 것이라서요)
