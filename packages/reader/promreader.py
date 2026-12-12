@@ -229,7 +229,7 @@ def offered(name: str, guide: str) -> bool:
 
 def assemble(ind: dict, sides: dict, conditions: dict, locked: dict, reason: str, cover: str, cons: bool = True, guide: str = "") -> dict:
     """블록 차례·글자 수·사진 수·찍을 사진. 가이드가 정한 자리는 가이드대로(locked), 숫자는 가이드가 먼저예요.
-    cons가 아니면(가이드가 부정적인 내용을 빼 달라고 했으면) 아쉬운 점 블록을 두지 않고 그 몫은 세부 블록에 나눠요 (2026-12-10 감사)."""
+    cons가 아니면(가이드가 아쉬운 점도 적어 달라고 하지 않았으면) 아쉬운 점 블록을 두지 않고 그 몫은 세부 블록에 나눠요 (2026-12-12 카티 결정)."""
     guide_chars = mins(conditions, "length")
     counts = has(conditions, "photo_count")
     plain = [p["min"] for p in counts if isinstance(p.get("min"), int) and p["min"] > 0 and not p.get("subject")]
@@ -333,4 +333,4 @@ def decide(conditions: dict, guide: str, product: str, words: list[str], locked:
     key = tuple(sides[a] for a in ("read", "time", "value", "shape"))
     code = "".join(names.AXES[a][sides[a]][0] for a in names.ORDER)
     return {"code": code, "name": names.TYPES[key][0], "axes": picked, "industry": ind,
-            **assemble(ind, sides, conditions, locked, reason, cover, not draft.bans_cons(conditions, guide), guide)}
+            **assemble(ind, sides, conditions, locked, reason, cover, draft.asks_cons(conditions, guide), guide)}

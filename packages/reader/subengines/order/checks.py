@@ -112,10 +112,12 @@ def misfits(data: dict, ctx: common.Ctx) -> list[str]:
 
 def build(data: dict, ctx: common.Ctx) -> dict:
     """AI 답 → 결과의 read_to_end. 협찬 표시는 늘 맨 앞이고, 걸린 자리는 빼요."""
-    order = []
+    order, cons = [], draft.asks_cons(ctx.conditions, ctx.guide)
     if not ctx.locked["order"]:
         for o in data.get("order") or []:
             part, why = ctx.blank(common.cut((o or {}).get("part"), 60)), ctx.blank(common.cut((o or {}).get("why"), 80))
+            if not cons and draft.CONS_HEAD.search(f"{part} {why}"):
+                part, why = draft.plain_head(part), ""         # 아쉬운 점 자리는 가이드가 적어 달라고 했을 때만 (2026-12-12)
             why = why if common.haeyo(why) else ""                 # 해요체가 아닌 까닭은 보이지 않아요 (차례는 그대로 써요)
             if part and not common.bad_words(f"{part} {why}", ctx) and not draft.SPONSOR_WORDS.search(part):
                 order.append({"part": part, "why": why})

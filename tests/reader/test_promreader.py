@@ -115,7 +115,7 @@ class Assembly(unittest.TestCase):
             self.assertGreaterEqual(sum(b["photos"] for b in layout), photos or 0, label)
             self.assertEqual(size["chars_from"], "guide" if length else "ours")
             parts = [b["part"] for b in layout]
-            for must in ("지도", "링크", "아쉬운 점", "총평", "대표 사진"):
+            for must in ("지도", "링크", "총평", "대표 사진"):
                 self.assertIn(must, parts, label)
             self.assertEqual(next(b for b in layout if b["part"] == "대표 사진")["locked"], cover, label)
             self.assertEqual("가이드가 정한 첫 문단" in parts, first, label)
@@ -270,11 +270,12 @@ class HotpotCase(unittest.TestCase):
 
 
 class NoNegativeContent(unittest.TestCase):
-    """2026-12-10 감사: 가이드가 부정적인 내용을 빼 달라고 해도 글 꼴에 늘 "아쉬운 점" 블록이 있었어요 (가이드가 먼저). 가이드는 지어낸 것이에요."""
+    """2026-12-12 카티 결정: "아쉬운 점" 블록은 가이드가 적어 달라고 했을 때만 둬요 (전에는 막았을 때만 뺐어요). 가이드는 지어낸 것이에요."""
 
     def test_no_downside_block_when_the_guide_bans_negative_content_and_its_share_goes_to_the_details(self):
         parts = lambda out: [b["part"] for b in out["layout"]]
-        keep = decide(conds(1000, 8), guide="반찬 이야기를 자세히 써 주세요.")
+        self.assertNotIn("아쉬운 점", parts(decide(conds(1000, 8), guide="반찬 이야기를 자세히 써 주세요.")))
+        keep = decide(conds(1000, 8), guide="아쉬운 점도 적어 주세요.")
         drop = decide(conds(1000, 8), guide="광고 글이라 부정적인 이야기는 빼 주세요.")
         self.assertIn("아쉬운 점", parts(keep))
         self.assertNotIn("아쉬운 점", parts(drop))

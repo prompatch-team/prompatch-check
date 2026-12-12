@@ -148,6 +148,11 @@ class Request(unittest.TestCase):
         memo = "원어민 음원도 유용하게 활용했음"
         said = "원어민 음원도 유용하게 활용했어요."
         texts = lambda d: [draft.unmark(b["text"]) for b in d["blocks"] if b["kind"] == "text" and not b.get("fixed")]
+        # 아쉬운 점 문단은 가이드가 적어 달라고 했을 때만 있어요 (2026-12-12)
+        ask = {"id": "q", "type": "judgment", "label": "아쉬운 점도 적기", "countable": False, "params": {"question": "아쉬운 점도 적었는가"}, "guide_quote": {"text": "아쉬운 점도 적어 주세요", "start": 0, "end": 12}}
+        before = list(DOC["conditions"])
+        DOC["conditions"].append(ask)
+        self.addCleanup(lambda: DOC["conditions"].__setitem__(slice(None), before))
 
         # 좋았던 점 문단이 있으면 그 문단 끝으로 옮겨요
         previous = draft.fill_fixed(draft.tidy({"title": "영어 교재 후기", "blocks": good + down + end}, DOC, None), DOC)
@@ -612,7 +617,7 @@ class ResearchRules(unittest.TestCase):
         return c
 
     def test_prompt_says_how_not_to_read_like_an_ad(self):
-        for rule in ("광고 문장처럼 쓰지 마.", "아쉬운 점 예시도 하나쯤 둬.", "사라고 권하는 말은 쓰지 마.",
+        for rule in ("광고 문장처럼 쓰지 마.", "아쉬운 점·단점은 지어내지 마.", "사라고 권하는 말은 쓰지 마.",
                      "<conditions>의 항목 이름(label)과 안내 문장을 글에 옮겨 쓰지 마.", "낱말만 쉼표로 늘어놓지 마.",
                      "본문에는 가이드가 정한 횟수만큼만 넣고 더 넣지 마", "횟수가 정해져 있지 않은 키워드는 본문에 두세 번까지만 써.",
                      "키워드는 따로 떨어진 한 줄로 넣지 말고 앞뒤 문장 흐름 안에 자연스럽게 넣어.",
@@ -1457,6 +1462,49 @@ class Followups1210(unittest.TestCase):
             self.assertFalse(draft.bans_cons({"conditions": []}, said), said)
 
 
+class MadeUpDownsides(unittest.TestCase):
+    """2026-12-12 카티 결정 (테스터 의견): 초안이 아쉬운 점을 지어내지 않아요. 가이드가 적어 달라고 했거나 메모에 있을 때만이에요. 가이드와 글은 지어낸 것이에요."""
+
+    PLAIN = {"version": "0.4", "conditions": []}
+    BLOCKS = [("국물이 진했어요.",), ("조금 아쉬웠던 점",), ("주차 자리가 넉넉하지 않았어요.", "그래도 직원분이 도와주셔서 좋았어요."), ("마무리",), ("다음에는 가족과 가고 싶어요.",)]
+
+    def texts(self, rows, doc=None, memo=None, guide=None, cut=None):
+        raw = {"title": "", "blocks": [block("text", *(part(s, "example") for s in r)) if r != "사진" else block("photo") for r in rows]}
+        return [b["text"].replace(EX, "") for b in draft.tidy(raw, doc or self.PLAIN, None, memo, guide=guide, cut=cut)["blocks"]]
+
+    def test_the_prompt_never_asks_for_one_unless_the_guide_does(self):
+        self.assertNotRegex(draft.SYSTEM_PROMPT, r"아쉬운 점 예시[를도]")
+        self.assertIn("아쉬운 점·단점은 지어내지 마.", draft.SYSTEM_PROMPT)
+        sent = lambda guide: draft.build_request(self.PLAIN, None, guide_text=guide)["messages"][0]["content"]
+        self.assertIn(draft.ASK_CONS_RULE, sent("장점과 단점을 솔직하게 써 주세요."))
+        for guide in (None, "반찬 이야기를 자세히 써 주세요.", "단점은 적지 말아 주세요.", "기존 단점을 보완한 새 제품이에요."):
+            self.assertNotIn(draft.ASK_CONS_RULE, sent(guide), guide)
+
+    def test_a_made_up_section_and_sentences_are_dropped(self):
+        cut = {"blocks": 0, "chars": 0}
+        self.assertEqual(self.texts(self.BLOCKS, cut=cut), ["국물이 진했어요.", "그래도 직원분이 도와주셔서 좋았어요.", "마무리", "다음에는 가족과 가고 싶어요."])
+        self.assertEqual(cut["blocks"], 1)                                                   # 다듬기가 "문단이 줄었다"고 버리지 않아요
+        self.assertEqual(self.texts([("양이 적어 아쉬웠어요.", "향은 은은했어요."), ("맛은 별로였어요.",), ("긴 글을 원하면 아쉬울 수 있어요.",)]), ["향은 은은했어요."])
+        self.assertEqual(self.texts([("단점",), "사진", ("금방 식었어요.",), ("내일 또 갈래요.",)]), self.texts(["사진", ("내일 또 갈래요.",)]))
+        self.assertEqual(self.texts([("좋았던 점과 아쉬운 점",), ("국물이 진했어요.",)]), ["좋았던 점", "국물이 진했어요."])
+
+    def test_ordinary_sentences_stay(self):
+        for s in ("아쉬운 점이 하나도 없었어요.", "평소 저녁 준비가 번거로웠어요.", "메뉴별로 사진을 남겼어요.", "헤어지기 아쉬울 만큼 즐거웠어요.", "부족함 없이 먹었어요."):
+            self.assertEqual(self.texts([(s,)]), [s])
+
+    def test_memo_and_guide_keep_it(self):
+        self.assertEqual(self.texts(self.BLOCKS, memo="주차 자리가 넉넉하지 않아서 불편했음")[1:3], ["조금 아쉬웠던 점", " ".join(self.BLOCKS[2])])
+        self.assertEqual(self.texts(self.BLOCKS, guide="단점도 숨기지 말고 솔직하게 써 주세요.")[1], "조금 아쉬웠던 점")
+
+    def test_old_recommendations_do_not_bring_the_block_back(self):
+        reader = {"who": "근처 직장인", "situation": "점심", "reasons": ["진한 국물"], "order": ["총평", "아쉬운 점", "정리"], "type": {"code": "ABCD", "name": "이름"},
+                  "layout": [{"part": "총평", "chars": 80, "photos": 0}, {"part": "아쉬운 점", "chars": 80, "photos": 0}], "shots": []}
+        sent = lambda guide: draft.build_request(self.PLAIN, None, reader=reader, guide_text=guide)["messages"][0]["content"].split("<reader>")[-1]
+        self.assertNotIn("아쉬운 점", sent(None))
+        self.assertIn("총평", sent(None))
+        self.assertIn("아쉬운 점", sent("아쉬운 점도 적어 주세요."))
+
+
 class PromptLines1210(unittest.TestCase):
     """2026-12-10 감사: 기자단 초안이 써 본 것처럼 쓰였고, 부정적인 내용을 빼 달라는 가이드에도 아쉬운 점 문단이 있었어요. 가이드는 지어낸 것이에요."""
 
@@ -1482,7 +1530,7 @@ class Quality1210q(unittest.TestCase):
             block("text", part("국물이 진했어요.", "example"), part("아쉬운 점", "example")),
             block("text", part("주차가 조금 어려웠어요.", "example")),
             block("text", part("좋았던 점", "example")),
-            block("text", part("가성비 최고 ㅎㅎ", "example"))]}, DOC, None)
+            block("text", part("가성비 최고 ㅎㅎ", "example"))]}, {**DOC, "conditions": [*DOC["conditions"], {**cond("q", "judgment", countable=False), "label": "아쉬운 점도 적기"}]}, None)
         heads = [b for b in got["blocks"] if len(b["parts"]) == 1 and b["parts"][0]["from"] == ["head"]]
         self.assertEqual([b["text"] for b in heads], ["4~8인 단체석", "아쉬운 점", "좋았던 점"])
         self.assertFalse(any(p["example"] for b in heads for p in b["parts"]))
@@ -2316,9 +2364,9 @@ class Quality1210q(unittest.TestCase):
         self.assertIn("가마 구경", again)                                     # 빈칸·숫자 없는 첫 구절은 사실이 아니에요
 
     def test_press_draft_has_no_cons_heading(self):
-        """기자단 글의 "아쉬운 점" 소제목은 "알아 둘 점"으로 바꿔요 (2026-12-10 2회차 #12). 체험 글은 그대로예요."""
+        """기자단 글의 "아쉬운 점" 소제목은 "알아 둘 점"으로 바꿔요 (2026-12-10 2회차 #12). 체험 글은 메모에 있을 때 그대로예요."""
         made = lambda kind: draft.text_of(draft.tidy({"title": "", "blocks": [block("text", part("아쉬운 점", "example")), block("text", part("자료에 쉬는 날이 안 적혀 있었어요.", "memo"))]},
-                                                     {"version": "0.4", "campaign_type": kind, "conditions": []}, None))
+                                                     {"version": "0.4", "campaign_type": kind, "conditions": []}, None, "쉬는 날이 안 적혀 있어서 아쉬웠음"))
         self.assertIn("알아 둘 점", made("기자단"))
         self.assertNotIn("아쉬운 점", made("기자단"))
         self.assertIn("아쉬운 점", made("체험"))
@@ -2395,12 +2443,12 @@ class Quality1211(unittest.TestCase):
 
     def test_memo_downside_said_in_other_words_is_still_memo(self):
         """메모의 아쉬운 줄을 다른 아쉬운 말로 옮긴 문장은 메모 문장이에요 (A2: "불편했음"을 "아쉬웠어요"로 써서 [예시]가 남았어요).
-        메모에 없는 아쉬운 점을 덧붙인 문장과, 아쉬운 줄이 아닌 메모에 아쉬운 말을 붙인 문장은 그대로 [예시]예요."""
+        메모에 없는 아쉬운 점을 덧붙인 문장은 그대로 [예시]이고, 아쉬운 줄이 아닌 메모에 아쉬운 말을 붙인 문장은 빼요 (2026-12-12)."""
         doc = {"version": "0.4", "conditions": []}
         mark = lambda s, memo: draft.tidy({"title": "", "blocks": [block("text", part(s, "memo"))]}, doc, None, memo)["blocks"][0]["parts"][0]["example"]
         self.assertFalse(mark("의자가 딱딱한 편이라 아쉬웠어요.", "의자가 딱딱해서 불편했음"))
         self.assertTrue(mark("의자가 딱딱하고 음악이 시끄러워 아쉬웠어요.", "의자가 딱딱해서 불편했음"))
-        self.assertTrue(mark("향은 은은한데 양이 적어 아쉬웠어요.", "향은 은은함"))
+        self.assertEqual(draft.tidy({"title": "", "blocks": [block("text", part("향은 은은한데 양이 적어 아쉬웠어요.", "memo"))]}, doc, None, "향은 은은함")["blocks"], [])
         self.assertTrue(mark("대추차 잔이 작고 의자가 딱딱해서 아쉬웠어요.", "의자가 딱딱해서 불편했음"))      # 메모 밖 낱말이 섞이면 [예시]
         keyed = {"version": "0.4", "conditions": [cond("k", "keyword_count", keywords=["물레방아 찻집"], min=1, pick="any")]}
         self.assertTrue(draft.tidy({"title": "", "blocks": [block("text", part("물레방아 찻집은 딱딱해서 아쉬웠어요.", "memo"))]}, keyed, None,
