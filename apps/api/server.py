@@ -843,7 +843,7 @@ CARD = re.compile(r"[0-9a-z]{8,32}")                 # reader-request의 redo.ca
 
 
 def again_job(again, me: dict | None) -> dict | None:
-    """메모 반영해서 다시 보기 (2026-12-12): 블로거가 준 사실로 읽을 사람과 고를 이유를 늘 둘 다 다시 받아요 (좋아요를 눌렀어도). 시험 열쇠가 없어도 되고, 다시 만들기 횟수와 기록에는 들어가지 않아요."""
+    """메모 반영해서 다시 보기 (2026-12-12): 블로거가 준 사실에서 나온 것만 읽을 사람과 고를 이유에 보태요 (좋아요를 눌렀어도). 시험 열쇠가 없어도 되고, 다시 만들기 횟수와 기록에는 들어가지 않아요."""
     if again is None:
         return None
     require_shape("reader-result", again["keep"], "앞 추천")

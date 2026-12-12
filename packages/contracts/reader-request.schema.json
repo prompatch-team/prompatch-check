@@ -13,9 +13,9 @@
                  "description": "없어도 돼요. 블로거가 적은 검색어. 가이드 키워드와 함께 검색 고리에 써요. 엔진은 검색어를 새로 만들지 않아요"},
     "ban_ack": {"type": "boolean", "description": "없어도 돼요. 가이드가 생성형 AI를 막는 캠페인에서 블로거가 경고를 보고 \"알겠습니다\"를 눌렀을 때만 true예요 (추천 제목과 같은 규칙). 금지인데 true가 아니면 422"},
     "again": {"type": "object", "additionalProperties": false, "required": ["keep"], "anyOf": [{"required": ["said"]}, {"required": ["memo"]}, {"required": ["post"]}],
-              "description": "없어도 돼요 (0.4, 2026-12-12). 블로거가 단추를 눌렀을 때만. 적은 사실로 읽을 사람과 고를 이유를 늘 둘 다 다시 받고, 다른 단계는 keep 그대로예요. redo와 같이 보내지 않아요. 적은 글은 AI로 가고 저장·기록하지 않아요 (기록에는 글자 수만)",
+              "description": "없어도 돼요 (0.4, 2026-12-12). 블로거가 단추를 눌렀을 때만. 적은 사실에서 나온 것만 읽을 사람과 고를 이유에 보태요 (보태기, 2026-12-12). 나머지는 keep 그대로이고, 보탤 것이 없으면 keep을 그대로 돌려줘요. redo와 같이 보내지 않아요. 적은 글은 AI로 가고 저장·기록하지 않아요 (기록에는 글자 수만)",
               "properties": {
-                "stages": {"type": "array", "minItems": 1, "maxItems": 2, "uniqueItems": true, "items": {"enum": ["who", "why"]}, "description": "쓰지 않아요 (2026-12-12: 늘 둘 다 다시 받아요). 열어 둔 옛 화면이 보내도 막지 않으려고 남겼어요"},
+                "stages": {"type": "array", "minItems": 1, "maxItems": 2, "uniqueItems": true, "items": {"enum": ["who", "why"]}, "description": "쓰지 않아요 (2026-12-12: 늘 둘 다 봐요). 열어 둔 옛 화면이 보내도 막지 않으려고 남겼어요"},
                 "said": {"type": "string", "minLength": 1, "maxLength": 100, "description": "블로거가 카드에 적은 대표 메뉴나 특징 한 줄. 출처는 blogger"},
                 "memo": {"type": "string", "minLength": 1, "maxLength": 1000, "description": "초안 화면의 경험 메모. 출처는 memo"},
                 "post": {"type": "string", "minLength": 1, "maxLength": 20000, "description": "점검한 내 글 가운데 우리가 만든 초안에 없는 문장. 출처는 blogger"},

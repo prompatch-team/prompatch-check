@@ -200,7 +200,8 @@ class StepsApi(ServerCase):
 
         def fake(request):
             self.calls.append(request)
-            return answer(title="시장 백반 맛집 반찬 여섯 가지"), {"input_tokens": 2000, "output_tokens": 500}
+            more = {"reasons": [{"text": "창가에서 보이는 호수", "quote": "창가에서 호수가 보임", "replaces": 0}], "readers": []}      # 다시 보기의 답은 보탤 것만이에요 (2026-12-12)
+            return more if "<now>" in request["messages"][0]["content"] else answer(title="시장 백반 맛집 반찬 여섯 가지"), {"input_tokens": 2000, "output_tokens": 500}
 
         for target, value in ((ai_reader, ("call_llm", fake)), (server, ("reader_on", lambda: True)), (testers, ("STEPS_FILE", self.steps)),
                               (server, ("_redos", {})), (server, ("_liked", set())), (server, ("DRAFT_PER_IP", 100))):   # 한도는 초안과 같은 값이라 시험에서만 넉넉히
@@ -256,13 +257,13 @@ class StepsApi(ServerCase):
                          headers=self.head(key))
 
     def test_again_with_the_bloggers_facts(self):
-        """메모 반영해서 다시 보기 (2026-12-12): 읽을 사람과 고를 이유만 바뀌고, 다시 만들기 횟수와 시험 기록에 들어가지 않고, 적은 글은 기록에 글자 수만 남아요."""
+        """메모 반영해서 다시 보기 (2026-12-12): 메모에서 나온 이유만 더하고, 다시 만들기 횟수와 시험 기록에 들어가지 않고, 적은 글은 기록에 글자 수만 남아요."""
         self.calls.clear()
         with mock.patch.object(server, "log_event") as log:
             r = self.own()
         self.assertEqual(r.status_code, 200, r.text)
         got = r.json()
-        self.assertEqual(got["reasons"][0]["source"], "memo")
+        self.assertEqual((got["reasons"][0]["source"], got["reasons"][1:], got["readers"]), ("memo", self.old["reasons"], self.old["readers"]))      # 나머지는 그대로
         self.assertEqual({k: got[k] for k in ("click", "promreader", "read_to_end")}, {k: self.old[k] for k in ("click", "promreader", "read_to_end")})
         self.assertIn(SECRET_WORD, self.calls[0]["messages"][0]["content"])
         self.assertNotIn(SECRET_WORD, str(log.call_args_list))
@@ -286,7 +287,7 @@ class StepsApi(ServerCase):
         self.assertEqual(self.post("/api/reader", banned, headers=self.head()).status_code, 200)
 
     def test_again_ignores_likes_and_clears_them(self):
-        """다시 보기는 좋아요를 눌렀어도 둘 다 다시 받아요 (2026-12-12 카티 결정). 새 결과라서 그 둘의 좋아요만 지워요. 옛 화면이 보내는 stages는 보지 않아요."""
+        """다시 보기는 좋아요를 눌렀어도 보태요 (2026-12-12 카티 결정). 새 결과라서 그 둘의 좋아요만 지워요. 옛 화면이 보내는 stages는 보지 않아요."""
         for stage in ("why", "click"):
             self.step({"action": "like", "stage": stage, "card": "card0001"})
         self.assertEqual(self.again("why").status_code, 409)

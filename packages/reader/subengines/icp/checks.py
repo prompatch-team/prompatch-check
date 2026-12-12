@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import re
 
+from packages.draft import draft
+
 from ... import reader as common
+from ..usp import own as usp_own
 
 # 가이드 근거는 인용이 그 사람을 말할 때만이에요 (우리 기준, 2026-12-07, #176)
 # 사람을 가리키는 말: "~하는 분께·분도·분들", 손님·고객 등. "30분"처럼 숫자 뒤의 "분"은 사람이 아니에요
@@ -118,3 +121,25 @@ def build(data: dict, ctx: common.Ctx) -> list[dict]:
         if not any(same(r, o) for o in out):
             out.append(r)
     return out[:WANT]
+
+
+def merge(old: list[dict], given: list[dict], ctx: common.Ctx) -> list[dict]:
+    """다시 보기의 보태기 (2026-12-12 카티 결정): 메모나 적은 말과 이어지는 사람만 그 자리에서 바꾸고, 나머지는 그대로 둬요.
+    늘 주 독자 한 명과 곁 독자 두 명이라 셋보다 적을 때만 더해요. 가이드가 정해 준 사람은 바꾸지 않아요."""
+    about = lambda r: usp_own.words(" ".join(str(r.get(k) or "") for k in ("who", "situation", "wants"))) - {w[:2] for w in COMMON_TOKENS} - usp_own.fixed(ctx)
+    rows = [usp_own.words(row) for _, rows in ctx.own for row in rows if draft.leaning(row) != "down" and not any(w in row for w in draft.MEMO_DOWN)]
+    out = list(old)
+    for r in given:
+        item = next(iter(build({"readers": [r]}, ctx)), None)
+        if not item or generic(item) or any(common.BLANK in (item[k] or "") or common.find_inner(item[k] or "", ctx.known) for k in ("who", "situation", "when", "wants", "alternative")):
+            continue
+        said = set().union(*(row for row in rows if row & about(item)))      # 이 사람과 이어지는 메모 줄의 낱말
+        n = (r.get("replaces") or 0) - 1
+        if not said or any(same(item, o) for i, o in enumerate(out) if i != n):
+            continue
+        if len(out) < WANT:
+            out.append(item)
+        elif 0 <= n < len(old) and out[n] is old[n] and old[n]["source"] != "guide" and any(item[k] != old[n][k] for k in ("who", "situation")) and (
+                about(old[n]) & said or usp_own.covers(item["who"], old[n]["who"])):      # 메모와 이어지던 사람이거나, 같은 사람을 더 또렷하게 쓴 것
+            out[n] = item
+    return out

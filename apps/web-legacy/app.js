@@ -1227,9 +1227,9 @@ function readerSteps(guide, base) {
       return got;
     } };
 }
-// 메모 반영해서 다시 보기 (2026-12-12 카티 결정): 첫 초안 뒤에 메모나 내 글이 들어오면 엔진 3·4(읽을 사람, 고를 이유)를 늘 둘 다 다시 받아요.
+// 메모 반영해서 다시 보기 (2026-12-12 카티 결정): 첫 초안 뒤에 메모나 내 글이 들어오면 거기서 나온 것만 읽을 사람과 고를 이유에 보태요. 나머지는 지난 추천 그대로예요.
 // 고를 이유가 가이드를 옮긴 말뿐이면(reasons_thin) 카드에 한 줄 적는 칸이 나와요. 블로거가 누를 때만 AI로 가고, 금지 캠페인은 askAi가 경고를 거쳐요.
-// 좋아요를 눌렀어도 다시 받고, 새 결과라서 그 둘의 좋아요는 지워요. 적은 한 줄은 따로 저장하지 않아요 (받은 추천의 고를 이유에 남아요)
+// 좋아요를 눌렀어도 보태고, 새 결과라서 그 둘의 좋아요는 지워요. 적은 한 줄은 따로 저장하지 않아요 (받은 추천의 고를 이유에 남아요)
 function readerOwn(guide, base) {
   const cur = () => (S.reader && S.reader.guide === guide ? S.reader : null);
   // 내 글은 점검 결과 화면에서만, 우리가 만든 초안에 없는 문장만 보내요 (AI가 쓴 문장이 블로거의 사실이 되지 않게)
@@ -1251,8 +1251,8 @@ function readerOwn(guide, base) {
       const c = cur(), part = facts();
       const got = await askAi(Api.reader, { ...base(), version: '0.4', again: { keep: c.result, ...part, ...(said ? { said } : {}), ...(c.card ? { card: c.card } : {}) } });
       if (cur() !== c) throw new Error('그 사이 추천이 바뀌었어요. 다시 눌러 주세요.');
-      const found = got.reasons.some(x => ['memo', 'blogger'].includes(x.source));
-      S.reader = { ...c, result: got, liked: { ...c.liked, who: false, why: false }, ownUsed: sign(part), ownSaid: found ? '읽을 사람과 고를 이유를 다시 봤어요.' : '적은 말에서 고를 이유를 찾지 못했어요.' };
+      const found = JSON.stringify([got.readers, got.reasons]) !== JSON.stringify([c.result.readers, c.result.reasons]);
+      S.reader = { ...c, result: got, liked: { ...c.liked, who: false, why: false }, ownUsed: sign(part), ownSaid: found ? '적은 말에서 나온 것만 더했어요. 나머지는 그대로예요.' : '새로 더할 것을 찾지 못해서 그대로 뒀어요.' };
       REDONE.set(got, c.result);
       if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
       render();
@@ -1276,7 +1276,7 @@ function readerForDraft() {
   const click = r.click || {};
   const title = click.title && !click.title.locked ? bare(click.title.text) : '';
   const lines = click.first_lines && !click.first_lines.locked ? click.first_lines.lines.filter(x => x.from === 'guess').map(x => bare(x.text)).filter(Boolean) : [];
-  return { who: who.who, situation: who.situation, reasons: r.reasons.map(x => x.text).filter(Boolean),
+  return { who: who.who, situation: who.situation, reasons: r.reasons.slice(0, 3).map(x => x.text).filter(Boolean),
     order: r.read_to_end.locked ? [] : r.read_to_end.order.map(x => x.part).filter(Boolean),
     ...(title ? { title } : {}), ...(lines.length ? { first_lines: lines } : {}),
     ...(t ? { type: { code: t.code, name: t.name }, layout: t.layout.map(b => ({ part: b.part, chars: b.chars, photos: b.photos })),

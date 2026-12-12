@@ -1396,13 +1396,13 @@
       $('reader-more').open = true;
     }
     // 메모 반영해서 다시 보기 (2026-12-12 카티 결정): 고를 이유가 가이드를 옮긴 말뿐이면 한 줄 적는 칸, 첫 초안 뒤 메모나 내 글이 들어오면 단추.
-    // 누를 때만 읽을 사람과 고를 이유만 다시 받아요 (좋아요를 눌렀어도 늘 둘 다)
+    // 누를 때만 가고, 받은 것은 지난 추천에 보탠 것이에요 (2026-12-12 카티 결정). 새 항목에만 "새로"가 붙어요
     {
       const keep = S.reader, realText = S.res.request.draft_text, none = !$('reader-own');
       const thin = JSON.parse(JSON.stringify(fake));
       thin.reasons_thin = true;
       thin.reasons = [{ text: '2인 정식 세트', source: 'guide', quote: '2인 정식 1회' }];
-      const again = (text, source) => { const x = JSON.parse(JSON.stringify(thin)); x.reasons = [{ text, source, quote: null }]; x.reasons_thin = false; return x; };
+      const again = (text, source) => { const x = JSON.parse(JSON.stringify(thin)); x.reasons = [{ text, source, quote: null }, ...S.reader.result.reasons]; x.reasons_thin = false; return x; };
       let sent = [], next = null;
       Api.reader = async (doc, request) => { sent.push(request); return next; };
       const show_ = async () => { render(); await settle(); };
@@ -1419,8 +1419,8 @@
       await until(() => !$('reader-own-ask'));
       const a = (sent[0] || {}).again || {};
       const told = sent.length === 1 && sent[0].version === '0.4' && !('stages' in a) && a.said === '들기름에 무친 묵은지' && !('memo' in a) && !('post' in a)
-        && a.keep.reasons[0].text === '2인 정식 세트' && !('redo' in sent[0]) && $('reader-why').textContent === '새로 들기름에 무친 묵은지' && $('reader-more').open
-        && $('reader-own-said').textContent === '읽을 사람과 고를 이유를 다시 봤어요.';
+        && a.keep.reasons[0].text === '2인 정식 세트' && !('redo' in sent[0]) && all('#reader-why li').map(li => li.textContent).join('|') === '새로 들기름에 무친 묵은지|2인 정식 세트' && !all('#reader-who li').some(li => li.textContent.startsWith('새로')) && $('reader-more').open
+        && $('reader-own-said').textContent === '적은 말에서 나온 것만 더했어요. 나머지는 그대로예요.';
       // 첫 초안 뒤: 우리가 만든 초안의 문장과 [예시] 문장은 내 글로 보내지 않아요
       S.res.request.draft_text = '초안에 있던 문장이에요.\n창가 자리가 넓었어요. [예시] 맛있었어요.';
       Draft.restore({ result: { title: '지어낸 제목', blocks: [{ kind: 'text', text: '초안에 있던 문장이에요.', parts: [{ text: '초안에 있던 문장이에요.', from: ['c1'] }] }], examples: 1,
@@ -1433,6 +1433,22 @@
       $('reader-own-memo').click();
       await until(() => sent.length === 2 && $('reader-own-again') && $('reader-own-again').hidden);
       const b = (sent[1] || {}).again || {};
+      const added = all('#reader-why li').map(li => li.textContent).join('|') === '새로 끓으면서 나오는 뚝배기|들기름에 무친 묵은지|2인 정식 세트';
+      // 더할 것이 없으면 그대로 두고 알려요. 실패해도 원래 추천 그대로예요
+      const same0 = JSON.stringify(S.reader.result), run = aiReader(true).own.run;
+      next = JSON.parse(same0);
+      await run(null);
+      const nothing = JSON.stringify(S.reader.result) === same0 && $('reader-own-said').textContent === '새로 더할 것을 찾지 못해서 그대로 뒀어요.' && !all('#reader-why li').some(li => li.textContent.startsWith('새로'));
+      const okReader = Api.reader;
+      Api.reader = async () => { throw new Error('1분 뒤에 다시 해 주세요.'); };
+      const failed = await run(null).then(() => false, () => JSON.stringify(S.reader.result) === same0);
+      Api.reader = okReader;
+      // 초안과 제목 요청에는 앞의 셋만 실어요 (요청 형식이 셋까지예요)
+      S.reader = { ...S.reader, result: { ...S.reader.result, reasons: ['하나', '둘', '셋', '넷', '다섯'].map(text => ({ text, source: 'memo', quote: null })) } };
+      const three = readerForDraft().reasons.join('|') === '하나|둘|셋' && readerForTitle().reader.reasons.length === 3;
+      S.reader = { ...S.reader, result: JSON.parse(same0) };
+      ok('다시 보기는 보태기: 새 이유만 "새로"가 붙어 맨 앞에 오고 나머지는 그대로, 더할 것이 없거나 실패하면 원래 추천 그대로, 초안·제목 요청에는 앞의 셋만',
+        added && nothing && failed && three);
       const memoed = !('stages' in b) && b.memo === '뚝배기가 끓으면서 나옴' && b.post === '창가 자리가 넓었어요.' && b.card === 'card000000000001' && !('said' in b)
         && S.reader.result.reasons[0].source === 'memo' && JSON.stringify(S.reader.liked) === '{"who":false,"why":false,"click":true}' && !JSON.stringify(savedNow()).includes('창가 자리가 넓었어요');     // 내 글은 기기에도 저장하지 않아요
       // 초안 화면에서 메모를 고치고 칸을 떠나면 단추가 다시 나와요 (화면을 다시 그리지 않아요)
@@ -1449,9 +1465,9 @@
       S.campaign = camp;
       show('result');
       await settle();
-      ok('고를 이유가 가이드를 옮긴 말뿐이면 한 줄 적는 칸이 카드 위에 나오고, 빈칸이면 보내지 않으며, 적으면 읽을 사람·고를 이유만 다시 받음',
+      ok('고를 이유가 가이드를 옮긴 말뿐이면 한 줄 적는 칸이 카드 위에 나오고, 빈칸이면 보내지 않으며, 적으면 그 이유를 맨 앞에 보탬',
         none && asked1 && empty && told);
-      ok('초안 뒤에 메모나 내 글이 들어오면 "메모 반영해서 다시 보기"가 나오고, 초안에 있던 문장과 [예시]는 보내지 않으며, 좋아요를 눌렀어도 둘 다 다시 받고, 반영한 뒤에는 사라짐',
+      ok('초안 뒤에 메모나 내 글이 들어오면 "메모 반영해서 다시 보기"가 나오고, 초안에 있던 문장과 [예시]는 보내지 않으며, 좋아요를 눌렀어도 보태고, 반영한 뒤에는 사라짐',
         ready && memoed && typedMemo);
       S.res.request.draft_text = realText;
       Draft.forget();
