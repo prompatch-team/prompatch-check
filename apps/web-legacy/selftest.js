@@ -1259,7 +1259,8 @@
     const slot = (text, locked = false, note = null) => ({ text, locked, source: locked ? 'guide' : 'guess', note });
     const axis = (axis, side, title, label, by, say, quote = null) => ({ axis, side, title, label, by, say, quote });
     const fake = { version: READER_VERSION, model: 'claude-haiku-5-5',
-      readers: [{ who: '근처 직장인', situation: '점심시간이 짧은', when: '평일 점심 전에', wants: '빨리 나오는지', alternative: '근처 다른 백반집', source: 'guide', quote: '근처 직장인' }],
+      readers: [{ who: '근처 직장인', situation: '점심시간이 짧은', when: '평일 점심 전에', wants: '빨리 나오는지', alternative: '근처 다른 백반집', source: 'guide', quote: '근처 직장인' },
+        ...['시장 구경 온 손님', '혼자 사는 사람'].map(who => ({ who, situation: '', when: '주말 낮에', wants: '먹기 편한지', alternative: '분식집', source: 'guess', quote: null }))],
       reasons: [{ text: '매일 새로 무친 반찬', source: 'guide', quote: '반찬을 매일 무쳐요' }],
       search: { words: [], note: '가이드에 키워드가 없어요. 넣고 싶은 키워드를 적어 주세요' },
       click: { title: slot(null, true, '가이드가 제목을 정했어요. 가이드대로 써요'), cover_photo: slot('반찬이 놓인 한 상'),
@@ -1307,7 +1308,7 @@
     $('reader-more').open = true;
     const shown = folded && outside && inside && $('reader-hypo').textContent === fake.hypothesis.sentence && !$('reader-lead') && !$('reader-sentence')
       && $('reader-words-hint').textContent === '키워드를 적으면 검색어도 추천해 드려요' && !$('reader-words')
-      && $('reader-who').textContent === '점심시간이 짧은 근처 직장인' && !q('#reader-card .tag.from')      // 상황은 사람 앞의 꾸밈말로 한 줄 (2026-12-10) && !q('#reader-card .reader-fit')      // 출처 꼬리표·맞음 꼬리표 없음 (2026-12-10)
+      && all('#reader-who li').map(li => li.textContent).join('|') === '주 독자: 점심시간이 짧은 근처 직장인|곁 독자: 시장 구경 온 손님|곁 독자: 혼자 사는 사람' && !q('#reader-card .tag.from')      // 상황은 사람 앞의 꾸밈말로 한 줄 (2026-12-10) && !q('#reader-card .reader-fit')      // 출처 꼬리표·맞음 꼬리표 없음 (2026-12-10)
       && q('#reader-click [data-slot="title"]').textContent.includes('가이드대로 써요') && !q('#reader-click [data-slot="title"] [data-copy]')
       && q('#reader-click mark.example').textContent === '[예시] 점심이 짧은 날 찾았어요.' && !/짐작|내 메모|내가 적음/.test($('reader-card').textContent)
       && $('reader-order-line').textContent === '글 차례: 협찬 표시 → 반찬 소개' && all('#reader-order li').length === 2
@@ -1445,6 +1446,12 @@
       S.extra.mineSet = false;
       ok('키워드 보기 칸: 가이드에 키워드가 없으면 제품 이름을 채워 두고 한 줄 알림, 다시 세기 전에는 점검 요청에 넣지 않음, 세고 비우면 다시 채우지 않음',
         kwFilled && kwCleared);
+      // 읽을 사람이 모자라면 나온 만큼 보여 주고 한 줄로 알려요 (2026-12-12 카티 결정). 고르는 칸은 없어요
+      const fewEl = document.createElement('div');
+      fewEl.append(...tidy(readerResult({ ...fake, readers: fake.readers.slice(0, 2) }, copyText, null, true)));
+      ok('읽을 사람: 주 독자와 곁 독자 이름이 붙고, 셋보다 적으면 "더 찾지 못했어요" 한 줄, 고르는 칸 없음',
+        [...fewEl.querySelectorAll('#reader-who li')].map(li => li.textContent).join('|') === '주 독자: 점심시간이 짧은 근처 직장인|곁 독자: 시장 구경 온 손님|더 찾지 못했어요'
+        && !fewEl.querySelector('#reader-who input, #reader-who button') && !q('#reader-who-few'));
       // 검색어 줄 (2026-12-08 카티 결정): 검색어 칸과 키워드 안내를 한 줄로 합쳐요. 제품 이름이 있든 없든 같아요
       const noWordsEl = document.createElement('div');
       noWordsEl.append(...tidy(readerResult(fake, copyText, null, true)));

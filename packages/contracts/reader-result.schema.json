@@ -22,7 +22,7 @@
   "properties": {
     "version": {"enum": ["0.2", "0.3", "0.4", "0.5"], "description": "서버는 0.5로 내요 (2026-12-12 까닭 문장에서 엔진 안쪽 말을 뺀 뒤). 기기에 둔 0.5보다 옛 추천은 화면이 버리고 다시 받아요"},
     "readers": {
-      "type": "array", "maxItems": 3, "description": "읽을 사람 후보. 앞이 고른 것이에요. 가이드가 정해 준 사람이 있으면 맨 앞",
+      "type": "array", "maxItems": 3, "description": "읽을 사람 후보 셋. 맨 앞이 주 독자, 나머지가 곁 독자예요 (2026-12-12). 가이드가 정해 준 사람이 있으면 맨 앞. 다시 불러도 모자라면 셋보다 적어요",
       "items": {"type": "object", "required": ["who", "situation", "when", "wants", "alternative", "source", "quote"], "additionalProperties": false,
                 "properties": {"who": {"type": "string", "maxLength": 60}, "situation": {"type": "string", "maxLength": 80}, "when": {"type": "string", "maxLength": 60},
                                "wants": {"type": "string", "maxLength": 80, "description": "검색해서 확인하고 싶은 것"},

@@ -27,13 +27,15 @@ def conds(*keywords: str) -> dict:
 
 
 def answer(**more) -> dict:
-    """가짜 AI 답: 가이드가 정해 준 독자 하나(인용 있음)와 추정 독자 하나, 가이드에 근거가 있는 고를 이유."""
+    """가짜 AI 답: 가이드가 정해 준 독자 하나(인용 있음)와 추정 독자 둘, 가이드에 근거가 있는 고를 이유."""
     base = {
         "meet": "visit",
         "readers": [{"who": "근처 직장인", "situation": "점심시간이 짧은", "when": "평일 점심 전에", "wants": "빨리 나오는지",
                      "alternative": "근처 다른 백반집", "quote": WHO_LINE},
                     {"who": "시장 구경 온 사람", "situation": "장 보러 나온", "when": "주말 낮에", "wants": "혼자 먹기 편한지",
-                     "alternative": "시장 분식집", "quote": ""}],
+                     "alternative": "시장 분식집", "quote": ""},
+                    {"who": "혼자 사는 사람", "situation": "집에서 반찬을 안 하는", "when": "저녁 먹기 전에", "wants": "반찬이 몇 가지인지",
+                     "alternative": "편의점 도시락", "quote": ""}],
         "reasons": [{"text": "매일 새로 무친 반찬", "quote": SIDE_LINE}],
         "title": "시장 백반 맛집에서 반찬 여섯 가지 점심",
         "first_lines": ["점심시간이 짧아도 매일 새로 무친 반찬으로 먹을 수 있어요.", "둘째 줄은 협찬 줄 때문에 버려요."],
@@ -71,7 +73,7 @@ class Engine(unittest.TestCase):
         fake = Fake(answer())
         out = run(fake, product_name="노을빛백반", keywords=["혼밥 점심"])
         self.assertEqual((len(fake.calls), fake.calls[0]["model"], reader.last_tries), (1, "claude-haiku-5-5", 1))
-        self.assertEqual([(r["source"], r["quote"]) for r in out["readers"]], [("guide", WHO_LINE), ("guess", None)])
+        self.assertEqual([(r["source"], r["quote"]) for r in out["readers"]], [("guide", WHO_LINE), ("guess", None), ("guess", None)])
         self.assertEqual((out["reasons"][0]["source"], out["reasons"][0]["quote"]), ("guide", SIDE_LINE))
         self.assertEqual(out["search"], {"words": [{"word": "시장 백반 맛집", "source": "guide"}, {"word": "혼밥 점심", "source": "blogger"}], "note": None})
         self.assertEqual(out["hypothesis"]["grade"], "holds")
@@ -183,7 +185,7 @@ class Engine(unittest.TestCase):
 
     def test_a_free_alternative_is_the_readers_story_not_a_benefit(self):
         r = {**answer()["readers"][0], "alternative": "무료 영상 강좌"}
-        fake = Fake(answer(readers=[r]))
+        fake = Fake(answer(readers=[r, *answer()["readers"][1:]]))
         out = run(fake)
         self.assertEqual((len(fake.calls), out["readers"][0]["alternative"]), (1, "무료 영상 강좌"))
         self.assertTrue(run(Fake(answer(first_lines=["집에서 따라 해 본 솔직한 기록이에요."])))["click"]["first_lines"]["lines"][1]["text"].startswith(reader.EXAMPLE))
@@ -191,7 +193,7 @@ class Engine(unittest.TestCase):
         self.assertEqual(out["to_check"], ["수강료"])
 
     def test_spots_the_guide_fixed_are_locked_and_ai_text_there_is_dropped(self):
-        fake = Fake(answer(readers=[{**answer()["readers"][1]}], reasons=[{"text": "무화과 깜빠뉴", "quote": "매일 오전에 구운 무화과 깜빠뉴가 대표 메뉴예요."}],
+        fake = Fake(answer(readers=[{**r, "quote": ""} for r in answer()["readers"]], reasons=[{"text": "무화과 깜빠뉴", "quote": "매일 오전에 구운 무화과 깜빠뉴가 대표 메뉴예요."}],
                            title="내돈내산 카페", first_lines=["무화과 깜빠뉴를 매일 오전에 구워 내요."]))      # 잠긴 자리의 글은 보지 않고 버려요 (다시 부르지 않아요)
         out = run(fake, guide=LOCKED, conditions=conds())
         self.assertEqual((len(fake.calls), out["reasons"][0]["source"]), (1, "guide"))

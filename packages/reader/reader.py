@@ -313,6 +313,7 @@ def problems(data: dict, ctx: Ctx) -> list[str]:
             out.append(f"{FACT}{where}에 쓰면 안 되는 말이 있어요 ({code}): 빼고 다시 써 주세요")
     out += click_checks.check_who(data, ctx)
     out += icp_checks.check_who(readers, ctx)
+    out += icp_checks.check_count(data, ctx)               # 주 독자 하나와 곁 독자 둘 (2026-12-12). 다시 부르기만 해요 (build)
     out += click_checks.check_title_and_cover(data, ctx)
     for r in [*readers, *reasons]:
         q = (r.get("quote") or "").strip()
@@ -392,7 +393,7 @@ def build(data: dict, ctx: Ctx, left: list[str], model: str) -> dict:
     """AI 답 → reader-result. 걸린 값은 빼고, 숫자·지역은 비우고, 출처를 달아요. 단계의 조각은 그 서브 엔진이 만들어요."""
     # 질문형 제목이 없는 것과 미리보기에 고를 이유가 없는 것은 다시 부르기만 해요 (결과의 failed에 적지 않아요. 미리보기는 칸 아래에 알려요, #180)
     left = [p for p in left if click_checks.ASK_QUESTION not in p and click_checks.PREVIEW_REASON not in p and not p.startswith(click_checks.PRESS)
-            and click_checks.TACKED not in p and inner_words.MARK not in p]
+            and click_checks.TACKED not in p and inner_words.MARK not in p and icp_checks.FEW not in p]
     data = inner_words.plain(data, lambda text: find_inner(text, ctx.known), ", ".join(g[0] for g in click_checks.title_musts(ctx) if g))
     readers = icp_checks.build(data, ctx)
     reasons = usp_checks.build(data, ctx)
@@ -486,15 +487,16 @@ def make(conditions: dict, req: dict, model: str | None = None) -> dict:
     ctx = Ctx(conditions, req)
     name = model_name(model)
     data, usage = ask(ctx, name)
-    left, tries = problems(data, ctx), 1
+    left, tries, other = problems(data, ctx), 1, None
     if left:
         again, more = ask(ctx, name, left)
         usage, tries = add_usage(usage, more), 2
         left_again = problems(again, ctx)
+        other = again
         if len(left_again) <= len(left):
-            data, left = again, left_again
+            other, data, left = data, again, left_again
     last_usage, last_model, last_tries = usage, name, tries
-    return build(data, ctx, left, name)
+    return build(icp_checks.fill(data, other, ctx), ctx, left, name)
 
 
 # ── 단계 다시 만들기 (2026-12-05, 참가 번호가 있는 시험에서만) ─────────────────
@@ -575,15 +577,18 @@ def redo(conditions: dict, req: dict, old: dict, stage: str, reason: str, model:
     repeat = lambda d: [OLD_TITLE] if any(title_key(t, ctx) in seen for t in click_checks.titles_of(d, click_checks.RECEIVED_MAX)) else []
     mine = lambda found, d: [p for p in found if any(w in p for w in watch)] + repeat(d)
     data, usage = ask(ctx, name, redo=job)
-    left, tries = mine(problems(data, ctx), data), 1
+    left, tries, other = mine(problems(data, ctx), data), 1, None
     if left:
         again, more = ask(ctx, name, left, job)
         usage, tries = add_usage(usage, more), 2
         left_again = mine(problems(again, ctx), again)
+        other = again
         if len(left_again) <= len(left):
-            data, left = again, left_again
+            other, data, left = data, again, left_again
     last_usage, last_model, last_tries = usage, name, tries
     data, left = drop_old_titles(data, seen, ctx), [p for p in left if p != OLD_TITLE]
+    if stage == "who":
+        data = icp_checks.fill(data, other, ctx)
     fresh = build(data, ctx, left, name)
     out = json.loads(json.dumps(old))
     meet = (old.get("promreader") or {}).get("industry", {}).get("meet") or data.get("meet")
