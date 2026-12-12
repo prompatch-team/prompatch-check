@@ -83,6 +83,11 @@ def more(reasons=(), readers=()):
     return {"reasons": [{"text": t, "quote": q, "replaces": n} for t, q, n in reasons], "readers": [{**blank, **r, "replaces": n} for r, n in readers]}
 
 
+def titles(title, *rest, guesses=()):
+    """다시 보기의 제목 답 (2026-12-12): 이유를 합친 뒤에 따로 받아요."""
+    return {"title": title, "more_titles": list(rest), "sub_keywords": [], "guesses": list(guesses)}
+
+
 GUESSES = [("조용한 브런치 자리", ""), ("창가의 여유", ""), ("천천히 먹는 아침", "")]
 
 
@@ -101,7 +106,7 @@ class Again(unittest.TestCase):
         out = again(fake, self.old, guide=PLAIN, memo=MEMO)
         self.assertEqual(out["reasons"], [{"text": "매장에서 직접 굽는 빵", "source": "memo", "quote": None}, *self.old["reasons"]])
         self.assertEqual({k: out[k] for k in (*OTHERS, "readers", "failed")}, {k: self.old[k] for k in (*OTHERS, "readers", "failed")})
-        self.assertEqual((out["reasons_thin"], len(fake.calls), json.dumps(self.old, ensure_ascii=False)), (False, 1, before))
+        self.assertEqual((out["reasons_thin"], len(fake.calls), json.dumps(self.old, ensure_ascii=False)), (False, 3, before))                  # 이유 한 번, 제목 두 번 (가짜 답에 제목이 없어서 한 번 더)
         self.assertIn("매장에서 직접 굽는 빵 때문에", out["hypothesis"]["sentence"])
         said = fake.calls[0]
         self.assertEqual(said["system"], reader.client.cached_system(reader.MORE_SYSTEM))
@@ -109,6 +114,52 @@ class Again(unittest.TestCase):
         for x in (*(r["who"] for r in self.old["readers"]), "1. 조용한 브런치 자리", "3. 천천히 먹는 아침"):
             self.assertIn(x, now)
         self.assertIn("<memo>\n창가에서 호수가 보임", said["messages"][0]["content"])
+
+    def test_titles_are_asked_again_with_the_merged_card(self):
+        """다시 보면 추천 제목도 새로 받아요 (2026-12-12 카티 결정). 합친 추천만 주고 메모 원문은 주지 않아요."""
+        fake = Fake(more([("매장에서 직접 굽는 빵", "빵을 매장에서 직접 구움", 0), ("주차 불편", "주차는 불편", 0)]),
+                    titles("시장 백반 맛집 창가에서 보낸 아침", "시장 백반 맛집에서 매일 굽는 빵", "브런치 메뉴가 있는 시장 백반 맛집", "시장 백반 맛집 빵은 매장에서 구울까?"))
+        out = again(fake, self.old, guide=PLAIN, memo=MEMO)
+        self.assertEqual([t["text"] for t in out["click"]["titles"]], ["시장 백반 맛집에서 매일 굽는 빵", "시장 백반 맛집 창가에서 보낸 아침", "시장 백반 맛집 빵은 매장에서 구울까?"])      # 새 이유가 보이는 제목이 첫째, 질문형은 맨 뒤
+        self.assertTrue(out["click"]["title"]["text"].endswith("시장 백반 맛집에서 매일 굽는 빵"))
+        self.assertEqual({k: out["click"][k] for k in ("first_lines", "cover_photo")}, {k: self.old["click"][k] for k in ("first_lines", "cover_photo")})
+        self.assertEqual((len(fake.calls), reader.last_tries), (2, 2))
+        sent = fake.calls[1]["messages"][0]["content"]
+        self.assertEqual(fake.calls[1]["system"], reader.client.cached_system(reader.TITLE_SYSTEM))
+        self.assertIn("1. 매장에서 직접 굽는 빵 (새로)\n2. 조용한 브런치 자리\n", sent)
+        self.assertNotIn("주차", sent)                                                                         # 코드가 버린 아쉬운 점은 제목에 가지 않아요
+
+    def test_the_bloggers_fact_is_not_a_made_up_word_in_titles(self):
+        """확인한 블로거의 사실은 가이드에 없어도 서브 키워드로 쓰고, 고칠 자리로 표시하지 않아요 (실제 AI가 "마당 감나무" 제목을 잃었어요)."""
+        got = {**titles("시장 백반 맛집 마당 감나무 자리", "마당 감나무가 있는 시장 백반 맛집", guesses=["마당 감나무"]), "sub_keywords": ["마당 감나무"]}
+        out = again(Fake(more([("마당 감나무 자리", "마당에 감나무가 있음", 0)]), got), self.old, guide=PLAIN, memo="마당에 감나무가 있음")
+        self.assertEqual(out["click"]["titles"][0], {"text": "시장 백반 맛집 마당 감나무 자리", "marks": []})
+        got["sub_keywords"] = ["옥상 정원"]
+        got["title"] = got["more_titles"][0] = "시장 백반 맛집 감나무와 옥상 정원"
+        out = again(Fake(more([("마당 감나무 자리", "마당에 감나무가 있음", 0)]), got), self.old, guide=PLAIN, memo="마당에 감나무가 있음")
+        self.assertEqual(out["click"], self.old["click"])                                                      # 블로거도 가이드도 말하지 않은 말은 지금처럼 막아요
+
+    def test_titles_stay_when_there_is_nothing_better(self):
+        old, bread = self.old["click"]["titles"], more([("매장에서 직접 굽는 빵", "빵을 매장에서 직접 구움", 0)])
+        bad = titles("맛있는 빵", "시장 백반 맛집 빵 내돈내산", "시장 백반 맛집 주름 개선 빵")                                # 키워드가 없거나 막는 말이 든 제목
+        fake = Fake(bread, bad)
+        out = again(fake, self.old, guide=PLAIN, memo=MEMO)
+        self.assertEqual((out["click"], out["reasons"][0]["text"], len(fake.calls)), (self.old["click"], "매장에서 직접 굽는 빵", 3))
+        self.assertIn("<fix>", fake.calls[2]["messages"][0]["content"])
+        one = again(Fake(bread, titles("시장 백반 맛집에서 굽는 빵")), self.old, guide=PLAIN, memo=MEMO)["click"]["titles"]      # 모자라면 지난 제목으로 채워요
+        self.assertEqual([t["text"] for t in one], ["시장 백반 맛집에서 굽는 빵", *(t["text"] for t in old)][:3])
+
+        def half(request):                                                                                      # 제목을 못 받아도 보탠 이유는 살려요
+            if request["system"] == reader.client.cached_system(reader.TITLE_SYSTEM):
+                raise reader.client.AIError("busy", "")
+            return bread, {"input_tokens": 1, "output_tokens": 1}
+        out = again(half, self.old, guide=PLAIN, memo=MEMO)
+        self.assertEqual((out["reasons"][0]["text"], out["click"]), ("매장에서 직접 굽는 빵", self.old["click"]))
+        fixed = run(Fake(reasons(*GUESSES)), guide=PLAIN + "- 제목: 물빛정원 시장 백반 맛집 방문기\n")
+        self.assertTrue(fixed["click"]["title"]["locked"])
+        fake = Fake(bread)
+        again(fake, fixed, guide=PLAIN + "- 제목: 물빛정원 시장 백반 맛집 방문기\n", memo=MEMO)                             # 가이드가 제목을 정했으면 받지 않아요
+        self.assertEqual(len(fake.calls), 1)
 
     def test_only_the_related_one_is_replaced(self):
         out = again(Fake(more([("창가에서 보이는 호수", "창가에서 호수가 보임", 2)])), self.old, guide=PLAIN, memo=MEMO)

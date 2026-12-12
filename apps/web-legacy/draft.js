@@ -166,6 +166,25 @@ const Draft = (() => {
     const marks = (draft.title_marks || []).filter(p => p && text.includes(p));
     return { text, marks: marks.length ? marks : String(draft.title).startsWith(EXAMPLE_MARK) ? [text] : [] };
   }
+  // 다듬거나 늘린 초안에 옮길 제목 쪽 칸. 기다리는 동안 제목이 바뀌었으면(고르기, 다시 보기) 지금 것을 써요
+  const titlePart = d0 => {
+    const d = made.draft, out = d.title === d0.title ? {} : { title: d.title };
+    for (const k of ['title_marks', 'title_left', 'title_picks', 'title_mine']) if (d[k]) out[k] = d[k];
+    return out;
+  };
+  // 블로거가 고르거나 고친 초안 제목 (없으면 null). title_mine이 없던 초안은 첫째와 다르면 고른 것으로 봐요
+  function titleKept() {
+    const d = made && made.draft, picks = (d && d.title_picks) || [];
+    return picks.length && (d.title_mine || titleNow(d).text !== picks[0].text) ? titleNow(d) : null;
+  }
+  // 글 방향 추천을 다시 봐서 추천 제목이 바뀌었을 때 (2026-12-12 카티 결정): 고르거나 고친 제목은 그대로, 고르지 않았으면 새 첫째가 초안 제목이에요
+  function retitle(tools, pick) {
+    const d = made && made.draft, kept = titleKept(), picks = d && d.title_picks ? pick(kept) : [];
+    if (!picks.length) return;
+    made = { ...made, draft: { ...d, title_picks: picks, ...(kept ? {} : { title: picks[0].text, title_marks: picks[0].marks }) } };
+    tools.keep(made.draft, memo);
+    if (!kept) recheckTitle(tools, picks[0].text);
+  }
   function places(draft) {
     const out = [];
     let head = '첫머리';
@@ -317,8 +336,7 @@ const Draft = (() => {
         const got = await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), previous: { title: d0.title, blocks: d0.blocks } }));
         if (mine !== turn) return;
         // 제목은 지난 초안 그대로라 고칠 자리와 제목을 다시 본 결과도 그대로예요
-        made = { ...made, draft: { ...got, ...(d0.title_marks ? { title_marks: d0.title_marks } : {}), ...(d0.title_left ? { title_left: d0.title_left } : {}),
-          ...(d0.title_picks ? { title_picks: d0.title_picks } : {}) } };
+        made = { ...made, draft: { ...got, ...titlePart(d0) } };
         // 메모와 맞는지는 서버의 코드가 지금 메모로만 봐요. 메모에서 지운 경험의 문장은 다시 [예시]가 돼요
         const plain = d => d.blocks.filter(b => b.kind === 'text' && !b.fixed).reduce((n, b) => n + (b.parts || []).filter(p => !p.example).length, 0);
         const added = plain(got) - plain(d0);
@@ -349,8 +367,7 @@ const Draft = (() => {
         const got = await tools.draft(requestOf(card, { ...memoPart(), ...productPart(tools.product()), ...sizePart(doc), grow: true,
           previous: { title: d0.title, blocks: d0.blocks } }));
         if (mine !== turn) return;
-        made = { ...made, draft: { ...got, ...(d0.title_marks ? { title_marks: d0.title_marks } : {}), ...(d0.title_left ? { title_left: d0.title_left } : {}),
-          ...(d0.title_picks ? { title_picks: d0.title_picks } : {}) } };
+        made = { ...made, draft: { ...got, ...titlePart(d0) } };
         const more = ((got.progress || {}).chars || 0) - ((d0.progress || {}).chars || 0);
         grown = { text: more > 0 ? `글을 ${more.toLocaleString()}자 늘렸어요. 새 문단은 마무리 앞에 넣었어요.` : '더 늘리지 못했어요. 한 번 더 눌러 주세요.' };
         tools.keep(made.draft, memo);
@@ -400,7 +417,7 @@ const Draft = (() => {
         typeof titlePicker !== 'function' ? titleNow(d).text
           : titlePicker('draft-title', d.title_picks || (tools.titles ? tools.titles() : []), titleNow(d), { copy: tools.copy, change: (text, marks, picked) => {
             if (!text) return;
-            made = { ...made, draft: { ...made.draft, title: text, title_marks: marks } };
+            made = { ...made, draft: { ...made.draft, title: text, title_marks: marks, title_mine: true } };
             tools.keep(made.draft, memo);
             if (picked) redraw();
             recheckTitle(tools, text);
@@ -552,7 +569,7 @@ const Draft = (() => {
 
   return { EXAMPLE_MARK, AI_MARK, AI_BAN_MARK, banMarked, aiMark, AI_COPIED, MEMO_MAX, PRODUCT_MAX, guessProduct, productBox, productPart, banned, banReason, BAN_OK, banOk: () => banOk, BAN_WARN,
     banAck: () => banAck, textOf, todo, places, placeSay, requestOf, confirm, warnBan, named: () => nameOk, make, view, checkView, memoBar: () => memoNode, memo: () => memo, has: () => !!(made || busy || error), examplesLeft,
-    current: () => (made ? made.draft : null),
+    current: () => (made ? made.draft : null), titleKept, retitle,
     titleText: d => titleNow(d).text,                 // 초안 제목 ("[예시]" 표시 없이). "이 초안으로 점검"이 제목 칸에 넣어요 (2026-12-11)      // 지금 보이는 초안 (다듬은 것도). 글 방향 추천의 미리보기 줄이 따라가요 (2026-12-10)
     // forget(): 다른 가이드·캠페인으로 가면 화면의 초안과 메모, 확인한 것을 잊어요. 캠페인에 둔 것은 그대로예요
     forget() { turn += 1; made = null; error = ''; busy = ''; memo = ''; said = null; grown = null; banOk = false; banAck = false; nameOk = false; },

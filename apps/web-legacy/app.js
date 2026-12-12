@@ -1227,7 +1227,7 @@ function readerSteps(guide, base) {
       return got;
     } };
 }
-// 메모 반영해서 다시 보기 (2026-12-12 카티 결정): 첫 초안 뒤에 메모나 내 글이 들어오면 거기서 나온 것만 읽을 사람과 고를 이유에 보태요. 나머지는 지난 추천 그대로예요.
+// 메모 반영해서 다시 보기 (2026-12-12 카티 결정): 첫 초안 뒤에 메모나 내 글이 들어오면 거기서 나온 것만 읽을 사람과 고를 이유에 보태고, 추천 제목도 거기에 맞춰 새로 받아요. 나머지는 지난 추천 그대로예요.
 // 고를 이유가 가이드를 옮긴 말뿐이면(reasons_thin) 카드에 한 줄 적는 칸이 나와요. 블로거가 누를 때만 AI로 가고, 금지 캠페인은 askAi가 경고를 거쳐요.
 // 좋아요를 눌렀어도 보태고, 새 결과라서 그 둘의 좋아요는 지워요. 적은 한 줄은 따로 저장하지 않아요 (받은 추천의 고를 이유에 남아요)
 function readerOwn(guide, base) {
@@ -1252,13 +1252,30 @@ function readerOwn(guide, base) {
       const got = await askAi(Api.reader, { ...base(), version: '0.4', again: { keep: c.result, ...part, ...(said ? { said } : {}), ...(c.card ? { card: c.card } : {}) } });
       if (cur() !== c) throw new Error('그 사이 추천이 바뀌었어요. 다시 눌러 주세요.');
       const found = JSON.stringify([got.readers, got.reasons]) !== JSON.stringify([c.result.readers, c.result.reasons]);
-      S.reader = { ...c, result: got, liked: { ...c.liked, who: false, why: false }, ownUsed: sign(part), ownSaid: found ? '적은 말에서 나온 것만 더했어요. 나머지는 그대로예요.' : '새로 더할 것을 찾지 못해서 그대로 뒀어요.' };
-      REDONE.set(got, c.result);
+      // 추천 제목도 새로 왔어요. 블로거가 고르거나 고친 제목은 그대로 두고 나머지만 바꿔요. 고르지 않았으면 초안 제목도 새 첫째예요 (2026-12-12 카티 결정)
+      const titled = found && JSON.stringify(titlesOf(got)) !== JSON.stringify(titlesOf(c.result));
+      const picked = TITLE_NOW.get(c.result.click), mine = picked && picked.text ? picked : Draft.titleKept();
+      const next = titled ? keepTitle(got, mine) : got;
+      if (picked) TITLE_NOW.set(next.click, picked);
+      S.reader = { ...c, result: next, liked: { ...c.liked, who: false, why: false }, ownUsed: sign(part),
+        ownSaid: !found ? '새로 더할 것을 찾지 못해서 그대로 뒀어요.' : !titled ? '적은 말에서 나온 것만 더했어요. 나머지는 그대로예요.'
+          : `적은 말에서 나온 것을 더했어요. ${mine ? '고른 제목은 두고 나머지 제목만 바꿨어요.' : '추천 제목도 새로 받았어요.'}` };
+      // 고친 제목에는 "새로"를 붙이지 않아요 (블로거가 쓴 것이라서요)
+      REDONE.set(next, titled && mine ? { ...c.result, click: { ...c.result.click, titles: [...c.result.click.titles, { text: mine.text, marks: [] }] } } : c.result);
+      if (titled) Draft.retitle(draftTools(), kept => titlesOf(keepTitle(got, kept)));
       if (VAULT && S.readGuide === guide) VAULT.keep(S.campaign, savedNow()).then(id => { if (S.readGuide === guide) S.campaign = id; });
       render();
       const say = $('reader-own-said');
       if (say) say.focus();
     } };
+}
+// 다시 본 추천의 제목 셋: 블로거가 고르거나 고친 제목(kept)이 첫째이고 나머지 자리만 새 제목이에요. 질문형은 하나만 맨 뒤에 둬요. kept가 없으면 받은 그대로예요
+function keepTitle(r, kept) {
+  if (!kept || !titlesOf(r).length) return r;
+  const asks = t => /[?？]/.test(t.text), rest = r.click.titles.filter(t => t.text !== kept.text), plain = rest.filter(t => !asks(t));
+  const more = asks(kept) || !rest.some(asks) ? plain.slice(0, 2) : [...plain.slice(0, 1), rest.find(asks)];
+  const marks = kept.marks.map(p => [kept.text.indexOf(p), p.length]).filter(([at]) => at >= 0).map(([start, n]) => ({ start, end: start + n }));
+  return { ...r, click: { ...r.click, title: { ...r.click.title, text: (marks.length ? '[예시] ' : '') + kept.text }, titles: [{ text: kept.text, marks }, ...more] } };
 }
 // 메모를 적으면 단추가 나와요 (화면을 다시 그리지 않고 보이기만 바꿔요)
 document.addEventListener('change', e => {
