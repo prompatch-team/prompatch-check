@@ -13,9 +13,20 @@ import re
 from packages.draft import draft
 
 # 제공 내역 줄 ("2인 세트 1회 이용권")과 블로거에게 시키는 줄 ("사진을 찍어 주세요")은 이 가게의 특징이 아니에요
-PROVIDE = re.compile(r"제공|증정|지원\s*품|(?:이용|체험|수강|숙박|식사|상품|시술)권|무상|체험\s*(?:내용|항목|상품)|결제|정산|페이백|송금|주문처|주문\s*(?:캡처|번호|페이지|링크)|돈\s*(?:낼|내)")
+PROVIDE = re.compile(r"제공|증정|지원\s*품|(?:이용|체험|수강|숙박|식사|상품|시술)권|무상|체험\s*(?:내용|항목|상품|[:：])|결제|정산|페이백|송금|주문처|주문\s*(?:캡처|번호|페이지|링크)|돈\s*(?:낼|내)")
 ASKED = re.compile(r"주세요|주시|주십|십시오|마세요|바랍니다|부탁|필수|키워드|해시태그|지도|예약|금지|마감|서술|첨부|배너|위주로|중심으로|글자\s*수|\d+\s*(?:장|자|회|번|매)\s*(?:이상|내외|정도|쯤)"
                    r"|(?:[할을쓸찍] 것|(?:하|넣|붙이|찍|가리|적|쓰|올리|남기|담|알리|지키)기)\s*[.!]?\s*$")
+# 체험 조건과 글에 적을 내용은 가게·제품 자체의 말이 아니에요 (2026-12-12 카티 결정): 방문·이용 시간, 체험·대여 기간, 사용 장소, 리뷰 올리는 방법, 찍거나 적으라는 내용
+WHEN = r"(?:평일|주말|주중|요일|날짜|오전|오후|\d+\s*시(?!간))"
+CONDITION = re.compile(r"(?:방문|체험|예약|수령|입장)\s*(?:가능\s*)?(?:시간|기간|날짜|요일|일정)|(?:이용|사용)\s*가능\s*(?:시간|기간|날짜|요일)|(?:사용|대여|체험)\s*기간"
+                       rf"|(?:방문|이용|체험|입장)\s*(?:은|는|가능|불가|[:：]).*{WHEN}|{WHEN}.*(?:방문|이용|체험|입장)\s*(?:가능|불가)"
+                       r"|\d+\s*(?:일|주일?|개월|달)\s*(?:간|동안)?\s*(?:무료로\s*)?(?:빌려|대여|체험|(?:직접\s*)?(?:써|사용해)\s*(?:보|본|봐))|반납|돌려\s*보내|(?:사용|촬영)\s*(?:장소|공간|상황)")
+WRITE = re.compile(r"(?:리뷰|후기|포스팅|블로그)(?!\s*(?:평점|별점|\d))|구체적으로|자세(?:히|하게)\s*(?:쓰|써|적|담|남)|(?:보이|나오|드러나)게(?:요|끔)?\s*[.!]?\s*$")
+PICTURE = re.compile(r"(?:사진|컷|인증샷)\s*(?:확인|공개|기록)?$")          # 이유의 끝에서만 봐요 ("접는 과정이 보이는 사진")
+# "한 번 충전에 2주 사용", "24시간 이용"은 조건이 아니라 제품·가게의 말이에요
+POWER = re.compile(r"충전|배터리|연속|지속|24\s*시간|한\s*번\s*켜")
+# 글에 적을 내용을 모은 자리의 머리 줄 ("– 후기 내용", "◆ 글 관련"). 다음 머리 줄이나 같은 표시로 시작하는 줄까지예요
+WRITE_HEAD = re.compile(r"^\W*(?:블로그\s*)?(?:글|후기|리뷰|포스팅|촬영|사진|콘텐츠|원고|작성)(?:에|은|는)?\s*(?:내용|관련|필수|조건|요건|구성|방법|안내|가이드|(?:넣|적|담|쓸)을?)[^.!?]{0,8}$")
 # 시키는 줄이어도 특징을 알려 주는 줄은 특징으로 봐요 ("직접 뽑은 면을 강조해 주세요")
 POINT = re.compile(r"강조|특징|장점|자랑|소개해|알려")
 SECTION = re.compile(r"^\s*(?:\[[^\]]+\]|【[^】]+】|<[^>]+>|[가-하]\.\s.{1,14}|#+\s*\S.*|[^\s\-*•·].{0,14}[:：])\s*$")
@@ -63,16 +74,30 @@ def down(text: str, own: list[tuple[str, list[str]]]) -> bool:
     return any(draft.leaning(row) == "down" and len(words & stems(row)) * 2 >= len(words) for _, rows in own for row in rows) if words else False
 
 
-def about_shop(quote: str, guide: str) -> bool:
-    """댄 가이드 문장이 가게·제품을 말하는 줄인지 (제공 내역이나 블로거에게 시키는 줄이 아닌지)."""
-    flat, head = "".join(quote.split()), ""
+def condition(text: str) -> bool:
+    """체험 조건이거나 글에 적을 내용인지 (가게·제품 자체의 말이 아닌지)."""
+    return bool(WRITE.search(text) or (CONDITION.search(text) and not POWER.search(text)))
+
+
+def about_shop(quote: str, guide: str, text: str = "") -> bool:
+    """댄 가이드 문장이 가게·제품을 말하는 줄인지 (제공 내역, 체험 조건, 블로거에게 시키는 줄이 아닌지).
+    한 줄에 조건과 특징이 같이 있으면 이유(text)와 낱말이 겹치는 토막만 봐요 ("평일만 방문 가능, 화덕에 굽는 빵")."""
+    cut = [c for c in CUT.split(quote) if stems(c) & stems(text)] or [quote]
+    if all(condition(c) for c in cut):
+        return False
+    flat, head, write = "".join(quote.split()), "", ""
     for row in guide.splitlines():
+        mark = row.strip()[:1]
         if SECTION.match(row):
             head = row
+        if WRITE_HEAD.match(row):
+            write = mark
+        elif SECTION.match(row) or mark == write:
+            write = ""
         line = "".join(row.split())
         if line and (flat in line or line in flat):
             said = f"{head} {row}"
-            return bool(POINT.search(row)) or not (PROVIDE.search(said) or ASKED.search(row))
+            return bool(POINT.search(row)) or not (write or PROVIDE.search(said) or ASKED.search(row))
     return not (PROVIDE.search(quote) or ASKED.search(quote))
 
 
@@ -84,7 +109,9 @@ def special(text: str, ctx) -> bool:
 
 def own_fact(reason: dict, ctx) -> bool:
     """이 가게만의 사실인 이유인지: 블로거가 준 사실이거나, 가게를 말하는 가이드 줄을 대고 흔한 말 밖의 말이 있어요."""
-    return reason["source"] in ("memo", "blogger") or (reason["source"] == "guide" and special(reason["text"], ctx) and about_shop(reason["quote"] or "", ctx.guide))
+    return reason["source"] in ("memo", "blogger") or (
+        reason["source"] == "guide" and special(reason["text"], ctx) and not condition(reason["text"]) and not PICTURE.search(reason["text"])
+        and about_shop(reason["quote"] or "", ctx.guide, reason["text"]))
 
 
 def thin(reasons: list[dict], ctx) -> bool:
