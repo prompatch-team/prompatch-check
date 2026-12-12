@@ -1434,7 +1434,7 @@
       await until(() => sent.length === 2 && $('reader-own-again') && $('reader-own-again').hidden);
       const b = (sent[1] || {}).again || {};
       const memoed = JSON.stringify(b.stages) === '["why"]' && b.memo === '뚝배기가 끓으면서 나옴' && b.post === '창가 자리가 넓었어요.' && b.card === 'card000000000001' && !('said' in b)
-        && S.reader.result.reasons[0].source === 'memo' && S.reader.liked.who === true;
+        && S.reader.result.reasons[0].source === 'memo' && S.reader.liked.who === true && !JSON.stringify(savedNow()).includes('창가 자리가 넓었어요');     // 내 글은 기기에도 저장하지 않아요
       S.reader = { ...S.reader, liked: { who: true, why: true } };
       await show_();
       const hiddenAll = !$('reader-own');

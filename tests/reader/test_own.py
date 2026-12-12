@@ -47,6 +47,10 @@ class Thin(unittest.TestCase):
                             ("현장 추가금 없음", "현장에서 돈 낼 일 없음")):
             self.assertTrue(self.thin(text, quote, guide), text)
 
+    def test_shop_lines_that_only_look_like_orders(self):
+        for line, text in (("주문 즉시 화덕에 구워요", "주문 즉시 굽는 화덕"), ("두툼한 돈가스", "두툼한 돈가스"), ("한옥 마루의 고즈넉한 분위기", "한옥 마루"), ("숯불에 굽는 고기", "숯불구이")):
+            self.assertFalse(self.thin(text, line, "솔담집 안내\n[소개]\n- " + line + "\n"), line)
+
     def test_a_fact_of_the_shop_is_not_thin(self):
         self.assertFalse(run(Fake(answer()))["reasons_thin"])                                              # 매일 새로 무친 반찬
         self.assertFalse(self.thin("직접 뽑은 생면", "매일 뽑는 생면을 강조해 주세요", PLAIN + "- 매일 뽑는 생면을 강조해 주세요\n"))      # 시키는 줄이어도 특징을 알려 줘요

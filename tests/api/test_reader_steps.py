@@ -268,6 +268,9 @@ class StepsApi(ServerCase):
         self.assertNotIn(SECRET_WORD, str(log.call_args_list))
         self.assertEqual(log.call_args_list[-1].kwargs["memo_chars"], len(f"{SECRET_WORD} 창가에서 호수가 보임"))
         self.assertEqual((self.rows(), server._redos), ([], {}))
+        self.assertEqual(self.again("click", "title", keep=got).status_code, 200)                      # 다시 본 추천으로 카드 한 단계를 또 다시 만들 수 있어요
+        with mock.patch.object(server, "allow", lambda *a, **k: False):
+            self.assertEqual(self.own().status_code, 429)                                              # 요청 한도는 첫 추천과 같이 써요
 
     def test_again_is_refused_when_it_should_be(self):
         self.calls.clear()
