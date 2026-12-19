@@ -622,7 +622,8 @@ PAST_ENDS = ("어요", "습니다", "다", "음")      # "갔어요", "했습니
 
 def is_past(sentence: str) -> bool:
     """지난 일로 끝나는 문장인지 ("~했어요", "~갔어요", "~었습니다", "~했음"). "있어요", "~겠어요"는 아니에요 (#342)."""
-    text = unmark(sentence).rstrip(" .!?~…\"')")
+    text = re.sub(r"[^\w가-힣]+$|[ㅋㅎㅠㅜ\s]+$", "", unmark(sentence))       # 끝의 문장부호·이모지·ㅋㅋ는 떼고 봐요 ("갔어요 😊")
+    text = re.sub(r"[ㅋㅎㅠㅜ]+$", "", text).rstrip()
     for end in PAST_ENDS:
         if text.endswith(end) and len(text) > len(end):
             x = text[-len(end) - 1]

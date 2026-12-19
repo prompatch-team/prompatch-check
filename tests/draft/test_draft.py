@@ -2819,7 +2819,7 @@ class AiTone(unittest.TestCase):
         self.assertEqual(made["past_run"], 2)          # "들어왔어요", "시켰어요" 두 문장이 이어져요
 
     def test_past_endings_are_told_from_others(self):
-        for s in ("문을 열었어요.", EX + "메뉴를 골랐어요.", "커피를 마셨습니다.", "자리에 앉았다.", "향이 좋았어요!", "줄 서서 먹었음"):
+        for s in ("문을 열었어요.", EX + "메뉴를 골랐어요.", "커피를 마셨습니다.", "자리에 앉았다.", "향이 좋았어요!", "줄 서서 먹었음", "라떼를 시켰어요 😊", "완전 맛있었음ㅋㅋ"):
             self.assertTrue(draft.is_past(s), s)
         for s in ("자리가 있어요.", "다음엔 덜 단 걸로 고르겠어요.", "창가 쪽이 제일 밝아요.", "라떼예요.", "어요", "자리 있음", "또 갈 듯함"):
             self.assertFalse(draft.is_past(s), s)
